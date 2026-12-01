@@ -3,7 +3,11 @@
 import { type ReactNode, useState } from "react";
 
 import { TabButton, tabBarClass } from "@/components/TabButton";
-import type { NeighbourBoard } from "@/lib/game/neighbour-stats";
+import {
+  MIN_PARTIES,
+  MIN_SEATS,
+  type NeighbourBoard,
+} from "@/lib/game/neighbour-stats";
 
 import { DuoRanking } from "./DuoRanking";
 import { NeighbourStats } from "./NeighbourStats";
@@ -49,6 +53,12 @@ export function PairStatsTabs({
           thinDuos={board.thinDuos}
           pileAverage={board.pileAverage}
         />
+      ) : null}
+      {tab === "neighbours" && board.stats.length === 0 ? (
+        <p className="text-sm text-zinc-500 dark:text-zinc-400">
+          Aucun joueur n&apos;a encore joué {MIN_PARTIES} parties à {MIN_SEATS}{" "}
+          joueurs ou plus.
+        </p>
       ) : null}
       {tab === "neighbours" ? <NeighbourStats board={board} /> : null}
     </>
