@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 
 /**
@@ -26,46 +26,27 @@ export function LeaveGuard({
 }>) {
   const router = useRouter();
   const [target, setTarget] = useState<Exit | null>(null);
-  // Read by the history listener, which lives as long as the screen does.
-  const guarding = useRef(active);
-  // The spare entry is on top of the history.
-  const spare = useRef(false);
-  // The player has chosen to go: whatever the history does next is theirs.
-  const leaving = useRef(false);
-
-  guarding.current = active;
 
   useEffect(() => {
     // No address: the same page, one step deeper, for the back button to spend.
     // Laid once and left there: the hold may flicker as the phones agree on
     // it, and the history must not follow every flicker.
-    if (active && !spare.current) {
-      window.history.pushState(SPARE, "");
-      spare.current = true;
+    if (active) {
+      laySpare();
     }
   }, [active]);
 
   useEffect(() => {
-    const onPopState = () => {
-      if (leaving.current || !spare.current) {
-        return;
-      }
+    if (!active) {
+      return;
+    }
 
-      if (guarding.current) {
-        // Spent: laid again, and the player asked.
-        window.history.pushState(SPARE, "");
-        setTarget(BACK);
-      } else {
-        // The form given back meanwhile: the press goes on where it was going.
-        spare.current = false;
-        window.history.back();
-      }
+    askBack = () => setTarget(BACK);
+
+    return () => {
+      askBack = null;
     };
-
-    window.addEventListener("popstate", onPopState);
-
-    return () => window.removeEventListener("popstate", onPopState);
-  }, []);
+  }, [active]);
 
   useEffect(() => {
     if (!active) {
@@ -118,12 +99,18 @@ export function LeaveGuard({
       }
       confirmLabel="Quitter"
       onConfirm={() => {
-        leaving.current = true;
+        // The player has chosen to go: whatever the history does next is theirs.
+        sparePath = null;
+        askBack = null;
         setTarget(null);
         void onLeave().finally(() => {
-          if (target === BACK) {
+          if (target === BACK && window.history.length > 2) {
             // Back past the spare entry and this page's own.
             window.history.go(-2);
+          } else if (target === BACK) {
+            // Nothing behind this page in the tab, opened from a shared link:
+            // the parties it belongs to.
+            router.replace("/games");
           } else {
             // The link takes the spare entry's place, so back from there
             // lands on this page, once.
@@ -138,6 +125,52 @@ export function LeaveGuard({
 
 /** The spare history entry, told apart from the app's own. */
 const SPARE = { boardmateLeaveGuard: true };
+
+// The spare entry outlives the guard: the screen gives way to the recap with
+// it still on top of the history. So it is kept track of here, for the whole
+// page, by the address it was laid on.
+let sparePath: string | null = null;
+/** Set while a guard is up: asks the player before going back. */
+let askBack: (() => void) | null = null;
+let listening = false;
+
+function here(): string {
+  return window.location.pathname + window.location.search;
+}
+
+function onSpare(): boolean {
+  return window.history.state?.boardmateLeaveGuard === true;
+}
+
+/** Laid once per page: a guard shown again finds it already there. */
+function laySpare() {
+  if (!listening) {
+    window.addEventListener("popstate", onPopState);
+    listening = true;
+  }
+  if (!onSpare()) {
+    window.history.pushState(SPARE, "");
+  }
+
+  sparePath = here();
+}
+
+function onPopState() {
+  // Only a step off the spare entry, onto its page's own, is ours to handle.
+  if (sparePath === null || here() !== sparePath || onSpare()) {
+    return;
+  }
+
+  if (askBack === null) {
+    // The form given back meanwhile: the press goes on where it was going.
+    sparePath = null;
+    window.history.back();
+  } else {
+    // Spent: laid again, and the player asked.
+    window.history.pushState(SPARE, "");
+    askBack();
+  }
+}
 
 const BACK = "back";
 

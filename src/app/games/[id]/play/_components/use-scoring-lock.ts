@@ -68,7 +68,11 @@ export function useScoringLock(gameId: GameId): ScoringLockState {
       return;
     }
 
-    const timer = window.setTimeout(() => setNow(Date.now()), takeOverAt - now);
+    // `now` may be as old as the screen: the wait is measured from this moment.
+    const timer = window.setTimeout(
+      () => setNow(Date.now()),
+      Math.max(0, takeOverAt - Date.now()),
+    );
 
     return () => window.clearTimeout(timer);
   }, [takeOverAt, now]);

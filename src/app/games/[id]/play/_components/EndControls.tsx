@@ -57,7 +57,6 @@ export function EndControls(
         {...props}
         // Asked for and not given yet, or given to somebody else.
         submitBlocked={scoring.holder !== "me"}
-        notice={taken ? OTHER_COUNTING : null}
         closed={props.disabled || taken}
       />
       {taken ? <ScoringTaken flow={props.flow} /> : null}
@@ -72,7 +71,6 @@ function EndControl({
   stageScores,
   disabled,
   submitBlocked,
-  notice,
   closed,
 }: Readonly<{
   game: PopulatedGame;
@@ -91,8 +89,6 @@ function EndControl({
   disabled: boolean;
   /** The form's last button is greyed out: this phone is not counting. */
   submitBlocked: boolean;
-  /** Why, when another phone is the one counting. */
-  notice: string | null;
   /** The closed button is greyed out: busy, or another phone is counting. */
   closed: boolean;
 }>) {
@@ -129,7 +125,6 @@ function EndControl({
             onCancel={() => flow.setEntryOpen(false)}
             disabled={disabled}
             submitBlocked={submitBlocked}
-            notice={notice}
           />
         ) : null}
       </>
@@ -163,7 +158,6 @@ function EndControl({
             onCancel={() => flow.setEntryOpen(false)}
             disabled={disabled}
             submitBlocked={submitBlocked}
-            notice={notice}
           />
         ) : null}
       </>

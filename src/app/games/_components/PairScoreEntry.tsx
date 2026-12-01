@@ -19,18 +19,12 @@ export function PairScoreEntry({
   onSubmit,
   onCancel,
   disabled,
-  notice = null,
   submitBlocked = false,
 }: Readonly<{
   seats: Seat[];
   onSubmit: (piles: Record<string, number>) => void;
   onCancel: () => void;
   disabled: boolean;
-  /**
-   * Why the sheet cannot be handed in from this phone (another one is counting
-   * the points): the form stays usable, only its last button is greyed out.
-   */
-  notice?: string | null;
   /** Greys out the last button alone, the reason shown or still on its way. */
   submitBlocked?: boolean;
 }>) {
@@ -72,11 +66,6 @@ export function PairScoreEntry({
         >
           Total final
         </button>
-        {notice === null ? null : (
-          <p className="mt-2 text-center text-xs text-amber-600 dark:text-amber-400">
-            {notice}
-          </p>
-        )}
 
         {remaining === 0 ? null : (
           <p className="mt-2 text-center text-xs text-zinc-500 dark:text-zinc-400">

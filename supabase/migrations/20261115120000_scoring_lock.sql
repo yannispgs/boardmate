@@ -12,8 +12,8 @@
 -- it. Ten minutes after it was taken, any other phone may take it over, on
 -- purpose — that is the one way round a holder who has gone.
 alter table public.games
-  add column scoring_lock      uuid,
-  add column scoring_locked_at timestamptz;
+  add column if not exists scoring_lock      uuid,
+  add column if not exists scoring_locked_at timestamptz;
 
 comment on column public.games.scoring_lock is
   'The device counting the points of this party, while it does.';
@@ -28,7 +28,7 @@ comment on column public.games.scoring_locked_at is
 --
 -- `security invoker`, as every game write: the caller's RLS decides, exactly as
 -- a direct UPDATE would, so a finished game cannot be locked by anybody.
-create function public.claim_scoring(
+create or replace function public.claim_scoring(
   p_game      uuid,
   p_device    uuid,
   p_take_over boolean default false
@@ -64,7 +64,7 @@ $$;
 
 -- Gives the hold back. Only its holder can: a phone that lost it in a take-over
 -- leaving the page must not free the form under the phone that took it.
-create function public.release_scoring(p_game uuid, p_device uuid)
+create or replace function public.release_scoring(p_game uuid, p_device uuid)
   returns void
   language sql
   security invoker
@@ -100,7 +100,7 @@ $$;
 -- Refusals carry their own SQLSTATE so the app can tell them apart:
 --   BMEND — the party is already over (or not visible to the caller);
 --   BMLCK — another phone holds the score form.
-create function public.end_game(
+create or replace function public.end_game(
   p_game         uuid,
   p_device       uuid,
   p_winners      uuid[],

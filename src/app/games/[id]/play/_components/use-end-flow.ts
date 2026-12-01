@@ -21,6 +21,10 @@ import { type ScoringLockState, useScoringLock } from "./use-scoring-lock";
 
 const END_FAILED = "Impossible de terminer la partie.";
 
+/** The other phone took the form back, or the server's clock is not there yet. */
+const TAKE_OVER_REFUSED =
+  "Impossible de reprendre la main pour l'instant. Réessaie dans une minute.";
+
 /**
  * How an end-of-game write went. « Already ended » is deliberately not a
  * failure: nothing was written because there was nothing left to write, and
@@ -276,6 +280,8 @@ export function useEndFlow(
       await play.report(END_FAILED, async () => {
         if (await scoring.claim({ takeOver: true })) {
           setEntryOpen(true);
+        } else {
+          play.setError(TAKE_OVER_REFUSED);
         }
       });
     },
