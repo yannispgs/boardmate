@@ -26,7 +26,10 @@ describe("sharedExtreme", () => {
         [score(A, 1, -5), score(B, 1, -15), score(C, 2, 10)],
         lowest,
       ),
-    ).toEqual({ points: -15, who: [{ name: "Bob", stages: [1] }] });
+    ).toEqual({
+      points: -15,
+      who: [{ playerId: B, name: "Bob", stages: [1] }],
+    });
   });
 
   it("names every player who tied for it, in seat order", () => {
@@ -39,8 +42,8 @@ describe("sharedExtreme", () => {
     ).toEqual({
       points: -5,
       who: [
-        { name: "Ann", stages: [3] },
-        { name: "Bob", stages: [2, 4] },
+        { playerId: A, name: "Ann", stages: [3] },
+        { playerId: B, name: "Bob", stages: [2, 4] },
       ],
     });
   });
@@ -70,8 +73,8 @@ describe("sharedExtreme", () => {
     ).toEqual({
       points: -5,
       who: [
-        { name: "Bob", stages: [2] },
-        { name: "?", stages: [1] },
+        { playerId: B, name: "Bob", stages: [2] },
+        { playerId: "z", name: "?", stages: [1] },
       ],
     });
   });
@@ -81,8 +84,8 @@ describe("commonStage", () => {
   it("is the manche everybody took the mark on", () => {
     expect(
       commonStage([
-        { name: "Ann", stages: [4] },
-        { name: "Bob", stages: [4] },
+        { playerId: A, name: "Ann", stages: [4] },
+        { playerId: B, name: "Bob", stages: [4] },
       ]),
     ).toBe(4);
   });
@@ -90,10 +93,12 @@ describe("commonStage", () => {
   it("is null when the mark was taken on several manches", () => {
     expect(
       commonStage([
-        { name: "Ann", stages: [3] },
-        { name: "Bob", stages: [4] },
+        { playerId: A, name: "Ann", stages: [3] },
+        { playerId: B, name: "Bob", stages: [4] },
       ]),
     ).toBeNull();
-    expect(commonStage([{ name: "Ann", stages: [2, 4] }])).toBeNull();
+    expect(
+      commonStage([{ playerId: A, name: "Ann", stages: [2, 4] }]),
+    ).toBeNull();
   });
 });

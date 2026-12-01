@@ -123,7 +123,7 @@ describe("computeTallyStats", () => {
 
     expect(stats.worstStage).toEqual({
       points: 9,
-      who: [{ name: "Chloé", stages: [3] }],
+      who: [{ playerId: C, name: "Chloé", stages: [3] }],
     });
   });
 

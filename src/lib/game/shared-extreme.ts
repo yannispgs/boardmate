@@ -14,6 +14,7 @@ import type { PlayerId, StageScore } from "@/lib/domain";
 
 /** One player who took the mark, and the manches they took it on. */
 export interface ExtremeTaker {
+  playerId: PlayerId;
   name: string;
   /** In play order. */
   stages: number[];
@@ -65,6 +66,7 @@ export function sharedExtreme(
     who: [...stagesOf]
       .sort(([a], [b]) => seat(a) - seat(b))
       .map(([id, stages]) => ({
+        playerId: id,
         name: players.find(p => p.playerId === id)?.name ?? "?",
         stages: stages.toSorted((a, b) => a - b),
       })),

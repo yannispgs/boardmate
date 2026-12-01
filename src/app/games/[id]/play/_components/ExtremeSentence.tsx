@@ -53,7 +53,7 @@ export function ExtremeSentence({
   return (
     <>
       {who.map((taker, i) => (
-        <Fragment key={taker.name}>
+        <Fragment key={taker.playerId}>
           {joint(i, who.length)}
           <span className="font-semibold">{taker.name}</span>
           {stage === null ? ` (${ownStages(unit, taker.stages)})` : ""}

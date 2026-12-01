@@ -168,7 +168,7 @@ describe("betHighlights", () => {
         2,
       ),
     ).toEqual({
-      drop: { points: -15, who: [{ name: "Bob", stages: [1] }] },
+      drop: { points: -15, who: [{ playerId: B, name: "Bob", stages: [1] }] },
       perfect: ["Ann"],
     });
   });
