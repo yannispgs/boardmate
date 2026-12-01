@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import type { GameStatsRecord, PlayerId } from "@/lib/domain";
 import {
   computeNeighbourStats,
+  type Duo,
+  duoFlag,
   MIN_PARTIES,
   MIN_PARTNER_ENCOUNTERS,
   MIN_SEATS,
@@ -377,5 +379,42 @@ describe("computeNeighbourStats — the duos", () => {
 describe("MIN_SEATS", () => {
   it("is the smallest circle where a neighbour isn't the whole table", () => {
     expect(MIN_SEATS).toBe(4);
+  });
+});
+
+describe("duoFlag", () => {
+  const duosOf = (...piles: (number | null)[]): Duo[] =>
+    piles.map((sharedPile, i) => ({
+      players: [
+        { playerId: `a${i}` as PlayerId, name: `A${i}` },
+        { playerId: `b${i}` as PlayerId, name: `B${i}` },
+      ],
+      parties: 4,
+      sharedPile,
+    }));
+  const flags = (duos: Duo[]) => duos.map((_, i) => duoFlag(duos, i));
+
+  it("flags the best and the worst pair", () => {
+    expect(flags(duosOf(7, 5, 4))).toEqual(["🥇", null, "🪨"]);
+  });
+
+  it("flags nothing with a single pair", () => {
+    expect(flags(duosOf(7))).toEqual([null]);
+  });
+
+  it("flags nobody on a tie", () => {
+    expect(flags(duosOf(6, 6))).toEqual([null, null]);
+    expect(flags(duosOf(7, 7, 5, 4, 4))).toEqual([
+      null,
+      null,
+      null,
+      null,
+      null,
+    ]);
+  });
+
+  it("never sinks a pair whose pile wasn't noted", () => {
+    expect(flags(duosOf(7, 5, null))).toEqual(["🥇", "🪨", null]);
+    expect(flags(duosOf(7, null))).toEqual([null, null]);
   });
 });

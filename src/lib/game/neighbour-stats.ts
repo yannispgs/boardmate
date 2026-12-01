@@ -420,3 +420,30 @@ function partnersOf(tally: Tally): NeighbourPartner[] {
 function byPositionDesc(a: NeighbourStat, b: NeighbourStat): number {
   return (b.neighbourPosition ?? -1) - (a.neighbourPosition ?? -1);
 }
+
+/**
+ * 🥇 on the best of the ranked `duos`, 🪨 on the worst — only among pairs whose
+ * pile was noted, once there are two of those, and never on a pile another
+ * pair shares: a tie has no best.
+ */
+export function duoFlag(
+  duos: readonly Duo[],
+  index: number,
+): "🥇" | "🪨" | null {
+  const piles = duos.flatMap(d =>
+    d.sharedPile === null ? [] : [d.sharedPile],
+  );
+  const pile = duos[index]?.sharedPile ?? null;
+
+  if (piles.length < 2 || pile === null) {
+    return null;
+  }
+  if (piles.filter(p => p === pile).length > 1) {
+    return null;
+  }
+  if (pile === piles[0]) {
+    return "🥇";
+  }
+
+  return pile === piles.at(-1) ? "🪨" : null;
+}

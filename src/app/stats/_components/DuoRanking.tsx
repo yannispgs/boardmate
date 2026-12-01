@@ -1,6 +1,7 @@
 import { InfoTip } from "@/components/InfoTip";
 import {
   type Duo,
+  duoFlag,
   MIN_PARTNER_ENCOUNTERS,
   MIN_SEATS,
 } from "@/lib/game/neighbour-stats";
@@ -58,13 +59,13 @@ export function DuoRanking({
           côte, à {MIN_SEATS} joueurs ou plus.
         </p>
       ) : (
-        <ol className="flex flex-col gap-2">
+        <ol aria-label="Classement des duos" className="flex flex-col gap-2">
           {duos.map((duo, i) => (
             <DuoRow
               key={duo.players.map(p => p.playerId).join("|")}
               duo={duo}
               top={top}
-              flag={flagOf(i, duos.length)}
+              flag={duoFlag(duos, i)}
             />
           ))}
         </ol>
@@ -85,18 +86,6 @@ export function DuoRanking({
       ) : null}
     </StatsSection>
   );
-}
-
-/** 🥇 on the best pair, 🪨 on the worst — once there are two to tell apart. */
-function flagOf(index: number, count: number): string | null {
-  if (count < 2) {
-    return null;
-  }
-  if (index === 0) {
-    return "🥇";
-  }
-
-  return index === count - 1 ? "🪨" : null;
 }
 
 function DuoRow({

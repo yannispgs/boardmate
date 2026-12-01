@@ -101,7 +101,9 @@ test("shows what each neighbour is worth on a pair-scored game", async ({
     // pairs the newcomer sat in once left unranked.
     await page.getByRole("button", { name: "Duos", exact: true }).click();
 
-    const duos = page.getByRole("listitem");
+    const duos = page
+      .getByRole("list", { name: "Classement des duos" })
+      .getByRole("listitem");
     const duo = (a: string, b: string) =>
       duos.filter({ hasText: a }).filter({ hasText: b });
 
