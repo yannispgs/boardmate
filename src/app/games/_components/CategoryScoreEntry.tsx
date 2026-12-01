@@ -27,6 +27,7 @@ export function CategoryScoreEntry({
   onSubmit,
   onCancel,
   disabled,
+  submitBlocked = false,
 }: Readonly<{
   players: { id: PlayerId; name: string }[];
   sheet: ScoreSheetItem[];
@@ -47,6 +48,8 @@ export function CategoryScoreEntry({
   onSubmit: (values: Record<string, Record<string, number>>) => void;
   onCancel: () => void;
   disabled: boolean;
+  /** Greys out the last button alone, the reason shown or still on its way. */
+  submitBlocked?: boolean;
 }>) {
   const [raw, setRaw] = useState<CategoryRaw>(() => initial ?? {});
 
@@ -84,7 +87,7 @@ export function CategoryScoreEntry({
       <div className="border-t border-black/10 p-4 dark:border-white/10">
         <button
           type="button"
-          disabled={disabled || !complete}
+          disabled={disabled || submitBlocked || !complete}
           onClick={() => onSubmit(gridValues(players, sheet, raw))}
           className="w-full rounded-lg bg-indigo-600 px-4 py-2.5 font-semibold text-white transition hover:bg-indigo-500 disabled:opacity-60"
         >
