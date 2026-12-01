@@ -185,7 +185,6 @@ export function betStats(
   };
 }
 
-/** The worst donne of a party: who took it, when, and what it cost. */
 /**
  * What stands out of one party played on bets: its biggest drop — the most a
  * single missed bet cost anyone, and everyone it cost that much; null when no

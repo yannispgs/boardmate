@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import type { PlayerId, StageScore } from "@/lib/domain";
 
-import { commonStage, sharedExtreme } from "./shared-extreme";
+import {
+  commonStage,
+  extremeWording,
+  type SharedExtreme,
+  sharedExtreme,
+} from "./shared-extreme";
 
 const [A, B, C, D] = ["a", "b", "c", "d"] as PlayerId[];
 const PLAYERS = [
@@ -100,5 +105,68 @@ describe("commonStage", () => {
     expect(
       commonStage([{ playerId: A, name: "Ann", stages: [2, 4] }]),
     ).toBeNull();
+  });
+});
+
+describe("extremeWording", () => {
+  const VERB = ["a perdu", "ont perdu"] as const;
+  const sentence = (who: SharedExtreme["who"]) => {
+    const { names, said, where } = extremeWording(
+      { points: 5, who },
+      "donne",
+      VERB,
+    );
+
+    return `${names.map(n => n.lead + n.name + n.note).join("")} ${said}${where}`;
+  };
+
+  it("names a lone taker with their manche", () => {
+    expect(sentence([{ playerId: A, name: "Ann", stages: [3] }])).toBe(
+      "Ann a perdu à la donne 3",
+    );
+  });
+
+  it("joins two takers of one manche with « et »", () => {
+    expect(
+      sentence([
+        { playerId: A, name: "Ann", stages: [4] },
+        { playerId: B, name: "Bob", stages: [4] },
+      ]),
+    ).toBe("Ann et Bob ont perdu à la donne 4");
+  });
+
+  it("puts commas before the last « et » with three takers", () => {
+    expect(
+      sentence([
+        { playerId: A, name: "Ann", stages: [2] },
+        { playerId: B, name: "Bob", stages: [2] },
+        { playerId: C, name: "Cléo", stages: [2] },
+      ]),
+    ).toBe("Ann, Bob et Cléo ont perdu à la donne 2");
+  });
+
+  it("gives each taker their own manches when they differ", () => {
+    expect(
+      sentence([
+        { playerId: A, name: "Ann", stages: [2, 4] },
+        { playerId: B, name: "Bob", stages: [3] },
+      ]),
+    ).toBe("Ann (donnes 2 et 4) et Bob (donne 3) ont perdu");
+  });
+
+  it("keeps the ids, so two « ? » stay apart", () => {
+    const { names } = extremeWording(
+      {
+        points: 5,
+        who: [
+          { playerId: A, name: "?", stages: [1] },
+          { playerId: B, name: "?", stages: [1] },
+        ],
+      },
+      "donne",
+      VERB,
+    );
+
+    expect(names.map(n => n.playerId)).toEqual([A, B]);
   });
 });

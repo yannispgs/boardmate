@@ -1,29 +1,6 @@
 import { Fragment } from "react";
 
-import { commonStage, type SharedExtreme } from "@/lib/game/shared-extreme";
-
-/** « 3 », « 3 et 5 », « 2, 3 et 5 ». */
-function listed(items: readonly string[]): string {
-  return items.length < 2
-    ? items.join("")
-    : `${items.slice(0, -1).join(", ")} et ${items.at(-1)}`;
-}
-
-/** « donne 3 », « donnes 2 et 4 ». */
-function ownStages(unit: string, stages: readonly number[]): string {
-  const noun = stages.length > 1 ? `${unit}s` : unit;
-
-  return `${noun} ${listed(stages.map(String))}`;
-}
-
-/** What goes before the `i`-th of `count` names: nothing, a comma, or « et ». */
-function joint(i: number, count: number): string {
-  if (i === 0) {
-    return "";
-  }
-
-  return i === count - 1 ? " et " : ", ";
-}
+import { extremeWording, type SharedExtreme } from "@/lib/game/shared-extreme";
 
 /**
  * Who took a party's extreme, and where: « Lulu et Édouard ont perdu 5 points
@@ -47,20 +24,19 @@ export function ExtremeSentence({
   /** What it was, said after the dash (« la plus grosse chute de la partie »). */
   tail: string;
 }>) {
-  const { who } = extreme;
-  const stage = commonStage(who);
+  const { names, said, where } = extremeWording(extreme, unit, verb);
 
   return (
     <>
-      {who.map((taker, i) => (
+      {names.map(taker => (
         <Fragment key={taker.playerId}>
-          {joint(i, who.length)}
+          {taker.lead}
           <span className="font-semibold">{taker.name}</span>
-          {stage === null ? ` (${ownStages(unit, taker.stages)})` : ""}
+          {taker.note}
         </Fragment>
       ))}{" "}
-      {verb[who.length > 1 ? 1 : 0]} {amount}
-      {stage === null ? "" : ` à la ${unit} ${stage}`} — {tail}.
+      {said} {amount}
+      {where} — {tail}.
     </>
   );
 }

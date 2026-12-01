@@ -82,3 +82,61 @@ export function commonStage(who: readonly ExtremeTaker[]): number | null {
 
   return stages.size === 1 ? [...stages][0] : null;
 }
+
+/** « 3 », « 3 et 5 », « 2, 3 et 5 ». */
+function listed(items: readonly string[]): string {
+  return items.length < 2
+    ? items.join("")
+    : `${items.slice(0, -1).join(", ")} et ${items.at(-1)}`;
+}
+
+/** « donne 3 », « donnes 2 et 4 ». */
+function ownStages(unit: string, stages: readonly number[]): string {
+  const noun = stages.length > 1 ? `${unit}s` : unit;
+
+  return `${noun} ${listed(stages.map(String))}`;
+}
+
+/** What goes before the `i`-th of `count` names: nothing, a comma, or « et ». */
+function joint(i: number, count: number): string {
+  if (i === 0) {
+    return "";
+  }
+
+  return i === count - 1 ? " et " : ", ";
+}
+
+/** One taker's name in the sentence, with what goes before and after it. */
+export interface ExtremeName {
+  playerId: PlayerId;
+  /** Nothing, a comma, or « et ». */
+  lead: string;
+  name: string;
+  /** Their own manches, « (donne 3) », when the takers don't share one. */
+  note: string;
+}
+
+/**
+ * The words around a party's extreme: « Lulu et Édouard ont perdu … à la
+ * donne 4 » when the takers share a manche, « Marine (donne 3) et Lulu
+ * (donne 4) ont perdu … » otherwise. `unit` is what a manche is called, lower
+ * case; `verb` the verb for one taker, then for several.
+ */
+export function extremeWording(
+  { who }: SharedExtreme,
+  unit: string,
+  verb: readonly [string, string],
+): { names: ExtremeName[]; said: string; where: string } {
+  const stage = commonStage(who);
+
+  return {
+    names: who.map((taker, i) => ({
+      playerId: taker.playerId,
+      lead: joint(i, who.length),
+      name: taker.name,
+      note: stage === null ? ` (${ownStages(unit, taker.stages)})` : "",
+    })),
+    said: verb[who.length > 1 ? 1 : 0],
+    where: stage === null ? "" : ` à la ${unit} ${stage}`,
+  };
+}
