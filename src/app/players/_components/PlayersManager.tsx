@@ -12,8 +12,12 @@ import type { Player } from "@/lib/domain";
 import { searchByName } from "@/lib/game/player-search";
 import { useMyPermissions } from "@/lib/hooks/use-my-permissions";
 import { usePlayers } from "@/lib/hooks/use-players";
-import { PlayerInUseError } from "@/lib/repositories/errors";
+import {
+  DuplicateNameError,
+  PlayerInUseError,
+} from "@/lib/repositories/errors";
 import { PlayerCardList } from "./PlayerCardList";
+import { nameTaken } from "./player-name";
 import { useNewPlayer } from "./use-new-player";
 
 /**
@@ -37,8 +41,15 @@ function emptyMessage(
 }
 
 export function PlayersManager() {
-  const { players, loading, error, addPlayer, setActive, removePlayer } =
-    usePlayers();
+  const {
+    players,
+    loading,
+    error,
+    addPlayer,
+    setActive,
+    rename,
+    removePlayer,
+  } = usePlayers();
   const [actionError, setActionError] = useState<string | null>(null);
   // Deactivating and reactivating are two separate rights, so the two lists do
   // not necessarily carry the same button — the seeded « Joueur » role holds
@@ -94,6 +105,35 @@ export function PlayersManager() {
     });
   }
 
+  /** What is wrong with the new name, or null once it is saved (or unchanged). */
+  async function renamePlayer(
+    player: Player,
+    name: string,
+  ): Promise<string | null> {
+    const trimmed = name.trim();
+
+    if (trimmed === player.name) {
+      return null;
+    }
+
+    if (nameTaken(players, trimmed, player.id)) {
+      return "Ce nom est déjà pris.";
+    }
+
+    try {
+      await rename(player.id, trimmed);
+
+      return null;
+    } catch (e) {
+      // Someone else took the name between the check and the save.
+      return e instanceof DuplicateNameError
+        ? "Ce nom est déjà pris."
+        : "Renommage impossible. Réessaie.";
+    }
+  }
+
+  const onRename = can("players.update") ? renamePlayer : undefined;
+
   function handleDelete(player: Player) {
     requestConfirm({
       message: `Supprimer « ${player.name} » ? Cette action est définitive.`,
@@ -145,6 +185,7 @@ export function PlayersManager() {
             }
             actionLabel="Désactiver"
             onDelete={can("players.delete") ? handleDelete : undefined}
+            onRename={onRename}
           />
 
           {inactive.length > 0 ? (
@@ -156,6 +197,7 @@ export function PlayersManager() {
               }
               actionLabel="Réactiver"
               onDelete={can("players.delete") ? handleDelete : undefined}
+              onRename={onRename}
               dimmed
               collapsible
             />

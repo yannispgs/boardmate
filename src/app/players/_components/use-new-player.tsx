@@ -6,8 +6,7 @@ import type { ConfirmRequest } from "@/components/ConfirmDialog";
 import type { NewPlayer, Player } from "@/lib/domain";
 import { DuplicateNameError } from "@/lib/repositories/errors";
 import { NewPlayerForm } from "./NewPlayerForm";
-
-const normalize = (s: string) => s.trim().toLowerCase();
+import { nameTaken } from "./player-name";
 
 /**
  * Adding a player, from the button that offers it to the row that appears: owns
@@ -67,7 +66,7 @@ export function useNewPlayer({
     }
 
     // Reject a duplicate name up front (case/space-insensitive).
-    if (players.some(p => normalize(p.name) === normalize(trimmed))) {
+    if (nameTaken(players, trimmed)) {
       setNameError("Ce nom est déjà pris.");
 
       return;
