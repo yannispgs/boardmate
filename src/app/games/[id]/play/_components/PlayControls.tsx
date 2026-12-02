@@ -5,6 +5,7 @@ import { needsPhaseButton, nextPhase } from "@/lib/game/phase";
 import type { ScoreDirection } from "@/lib/game/scoring";
 import { stageGoalLabel, stageScores } from "@/lib/game/stage";
 import { namedPlayers } from "./named-players";
+import { PastGoalCorrection } from "./PastGoalCorrection";
 import { PhaseControls } from "./PhaseControls";
 import { StageBoard } from "./StageBoard";
 import type { EndOutcomeRequest } from "./stage-tallies";
@@ -143,19 +144,28 @@ export function PlayControls({
   }
 
   return (
-    <TurnControls
-      atFinalTurn={atFinalTurn}
-      atStageEnd={atStageEnd}
-      goalScores={stageScores(game.stages[game.stage - 1], catalogue)}
-      stage={game.stage}
-      stageLabel={stageLabel}
-      goalLabel={stageGoalLabel(game.stages[game.stage - 1], catalogue)}
-      players={namedPlayers(game)}
-      entered={goals.entered(game.stage)}
-      disabled={busy || goals.busy}
-      onNext={onNext}
-      onPass={generations ? onPass : null}
-      onScoreGoal={points => goals.save(game.stage, points)}
-    />
+    <>
+      <TurnControls
+        atFinalTurn={atFinalTurn}
+        atStageEnd={atStageEnd}
+        goalScores={stageScores(game.stages[game.stage - 1], catalogue)}
+        stage={game.stage}
+        stageLabel={stageLabel}
+        goalLabel={stageGoalLabel(game.stages[game.stage - 1], catalogue)}
+        players={namedPlayers(game)}
+        entered={goals.entered(game.stage)}
+        disabled={busy || goals.busy}
+        onNext={onNext}
+        onPass={generations ? onPass : null}
+        onScoreGoal={points => goals.save(game.stage, points)}
+      />
+      <PastGoalCorrection
+        game={game}
+        goals={goals}
+        stageLabel={stageLabel}
+        catalogue={catalogue}
+        disabled={busy || goals.busy}
+      />
+    </>
   );
 }

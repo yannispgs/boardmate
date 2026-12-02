@@ -81,6 +81,32 @@ test("scores each manche's goal and carries the total to the sheet", async ({
       })
       .toHaveLength(4);
 
+    // The first manche was miscounted: the first seat really took 6, not 4.
+    // The sheet only reads the goals back, so the manche itself is reopened —
+    // the last one is there too, since it is noticed on the sheet, after.
+    await page.getByText("Corriger une manche").click();
+    await expect(page.getByRole("button", { name: /^Manche 2/ })).toBeVisible();
+    await page.getByRole("button", { name: /^Manche 1/ }).click();
+
+    const fix = page.getByRole("dialog", { name: "Points de la manche 1" });
+
+    await expect(fix.getByText("Objectif : Œufs dans Mer")).toBeVisible();
+    await stagePoints(fix, names[0]).fill("6");
+    await fix.getByRole("button", { name: "Enregistrer" }).click();
+
+    await expect
+      .poll(async () => {
+        const { data } = await admin
+          .from("game_stage_scores")
+          .select("points")
+          .eq("game_id", gameId)
+          .eq("stage", 1)
+          .order("points");
+
+        return (data ?? []).map(row => row.points);
+      })
+      .toEqual([2, 6]);
+
     // The sheet already knows what the manches paid — added up, and not asked
     // for a second time. Nectar is there too, because Océanie is on the table.
     await page.getByRole("button", { name: "Compter les points" }).click();
@@ -88,7 +114,7 @@ test("scores each manche's goal and carries the total to the sheet", async ({
     const sheet = page.getByRole("dialog", { name: "Comptage des points" });
     const total = sheet.getByLabel(`Objectifs de manche — ${names[0]}`);
 
-    await expect(total).toHaveValue("7");
+    await expect(total).toHaveValue("9");
     await expect(total).toHaveAttribute("readonly", "");
     await expect(
       sheet.getByLabel(`Objectifs de manche — ${names[1]}`),
