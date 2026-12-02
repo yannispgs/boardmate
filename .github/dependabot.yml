@@ -14,6 +14,8 @@ updates:
     cooldown:
       default-days: 7
     open-pull-requests-limit: 5
+    # Dependency bumps are configuration changes: the label asks for a read.
+    labels: ["configuration"]
     commit-message:
       # chore(deps) cuts no release on its own (release-please).
       prefix: chore
@@ -37,6 +39,7 @@ updates:
       timezone: Europe/Paris
     cooldown:
       default-days: 7
+    labels: ["configuration"]
     commit-message:
       prefix: chore
       include: scope
