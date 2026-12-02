@@ -26,8 +26,11 @@ const PLAYER_COL = "4.25rem";
 
 // A line the game filled in itself: flat, so the eye reads it as a result
 // already settled rather than a cell somebody forgot.
+// The dark variants are spelled out: the input's own `dark:border-white/15`
+// would otherwise win, so in dark mode the cell looked typeable — and lost its
+// frame the moment it was tapped.
 const readOnlyClass =
-  "border-transparent bg-black/5 font-semibold focus:border-transparent dark:bg-white/10";
+  "border-transparent bg-black/5 font-semibold focus:border-transparent dark:border-transparent dark:bg-white/10 dark:focus:border-transparent";
 
 /** Per-player raw text entered per category key. */
 export type CategoryRaw = Record<string, Record<string, string>>;
