@@ -29,6 +29,7 @@ export function ScoreEntrySection({
   catRaw,
   piles,
   readOnlyKeys,
+  onLockedCell,
   disabled,
   onEntryMode,
   onTotal,
@@ -44,6 +45,8 @@ export function ScoreEntrySection({
   piles: Record<string, number>;
   /** Sheet lines shown but not typed — summed from somewhere else. */
   readOnlyKeys?: readonly string[];
+  /** A read-only cell was tapped. */
+  onLockedCell?: () => void;
   disabled: boolean;
   onEntryMode: (mode: EntryMode) => void;
   onTotal: (id: PlayerId, text: string) => void;
@@ -71,6 +74,7 @@ export function ScoreEntrySection({
         catRaw={catRaw}
         piles={piles}
         readOnlyKeys={readOnlyKeys}
+        onLockedCell={onLockedCell}
         allowNegative={scoring.allowNegative ?? false}
         grid={scoring.grid}
         disabled={disabled}
@@ -90,6 +94,7 @@ function ScoreFields({
   catRaw,
   piles,
   readOnlyKeys,
+  onLockedCell,
   allowNegative,
   grid,
   disabled,
@@ -103,6 +108,7 @@ function ScoreFields({
   catRaw: CategoryRaw;
   piles: Record<string, number>;
   readOnlyKeys?: readonly string[];
+  onLockedCell?: () => void;
   allowNegative: boolean;
   /** The sheet laid out as the cards lie, when the game counts it that way. */
   grid: ScoringSpec["grid"];
@@ -122,6 +128,7 @@ function ScoreFields({
           grid={grid}
           raw={catRaw}
           readOnlyKeys={readOnlyKeys}
+          onLockedCell={onLockedCell}
           disabled={disabled}
           onCell={onCell}
         />

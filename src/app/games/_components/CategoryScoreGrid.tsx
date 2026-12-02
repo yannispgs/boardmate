@@ -99,6 +99,7 @@ export function CategoryScoreGrid({
   onCell,
   disabled,
   readOnlyKeys = [],
+  onLockedCell,
   grid,
 }: Readonly<{
   players: { id: PlayerId; name: string }[];
@@ -112,6 +113,11 @@ export function CategoryScoreGrid({
    * the sheet is being filled from memory, where there is nothing to derive.
    */
   readOnlyKeys?: readonly string[];
+  /**
+   * A read-only cell was tapped: the table wants to change it, so the caller
+   * points at where that line is corrected.
+   */
+  onLockedCell?: () => void;
   /**
    * The sheet laid out as the cards lie (Symbiose's mare), counted card by
    * card. Ignored once the sheet no longer fits it.
@@ -198,6 +204,7 @@ export function CategoryScoreGrid({
                     }
                     disabled={disabled}
                     readOnly={readOnlyKeys.includes(cat.key)}
+                    onLockedTap={onLockedCell}
                   />
                 ))}
               </Section>
@@ -210,6 +217,7 @@ export function CategoryScoreGrid({
                   onChange={(pid, t) => onCell(pid, item.key, t)}
                   disabled={disabled}
                   readOnly={readOnlyKeys.includes(item.key)}
+                  onLockedTap={onLockedCell}
                 />
               </Section>
             ),
@@ -279,6 +287,7 @@ function Row({
   bonus,
   disabled,
   readOnly = false,
+  onLockedTap,
 }: Readonly<{
   category: CategoryDef;
   players: { id: PlayerId; name: string }[];
@@ -288,6 +297,8 @@ function Row({
   disabled: boolean;
   /** The line was counted during the game: shown, not asked for. */
   readOnly?: boolean;
+  /** Tapped while read-only: nothing to type here, so say where instead. */
+  onLockedTap?: () => void;
 }>) {
   const { label, colors } = category;
   const icon = categoryIconOf(category);
@@ -323,6 +334,7 @@ function Row({
               onChange={e => onChange(pl.id, e.target.value)}
               disabled={disabled}
               readOnly={readOnly}
+              onClick={readOnly ? onLockedTap : undefined}
               aria-label={`${label} — ${pl.name}`}
               className={`${scoreInputClass} ${readOnly ? readOnlyClass : ""}`}
             />

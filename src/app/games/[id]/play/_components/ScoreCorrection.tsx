@@ -122,6 +122,7 @@ function CorrectionForm({
     game.stageScores,
   );
   const [editedStage, setEditedStage] = useState<number | null>(null);
+  const [pointed, setPointed] = useState(0);
   const [picked, setPicked] = useState<PlayerId[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -254,6 +255,7 @@ function CorrectionForm({
           catRaw={shownRaw}
           piles={piles}
           readOnlyKeys={lockedKeys}
+          onLockedCell={() => setPointed(n => n + 1)}
           disabled={busy}
           onEntryMode={setEntryMode}
           onTotal={(id, text) => setTotals(t => ({ ...t, [id]: text }))}
@@ -264,12 +266,20 @@ function CorrectionForm({
         />
       )}
 
+      {lockedKeys.length > 0 && recorded.length > 0 ? (
+        <p className="text-xs text-zinc-500 dark:text-zinc-400">
+          Les points d&apos;objectif se corrigent {stageLabel.toLowerCase()} par{" "}
+          {stageLabel.toLowerCase()}&nbsp;: touche celle à modifier ci-dessous.
+        </p>
+      ) : null}
+
       <PastStageCardList
         closed={recorded}
         stageLabel={stageLabel}
         players={players}
         disabled={busy}
         open
+        pointed={pointed}
         onEdit={setEditedStage}
       />
 

@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
+
 import { ChevronRightIcon } from "@/components/icons";
 import type { PlayerId } from "@/lib/domain";
 import type { ClosedStage } from "@/lib/game/stage-tally";
@@ -17,6 +19,7 @@ export function PastStageCardList({
   players,
   disabled,
   open = false,
+  pointed = 0,
   onEdit,
 }: Readonly<{
   closed: ClosedStage[];
@@ -26,14 +29,42 @@ export function PastStageCardList({
   disabled: boolean;
   /** Unfolded from the start, where correcting a manche is the whole point. */
   open?: boolean;
+  /**
+   * Bumped each time somebody taps the sheet's read-only goal line: the list
+   * unfolds, comes into view and lights up, since that line is corrected here.
+   */
+  pointed?: number;
   onEdit: (stage: number) => void;
 }>) {
+  const ref = useRef<HTMLDetailsElement>(null);
+  const [lit, setLit] = useState(false);
+
+  useEffect(() => {
+    const details = ref.current;
+
+    if (pointed === 0 || details === null) {
+      return;
+    }
+
+    details.open = true;
+    details.scrollIntoView({ behavior: "smooth", block: "center" });
+    setLit(true);
+
+    const timer = setTimeout(() => setLit(false), 1500);
+
+    return () => clearTimeout(timer);
+  }, [pointed]);
+
   if (closed.length === 0) {
     return null;
   }
 
   return (
-    <details open={open} className="group flex flex-col gap-2">
+    <details
+      ref={ref}
+      open={open}
+      className={`group flex flex-col gap-2 rounded-lg transition-shadow duration-500 ${lit ? "ring-2 ring-indigo-500 ring-offset-4 dark:ring-offset-zinc-900" : ""}`}
+    >
       <summary className="flex cursor-pointer list-none items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-zinc-400">
         <ChevronRightIcon className="h-3.5 w-3.5 transition-transform group-open:rotate-90" />
         Corriger une {stageLabel.toLowerCase()}

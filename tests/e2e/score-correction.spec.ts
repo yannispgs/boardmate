@@ -356,6 +356,16 @@ test("sums a reopened manche into the goals line of the sheet", async ({
       const [first, second] = players;
       const form = await openCorrection(page, party);
 
+      // The goals line is not typed over: tapping it says where it is
+      // corrected, and brings the manches into view.
+      await expect(
+        form.getByText("Les points d'objectif se corrigent manche par manche"),
+      ).toBeVisible();
+      await form.getByLabel(`Objectifs de manche — ${first}`).click();
+      await expect(
+        form.getByRole("button", { name: /^Manche 1/ }),
+      ).toBeInViewport();
+
       // The first seat took 1 on manche 1, not 5: goals 4, total 14 — the
       // crown goes to the second seat's 16.
       const prompt = await reopenManche(page, form, 1);

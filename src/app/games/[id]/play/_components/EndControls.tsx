@@ -46,7 +46,7 @@ export function EndControls(
     milestoneClaims: MilestoneClaim[];
     stageScores: StageScore[];
     /** Where the sheet's read-only goal line is corrected, or nothing. */
-    goalCorrection?: ReactNode;
+    goalCorrection?: (pointed: number) => ReactNode;
     disabled: boolean;
   }>,
 ) {
@@ -89,7 +89,7 @@ function EndControl({
    * entered on the very turn the game ends, with no reload in between.
    */
   stageScores: StageScore[];
-  goalCorrection?: ReactNode;
+  goalCorrection?: (pointed: number) => ReactNode;
   disabled: boolean;
   /** The form's last button is greyed out: this phone is not counting. */
   submitBlocked: boolean;
