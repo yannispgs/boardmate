@@ -73,9 +73,13 @@ test("renames a player in place, refusing a name already taken", async ({
       page.getByRole("button", { name: `Renommer ${name}` }),
     ).toBeVisible();
 
+    // The name comes selected: typing replaces it.
     await page.getByRole("button", { name: `Renommer ${name}` }).click();
-    await page.getByLabel(`Nouveau nom de ${name}`).fill(renamed);
-    await page.getByLabel(`Nouveau nom de ${name}`).press("Enter");
+    await page.keyboard.type(renamed);
+    await expect(page.getByLabel(`Nouveau nom de ${name}`)).toHaveValue(
+      renamed,
+    );
+    await page.keyboard.press("Enter");
 
     await expect(
       page.getByRole("button", { name: `Renommer ${renamed}` }),

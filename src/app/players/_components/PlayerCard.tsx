@@ -1,6 +1,7 @@
 "use client";
 
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 
 import { ErrorText } from "@/components/ErrorText";
 import {
@@ -46,6 +47,15 @@ export function PlayerCard({
   const [draft, setDraft] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const field = useRef<HTMLInputElement>(null);
+
+  // The field is drawn and focused within the tap itself: iOS opens the
+  // keyboard only for a focus the user's gesture made. The name comes
+  // selected, so typing replaces it.
+  function startEditing() {
+    flushSync(() => setDraft(player.name));
+    field.current?.select();
+  }
 
   function stopEditing() {
     setDraft(null);
@@ -76,6 +86,7 @@ export function PlayerCard({
         <form onSubmit={save} className="flex flex-col gap-2">
           <div className="flex items-center gap-2">
             <input
+              ref={field}
               value={draft}
               onChange={e => {
                 setDraft(e.target.value);
@@ -89,7 +100,6 @@ export function PlayerCard({
               aria-label={`Nouveau nom de ${player.name}`}
               aria-invalid={error ? true : undefined}
               maxLength={20}
-              autoFocus
               className={`min-w-0 flex-1 ${nameInputClass(error !== null)}`}
             />
             <button
@@ -127,7 +137,7 @@ export function PlayerCard({
       {onRename === undefined ? null : (
         <button
           type="button"
-          onClick={() => setDraft(player.name)}
+          onClick={startEditing}
           aria-label={`Renommer ${player.name}`}
           title="Renommer"
           className={iconButtonClass}

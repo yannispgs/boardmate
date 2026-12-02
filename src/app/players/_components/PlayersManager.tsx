@@ -9,6 +9,7 @@ import { StickyActionBar } from "@/components/StickyActionBar";
 import { useConfirm } from "@/components/use-confirm";
 import { useSearch } from "@/components/use-search";
 import type { Player } from "@/lib/domain";
+import { nameTaken } from "@/lib/game/player-name";
 import { searchByName } from "@/lib/game/player-search";
 import { useMyPermissions } from "@/lib/hooks/use-my-permissions";
 import { usePlayers } from "@/lib/hooks/use-players";
@@ -17,7 +18,6 @@ import {
   PlayerInUseError,
 } from "@/lib/repositories/errors";
 import { PlayerCardList } from "./PlayerCardList";
-import { nameTaken } from "./player-name";
 import { useNewPlayer } from "./use-new-player";
 
 /**
