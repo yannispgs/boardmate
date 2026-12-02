@@ -11,7 +11,11 @@ import {
   BoardgameBackLink,
   GamesBackLink,
 } from "./_components/BoardgameBackLink";
-import { BoardgameTabs } from "./_components/BoardgameTabs";
+import {
+  BoardgameTabBody,
+  BoardgameTabs,
+  BoardgameTabsProvider,
+} from "./_components/BoardgameTabs";
 
 /**
  * One game's own page. Its facets — configuration, extensions, records — used
@@ -47,32 +51,34 @@ export default async function BoardgameLayout({
     // extensions tab and needs the room for its map. The header keeps its own
     // column so the tabs stay above what they open.
     <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-6 py-10">
-      <header className="flex max-w-2xl flex-col gap-3">
-        {/* The origin travels in the query string, which a layout is never
+      <BoardgameTabsProvider>
+        <header className="flex max-w-2xl flex-col gap-3">
+          {/* The origin travels in the query string, which a layout is never
             given — so the link that reads it is a client one, and the plain way
             back stands in until it has. */}
-        <Suspense fallback={<GamesBackLink />}>
-          <BoardgameBackLink />
-        </Suspense>
+          <Suspense fallback={<GamesBackLink />}>
+            <BoardgameBackLink />
+          </Suspense>
 
-        <div className="flex items-start justify-between gap-3">
-          <h1 className="min-w-0 text-3xl font-semibold tracking-tight">
-            {boardgame.name}
-          </h1>
-          {/* A question mark and the word, not the ⓘ: that one is the mark of
+          <div className="flex items-start justify-between gap-3">
+            <h1 className="min-w-0 text-3xl font-semibold tracking-tight">
+              {boardgame.name}
+            </h1>
+            {/* A question mark and the word, not the ⓘ: that one is the mark of
               a note about the page, so it was read as a tooltip rather than as
               the door to the game's questions. Same icon as the FAQ panel
               opened in a game. */}
-          <Link href={`/faq?jeu=${id}`} className={iconLabelButtonClass}>
-            <HelpIcon />
-            FAQ
-          </Link>
-        </div>
+            <Link href={`/faq?jeu=${id}`} className={iconLabelButtonClass}>
+              <HelpIcon />
+              FAQ
+            </Link>
+          </div>
 
-        <BoardgameTabs boardgameId={id} />
-      </header>
+          <BoardgameTabs boardgameId={id} />
+        </header>
 
-      {children}
+        <BoardgameTabBody>{children}</BoardgameTabBody>
+      </BoardgameTabsProvider>
     </main>
   );
 }
