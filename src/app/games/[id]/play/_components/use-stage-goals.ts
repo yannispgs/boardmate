@@ -44,9 +44,13 @@ export function useStageGoals(game: PopulatedGame): StageGoalLog {
   async function save(stage: number, points: StageEntry[]) {
     const before = scores;
 
-    // Re-entering a manche replaces it: the same player never holds two rows.
+    // Re-entering a player's manche replaces it — the same player never holds
+    // two rows — and leaves alone whoever the entry doesn't name: a correction
+    // only sends the players it changes.
+    const named = new Set(points.map(entry => entry.playerId));
+
     setScores([
-      ...scores.filter(s => s.stage !== stage),
+      ...scores.filter(s => s.stage !== stage || !named.has(s.playerId)),
       ...points.map(entry => ({ ...entry, stage })),
     ]);
     setError(null);

@@ -36,6 +36,7 @@ import { LiveScoreSection } from "./LiveScoreSection";
 import { MilestonePanel } from "./MilestonePanel";
 import { namedPlayers } from "./named-players";
 import { PartyRank } from "./PartyRank";
+import { PastGoalCorrection } from "./PastGoalCorrection";
 import { PhaseBar } from "./PhaseBar";
 import { PlayBlock } from "./PlayBlock";
 import { PlayControls } from "./PlayControls";
@@ -475,7 +476,18 @@ export function PlayingGame({
           flow={flow}
           milestoneClaims={milestones.claims}
           stageScores={goals.scores}
-          disabled={play.busy}
+          goalCorrection={
+            <PastGoalCorrection
+              game={game}
+              goals={goals}
+              stageLabel={stageLabel}
+              catalogue={catalogue}
+              disabled={play.busy || goals.busy}
+            />
+          }
+          // A manche corrected from the sheet is still being written: ending
+          // now could book a sum the database then refuses.
+          disabled={play.busy || goals.busy}
         />
       ) : null}
 

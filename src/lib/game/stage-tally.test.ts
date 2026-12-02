@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import type { PlayerId, StageScore } from "@/lib/domain";
+import type { GameStage, PlayerId, RoundGoal, StageScore } from "@/lib/domain";
 
 import {
+  changedEntries,
   closedStages,
+  correctableGoalStages,
   stageEntryError,
   stageFinalScores,
   stageFlags,
@@ -118,6 +120,61 @@ describe("closedStages", () => {
       { stage: 1, points: { a: 0, b: 4, c: 7 } },
     ]);
     expect(closedStages(SCORES, 1)).toEqual([]);
+  });
+});
+
+describe("correctableGoalStages", () => {
+  const CATALOGUE: RoundGoal[] = [
+    { key: "totalBirds", label: "Oiseaux au total", params: [] },
+    {
+      key: "noGoal",
+      label: "Pas d'objectif",
+      params: [],
+      scores: false,
+      extraTurn: 1,
+    },
+  ];
+  const tile = (stage: number, goalKey: string): GameStage => ({
+    stage,
+    goalKey,
+    goalParams: {},
+    turns: 8,
+  });
+
+  it("includes the manche being played, once its goal is scored", () => {
+    const stages = [tile(1, "totalBirds"), tile(2, "totalBirds")];
+
+    expect(
+      correctableGoalStages(SCORES, stages, 2, CATALOGUE).map(c => c.stage),
+    ).toEqual([1, 2]);
+  });
+
+  it("leaves out a manche laid with « Pas d'objectif »", () => {
+    const stages = [tile(1, "noGoal"), tile(2, "totalBirds")];
+
+    expect(
+      correctableGoalStages(SCORES, stages, 2, CATALOGUE).map(c => c.stage),
+    ).toEqual([2]);
+  });
+});
+
+describe("changedEntries", () => {
+  it("keeps only the players whose points moved", () => {
+    expect(
+      changedEntries(
+        [
+          { playerId: A, points: 0 },
+          { playerId: B, points: 6 },
+        ],
+        { a: 0, b: 4 },
+      ),
+    ).toEqual([{ playerId: B, points: 6 }]);
+  });
+
+  it("keeps a player who had nothing entered yet", () => {
+    expect(changedEntries([{ playerId: C, points: 0 }], {})).toEqual([
+      { playerId: C, points: 0 },
+    ]);
   });
 });
 

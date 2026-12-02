@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 
 import { Modal } from "@/components/Modal";
 import { ModalHeader } from "@/components/ModalHeader";
@@ -24,6 +24,7 @@ export function CategoryScoreEntry({
   initial,
   readOnlyKeys,
   grid,
+  aside,
   onSubmit,
   onCancel,
   disabled,
@@ -43,6 +44,12 @@ export function CategoryScoreEntry({
    * they are corrected where they were entered, manche by manche.
    */
   readOnlyKeys?: readonly string[];
+  /**
+   * Shown under the grid: where the read-only lines are corrected (Wingspan's
+   * past manches), so a slip spotted on the sheet is fixed without closing it
+   * and losing what was typed.
+   */
+  aside?: ReactNode;
   /** The sheet laid out as the cards lie, when the game counts it that way. */
   grid?: ScoreGrid;
   onSubmit: (values: Record<string, Record<string, number>>) => void;
@@ -51,13 +58,16 @@ export function CategoryScoreEntry({
   /** Greys out the last button alone, the reason shown or still on its way. */
   submitBlocked?: boolean;
 }>) {
-  const [raw, setRaw] = useState<CategoryRaw>(() => initial ?? {});
+  const [typed, setTyped] = useState<CategoryRaw>(() => initial ?? {});
+  // The read-only lines are never typed here: they follow `initial`, so a
+  // manche corrected while the sheet is open shows on it at once.
+  const raw = withReadOnly(typed, initial, readOnlyKeys);
 
   const remaining = gridRemaining(players, sheet, raw, readOnlyKeys);
   const complete = remaining === 0;
 
   function setCell(playerId: PlayerId, key: string, text: string) {
-    setRaw(r => ({
+    setTyped(r => ({
       ...r,
       [playerId]: { ...r[playerId], [key]: text },
     }));
@@ -82,6 +92,7 @@ export function CategoryScoreEntry({
           readOnlyKeys={readOnlyKeys}
           grid={grid}
         />
+        {aside ? <div className="mt-4">{aside}</div> : null}
       </div>
 
       <div className="border-t border-black/10 p-4 dark:border-white/10">
@@ -101,4 +112,26 @@ export function CategoryScoreEntry({
       </div>
     </Modal>
   );
+}
+
+function withReadOnly(
+  typed: CategoryRaw,
+  initial: CategoryRaw | undefined,
+  readOnlyKeys: readonly string[] | undefined,
+): CategoryRaw {
+  if (!initial || !readOnlyKeys?.length) {
+    return typed;
+  }
+
+  const merged: CategoryRaw = { ...typed };
+
+  for (const [playerId, cells] of Object.entries(initial)) {
+    const kept = Object.fromEntries(
+      readOnlyKeys.filter(key => key in cells).map(key => [key, cells[key]]),
+    );
+
+    merged[playerId] = { ...merged[playerId], ...kept };
+  }
+
+  return merged;
 }
