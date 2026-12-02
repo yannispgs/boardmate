@@ -313,9 +313,20 @@ test("hands a mistaken turn back on a held « Tour précédent »", async ({
     await page.getByRole("button", { name: "Tour suivant →" }).click();
     await expect(current).toContainText(players[1]);
 
-    // A tap is not enough: the press has to be held, like « Passe ».
-    await back.click();
-    await expect(current).toContainText(players[1]);
+    // The turn as logged had run 20 s — set here rather than waited for.
+    const admin = adminClient();
+
+    await expect
+      .poll(async () => {
+        const { data } = await admin
+          .from("game_turns")
+          .update({ duration_s: 20 })
+          .eq("game_id", gameId)
+          .select("id");
+
+        return data?.length;
+      })
+      .toBe(1);
 
     const box = await back.boundingBox();
 
@@ -328,8 +339,13 @@ test("hands a mistaken turn back on a held « Tour précédent »", async ({
     await expect(current).toContainText(players[0]);
     await page.mouse.up();
 
-    // The turn is back with its player, and its row is gone until he is done.
+    // The turn is back with its player, and so is its time: 45 s, less the
+    // 20 it had run and the few since the press.
     await expect(back).toHaveCount(0);
+    expect(await clockSeconds(page)).toBeLessThanOrEqual(25);
+    expect(await clockSeconds(page)).toBeGreaterThan(15);
+
+    // Its row is gone until he is done.
     await expect
       .poll(async () => {
         const { count } = await adminClient()

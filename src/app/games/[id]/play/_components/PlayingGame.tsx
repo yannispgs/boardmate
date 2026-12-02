@@ -24,6 +24,7 @@ import { useOverlaysOpen } from "@/lib/hooks/use-overlays-open";
 import { useTurnTimer } from "@/lib/hooks/use-turn-timer";
 import { useWakeLock } from "@/lib/hooks/use-wake-lock";
 import { getGameRepository } from "@/lib/repositories";
+import { TurnMovedError } from "@/lib/repositories/errors";
 import type { ClosingTurn } from "@/lib/repositories/types";
 import { DimVeil } from "./DimVeil";
 import { EndControls } from "./EndControls";
@@ -263,26 +264,34 @@ export function PlayingGame({
     pickBlocked(null);
 
     await play.run("Impossible de passer au tour suivant.", async () => {
-      await repo.advanceTurn(
-        game.id,
-        elapsedS,
-        pauses.count,
-        pauses.durationS,
-        overtimeS,
-        {
-          turnMode: game.boardgame.turnMode,
-          blockedById: blocked,
-          waitedSeconds,
-          advance: stages?.advance,
-          passing,
-          // The turns running out no longer ends the generation on a game
-          // played in phases: there is still a phase after them.
-          phaseOut: phases ? phaseOut : undefined,
-          // …and the phase they were played in is banked with them, since no
-          // button will ever close it.
-          phaseKey: phase?.key,
-        },
-      );
+      try {
+        await repo.advanceTurn(
+          game.id,
+          elapsedS,
+          pauses.count,
+          pauses.durationS,
+          overtimeS,
+          {
+            turnMode: game.boardgame.turnMode,
+            blockedById: blocked,
+            waitedSeconds,
+            advance: stages?.advance,
+            passing,
+            // The turns running out no longer ends the generation on a game
+            // played in phases: there is still a phase after them.
+            phaseOut: phases ? phaseOut : undefined,
+            // …and the phase they were played in is banked with them, since no
+            // button will ever close it.
+            phaseKey: phase?.key,
+          },
+        );
+      } catch (cause) {
+        // Another phone stepped the game back meanwhile: what it shows
+        // now is the turn on, and nothing of this one was recorded.
+        if (!(cause instanceof TurnMovedError)) {
+          throw cause;
+        }
+      }
       await play.reload();
     });
   }
@@ -301,13 +310,18 @@ export function PlayingGame({
    * not brought back with it: only its active time is.
    */
   async function handleBack() {
+    // Counted up to the moment the game is back in that player's hands, not
+    // to the press: the round trip is their time too.
     const sinceS = timer.elapsedS;
+    const pressedAt = Date.now();
 
     await play.run("Impossible de revenir au tour précédent.", async () => {
       const handedBackS = await repo.undoTurn(game.id, game.turn);
 
       if (handedBackS !== null) {
-        timer.setElapsed(handedBackS + sinceS);
+        const roundTripS = (Date.now() - pressedAt) / 1000;
+
+        timer.setElapsed(handedBackS + sinceS + roundTripS);
       }
 
       await play.reload();

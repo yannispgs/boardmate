@@ -625,6 +625,58 @@ describe("games adapter — generations (Terraforming Mars)", () => {
     expect(p?.turns).toHaveLength(1);
   });
 
+  it("hands a lap-game turn back across the lap, with its round", async () => {
+    const game = await repo().create({
+      boardgameId: CATAN_ID,
+      configId: null,
+      playerIds,
+    });
+    gameIds.push(game.id);
+
+    // Three seats: the third turn closes the lap and opens round 2 on p0.
+    for (const s of [10, 20, 30]) {
+      await repo().advanceTurn(game.id, s, 0, 0, 0);
+    }
+    let p = await repo().getPopulated(game.id);
+    expect(p?.round).toBe(2);
+
+    expect(await repo().undoTurn(game.id, 4)).toBe(30);
+    p = await repo().getPopulated(game.id);
+    expect(p?.turn).toBe(3);
+    expect(p?.round).toBe(1);
+    expect(p?.currentPlayer?.id).toBe(playerIds[2]);
+  });
+
+  it("refuses a turn ended from a game stepped back meanwhile", async () => {
+    const game = await repo().create({
+      boardgameId: CATAN_ID,
+      configId: null,
+      playerIds,
+    });
+    gameIds.push(game.id);
+
+    await repo().advanceTurn(game.id, 10, 0, 0, 0);
+    await repo().advanceTurn(game.id, 10, 0, 0, 0);
+    expect(await repo().undoTurn(game.id, 3)).toBe(10);
+
+    // A phone that read turn 3 before the step back logs it under that
+    // number: refused, and the game stays on turn 2.
+    const stale = await authedClient(user.accessToken)
+      .from("game_turns")
+      .insert({
+        game_id: game.id,
+        player_id: playerIds[1],
+        round: 1,
+        turn_no: 3,
+        duration_s: 10,
+      });
+
+    expect(stale.error?.code).toBe("BMTRN");
+    const p = await repo().getPopulated(game.id);
+    expect(p?.turn).toBe(2);
+    expect(p?.turns.map(t => t.turnNo)).toEqual([1]);
+  });
+
   it("plays a generation as its phases, and rolls over on the last one", async () => {
     const game = await repo().create({
       boardgameId: marsId,
@@ -2075,7 +2127,7 @@ describe("games adapter — the score form, held by one phone", () => {
 describe("games adapter — error mapping", () => {
   const BAD_UUID = "not-a-uuid";
 
-  it("rethrows a generic error on an invalid id (getPopulated/advanceTurn/end)", async () => {
+  it("rethrows a generic error on an invalid id (getPopulated/advanceTurn/end/undoTurn)", async () => {
     // An invalid UUID is a 22P02 DB error → the generic rethrow in each method.
     await expect(repo().getPopulated(BAD_UUID as GameId)).rejects.toThrow();
 
@@ -2088,6 +2140,8 @@ describe("games adapter — error mapping", () => {
     ).rejects.toThrow();
 
     await expect(repo().endCoop(BAD_UUID as GameId, true)).rejects.toThrow();
+
+    await expect(repo().undoTurn(BAD_UUID as GameId, 1)).rejects.toThrow();
   });
 
   it("rethrows a generic error when create references a bad boardgame id", async () => {

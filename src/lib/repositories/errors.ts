@@ -60,6 +60,17 @@ export class ScoringLockedError extends Error {
   }
 }
 
+/**
+ * The game moved on another phone after this one read it — « Tour précédent »
+ * stepped it back — so the turn this phone was ending is no longer the one on.
+ */
+export class TurnMovedError extends Error {
+  constructor(message = "Le tour a changé sur un autre téléphone.") {
+    super(message);
+    this.name = "TurnMovedError";
+  }
+}
+
 /** A boardgame can't be deleted because it already has games. */
 export class BoardgameInUseError extends Error {
   constructor(message = "Ce jeu a déjà des parties enregistrées.") {

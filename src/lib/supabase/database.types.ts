@@ -1158,6 +1158,10 @@ export type Database = {
       simulated_role_ids: { Args: never; Returns: string[] }
       start_role_simulation: { Args: { p_role_ids: string[] }; Returns: string }
       stop_role_simulation: { Args: never; Returns: undefined }
+      undo_turn: {
+        Args: { p_from_turn: number; p_game: string }
+        Returns: number
+      }
     }
     Enums: {
       [_ in never]: never

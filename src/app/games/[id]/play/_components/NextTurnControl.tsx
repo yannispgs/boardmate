@@ -12,8 +12,9 @@ import { HoldButton } from "@/components/HoldButton";
  * passed and the next generation opens. Since that cannot be undone, passing
  * takes a **held** press rather than a tap — see {@link HoldButton}.
  *
- * « Tour précédent », small and leftmost, is the way back from a « Tour
- * suivant » pressed by mistake. Held too: a tap that undoes a tap would only
+ * « Tour précédent », small and under the row, is the way back from a « Tour
+ * suivant » pressed by mistake. Under it rather than beside it: three buttons
+ * abreast leave « Tour suivant » no room on a narrow phone. Held too: a tap that undoes a tap would only
  * move the mistake one button along.
  */
 export function NextTurnControl({
@@ -51,14 +52,10 @@ export function NextTurnControl({
       <HoldButton
         onHold={onBack}
         disabled={disabled}
-        className="flex-none gap-1 rounded-xl border border-zinc-300 px-2 py-2 text-zinc-600 transition hover:bg-zinc-100 disabled:opacity-60 dark:border-zinc-600 dark:text-zinc-300 dark:hover:bg-zinc-800"
+        className="gap-1.5 rounded-xl border border-zinc-300 px-3 py-1.5 text-sm text-zinc-600 transition hover:bg-zinc-100 disabled:opacity-60 dark:border-zinc-600 dark:text-zinc-300 dark:hover:bg-zinc-800"
       >
-        <span className="flex flex-col items-center text-xs leading-tight">
-          <span aria-hidden="true" className="text-base">
-            ↶
-          </span>
-          <span>Tour</span> <span>précédent</span>
-        </span>
+        <span aria-hidden="true">↶</span>
+        <span>Tour précédent</span>
       </HoldButton>
     );
 
@@ -86,34 +83,36 @@ export function NextTurnControl({
   }
 
   return (
-    // Side by side, "Passe" on the left at a third of the width: it is the way
-    // out, not the way on, and the size says so before the label does.
-    <div className="flex w-full max-w-sm items-stretch gap-3">
-      {back}
+    <div className="flex w-full max-w-sm flex-col items-center gap-3">
+      {/* Side by side, "Passe" on the left at a third of the width: it is the
+          way out, not the way on, and the size says so before the label does. */}
+      <div className="flex w-full items-stretch gap-3">
+        {onPass === null ? null : (
+          <HoldButton
+            onHold={onPass}
+            disabled={disabled}
+            className="flex-1 gap-2 rounded-xl border border-zinc-300 px-3 py-3 text-base font-semibold text-zinc-700 transition hover:bg-zinc-100 disabled:opacity-60 dark:border-zinc-600 dark:text-zinc-200 dark:hover:bg-zinc-800"
+          >
+            <span className="flex flex-col items-center leading-tight">
+              <span>Passe</span>
+              <span className="text-xs font-normal opacity-60">maintenir</span>
+            </span>
+          </HoldButton>
+        )}
 
-      {onPass === null ? null : (
-        <HoldButton
-          onHold={onPass}
-          disabled={disabled}
-          className="flex-1 gap-2 rounded-xl border border-zinc-300 px-3 py-3 text-base font-semibold text-zinc-700 transition hover:bg-zinc-100 disabled:opacity-60 dark:border-zinc-600 dark:text-zinc-200 dark:hover:bg-zinc-800"
-        >
-          <span className="flex flex-col items-center leading-tight">
-            <span>Passe</span>
-            <span className="text-xs font-normal opacity-60">maintenir</span>
-          </span>
-        </HoldButton>
-      )}
-
-      {/* Wrapped, not passed straight through: the click event would otherwise
+        {/* Wrapped, not passed straight through: the click event would otherwise
           land as the handler's first argument. */}
-      <button
-        type="button"
-        onClick={() => onNext()}
-        disabled={disabled}
-        className="flex-[2] rounded-xl bg-indigo-600 px-6 py-4 text-lg font-semibold text-white transition hover:bg-indigo-500 disabled:opacity-60"
-      >
-        {nextLabel ?? "Tour suivant →"}
-      </button>
+        <button
+          type="button"
+          onClick={() => onNext()}
+          disabled={disabled}
+          className="flex-[2] rounded-xl bg-indigo-600 px-6 py-4 text-lg font-semibold text-white transition hover:bg-indigo-500 disabled:opacity-60"
+        >
+          {nextLabel ?? "Tour suivant →"}
+        </button>
+      </div>
+
+      {back}
     </div>
   );
 }
