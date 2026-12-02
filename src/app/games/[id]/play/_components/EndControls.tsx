@@ -47,6 +47,8 @@ export function EndControls(
     stageScores: StageScore[];
     /** Where the sheet's read-only goal line is corrected, or nothing. */
     goalCorrection?: ReactNode;
+    /** The sheet's read-only goal line was tapped. */
+    onGoalLineTap?: () => void;
     disabled: boolean;
   }>,
 ) {
@@ -72,6 +74,7 @@ function EndControl({
   milestoneClaims,
   stageScores,
   goalCorrection,
+  onGoalLineTap,
   disabled,
   submitBlocked,
   closed,
@@ -90,6 +93,7 @@ function EndControl({
    */
   stageScores: StageScore[];
   goalCorrection?: ReactNode;
+  onGoalLineTap?: () => void;
   disabled: boolean;
   /** The form's last button is greyed out: this phone is not counting. */
   submitBlocked: boolean;
@@ -159,6 +163,7 @@ function EndControl({
             readOnlyKeys={derivedKeys(finalScoring.sheet, "stageGoals")}
             grid={finalScoring.grid}
             aside={goalCorrection}
+            onLockedCell={onGoalLineTap}
             onSubmit={flow.finishCategories}
             onCancel={() => flow.setEntryOpen(false)}
             disabled={disabled}
