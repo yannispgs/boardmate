@@ -63,6 +63,7 @@ export function PastStageCardList({
     <details
       ref={ref}
       open={open}
+      data-lit={lit || undefined}
       className={`group flex flex-col gap-2 rounded-lg transition-shadow duration-500 ${lit ? "ring-2 ring-indigo-500 ring-offset-4 dark:ring-offset-zinc-900" : ""}`}
     >
       <summary className="flex cursor-pointer list-none items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-zinc-400">

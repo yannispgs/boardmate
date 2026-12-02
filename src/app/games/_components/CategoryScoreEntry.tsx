@@ -25,6 +25,7 @@ export function CategoryScoreEntry({
   readOnlyKeys,
   grid,
   aside,
+  onLockedCell,
   onSubmit,
   onCancel,
   disabled,
@@ -49,7 +50,9 @@ export function CategoryScoreEntry({
    * past manches), so a slip spotted on the sheet is fixed without closing it
    * and losing what was typed.
    */
-  aside?: (pointed: number) => ReactNode;
+  aside?: ReactNode;
+  /** A read-only cell was tapped: the aside should show where it is fixed. */
+  onLockedCell?: () => void;
   /** The sheet laid out as the cards lie, when the game counts it that way. */
   grid?: ScoreGrid;
   onSubmit: (values: Record<string, Record<string, number>>) => void;
@@ -59,9 +62,6 @@ export function CategoryScoreEntry({
   submitBlocked?: boolean;
 }>) {
   const [typed, setTyped] = useState<CategoryRaw>(() => initial ?? {});
-  // Taps on a read-only line, handed to the aside so it can show where that
-  // line is corrected.
-  const [pointed, setPointed] = useState(0);
   // The read-only lines are never typed here: they follow `initial`, so a
   // manche corrected while the sheet is open shows on it at once.
   const raw = withReadOnly(typed, initial, readOnlyKeys);
@@ -93,10 +93,10 @@ export function CategoryScoreEntry({
           onCell={setCell}
           disabled={disabled}
           readOnlyKeys={readOnlyKeys}
-          onLockedCell={aside ? () => setPointed(n => n + 1) : undefined}
+          onLockedCell={onLockedCell}
           grid={grid}
         />
-        {aside ? <div className="mt-4">{aside(pointed)}</div> : null}
+        {aside ? <div className="mt-4">{aside}</div> : null}
       </div>
 
       <div className="border-t border-black/10 p-4 dark:border-white/10">
