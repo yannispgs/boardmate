@@ -485,7 +485,9 @@ export function PlayingGame({
               disabled={play.busy || goals.busy}
             />
           }
-          disabled={play.busy}
+          // A manche corrected from the sheet is still being written: ending
+          // now could book a sum the database then refuses.
+          disabled={play.busy || goals.busy}
         />
       ) : null}
 
