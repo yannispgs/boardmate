@@ -19,11 +19,14 @@ export function PairScoreEntry({
   onSubmit,
   onCancel,
   disabled,
+  submitBlocked = false,
 }: Readonly<{
   seats: Seat[];
   onSubmit: (piles: Record<string, number>) => void;
   onCancel: () => void;
   disabled: boolean;
+  /** Greys out the last button alone, the reason shown or still on its way. */
+  submitBlocked?: boolean;
 }>) {
   const [piles, setPiles] = useState<Record<string, number>>({});
 
@@ -57,7 +60,7 @@ export function PairScoreEntry({
       <div className="border-t border-black/10 p-4 dark:border-white/10">
         <button
           type="button"
-          disabled={disabled || remaining > 0}
+          disabled={disabled || submitBlocked || remaining > 0}
           onClick={() => onSubmit(piles)}
           className="w-full rounded-lg bg-indigo-600 px-4 py-2.5 font-semibold text-white transition hover:bg-indigo-500 disabled:opacity-60"
         >
