@@ -24,6 +24,7 @@ export function PastGoalCorrection({
   goals,
   stageLabel,
   catalogue,
+  pointed,
   disabled,
 }: Readonly<{
   game: PopulatedGame;
@@ -32,6 +33,8 @@ export function PastGoalCorrection({
   stageLabel: string;
   /** Every goal tile the game can be set up with, extensions included. */
   catalogue: RoundGoal[];
+  /** Taps on the sheet's read-only goal line: unfolds and lights the list. */
+  pointed?: number;
   disabled: boolean;
 }>) {
   const [edited, setEdited] = useState<number | null>(null);
@@ -51,6 +54,7 @@ export function PastGoalCorrection({
         stageLabel={stageLabel}
         players={players}
         disabled={disabled}
+        pointed={pointed}
         onEdit={setEdited}
       />
 

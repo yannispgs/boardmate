@@ -25,6 +25,7 @@ export function CategoryScoreEntry({
   readOnlyKeys,
   grid,
   aside,
+  onLockedCell,
   onSubmit,
   onCancel,
   disabled,
@@ -50,6 +51,8 @@ export function CategoryScoreEntry({
    * and losing what was typed.
    */
   aside?: ReactNode;
+  /** A read-only cell was tapped: the aside should show where it is fixed. */
+  onLockedCell?: () => void;
   /** The sheet laid out as the cards lie, when the game counts it that way. */
   grid?: ScoreGrid;
   onSubmit: (values: Record<string, Record<string, number>>) => void;
@@ -90,6 +93,7 @@ export function CategoryScoreEntry({
           onCell={setCell}
           disabled={disabled}
           readOnlyKeys={readOnlyKeys}
+          onLockedCell={onLockedCell}
           grid={grid}
         />
         {aside ? <div className="mt-4">{aside}</div> : null}

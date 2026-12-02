@@ -124,7 +124,12 @@ test("scores each manche's goal and carries the total to the sheet", async ({
     // A slip spotted on the sheet itself is corrected from the sheet: the goal
     // line follows, and nothing already typed on it is lost.
     await sheet.getByLabel(`Nectar — ${names[0]}`).fill("3");
-    await sheet.getByText("Corriger une manche").click();
+
+    // Tapping the locked line unfolds the manches it is corrected from.
+    await sheet.getByLabel(`Objectifs de manche — ${names[1]}`).click();
+    await expect(
+      sheet.getByRole("button", { name: /^Manche 2/ }),
+    ).toBeVisible();
     await sheet.getByRole("button", { name: /^Manche 2/ }).click();
 
     const late = page.getByRole("dialog", { name: "Points de la manche 2" });

@@ -26,8 +26,11 @@ const PLAYER_COL = "4.25rem";
 
 // A line the game filled in itself: flat, so the eye reads it as a result
 // already settled rather than a cell somebody forgot.
+// The dark variants are spelled out: the input's own `dark:border-white/15`
+// would otherwise win, so in dark mode the cell looked typeable — and lost its
+// frame the moment it was tapped.
 const readOnlyClass =
-  "border-transparent bg-black/5 font-semibold focus:border-transparent dark:bg-white/10";
+  "border-transparent bg-black/5 font-semibold focus:border-transparent dark:border-transparent dark:bg-white/10 dark:focus:border-transparent";
 
 /** Per-player raw text entered per category key. */
 export type CategoryRaw = Record<string, Record<string, string>>;
@@ -99,6 +102,7 @@ export function CategoryScoreGrid({
   onCell,
   disabled,
   readOnlyKeys = [],
+  onLockedCell,
   grid,
 }: Readonly<{
   players: { id: PlayerId; name: string }[];
@@ -112,6 +116,11 @@ export function CategoryScoreGrid({
    * the sheet is being filled from memory, where there is nothing to derive.
    */
   readOnlyKeys?: readonly string[];
+  /**
+   * A read-only cell was tapped: the table wants to change it, so the caller
+   * points at where that line is corrected.
+   */
+  onLockedCell?: () => void;
   /**
    * The sheet laid out as the cards lie (Symbiose's mare), counted card by
    * card. Ignored once the sheet no longer fits it.
@@ -198,6 +207,7 @@ export function CategoryScoreGrid({
                     }
                     disabled={disabled}
                     readOnly={readOnlyKeys.includes(cat.key)}
+                    onLockedTap={onLockedCell}
                   />
                 ))}
               </Section>
@@ -210,6 +220,7 @@ export function CategoryScoreGrid({
                   onChange={(pid, t) => onCell(pid, item.key, t)}
                   disabled={disabled}
                   readOnly={readOnlyKeys.includes(item.key)}
+                  onLockedTap={onLockedCell}
                 />
               </Section>
             ),
@@ -279,6 +290,7 @@ function Row({
   bonus,
   disabled,
   readOnly = false,
+  onLockedTap,
 }: Readonly<{
   category: CategoryDef;
   players: { id: PlayerId; name: string }[];
@@ -288,6 +300,8 @@ function Row({
   disabled: boolean;
   /** The line was counted during the game: shown, not asked for. */
   readOnly?: boolean;
+  /** Tapped while read-only: nothing to type here, so say where instead. */
+  onLockedTap?: () => void;
 }>) {
   const { label, colors } = category;
   const icon = categoryIconOf(category);
@@ -323,6 +337,7 @@ function Row({
               onChange={e => onChange(pl.id, e.target.value)}
               disabled={disabled}
               readOnly={readOnly}
+              onClick={readOnly ? onLockedTap : undefined}
               aria-label={`${label} — ${pl.name}`}
               className={`${scoreInputClass} ${readOnly ? readOnlyClass : ""}`}
             />
