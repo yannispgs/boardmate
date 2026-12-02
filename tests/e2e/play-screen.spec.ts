@@ -11,6 +11,8 @@ import {
   adminClient,
   CATAN_ID,
   CATAN_MIN_PLAYERS,
+  deleteConfigs,
+  seedCatanConfig,
   seedPlayers,
 } from "./utils/supabase";
 
@@ -113,6 +115,62 @@ test("sets the timer for this party only, and keeps it on this phone", async ({
     if (gameId) {
       await admin.from("games").delete().eq("id", gameId);
     }
+    await admin.from("players").delete().in("name", players);
+  }
+});
+
+test("offers the party's timer to its configuration once it is over", async ({
+  page,
+}) => {
+  const players = await seedPlayers(CATAN_MIN_PLAYERS);
+  const configName = `E2E minuteur ${Date.now().toString(36)}`;
+
+  await seedCatanConfig(configName);
+  const admin = adminClient();
+  let gameId = "";
+
+  try {
+    gameId = await funnelToPlay(page, players, configName);
+    await setTimer(page, { "Durée de la 1ʳᵉ manche": "60", Plafond: "600" });
+
+    // The party ends (how is not the point here); the end screen asks.
+    await admin
+      .from("games")
+      .update({ status: "ended", ended_at: new Date().toISOString() })
+      .eq("id", gameId);
+    await page.reload();
+
+    const offer = page.getByRole("region", { name: "Réglages du minuteur" });
+
+    await expect(offer).toContainText("1:00 · +5 s/manche");
+    await expect(offer).toContainText(`« ${configName} »`);
+    await offer.getByRole("button", { name: "Garder ce réglage" }).click();
+    await expect(page.getByRole("status")).toContainText(
+      `Minuteur enregistré dans « ${configName} »`,
+    );
+
+    // Only what differed is written, beside what the configuration held.
+    await expect
+      .poll(async () => {
+        const { data } = await admin
+          .from("configs")
+          .select("values")
+          .eq("name", configName)
+          .single();
+
+        return data?.values;
+      })
+      .toMatchObject({ pointsToWin: 10, turnBaseS: 60, turnMaxS: 600 });
+
+    // Asked once: the phone has forgotten the party's settings.
+    await page.reload();
+    await expect(page.getByText("Partie terminée !")).toBeVisible();
+    await expect(offer).toHaveCount(0);
+  } finally {
+    if (gameId) {
+      await admin.from("games").delete().eq("id", gameId);
+    }
+    await deleteConfigs([configName]);
     await admin.from("players").delete().in("name", players);
   }
 });

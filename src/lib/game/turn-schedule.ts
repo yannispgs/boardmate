@@ -5,6 +5,7 @@ import type {
   TurnSchedule,
 } from "@/lib/domain";
 import { resolveNumber } from "./config-value";
+import { formatDuration } from "./format-time";
 
 /** Config-field keys carrying the turn-time schedule. */
 export const TURN_SCHEDULE_KEYS = {
@@ -135,4 +136,36 @@ export function readStoredSchedule(raw: string | null): TurnSchedule | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * A schedule in the words of the timer's pill: « 0:45 par tour », or
+ * « 0:45 · +5 s/manche » once the turns grow.
+ */
+export function scheduleSummary(schedule: TurnSchedule): string {
+  return `${formatDuration(schedule.baseS)}${
+    isFixedSchedule(schedule) ? " par tour" : ` · +${schedule.stepS} s/manche`
+  }`;
+}
+
+/**
+ * The configuration values a party's own timer settings would write over
+ * `from`: only the figures that differ, under their config keys — or null when
+ * the party was timed exactly as its configuration says.
+ */
+export function changedScheduleValues(
+  own: TurnSchedule,
+  from: TurnSchedule,
+): ConfigValues | null {
+  const changed = Object.fromEntries(
+    (
+      [
+        [TURN_SCHEDULE_KEYS.base, own.baseS, from.baseS],
+        [TURN_SCHEDULE_KEYS.step, own.stepS, from.stepS],
+        [TURN_SCHEDULE_KEYS.max, own.maxS, from.maxS],
+      ] as const
+    ).flatMap(([key, mine, theirs]) => (mine === theirs ? [] : [[key, mine]])),
+  );
+
+  return Object.keys(changed).length > 0 ? changed : null;
 }

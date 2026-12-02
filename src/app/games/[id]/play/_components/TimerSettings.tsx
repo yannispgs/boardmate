@@ -12,6 +12,7 @@ import {
   fixedSchedule,
   isFixedSchedule,
   scheduleError,
+  scheduleSummary,
   turnDurationForRound,
 } from "@/lib/game/turn-schedule";
 
@@ -68,11 +69,7 @@ function ScheduleChip({
           : "border-black/10 bg-white text-zinc-600 hover:bg-zinc-50 dark:border-white/15 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"
       }`}
     >
-      ⏱️ {formatDuration(schedule.baseS)}
-      {isFixedSchedule(schedule)
-        ? " par tour"
-        : ` · +${schedule.stepS} s/manche`}{" "}
-      ›
+      ⏱️ {scheduleSummary(schedule)} ›
     </button>
   );
 }

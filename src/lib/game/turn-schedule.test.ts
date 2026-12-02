@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { FieldSpec, GameId } from "@/lib/domain";
 import {
+  changedScheduleValues,
   fixedSchedule,
   isFixedSchedule,
   readStoredSchedule,
   scheduleError,
   scheduleStorageKey,
+  scheduleSummary,
   turnDurationForRound,
   turnScheduleFrom,
 } from "./turn-schedule";
@@ -118,5 +120,33 @@ describe("the settings kept on the phone", () => {
     expect(readStoredSchedule("{oops")).toBeNull();
     expect(readStoredSchedule("null")).toBeNull();
     expect(readStoredSchedule('{"baseS":0,"stepS":0,"maxS":0}')).toBeNull();
+  });
+});
+
+describe("scheduleSummary", () => {
+  it("reads a fixed schedule per turn and a growing one per manche", () => {
+    expect(scheduleSummary({ baseS: 45, stepS: 0, maxS: 45 })).toBe(
+      "0:45 par tour",
+    );
+    expect(scheduleSummary({ baseS: 60, stepS: 5, maxS: 600 })).toBe(
+      "1:00 · +5 s/manche",
+    );
+  });
+});
+
+describe("changedScheduleValues", () => {
+  const config = { baseS: 45, stepS: 5, maxS: 600 };
+
+  it("writes only the figures that differ, under their config keys", () => {
+    expect(
+      changedScheduleValues({ baseS: 60, stepS: 5, maxS: 600 }, config),
+    ).toEqual({ turnBaseS: 60 });
+    expect(
+      changedScheduleValues({ baseS: 30, stepS: 0, maxS: 30 }, config),
+    ).toEqual({ turnBaseS: 30, turnStepS: 0, turnMaxS: 30 });
+  });
+
+  it("has nothing to write for a party timed as configured", () => {
+    expect(changedScheduleValues({ ...config }, config)).toBeNull();
   });
 });
