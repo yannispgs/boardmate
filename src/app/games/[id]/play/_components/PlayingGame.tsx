@@ -80,6 +80,9 @@ export function PlayingGame({
   const dice = useDiceLog(game, play);
   const milestones = useMilestones(game);
   const goals = useStageGoals(game);
+  // Taps on the score sheet's read-only goal line, which lights up the list of
+  // manches that line is corrected from.
+  const [goalLineTaps, setGoalLineTaps] = useState(0);
   // The evening this party belongs to. A party played on its own is a sitting
   // of one, so this is a single-row answer far more often than not.
   const sitting = useSessionGames(game.sessionId, game.id);
@@ -482,9 +485,11 @@ export function PlayingGame({
               goals={goals}
               stageLabel={stageLabel}
               catalogue={catalogue}
+              pointed={goalLineTaps}
               disabled={play.busy || goals.busy}
             />
           }
+          onGoalLineTap={() => setGoalLineTaps(n => n + 1)}
           // A manche corrected from the sheet is still being written: ending
           // now could book a sum the database then refuses.
           disabled={play.busy || goals.busy}
