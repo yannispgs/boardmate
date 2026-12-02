@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import type { GameStatsRecord, PlayerId } from "@/lib/domain";
 import {
   computeNeighbourStats,
+  type Duo,
+  duoFlag,
   MIN_PARTIES,
   MIN_PARTNER_ENCOUNTERS,
   MIN_SEATS,
@@ -312,18 +314,107 @@ describe("computeNeighbourStats — one partner at a time", () => {
   });
 
   it("holds a pairing at arm's length below the encounters floor", () => {
-    const parties = [1, 2, 3, 4].map(i => evening(`g-${i}`));
-    const board = computeNeighbourStats(parties, "highest");
+    const parties = [1, 2, 3].map(i => evening(`g-${i}`));
+    const board = computeNeighbourStats(parties, "highest", 1);
     const withBob = lineOf(board, ann)?.partners.find(p => p.playerId === bob);
 
-    expect(MIN_PARTNER_ENCOUNTERS).toBe(6);
-    // Four evenings side by side is still under the bar the screen greys at.
+    expect(MIN_PARTNER_ENCOUNTERS).toBe(4);
+    // Three evenings side by side is still under the bar the screen greys at.
     expect(withBob?.encounters).toBeLessThan(MIN_PARTNER_ENCOUNTERS);
+  });
+});
+
+describe("computeNeighbourStats — the duos", () => {
+  it("ranks every pair that sat side by side often enough, best pile first", () => {
+    const parties = [1, 2, 3, 4].map(i => evening(`g-${i}`));
+    const { duos, thinDuos } = computeNeighbourStats(parties, "highest");
+
+    expect(
+      duos.map(d => [d.players.map(p => p.name).join(" + "), d.sharedPile]),
+    ).toEqual([
+      ["Ann + Eve", 9],
+      ["Ann + Bob", 5],
+      ["Bob + Cat", 4],
+      ["Cat + Dan", 2],
+      ["Dan + Eve", 1],
+    ]);
+    expect(duos.every(d => d.parties === 4)).toBe(true);
+    expect(thinDuos).toBe(0);
+  });
+
+  it("only counts the pairs below the floor", () => {
+    const parties = [1, 2, 3].map(i => evening(`g-${i}`));
+    const { duos, thinDuos } = computeNeighbourStats(parties, "highest");
+
+    expect(duos).toEqual([]);
+    expect(thinDuos).toBe(5);
+  });
+
+  it("leaves a table of three out of the duos too", () => {
+    const three = (i: number) =>
+      circle([{ id: ann }, { id: bob }, { id: cat }], [5, 4, 2], `g-${i}`);
+    const { duos, thinDuos } = computeNeighbourStats(
+      [1, 2, 3, 4].map(three),
+      "highest",
+    );
+
+    expect(duos).toEqual([]);
+    expect(thinDuos).toBe(0);
+  });
+
+  it("sinks a pair whose piles were never written down", () => {
+    const parties = [1, 2, 3, 4].map(i =>
+      circle(
+        [{ id: ann }, { id: bob }, { id: cat }, { id: dan }],
+        [9, null, 1, 3],
+        `g-${i}`,
+      ),
+    );
+    const { duos } = computeNeighbourStats(parties, "highest");
+
+    expect(duos.map(d => d.sharedPile)).toEqual([9, 3, 1, null]);
   });
 });
 
 describe("MIN_SEATS", () => {
   it("is the smallest circle where a neighbour isn't the whole table", () => {
     expect(MIN_SEATS).toBe(4);
+  });
+});
+
+describe("duoFlag", () => {
+  const duosOf = (...piles: (number | null)[]): Duo[] =>
+    piles.map((sharedPile, i) => ({
+      players: [
+        { playerId: `a${i}` as PlayerId, name: `A${i}` },
+        { playerId: `b${i}` as PlayerId, name: `B${i}` },
+      ],
+      parties: 4,
+      sharedPile,
+    }));
+  const flags = (duos: Duo[]) => duos.map((_, i) => duoFlag(duos, i));
+
+  it("flags the best and the worst pair", () => {
+    expect(flags(duosOf(7, 5, 4))).toEqual(["🥇", null, "🪨"]);
+  });
+
+  it("flags nothing with a single pair", () => {
+    expect(flags(duosOf(7))).toEqual([null]);
+  });
+
+  it("flags nobody on a tie", () => {
+    expect(flags(duosOf(6, 6))).toEqual([null, null]);
+    expect(flags(duosOf(7, 7, 5, 4, 4))).toEqual([
+      null,
+      null,
+      null,
+      null,
+      null,
+    ]);
+  });
+
+  it("never sinks a pair whose pile wasn't noted", () => {
+    expect(flags(duosOf(7, 5, null))).toEqual(["🥇", "🪨", null]);
+    expect(flags(duosOf(7, null))).toEqual([null, null]);
   });
 });

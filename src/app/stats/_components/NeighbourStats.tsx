@@ -44,20 +44,20 @@ export function NeighbourStats({ board }: Readonly<{ board: NeighbourBoard }>) {
             donc la moitié de votre score chacun.
           </p>
           <p>
-            <strong>L&apos;indice de 0 à 100</strong> dit où finissent les
+            <strong>L&apos;indice de 0 à 100</strong>&nbsp;dit où finissent les
             voisins d&apos;un joueur&nbsp;: <strong>0</strong> = ils gagnent
-            toujours, <strong>100</strong> = ils finissent toujours derniers.
-            C&apos;est la même échelle que la position moyenne ailleurs sur la
-            page&nbsp;: le petit chiffre est le bon.
+            toujours, <strong>100</strong>&nbsp;= ils finissent toujours
+            derniers. C&apos;est la même échelle que la position moyenne
+            ailleurs sur la page&nbsp;: le petit chiffre est le bon.
           </p>
           <p>
-            <strong>Les piles adjacentes</strong> sont la hauteur moyenne des
-            piles montées à côté de ce joueur, à comparer à la moyenne de toutes
-            les piles donnée entre parenthèses&nbsp;: au-dessus, il fait monter
-            les piles de ses voisins. C&apos;est la mesure la plus honnête des
-            deux&nbsp;: un classement se fabrique avec les <em>deux</em> piles
-            d&apos;un joueur, donc il porte aussi son autre voisin, alors
-            qu&apos;une pile ne porte que ces deux-là.
+            <strong>Les piles adjacentes</strong>&nbsp;sont la hauteur moyenne
+            des piles montées à côté de ce joueur, à comparer à la moyenne de
+            toutes les piles donnée entre parenthèses&nbsp;: au-dessus, il fait
+            monter les piles de ses voisins. C&apos;est la mesure la plus
+            honnête des deux&nbsp;: un classement se fabrique avec les{" "}
+            <em>deux</em>&nbsp;piles d&apos;un joueur, donc il porte aussi son
+            autre voisin, alors qu&apos;une pile ne porte que ces deux-là.
           </p>
           <p>
             Ne comptent que les parties à {MIN_SEATS} joueurs ou plus (à trois,
