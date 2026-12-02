@@ -2,17 +2,24 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { createContext, type ReactNode, use, useState } from "react";
+import { createContext, type ReactNode, use, useEffect, useState } from "react";
 
 import { tabBarClass, tabPillClass } from "@/components/TabButton";
-import { TabSkeleton } from "./TabSkeleton";
+import { TAB_SKELETONS, type TabSegment, TabSkeleton } from "./TabSkeleton";
 
-/** The facets of one game, in the order you meet them, with their skeleton. */
+/** The facets of one game, in the order you meet them. */
 const TABS = [
-  { segment: "edit", label: "Configuration", blocks: 3, wide: false },
-  { segment: "extensions", label: "Extensions", blocks: 2, wide: true },
-  { segment: "records", label: "Records", blocks: 2, wide: false },
+  { segment: "edit", label: "Configuration" },
+  { segment: "extensions", label: "Extensions" },
+  { segment: "records", label: "Records" },
 ] as const;
+
+/**
+ * How long a press may hold the skeleton up on its own. Past that the router
+ * has given up or fallen back to a full load, and the tab that is really open
+ * is shown again rather than a skeleton with no end.
+ */
+const PRESS_TIMEOUT_MS = 10_000;
 
 type Press = { segment: string; from: string } | undefined;
 
@@ -22,9 +29,8 @@ const PressContext = createContext<{
 }>({ pressed: undefined, press: () => {} });
 
 /**
- * Which tab is open: the one just pressed while the path is still the one it
- * was pressed from, the path's own otherwise — so the back button and any other
- * way of moving hand everything straight back to the URL.
+ * Which tab is open: the one just pressed while the path has not moved since,
+ * the path's own otherwise.
  */
 function useOpenTab(): { open: string | undefined; pending: boolean } {
   const pathname = usePathname();
@@ -35,11 +41,32 @@ function useOpenTab(): { open: string | undefined; pending: boolean } {
   return { open: pending ? pressed?.segment : here, pending };
 }
 
-/** Holds the last press, shared by the tab bar and the tab under it. */
+/**
+ * Holds the last press, shared by the tab bar and the tab under it. Any move of
+ * the path forgets it — the press landing, but also the back button walking to
+ * the very page it was made from — so the URL takes over again.
+ */
 export function BoardgameTabsProvider({
   children,
 }: Readonly<{ children: ReactNode }>) {
+  const pathname = usePathname();
   const [pressed, press] = useState<Press>();
+  const [seen, setSeen] = useState(pathname);
+
+  if (seen !== pathname) {
+    setSeen(pathname);
+    press(undefined);
+  }
+
+  useEffect(() => {
+    if (pressed === undefined) {
+      return;
+    }
+
+    const timer = setTimeout(() => press(undefined), PRESS_TIMEOUT_MS);
+
+    return () => clearTimeout(timer);
+  }, [pressed]);
 
   return <PressContext value={{ pressed, press }}>{children}</PressContext>;
 }
@@ -68,7 +95,9 @@ export function BoardgameTabs({
         <Link
           key={tab.segment}
           href={`/boardgames/${boardgameId}/${tab.segment}`}
-          onClick={() => press({ segment: tab.segment, from: pathname })}
+          // Not onClick: a Ctrl-click opens a browser tab and navigates nowhere
+          // here, so only a navigation the router really starts counts.
+          onNavigate={() => press({ segment: tab.segment, from: pathname })}
           // Which one is open, said in the markup and not only in a colour —
           // it is what the suite reads to prove the pill moves on the press.
           aria-current={tab.segment === open ? "page" : undefined}
@@ -89,11 +118,7 @@ export function BoardgameTabBody({
   children,
 }: Readonly<{ children: ReactNode }>) {
   const { open, pending } = useOpenTab();
-  const waiting = pending ? TABS.find(tab => tab.segment === open) : undefined;
+  const waiting = pending ? TAB_SKELETONS[open as TabSegment] : undefined;
 
-  return waiting ? (
-    <TabSkeleton blocks={waiting.blocks} wide={waiting.wide} />
-  ) : (
-    children
-  );
+  return waiting ? <TabSkeleton {...waiting} /> : children;
 }

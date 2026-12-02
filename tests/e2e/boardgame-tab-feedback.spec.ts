@@ -86,6 +86,18 @@ test("moves the tab on the press and waits underneath it", async ({ page }) => {
     // …and the real tab does turn up once the server lets go.
     await expect(page.getByText("Ce qui est détenu")).toBeVisible();
     await expect(page.getByTestId("tab-skeleton")).toBeHidden();
+
+    // The back button walks to the very page the press was made from: the
+    // press is forgotten, and the URL's own tab is shown — not a skeleton.
+    // Asked well before the bar's own ten-second give-up could cover for it.
+    await page.goBack();
+    await expect(
+      page.getByRole("link", { name: "Configuration", exact: true }),
+    ).toHaveAttribute("aria-current", "page", { timeout: 3000 });
+    await expect(page.getByLabel("Nom du jeu")).toBeVisible({ timeout: 3000 });
+    await expect(page.getByTestId("tab-skeleton")).toBeHidden({
+      timeout: 3000,
+    });
   } finally {
     await dropSeeded(admin, { boardgames: [bgId] });
   }
