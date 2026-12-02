@@ -1,0 +1,48 @@
+# Weekly dependency updates. Merged by hand after the usual gates (CI, full
+# e2e, review); never during a party in progress.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "05:00"
+      timezone: Europe/Paris
+    # Only versions out for a week: the broken or pulled releases usually go
+    # within days of shipping.
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    # Dependency bumps are configuration changes: the label asks for a read.
+    labels: ["configuration"]
+    commit-message:
+      # chore(deps) cuts no release on its own (release-please).
+      prefix: chore
+      include: scope
+    groups:
+      # Minors and patches in one PR; each major gets its own.
+      minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # Follows the Node version prod runs on (.nvmrc).
+      - dependency-name: "@types/node"
+        update-types: [version-update:semver-major]
+
+  - package-ecosystem: github-actions
+    # The workflows, and the composite action they all set up with.
+    directories: ["/", "/.github/actions/setup"]
+    schedule:
+      interval: weekly
+      day: monday
+      time: "05:00"
+      timezone: Europe/Paris
+    cooldown:
+      default-days: 7
+    labels: ["configuration"]
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      actions:
+        patterns: ["*"]
