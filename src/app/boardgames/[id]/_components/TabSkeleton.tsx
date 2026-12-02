@@ -1,4 +1,16 @@
 /**
+ * Each tab's skeleton, read by its `loading.tsx` and by the tab bar's own
+ * stand-in, so the two never disagree and the swap between them doesn't jump.
+ */
+export const TAB_SKELETONS = {
+  edit: { blocks: 3, wide: false },
+  extensions: { blocks: 2, wide: true },
+  records: { blocks: 2, wide: false },
+} as const;
+
+export type TabSegment = keyof typeof TAB_SKELETONS;
+
+/**
  * What a tab shows while its own data is still on its way.
  *
  * The grey blocks are the smaller half of the point. The bigger one is that a
@@ -12,18 +24,6 @@
  * where a wait belongs. The fallback is also prefetched with the route, so the
  * hesitation disappears rather than being merely dressed up.
  */
-/**
- * Each tab's skeleton, read by its `loading.tsx` and by the tab bar's own
- * stand-in, so the two never disagree and the swap between them doesn't jump.
- */
-export const TAB_SKELETONS = {
-  edit: { blocks: 3, wide: false },
-  extensions: { blocks: 2, wide: true },
-  records: { blocks: 2, wide: false },
-} as const;
-
-export type TabSegment = keyof typeof TAB_SKELETONS;
-
 export function TabSkeleton({
   blocks,
   wide = false,

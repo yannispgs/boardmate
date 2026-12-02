@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { createContext, type ReactNode, use, useEffect, useState } from "react";
+import { createContext, type ReactNode, use, useState } from "react";
 
 import { tabBarClass, tabPillClass } from "@/components/TabButton";
 import { TAB_SKELETONS, type TabSegment, TabSkeleton } from "./TabSkeleton";
@@ -12,16 +12,9 @@ const TABS = [
   { segment: "edit", label: "Configuration" },
   { segment: "extensions", label: "Extensions" },
   { segment: "records", label: "Records" },
-] as const;
+] as const satisfies readonly { segment: TabSegment; label: string }[];
 
-/**
- * How long a press may hold the skeleton up on its own. Past that the router
- * has given up or fallen back to a full load, and the tab that is really open
- * is shown again rather than a skeleton with no end.
- */
-const PRESS_TIMEOUT_MS = 10_000;
-
-type Press = { segment: string; from: string } | undefined;
+type Press = { segment: TabSegment; from: string } | undefined;
 
 const PressContext = createContext<{
   pressed: Press;
@@ -32,19 +25,27 @@ const PressContext = createContext<{
  * Which tab is open: the one just pressed while the path has not moved since,
  * the path's own otherwise.
  */
-function useOpenTab(): { open: string | undefined; pending: boolean } {
+function useOpenTab(): { open: string | undefined; pending: Press } {
   const pathname = usePathname();
   const { pressed } = use(PressContext);
   const here = pathname.split("/").at(-1);
-  const pending = pressed?.from === pathname && pressed.segment !== here;
+  const pending =
+    pressed?.from === pathname && pressed.segment !== here
+      ? pressed
+      : undefined;
 
-  return { open: pending ? pressed?.segment : here, pending };
+  return { open: pending ? pending.segment : here, pending };
 }
 
 /**
  * Holds the last press, shared by the tab bar and the tab under it. Any move of
  * the path forgets it — the press landing, but also the back button walking to
  * the very page it was made from — so the URL takes over again.
+ *
+ * No give-up timer: a navigation the router cannot finish ends in a full page
+ * load, which drops the press with everything else, and one still on its way
+ * should keep its pill — handing the old tab back mid-wait reads as a press
+ * that missed, then the page jumps a second time when the answer lands.
  */
 export function BoardgameTabsProvider({
   children,
@@ -57,16 +58,6 @@ export function BoardgameTabsProvider({
     setSeen(pathname);
     press(undefined);
   }
-
-  useEffect(() => {
-    if (pressed === undefined) {
-      return;
-    }
-
-    const timer = setTimeout(() => press(undefined), PRESS_TIMEOUT_MS);
-
-    return () => clearTimeout(timer);
-  }, [pressed]);
 
   return <PressContext value={{ pressed, press }}>{children}</PressContext>;
 }
@@ -117,8 +108,11 @@ export function BoardgameTabs({
 export function BoardgameTabBody({
   children,
 }: Readonly<{ children: ReactNode }>) {
-  const { open, pending } = useOpenTab();
-  const waiting = pending ? TAB_SKELETONS[open as TabSegment] : undefined;
+  const { pending } = useOpenTab();
 
-  return waiting ? <TabSkeleton {...waiting} /> : children;
+  return pending ? (
+    <TabSkeleton {...TAB_SKELETONS[pending.segment]} />
+  ) : (
+    children
+  );
 }

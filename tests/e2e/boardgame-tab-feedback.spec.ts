@@ -89,7 +89,6 @@ test("moves the tab on the press and waits underneath it", async ({ page }) => {
 
     // The back button walks to the very page the press was made from: the
     // press is forgotten, and the URL's own tab is shown — not a skeleton.
-    // Asked well before the bar's own ten-second give-up could cover for it.
     await page.goBack();
     await expect(
       page.getByRole("link", { name: "Configuration", exact: true }),
@@ -98,6 +97,39 @@ test("moves the tab on the press and waits underneath it", async ({ page }) => {
     await expect(page.getByTestId("tab-skeleton")).toBeHidden({
       timeout: 3000,
     });
+  } finally {
+    await dropSeeded(admin, { boardgames: [bgId] });
+  }
+});
+
+/**
+ * A Ctrl-click (Cmd on a Mac) opens the tab in a new browser tab and navigates
+ * nowhere here: the page it was made from must not move its pill nor show a
+ * skeleton for a press that is not one.
+ */
+test("leaves the page alone on a Ctrl-click", async ({ page, context }) => {
+  const admin = adminClient();
+  const gameName = `E2E Onglets ${Date.now().toString(36)}`;
+  let bgId: string | null = null;
+
+  try {
+    bgId = await seedBoardgame(admin, { name: gameName, maxPlayers: 4 });
+
+    await page.goto(`/boardgames/${bgId}/edit`);
+    await expect(page.getByLabel("Nom du jeu")).toBeVisible();
+
+    const opened = context.waitForEvent("page");
+
+    await page
+      .getByRole("link", { name: "Extensions", exact: true })
+      .click({ modifiers: ["ControlOrMeta"] });
+    await (await opened).close();
+
+    await expect(
+      page.getByRole("link", { name: "Configuration", exact: true }),
+    ).toHaveAttribute("aria-current", "page");
+    await expect(page.getByTestId("tab-skeleton")).toHaveCount(0);
+    await expect(page.getByLabel("Nom du jeu")).toBeVisible();
   } finally {
     await dropSeeded(admin, { boardgames: [bgId] });
   }
