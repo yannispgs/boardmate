@@ -18,7 +18,7 @@ import {
   isLastTurnOfStage,
   playCalendar,
 } from "@/lib/game/stage";
-import { isFinalTurn, turnsPerRound } from "@/lib/game/turn";
+import { isFinalTurn, turnsPerRound, undoableTurn } from "@/lib/game/turn";
 import { turnDurationForRound } from "@/lib/game/turn-schedule";
 import { useOverlaysOpen } from "@/lib/hooks/use-overlays-open";
 import { useTurnTimer } from "@/lib/hooks/use-turn-timer";
@@ -294,6 +294,30 @@ export function PlayingGame({
     void handleNext(true);
   }
 
+  /**
+   * « Tour précédent »: the turn goes back to whoever just played it, and so
+   * does the clock — what it had run, plus the seconds since the mistaken
+   * press, which were that player's too. The pauses of the handed-back turn are
+   * not brought back with it: only its active time is.
+   */
+  async function handleBack() {
+    const sinceS = timer.elapsedS;
+
+    await play.run("Impossible de revenir au tour précédent.", async () => {
+      const handedBackS = await repo.undoTurn(game.id, game.turn);
+
+      if (handedBackS !== null) {
+        timer.setElapsed(handedBackS + sinceS);
+      }
+
+      await play.reload();
+    });
+  }
+
+  const canGoBack =
+    game.boardgame.turnMode !== "simultaneous" &&
+    undoableTurn(game, game.turns) !== null;
+
   // Opening the next manche is the whole of a by-hand game's « turn »: nothing
   // was timed and nobody was up, so there is no turn to record — only one more
   // manche to deal.
@@ -455,6 +479,7 @@ export function PlayingGame({
         busy={play.busy}
         onNext={handleNext}
         onPass={pass}
+        onBack={canGoBack ? () => void handleBack() : null}
         onEndPhase={closing => void endPhase(closing)}
         onNextStage={nextStage}
         onStageClosed={stage => void bankStage(stage)}

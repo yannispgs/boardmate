@@ -194,6 +194,21 @@ export interface GameRepository {
    */
   remove(id: GameId): Promise<void>;
   /**
+   * « Tour précédent »: hands the turn just recorded back to whoever played it,
+   * when {@link undoableTurn} allows it — the counters and the current player
+   * go back, the turn's row is dropped (it will be recorded again, whole, when
+   * that player is done), and so is the pass it was, if it was one.
+   *
+   * `fromTurn` is the turn the phone was showing: the game only goes back from
+   * there, so two phones pressing together walk it back once, not twice.
+   *
+   * Returns the seconds the handed-back turn had already run, so its clock can
+   * pick up where it stopped; null when there was nothing to hand back, or when
+   * another phone moved the game first.
+   */
+  undoTurn(id: GameId, fromTurn: number): Promise<number | null>;
+
+  /**
    * Records the current turn — its active time, any pauses (count + total
    * paused seconds, ≥ 5 s each), and the overtime taken beyond the allotted
    * duration — then advances. Sequential games rotate to the next player; for a

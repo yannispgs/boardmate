@@ -41,7 +41,7 @@ import { activeSeat, generationOver } from "@/lib/game/generation";
 import { ladderFixedOn } from "@/lib/game/ladder";
 import { draftingOn } from "@/lib/game/phase";
 import { scheduledPosition, stageHoldSeconds } from "@/lib/game/stage";
-import { advanceTurn as nextTurnState } from "@/lib/game/turn";
+import { advanceTurn as nextTurnState, undoableTurn } from "@/lib/game/turn";
 import { turnScheduleFrom } from "@/lib/game/turn-schedule";
 import type { PlayedWith } from "@/lib/game/win-target";
 import { resolveWinTarget } from "@/lib/game/win-target";
@@ -1442,6 +1442,87 @@ export function createGameRepository(
       if (updateError) {
         throw new Error(`Mise à jour du tour: ${updateError.message}`);
       }
+    },
+
+    async undoTurn(id: GameId, fromTurn: number) {
+      const { data: game, error } = await games()
+        .select("turn, stage, current_player_id")
+        .eq("id", id)
+        .single();
+      if (error) {
+        throw new Error(`Lecture de la partie: ${error.message}`);
+      }
+
+      const { data: last, error: turnError } = await supabase
+        .from("game_turns")
+        .select("id, player_id, round, turn_no, stage, duration_s")
+        .eq("game_id", id)
+        .order("turn_no", { ascending: false })
+        .limit(1);
+      /* c8 ignore next 3 -- defensive guard: a healthy select doesn't error */
+      if (turnError) {
+        throw new Error(`Lecture du dernier tour: ${turnError.message}`);
+      }
+
+      const undone = undoableTurn(
+        {
+          turn: game.turn,
+          stage: game.stage,
+          currentPlayerId: game.current_player_id as PlayerId | null,
+        },
+        last.map(t => ({
+          ...t,
+          turnNo: t.turn_no,
+          playerId: t.player_id as PlayerId | null,
+        })),
+      );
+
+      if (undone === null || game.turn !== fromTurn) {
+        return null;
+      }
+
+      // Only from the turn the phone was showing — re-checked by the write
+      // itself, since another phone may move the game between read and write.
+      const { data: moved, error: moveError } = await games()
+        .update({
+          turn: undone.turn_no,
+          round: undone.round,
+          current_player_id: undone.player_id,
+        })
+        .eq("id", id)
+        .eq("turn", fromTurn)
+        .select("id");
+      /* c8 ignore next 3 -- defensive guard: update errors surface via e2e */
+      if (moveError) {
+        throw new Error(`Retour au tour précédent: ${moveError.message}`);
+      }
+
+      if (moved.length === 0) {
+        return null;
+      }
+
+      // The turn handed back may have been a pass; its player is in again.
+      const { error: passError } = await supabase
+        .from("game_stage_passes")
+        .delete()
+        .eq("game_id", id)
+        .eq("player_id", undone.player_id as string)
+        .eq("stage", game.stage);
+      /* c8 ignore next 3 -- defensive guard: delete errors surface via e2e */
+      if (passError) {
+        throw new Error(`Annulation de la passe: ${passError.message}`);
+      }
+
+      const { error: dropError } = await supabase
+        .from("game_turns")
+        .delete()
+        .eq("id", undone.id);
+      /* c8 ignore next 3 -- defensive guard: delete errors surface via e2e */
+      if (dropError) {
+        throw new Error(`Suppression du tour: ${dropError.message}`);
+      }
+
+      return undone.duration_s;
     },
 
     async setScore(

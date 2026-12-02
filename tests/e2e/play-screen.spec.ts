@@ -294,6 +294,61 @@ test("a full round cycles back to the first player", async ({ page }) => {
   }
 });
 
+test("hands a mistaken turn back on a held « Tour précédent »", async ({
+  page,
+}) => {
+  const players = await seedPlayers(CATAN_MIN_PLAYERS);
+  let gameId = "";
+
+  try {
+    gameId = await funnelToPlay(page, players);
+
+    const current = page.locator('[data-current="true"]');
+    const back = page.getByRole("button", { name: "Tour précédent" });
+
+    // Nothing to hand back before the first turn is over.
+    await expect(current).toContainText(players[0]);
+    await expect(back).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Tour suivant →" }).click();
+    await expect(current).toContainText(players[1]);
+
+    // A tap is not enough: the press has to be held, like « Passe ».
+    await back.click();
+    await expect(current).toContainText(players[1]);
+
+    const box = await back.boundingBox();
+
+    if (box === null) {
+      throw new Error("« Tour précédent » has no box");
+    }
+
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await expect(current).toContainText(players[0]);
+    await page.mouse.up();
+
+    // The turn is back with its player, and its row is gone until he is done.
+    await expect(back).toHaveCount(0);
+    await expect
+      .poll(async () => {
+        const { count } = await adminClient()
+          .from("game_turns")
+          .select("id", { count: "exact", head: true })
+          .eq("game_id", gameId);
+
+        return count;
+      })
+      .toBe(0);
+  } finally {
+    const admin = adminClient();
+    if (gameId) {
+      await admin.from("games").delete().eq("id", gameId);
+    }
+    await admin.from("players").delete().in("name", players);
+  }
+});
+
 test("the turn timer grows each round per the schedule", async ({ page }) => {
   const players = await seedPlayers(CATAN_MIN_PLAYERS);
   let gameId = "";

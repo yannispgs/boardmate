@@ -7,7 +7,7 @@
  * mutated `currentPlayer` directly).
  */
 
-import type { TurnMode } from "@/lib/domain";
+import type { GameTurn, PlayerId, TurnMode } from "@/lib/domain";
 
 /**
  * How many turns make up one round: one per player for sequential games, but a
@@ -78,4 +78,34 @@ export function isFinalTurn(
   const { round, seatIndex } = turnPosition(turn, seatCount);
 
   return round === roundLimit && seatIndex === seatCount - 1;
+}
+
+/** What {@link undoableTurn} reads off a recorded turn. */
+export type UndoableTurn = Pick<GameTurn, "turnNo" | "stage" | "playerId">;
+
+/**
+ * The turn « Tour précédent » would hand back, or null when there is none.
+ *
+ * Only the turn just recorded — the one whose number is right behind the
+ * game's — and only while the table is still where that turn left it: a
+ * player is up, the turn had one (a simultaneous round has nobody to hand
+ * back to), and no manche or generation has closed since. A closed one has
+ * had its goal scored, its passes cleared and its phase banked; reopening it
+ * is a correction, not a mistapped button.
+ */
+export function undoableTurn<T extends UndoableTurn>(
+  game: { turn: number; stage: number; currentPlayerId: PlayerId | null },
+  turns: readonly T[],
+): T | null {
+  if (game.currentPlayerId === null) {
+    return null;
+  }
+
+  const last = turns.find(t => t.turnNo === game.turn - 1);
+
+  if (last === undefined || last.playerId === null) {
+    return null;
+  }
+
+  return last.stage === null || last.stage === game.stage ? last : null;
 }

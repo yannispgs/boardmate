@@ -562,6 +562,69 @@ describe("games adapter — generations (Terraforming Mars)", () => {
     expect(p?.currentPlayer?.id).toBe(playerIds[2]);
   });
 
+  it("hands a mistaken pass back, and refuses once the generation has closed", async () => {
+    const game = await repo().create({
+      boardgameId: marsId,
+      configId: null,
+      playerIds,
+    });
+    gameIds.push(game.id);
+
+    const play = (passing = false) =>
+      repo().advanceTurn(game.id, 10, 0, 0, 0, { advance: "pass", passing });
+
+    // p0 plays 30 s, then p1 passes by mistake: back to p1, in again.
+    await repo().advanceTurn(game.id, 30, 0, 0, 0, { advance: "pass" });
+    await play(true);
+    // A phone still showing an older turn hands nothing back.
+    expect(await repo().undoTurn(game.id, 2)).toBeNull();
+    expect(await repo().undoTurn(game.id, 3)).toBe(10);
+    let p = await repo().getPopulated(game.id);
+    expect(p?.turn).toBe(2);
+    expect(p?.currentPlayer?.id).toBe(playerIds[1]);
+    expect(p?.stagePasses).toEqual([]);
+    expect(p?.turns.map(t => t.turnNo)).toEqual([1]);
+
+    // Once more: p0's own turn comes back, with its 30 s.
+    expect(await repo().undoTurn(game.id, 2)).toBe(30);
+    p = await repo().getPopulated(game.id);
+    expect(p?.turn).toBe(1);
+    expect(p?.currentPlayer?.id).toBe(playerIds[0]);
+    // …and nothing before the first turn.
+    expect(await repo().undoTurn(game.id, 1)).toBeNull();
+
+    // Everybody passes: the generation rolls over and stays closed.
+    await play(true);
+    await play(true);
+    await play(true);
+    p = await repo().getPopulated(game.id);
+    expect(p?.stage).toBe(2);
+    expect(await repo().undoTurn(game.id, p?.turn ?? 0)).toBeNull();
+    expect((await repo().getPopulated(game.id))?.turn).toBe(p?.turn);
+  });
+
+  it("walks back only once when two phones press together", async () => {
+    const game = await repo().create({
+      boardgameId: marsId,
+      configId: null,
+      playerIds,
+    });
+    gameIds.push(game.id);
+
+    await repo().advanceTurn(game.id, 10, 0, 0, 0, { advance: "pass" });
+    await repo().advanceTurn(game.id, 10, 0, 0, 0, { advance: "pass" });
+
+    const results = await Promise.all([
+      repo().undoTurn(game.id, 3),
+      repo().undoTurn(game.id, 3),
+    ]);
+    const p = await repo().getPopulated(game.id);
+
+    expect(results.filter(r => r !== null)).toHaveLength(1);
+    expect(p?.turn).toBe(2);
+    expect(p?.turns).toHaveLength(1);
+  });
+
   it("plays a generation as its phases, and rolls over on the last one", async () => {
     const game = await repo().create({
       boardgameId: marsId,
