@@ -3,8 +3,8 @@
 import { useState } from "react";
 
 import type { PopulatedGame, RoundGoal } from "@/lib/domain";
-import { stageGoalLabel, stageScores } from "@/lib/game/stage";
-import { closedStages } from "@/lib/game/stage-tally";
+import { stageGoalLabel } from "@/lib/game/stage";
+import { changedEntries, correctableGoalStages } from "@/lib/game/stage-tally";
 
 import { namedPlayers } from "./named-players";
 import { PastStageCardList } from "./PastStageCardList";
@@ -37,8 +37,11 @@ export function PastGoalCorrection({
   const [edited, setEdited] = useState<number | null>(null);
   const players = namedPlayers(game);
   const tileOf = (stage: number) => game.stages[stage - 1];
-  const scored = closedStages(goals.scores, game.stage + 1).filter(closed =>
-    stageScores(tileOf(closed.stage), catalogue),
+  const scored = correctableGoalStages(
+    goals.scores,
+    game.stages,
+    game.stage,
+    catalogue,
   );
 
   return (
@@ -61,8 +64,12 @@ export function PastGoalCorrection({
           disabled={disabled}
           confirmLabel="Enregistrer"
           onConfirm={points => {
+            const changed = changedEntries(points, goals.entered(edited));
+
             setEdited(null);
-            void goals.save(edited, points);
+            if (changed.length > 0) {
+              void goals.save(edited, changed);
+            }
           }}
           onCancel={() => setEdited(null)}
         />

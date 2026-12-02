@@ -8,10 +8,10 @@
  * summed, and the game stops as soon as one of those sums reaches the target.
  */
 
-import type { PlayerId, StageScore } from "@/lib/domain";
+import type { GameStage, PlayerId, RoundGoal, StageScore } from "@/lib/domain";
 
 import { type Ranked, rankFinalScores, type ScoreDirection } from "./scoring";
-import { stageGoalTotals } from "./stage";
+import { stageGoalTotals, stageScores } from "./stage";
 
 /** One player's line in the standings, as of a given manche. */
 export interface Standing extends Ranked {
@@ -99,6 +99,35 @@ export function closedStages(
   return [...byStage.entries()]
     .sort(([a], [b]) => a - b)
     .map(([stage, points]) => ({ stage, points }));
+}
+
+/**
+ * The goal tiles a table can reopen during play (Wingspan): every manche scored
+ * so far, the one being played included — its tile is scored on its last turn,
+ * and the slip is often noticed on the final sheet. A manche laid with « Pas
+ * d'objectif » paid nobody, so there is nothing on it to correct.
+ */
+export function correctableGoalStages(
+  scores: readonly StageScore[],
+  stages: readonly GameStage[],
+  currentStage: number,
+  catalogue: readonly RoundGoal[],
+): ClosedStage[] {
+  return closedStages(scores, currentStage + 1).filter(closed =>
+    stageScores(stages[closed.stage - 1], catalogue),
+  );
+}
+
+/**
+ * The entries a correction actually changes. Writing back only those keeps a
+ * second phone, still holding the numbers it loaded, from putting back a value
+ * another phone has just corrected for somebody else.
+ */
+export function changedEntries(
+  entries: readonly StageEntry[],
+  before: Readonly<Record<string, number>>,
+): StageEntry[] {
+  return entries.filter(entry => before[entry.playerId] !== entry.points);
 }
 
 /**

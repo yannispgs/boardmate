@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import type {
   MilestoneClaim,
@@ -45,6 +45,8 @@ export function EndControls(
     flow: EndFlowState;
     milestoneClaims: MilestoneClaim[];
     stageScores: StageScore[];
+    /** Where the sheet's read-only goal line is corrected, or nothing. */
+    goalCorrection?: ReactNode;
     disabled: boolean;
   }>,
 ) {
@@ -69,6 +71,7 @@ function EndControl({
   flow,
   milestoneClaims,
   stageScores,
+  goalCorrection,
   disabled,
   submitBlocked,
   closed,
@@ -86,6 +89,7 @@ function EndControl({
    * entered on the very turn the game ends, with no reload in between.
    */
   stageScores: StageScore[];
+  goalCorrection?: ReactNode;
   disabled: boolean;
   /** The form's last button is greyed out: this phone is not counting. */
   submitBlocked: boolean;
@@ -154,6 +158,7 @@ function EndControl({
             ])}
             readOnlyKeys={derivedKeys(finalScoring.sheet, "stageGoals")}
             grid={finalScoring.grid}
+            aside={goalCorrection}
             onSubmit={flow.finishCategories}
             onCancel={() => flow.setEntryOpen(false)}
             disabled={disabled}

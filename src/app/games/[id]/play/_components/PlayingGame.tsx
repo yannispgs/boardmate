@@ -36,6 +36,7 @@ import { LiveScoreSection } from "./LiveScoreSection";
 import { MilestonePanel } from "./MilestonePanel";
 import { namedPlayers } from "./named-players";
 import { PartyRank } from "./PartyRank";
+import { PastGoalCorrection } from "./PastGoalCorrection";
 import { PhaseBar } from "./PhaseBar";
 import { PlayBlock } from "./PlayBlock";
 import { PlayControls } from "./PlayControls";
@@ -475,6 +476,15 @@ export function PlayingGame({
           flow={flow}
           milestoneClaims={milestones.claims}
           stageScores={goals.scores}
+          goalCorrection={
+            <PastGoalCorrection
+              game={game}
+              goals={goals}
+              stageLabel={stageLabel}
+              catalogue={catalogue}
+              disabled={play.busy || goals.busy}
+            />
+          }
           disabled={play.busy}
         />
       ) : null}
