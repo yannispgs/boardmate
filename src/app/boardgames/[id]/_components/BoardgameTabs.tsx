@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { createContext, type ReactNode, use, useState } from "react";
+import { createContext, type ReactNode, use, useMemo, useState } from "react";
 
 import { tabBarClass, tabPillClass } from "@/components/TabButton";
 import { TAB_SKELETONS, type TabSegment, TabSkeleton } from "./TabSkeleton";
@@ -51,15 +51,17 @@ export function BoardgameTabsProvider({
   children,
 }: Readonly<{ children: ReactNode }>) {
   const pathname = usePathname();
-  const [pressed, press] = useState<Press>();
+  const [pressed, setPressed] = useState<Press>();
   const [seen, setSeen] = useState(pathname);
 
   if (seen !== pathname) {
     setSeen(pathname);
-    press(undefined);
+    setPressed(undefined);
   }
 
-  return <PressContext value={{ pressed, press }}>{children}</PressContext>;
+  const value = useMemo(() => ({ pressed, press: setPressed }), [pressed]);
+
+  return <PressContext value={value}>{children}</PressContext>;
 }
 
 /**
