@@ -1,7 +1,35 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 
 import { backToGames, leaveScoreSheet } from "./utils/end-of-game";
 import { adminClient, dropSeeded, seedPlayers } from "./utils/supabase";
+
+/**
+ * Starts a party of the seeded game, without a configuration, through the
+ * creation funnel. Resolves to the party's id once its play screen is up.
+ */
+async function launch(
+  page: Page,
+  gameName: string,
+  players: readonly string[],
+): Promise<string | null> {
+  await page.goto("/games/new");
+  await page.getByRole("button", { name: gameName, exact: true }).click();
+  await page
+    .getByRole("button", { name: "Sans configuration", exact: true })
+    .click();
+  for (const name of players) {
+    await page.getByRole("button", { name, exact: true }).click();
+  }
+  await page.getByRole("button", { name: "Continuer →" }).click();
+  await page.getByRole("button", { name: "Lancer la partie" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Lancer", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/games\/[0-9a-f-]+\/play$/);
+
+  return page.url().match(/games\/([0-9a-f-]+)\/play/)?.[1] ?? null;
+}
 
 /**
  * Fixed-length end condition (full-suite only — untagged): a game with a round
@@ -36,22 +64,7 @@ test("ends automatically after the last round, then scores", async ({
       .single();
     boardgameId = data?.id ?? null;
 
-    await page.goto("/games/new");
-    await page.getByRole("button", { name: gameName, exact: true }).click();
-    await page
-      .getByRole("button", { name: "Sans configuration", exact: true })
-      .click();
-    for (const name of players) {
-      await page.getByRole("button", { name, exact: true }).click();
-    }
-    await page.getByRole("button", { name: "Continuer →" }).click();
-    await page.getByRole("button", { name: "Lancer la partie" }).click();
-    await page
-      .getByRole("dialog")
-      .getByRole("button", { name: "Lancer", exact: true })
-      .click();
-    await expect(page).toHaveURL(/\/games\/[0-9a-f-]+\/play$/);
-    gameId = page.url().match(/games\/([0-9a-f-]+)\/play/)?.[1] ?? null;
+    gameId = await launch(page, gameName, players);
 
     // The round budget is shown, and the game can't be scored yet.
     await expect(page.getByText("Tour 1 / 1")).toBeVisible();
@@ -159,22 +172,7 @@ test("plays the tour count set for the number of players", async ({ page }) => {
       .single();
     boardgameId = data?.id ?? null;
 
-    await page.goto("/games/new");
-    await page.getByRole("button", { name: gameName, exact: true }).click();
-    await page
-      .getByRole("button", { name: "Sans configuration", exact: true })
-      .click();
-    for (const name of players) {
-      await page.getByRole("button", { name, exact: true }).click();
-    }
-    await page.getByRole("button", { name: "Continuer →" }).click();
-    await page.getByRole("button", { name: "Lancer la partie" }).click();
-    await page
-      .getByRole("dialog")
-      .getByRole("button", { name: "Lancer", exact: true })
-      .click();
-    await expect(page).toHaveURL(/\/games\/[0-9a-f-]+\/play$/);
-    gameId = page.url().match(/games\/([0-9a-f-]+)\/play/)?.[1] ?? null;
+    gameId = await launch(page, gameName, players);
 
     await expect(page.getByText("Tour 1 / 1")).toBeVisible();
     await page.getByRole("button", { name: "Tour suivant →" }).click();
