@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.11.1](https://github.com/yannispgs/boardmate/compare/v1.11.0...v1.11.1) (2026-12-02)
+
+
+### Bug Fixes
+
+* **boardgames:** move the tab and its skeleton on the press, not the router ([#215](https://github.com/yannispgs/boardmate/issues/215)) ([fc6ca70](https://github.com/yannispgs/boardmate/commit/fc6ca70f032a048bb057e97884dc6f5570c45555))
+* point a tap on the locked goal line to the manche correction ([#213](https://github.com/yannispgs/boardmate/issues/213)) ([af397e0](https://github.com/yannispgs/boardmate/commit/af397e03c0c4a64be3dc01b6048550c55599693c))
+* reopen a scored goal tile during the game ([#211](https://github.com/yannispgs/boardmate/issues/211)) ([299aff8](https://github.com/yannispgs/boardmate/commit/299aff8f730bee8fda29f8b044dd92ebe77e1b98))
+
 ## [1.11.0](https://github.com/yannispgs/boardmate/compare/v1.10.0...v1.11.0) (2026-12-02)
 
 
