@@ -83,7 +83,7 @@ export function NextTurnControl({
   }
 
   return (
-    <div className="flex w-full max-w-sm items-stretch gap-3">
+    <div className="flex w-full max-w-sm items-stretch gap-2">
       {/* Side by side: ↶, then "Passe" at a third of the width — the way out,
           not the way on, and the size says so before the label does. */}
       {back}
@@ -104,7 +104,7 @@ export function NextTurnControl({
         type="button"
         onClick={() => onNext()}
         disabled={disabled}
-        className="flex-[2] whitespace-nowrap rounded-xl bg-indigo-600 px-3 py-4 text-lg font-semibold text-white transition hover:bg-indigo-500 disabled:opacity-60"
+        className="flex-[2] rounded-xl bg-indigo-600 px-3 py-4 text-lg font-semibold text-white transition hover:bg-indigo-500 disabled:opacity-60"
       >
         {nextLabel ?? "Tour suivant →"}
       </button>

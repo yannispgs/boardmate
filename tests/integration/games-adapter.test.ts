@@ -648,6 +648,29 @@ describe("games adapter — generations (Terraforming Mars)", () => {
     expect(p?.currentPlayer?.id).toBe(playerIds[2]);
   });
 
+  it("hands nothing back while another phone counts the points", async () => {
+    const game = await repo().create({
+      boardgameId: CATAN_ID,
+      configId: null,
+      playerIds,
+    });
+    gameIds.push(game.id);
+
+    await repo().advanceTurn(game.id, 10, 0, 0, 0);
+    // One phone throughout: the lock is held by its device.
+    const counting = repo();
+    await counting.claimScoring(game.id);
+
+    // The sheet froze the clock on this turn and will close the game on it.
+    expect(await repo().undoTurn(game.id, 2)).toBeNull();
+    const p = await repo().getPopulated(game.id);
+    expect(p?.turn).toBe(2);
+    expect(p?.turns).toHaveLength(1);
+
+    await counting.releaseScoring(game.id);
+    expect(await repo().undoTurn(game.id, 2)).toBe(10);
+  });
+
   it("refuses a turn ended from a game stepped back meanwhile", async () => {
     const game = await repo().create({
       boardgameId: CATAN_ID,

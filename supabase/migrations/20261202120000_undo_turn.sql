@@ -5,7 +5,9 @@
 -- game where the first one left it.
 --
 -- The turn is only handed back when it can be cleanly: the game is still on,
--- somebody holds the turn, the last row logged is the turn right behind the
+-- nobody is counting its points (a phone holding `scoring_lock` has stopped
+-- the clock and will close the game on the turn it froze), somebody holds the
+-- turn, the last row logged is the turn right behind the
 -- current one, it was a player's own (not a lap played at once), and it belongs
 -- to the stage being played — a generation or a manche already closed is not
 -- reopened. Same rule as `undoableTurn` in `src/lib/game/turn.ts`.
@@ -26,7 +28,7 @@ declare
   game record;
   last record;
 begin
-  select g.status, g.turn, g.stage, g.current_player_id
+  select g.status, g.turn, g.stage, g.current_player_id, g.scoring_lock
     into game
     from public.games g
    where g.id = p_game
@@ -35,6 +37,7 @@ begin
   if not found
      or game.status <> 'ongoing'
      or game.turn <> p_from_turn
+     or game.scoring_lock is not null
      or game.current_player_id is null
   then
     return null;
