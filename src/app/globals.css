@@ -108,6 +108,7 @@ body:has([data-bottom-nav]) {
   }
 }
 
+/* biome-ignore lint/style/noDescendingSpecificity: `body:has([data-bottom-nav])` above sets only the bar's room, none of these properties, so the two never compete. */
 body {
   background: var(--background);
   color: var(--foreground);
