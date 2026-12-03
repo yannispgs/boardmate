@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 
 import { funnelToPlay } from "./utils/funnel";
 import {
@@ -119,26 +119,51 @@ test("sets the timer for this party only, and keeps it on this phone", async ({
   }
 });
 
+/**
+ * Plays a party on `configName` with its own timer (1:00, capped at 10 min),
+ * then ends it and lands on the end screen. Returns the game's id.
+ */
+async function endWithOwnTimer(
+  page: Page,
+  players: string[],
+  configName: string,
+): Promise<string> {
+  const gameId = await funnelToPlay(page, players, configName);
+
+  await setTimer(page, { "Durée de la 1ʳᵉ manche": "60", Plafond: "600" });
+
+  // The party ends (how is not the point here); the end screen asks.
+  await adminClient()
+    .from("games")
+    .update({ status: "ended", ended_at: new Date().toISOString() })
+    .eq("id", gameId);
+  await page.reload();
+
+  return gameId;
+}
+
+async function configValues(name: string) {
+  const { data } = await adminClient()
+    .from("configs")
+    .select("values")
+    .eq("name", name)
+    .single();
+
+  return data?.values;
+}
+
 test("offers the party's timer to its configuration once it is over", async ({
   page,
 }) => {
   const players = await seedPlayers(CATAN_MIN_PLAYERS);
   const configName = `E2E minuteur ${Date.now().toString(36)}`;
-
-  await seedCatanConfig(configName);
   const admin = adminClient();
   let gameId = "";
 
-  try {
-    gameId = await funnelToPlay(page, players, configName);
-    await setTimer(page, { "Durée de la 1ʳᵉ manche": "60", Plafond: "600" });
+  await seedCatanConfig(configName);
 
-    // The party ends (how is not the point here); the end screen asks.
-    await admin
-      .from("games")
-      .update({ status: "ended", ended_at: new Date().toISOString() })
-      .eq("id", gameId);
-    await page.reload();
+  try {
+    gameId = await endWithOwnTimer(page, players, configName);
 
     const offer = page.getByRole("region", { name: "Réglages du minuteur" });
 
@@ -149,20 +174,55 @@ test("offers the party's timer to its configuration once it is over", async ({
       `Minuteur enregistré dans « ${configName} »`,
     );
 
-    // Only what differed is written, beside what the configuration held.
+    // The whole schedule is written, beside what the configuration held.
     await expect
-      .poll(async () => {
-        const { data } = await admin
-          .from("configs")
-          .select("values")
-          .eq("name", configName)
-          .single();
-
-        return data?.values;
-      })
-      .toMatchObject({ pointsToWin: 10, turnBaseS: 60, turnMaxS: 600 });
+      .poll(() => configValues(configName))
+      .toEqual({
+        pointsToWin: 10,
+        longestRoad: true,
+        largestArmy: true,
+        harborMaster: false,
+        turnBaseS: 60,
+        turnStepS: 5,
+        turnMaxS: 600,
+      });
 
     // Asked once: the phone has forgotten the party's settings.
+    await page.reload();
+    await expect(page.getByText("Partie terminée !")).toBeVisible();
+    await expect(offer).toHaveCount(0);
+  } finally {
+    if (gameId) {
+      await admin.from("games").delete().eq("id", gameId);
+    }
+    await deleteConfigs([configName]);
+    await admin.from("players").delete().in("name", players);
+  }
+});
+
+test("leaves the configuration alone on « Non merci »", async ({ page }) => {
+  const players = await seedPlayers(CATAN_MIN_PLAYERS);
+  const configName = `E2E minuteur non ${Date.now().toString(36)}`;
+  const admin = adminClient();
+  let gameId = "";
+
+  await seedCatanConfig(configName);
+
+  try {
+    gameId = await endWithOwnTimer(page, players, configName);
+
+    const offer = page.getByRole("region", { name: "Réglages du minuteur" });
+
+    await offer.getByRole("button", { name: "Non merci" }).click();
+    await expect(offer).toHaveCount(0);
+    expect(await configValues(configName)).toEqual({
+      pointsToWin: 10,
+      longestRoad: true,
+      largestArmy: true,
+      harborMaster: false,
+    });
+
+    // Not asked again either.
     await page.reload();
     await expect(page.getByText("Partie terminée !")).toBeVisible();
     await expect(offer).toHaveCount(0);

@@ -6,8 +6,10 @@ import {
   isFixedSchedule,
   readStoredSchedule,
   scheduleError,
+  scheduleFits,
   scheduleStorageKey,
   scheduleSummary,
+  scheduleValues,
   turnDurationForRound,
   turnScheduleFrom,
 } from "./turn-schedule";
@@ -148,5 +150,40 @@ describe("changedScheduleValues", () => {
 
   it("has nothing to write for a party timed as configured", () => {
     expect(changedScheduleValues({ ...config }, config)).toBeNull();
+  });
+});
+
+describe("scheduleValues", () => {
+  it("stores the whole schedule under its config keys", () => {
+    expect(scheduleValues({ baseS: 60, stepS: 5, maxS: 600 })).toEqual({
+      turnBaseS: 60,
+      turnStepS: 5,
+      turnMaxS: 600,
+    });
+  });
+});
+
+describe("scheduleFits", () => {
+  const fields: FieldSpec[] = [
+    { key: "pointsToWin", label: "Points", type: "integer", min: 3 },
+    { key: "turnBaseS", label: "Base", type: "integer", min: 5, max: 600 },
+    { key: "turnStepS", label: "Step", type: "integer", min: 0, max: 120 },
+    { key: "turnMaxS", label: "Max", type: "integer", min: 5, max: 900 },
+  ];
+  const values = { pointsToWin: 10 };
+
+  it("takes a schedule within the template's bounds", () => {
+    expect(
+      scheduleFits(fields, values, { baseS: 60, stepS: 5, maxS: 600 }),
+    ).toBe(true);
+  });
+
+  it("refuses one the timer sheet allowed but the template does not", () => {
+    expect(
+      scheduleFits(fields, values, { baseS: 900, stepS: 0, maxS: 900 }),
+    ).toBe(false);
+    expect(
+      scheduleFits(fields, values, { baseS: 60, stepS: 5, maxS: 1200 }),
+    ).toBe(false);
   });
 });

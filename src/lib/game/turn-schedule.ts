@@ -1,3 +1,4 @@
+import { validateConfigValues } from "@/lib/config/validation";
 import type {
   ConfigValues,
   FieldSpec,
@@ -146,6 +147,30 @@ export function scheduleSummary(schedule: TurnSchedule): string {
   return `${formatDuration(schedule.baseS)}${
     isFixedSchedule(schedule) ? " par tour" : ` · +${schedule.stepS} s/manche`
   }`;
+}
+
+/** A schedule as a configuration stores it, under its three keys. */
+export function scheduleValues(schedule: TurnSchedule): ConfigValues {
+  return {
+    [TURN_SCHEDULE_KEYS.base]: schedule.baseS,
+    [TURN_SCHEDULE_KEYS.step]: schedule.stepS,
+    [TURN_SCHEDULE_KEYS.max]: schedule.maxS,
+  };
+}
+
+/**
+ * Whether a configuration holding `values` can take `schedule` and still pass
+ * its template — the timer sheet accepts a wider range than a template may.
+ */
+export function scheduleFits(
+  fields: FieldSpec[],
+  values: ConfigValues,
+  schedule: TurnSchedule,
+): boolean {
+  return validateConfigValues(fields, {
+    ...values,
+    ...scheduleValues(schedule),
+  }).success;
 }
 
 /**

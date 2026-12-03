@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
-
-import type { ConfigValues, PopulatedGame, TurnSchedule } from "@/lib/domain";
+import type { PopulatedGame, TurnSchedule } from "@/lib/domain";
 import { justEnded } from "@/lib/game/chained-game";
 import {
   changedScheduleValues,
   readStoredSchedule,
+  scheduleFits,
   scheduleStorageKey,
+  scheduleValues,
 } from "@/lib/game/turn-schedule";
 import { getConfigRepository } from "@/lib/repositories";
 
@@ -28,19 +29,23 @@ export interface TimerToConfig {
  * since that is the only one that knows them. Asked while the table is still
  * there; a party closed long ago just drops what its phone still held.
  *
+ * The whole schedule is written, not only what differs from the party's copy:
+ * the configuration then reads what the card said, whatever it was edited to
+ * meanwhile. And only within its template's bounds — the timer sheet takes a
+ * wider range, and a value out of them would leave a configuration that no
+ * longer launches a party; such settings are not offered.
+ *
  * `allowed` is the right to rewrite the configuration, checked by the caller:
- * without it the offer is never made, and the settings go as before. Null
- * while it is still being read: nothing is decided, and nothing dropped, yet.
+ * without it the offer is not made. Null while it is still being read. Neither
+ * drops what the phone holds — a failed read is no answer — only the party
+ * growing cold does.
  */
 export function useTimerToConfig(
   game: PopulatedGame,
   allowed: boolean | null,
 ): TimerToConfig {
   const key = scheduleStorageKey(game.id);
-  const [pending, setPending] = useState<{
-    own: TurnSchedule;
-    values: ConfigValues;
-  } | null>(null);
+  const [own, setOwn] = useState<TurnSchedule | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [savedTo, setSavedTo] = useState<string | null>(null);
@@ -48,37 +53,60 @@ export function useTimerToConfig(
 
   // Read after the first paint: storage is the browser's.
   useEffect(() => {
-    if (allowed === null) {
-      return;
-    }
-
-    const own = readStoredSchedule(window.localStorage.getItem(key));
-    const values =
-      own === null ? null : changedScheduleValues(own, game.turnSchedule);
+    const stored = readStoredSchedule(window.localStorage.getItem(key));
 
     if (
-      own === null ||
-      values === null ||
+      stored === null ||
+      changedScheduleValues(stored, game.turnSchedule) === null ||
       config === null ||
-      !allowed ||
       !justEnded(game.endedAt, Date.now())
     ) {
       window.localStorage.removeItem(key);
-      setPending(null);
+      setOwn(null);
 
       return;
     }
 
-    setPending({ own, values });
+    if (allowed !== true) {
+      setOwn(null);
+
+      return;
+    }
+
+    let cancelled = false;
+
+    getConfigRepository()
+      .getTemplate(config.boardgameId)
+      .then(template => {
+        const fits = scheduleFits(
+          template?.fields ?? [],
+          config.values,
+          stored,
+        );
+
+        if (!cancelled) {
+          setOwn(fits ? stored : null);
+        }
+      })
+      .catch(() => {
+        // Unsure it fits: not offered this time, and kept for a reload.
+        if (!cancelled) {
+          setOwn(null);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, [key, game.turnSchedule, game.endedAt, config, allowed]);
 
   function dismiss() {
     window.localStorage.removeItem(key);
-    setPending(null);
+    setOwn(null);
   }
 
   async function save() {
-    if (pending === null || config === null) {
+    if (own === null || config === null) {
       return;
     }
 
@@ -92,7 +120,7 @@ export function useTimerToConfig(
       const current = await repo.get(config.id);
 
       await repo.update(config.id, {
-        values: { ...current?.values, ...pending.values },
+        values: { ...current?.values, ...scheduleValues(own) },
       });
       dismiss();
       setSavedTo(config.name);
@@ -105,9 +133,7 @@ export function useTimerToConfig(
 
   return {
     offer:
-      pending === null || config === null
-        ? null
-        : { own: pending.own, configName: config.name },
+      own === null || config === null ? null : { own, configName: config.name },
     busy,
     error,
     savedTo,
