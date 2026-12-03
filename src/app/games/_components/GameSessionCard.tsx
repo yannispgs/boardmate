@@ -52,6 +52,7 @@ export function GameSessionCard({
   // The evening is filed under the party it opened with, whatever order the
   // list happens to read in — ISO instants compare as text.
   const opened = games.reduce(
+    // biome-ignore lint/complexity/useMathMinMax: ISO strings, not numbers — Math.min would turn them into NaN.
     (earliest, game) => (game.startedAt < earliest ? game.startedAt : earliest),
     games[0].startedAt,
   );

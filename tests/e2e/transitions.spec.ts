@@ -56,6 +56,7 @@ const DRAINED = 0.05;
 
 /** What the clock the table is actually looking at reads right now. */
 function clockText(page: Page): Promise<string> {
+  // biome-ignore lint/performance/useDomNodeTextContent: innerText leaves out the hidden text textContent would read, which is the point here.
   return page.locator(".clock-layer:visible").innerText();
 }
 

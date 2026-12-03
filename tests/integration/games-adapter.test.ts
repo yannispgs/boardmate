@@ -1105,7 +1105,8 @@ describe("games adapter — a ladder climbed manche by manche (Phase 10)", () =>
       ladder: { label: "Phase", fixedKey: "fixedStages", unclearedMin: 50 },
     });
     expect(
-      (data?.stages as { ladder: { steps: string[] } }).ladder.steps,
+      (data?.stages as { ladder: { steps: string[] } } | undefined)?.ladder
+        .steps,
     ).toHaveLength(10);
     expect(data?.phases).toEqual([
       {
@@ -1231,9 +1232,9 @@ describe("games adapter — bets written down donne by donne (Luz)", () => {
       extraRecords: ["worstStage", "betsWon", "betStreak"],
     });
     expect(
-      (data?.scoring as { tieBreak: Array<{ source: string }> }).tieBreak.map(
-        rule => rule.source,
-      ),
+      (
+        data?.scoring as { tieBreak: Array<{ source: string }> } | undefined
+      )?.tieBreak.map(rule => rule.source),
     ).toEqual(["lastStage", "ask"]);
   });
 
