@@ -40,6 +40,8 @@ interface FormState {
   avgDurationMin: string;
   // Fixed number of rounds after which the game ends (empty = open-ended).
   roundLimit: string;
+  // Tours for a given number of players, where they differ (empty = roundLimit).
+  roundLimitByPlayers: Record<number, string>;
   tags: string;
   // Sequential turns, or everyone-plays-at-once (Splito).
   turnMode: TurnMode;
@@ -82,6 +84,7 @@ const EMPTY: FormState = {
   recMaxPlayers: "",
   avgDurationMin: "",
   roundLimit: "",
+  roundLimitByPlayers: {},
   tags: "",
   turnMode: "sequential",
   timed: true,
@@ -114,6 +117,12 @@ function fromBoardgame(b: Boardgame): FormState {
     recMaxPlayers: b.recMaxPlayers?.toString() ?? "",
     avgDurationMin: b.avgDurationMin?.toString() ?? "",
     roundLimit: b.roundLimit?.toString() ?? "",
+    roundLimitByPlayers: Object.fromEntries(
+      Object.entries(b.roundLimitByPlayers).map(([n, limit]) => [
+        Number(n),
+        String(limit),
+      ]),
+    ),
     tags: b.tags.join(", "),
     turnMode: b.turnMode,
     timed: b.timed,
@@ -222,6 +231,31 @@ const toNum = (s: string): number | null => {
   return Number.isFinite(n) ? n : null;
 };
 
+/** The player counts the game is played at, when its box says. */
+function playerCounts(form: FormState): number[] {
+  const min = toNum(form.minPlayers);
+  const max = toNum(form.maxPlayers);
+
+  if (min === null || max === null || min < 1 || max < min || max - min > 10) {
+    return [];
+  }
+
+  return Array.from({ length: max - min + 1 }, (_, i) => min + i);
+}
+
+/** The per-player tour counts typed in, for the tables the game is played at. */
+function roundLimitsOf(form: FormState): Record<number, number> {
+  return Object.fromEntries(
+    playerCounts(form).flatMap(n => {
+      const limit = toNum(form.roundLimitByPlayers[n] ?? "");
+
+      return limit !== null && Number.isInteger(limit) && limit > 0
+        ? [[n, limit]]
+        : [];
+    }),
+  );
+}
+
 function toInput(
   form: FormState,
   logoUrl: string | null,
@@ -233,6 +267,7 @@ function toInput(
     minPlayers: toNum(form.minPlayers),
     maxPlayers: toNum(form.maxPlayers),
     roundLimit: toNum(form.roundLimit),
+    roundLimitByPlayers: roundLimitsOf(form),
     recMinPlayers: toNum(form.recMinPlayers),
     recMaxPlayers: toNum(form.recMaxPlayers),
     avgDurationMin: toNum(form.avgDurationMin),
@@ -674,6 +709,37 @@ export function BoardgameForm({
             className={field}
           />
         </label>
+        {playerCounts(form).length > 1 ? (
+          <fieldset className="col-span-2 flex flex-col gap-1 text-xs text-zinc-500 sm:col-span-4">
+            <legend>
+              Tours selon le nombre de joueurs (vide = valeur ci-dessus)
+            </legend>
+            <div className="flex flex-wrap gap-2">
+              {playerCounts(form).map(n => (
+                <label key={n} className="flex items-center gap-1">
+                  <span>{n} joueurs</span>
+                  <input
+                    type="number"
+                    min={1}
+                    value={form.roundLimitByPlayers[n] ?? ""}
+                    placeholder={form.roundLimit}
+                    aria-label={`Nombre de tours à ${n} joueurs`}
+                    onChange={e =>
+                      setForm({
+                        ...form,
+                        roundLimitByPlayers: {
+                          ...form.roundLimitByPlayers,
+                          [n]: e.target.value,
+                        },
+                      })
+                    }
+                    className={`${field} w-16`}
+                  />
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        ) : null}
         <label className="flex flex-col gap-1 text-xs text-zinc-500">
           <span>Tags (séparés par des virgules)</span>
           <input

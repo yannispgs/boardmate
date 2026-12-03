@@ -133,3 +133,57 @@ test("ends automatically after the last round, then scores", async ({
     });
   }
 });
+
+/**
+ * A tour count per number of players overrides the single one: this game runs
+ * 3 tours, but 1 at two players — and two are at the table.
+ */
+test("plays the tour count set for the number of players", async ({ page }) => {
+  const admin = adminClient();
+  const players = await seedPlayers(2);
+  const gameName = `E2E Fixed by table ${Date.now().toString(36)}`;
+  let boardgameId: string | null = null;
+  let gameId: string | null = null;
+
+  try {
+    const { data } = await admin
+      .from("boardgames")
+      .insert({
+        name: gameName,
+        min_players: 2,
+        max_players: 4,
+        round_limit: 3,
+        round_limit_by_players: { "2": 1 },
+      })
+      .select("id")
+      .single();
+    boardgameId = data?.id ?? null;
+
+    await page.goto("/games/new");
+    await page.getByRole("button", { name: gameName, exact: true }).click();
+    await page
+      .getByRole("button", { name: "Sans configuration", exact: true })
+      .click();
+    for (const name of players) {
+      await page.getByRole("button", { name, exact: true }).click();
+    }
+    await page.getByRole("button", { name: "Continuer →" }).click();
+    await page.getByRole("button", { name: "Lancer la partie" }).click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Lancer", exact: true })
+      .click();
+    await expect(page).toHaveURL(/\/games\/[0-9a-f-]+\/play$/);
+    gameId = page.url().match(/games\/([0-9a-f-]+)\/play/)?.[1] ?? null;
+
+    await expect(page.getByText("Tour 1 / 1")).toBeVisible();
+    await page.getByRole("button", { name: "Tour suivant →" }).click();
+    await expect(page.getByText(/Dernier tour/)).toBeVisible();
+  } finally {
+    await dropSeeded(admin, {
+      games: [gameId],
+      boardgames: [boardgameId],
+      playerNames: players,
+    });
+  }
+});

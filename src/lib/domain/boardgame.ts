@@ -468,6 +468,12 @@ export interface Boardgame {
    * hand).
    */
   roundLimit: number | null;
+  /**
+   * The tour count for a given number of players, where it differs with the
+   * table (`{ 2: 10, 3: 9 }`); a number absent from it plays `roundLimit`.
+   * Read through `roundLimitFor`, never on its own.
+   */
+  roundLimitByPlayers: Readonly<Record<number, number>>;
   /** Dice for in-game roll tracking (Catan), or `null` when not tracked. */
   dice: DiceSpec | null;
   /**
@@ -553,6 +559,8 @@ export interface NewBoardgame {
   scoring?: ScoringSpec | null;
   /** Fixed number of rounds after which the game ends, or `null`. */
   roundLimit?: number | null;
+  /** Tour counts per number of players — see {@link Boardgame.roundLimitByPlayers}. */
+  roundLimitByPlayers?: Readonly<Record<number, number>>;
   /** Dice for in-game roll tracking, or `null`. */
   dice?: DiceSpec | null;
   /** Break the stats down by turn order (first / middle / last). */

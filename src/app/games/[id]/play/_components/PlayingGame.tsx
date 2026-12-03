@@ -12,6 +12,7 @@ import {
   playedDraft,
   turnTimerApplies,
 } from "@/lib/game/phase";
+import { roundLimitFor } from "@/lib/game/round-limit";
 import { scoreDirectionOf } from "@/lib/game/scoring";
 import {
   announcesStage,
@@ -168,7 +169,7 @@ export function PlayingGame({
   const calendar = playCalendar(
     stages?.advance,
     game.stages,
-    game.boardgame.roundLimit,
+    roundLimitFor(game.boardgame, game.players.length),
   );
 
   // Fixed-length games (e.g. Cascadia's 20 rounds) end on the last seat of the

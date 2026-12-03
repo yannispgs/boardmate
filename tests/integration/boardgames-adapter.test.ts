@@ -138,6 +138,7 @@ describe("boardgames adapter — row ↔ domain mapping & CRUD", () => {
     const created = await repo().create({ name: uniq("Wingspan") });
     createdIds.push(created.id);
     expect(created.roundLimit).toBeNull(); // open-ended by default
+    expect(created.roundLimitByPlayers).toEqual({});
 
     const updated = await repo().update(created.id, {
       avgDurationMin: 60,
@@ -145,6 +146,7 @@ describe("boardgames adapter — row ↔ domain mapping & CRUD", () => {
       logoUrl: "https://example.com/logo.png",
       kind: "cooperative",
       roundLimit: 20,
+      roundLimitByPlayers: { 2: 24, 5: 16 },
       dice: { count: 2, sides: 6 },
       scoring: {
         timing: "final",
@@ -155,6 +157,7 @@ describe("boardgames adapter — row ↔ domain mapping & CRUD", () => {
     });
     expect(updated.name).toBe(uniq("Wingspan")); // untouched
     expect(updated.roundLimit).toBe(20); // fixed-length game
+    expect(updated.roundLimitByPlayers).toEqual({ 2: 24, 5: 16 });
     expect(updated.avgDurationMin).toBe(60);
     expect(updated.tags).toEqual(["oiseaux"]);
     expect(updated.logoUrl).toBe("https://example.com/logo.png");
