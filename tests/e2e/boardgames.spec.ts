@@ -219,7 +219,9 @@ test("creates a game with no clock and its own tie-break rule", async ({
       .single();
 
     expect(saved?.is_timed).toBe(false);
-    expect((saved?.scoring as { tieBreak: unknown[] }).tieBreak).toEqual([
+    expect(
+      (saved?.scoring as { tieBreak: unknown[] } | undefined)?.tieBreak,
+    ).toEqual([
       {
         key: expect.any(String),
         label: "Le moins de cartes révélées",
