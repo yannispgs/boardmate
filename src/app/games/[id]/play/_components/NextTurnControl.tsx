@@ -12,7 +12,7 @@ import { HoldButton } from "@/components/HoldButton";
  * passed and the next generation opens. Since that cannot be undone, passing
  * takes a **held** press rather than a tap — see {@link HoldButton}.
  *
- * « Tour précédent », small and under the row, is the way back from a « Tour
+ * « Tour précédent », a bare ↶ under the row, is the way back from a « Tour
  * suivant » pressed by mistake. Under it rather than beside it: three buttons
  * abreast leave « Tour suivant » no room on a narrow phone. Held too: a tap that undoes a tap would only
  * move the mistake one button along.
@@ -52,10 +52,10 @@ export function NextTurnControl({
       <HoldButton
         onHold={onBack}
         disabled={disabled}
-        className="gap-1.5 rounded-xl border border-zinc-300 px-3 py-1.5 text-sm text-zinc-600 transition hover:bg-zinc-100 disabled:opacity-60 dark:border-zinc-600 dark:text-zinc-300 dark:hover:bg-zinc-800"
+        label="Tour précédent"
+        className="h-11 w-11 rounded-full border border-zinc-300 text-xl text-zinc-600 transition hover:bg-zinc-100 disabled:opacity-60 dark:border-zinc-600 dark:text-zinc-300 dark:hover:bg-zinc-800"
       >
         <span aria-hidden="true">↶</span>
-        <span>Tour précédent</span>
       </HoldButton>
     );
 
