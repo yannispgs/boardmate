@@ -328,6 +328,13 @@ test("hands a mistaken turn back on a held « Tour précédent »", async ({
       })
       .toBe(1);
 
+    // A tap says the press is to be held, and hands nothing back.
+    await back.click();
+    await expect(
+      page.getByText("Maintenir pour revenir au tour précédent"),
+    ).toBeVisible();
+    await expect(current).toContainText(players[1]);
+
     const box = await back.boundingBox();
 
     if (box === null) {

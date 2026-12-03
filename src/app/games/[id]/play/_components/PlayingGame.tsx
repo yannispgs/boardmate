@@ -277,6 +277,7 @@ export function PlayingGame({
             waitedSeconds,
             advance: stages?.advance,
             passing,
+            fromTurn: game.turn,
             // The turns running out no longer ends the generation on a game
             // played in phases: there is still a phase after them.
             phaseOut: phases ? phaseOut : undefined,

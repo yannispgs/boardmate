@@ -84,6 +84,8 @@ grant execute on function public.undo_turn(uuid, int) to authenticated;
 --
 -- The game row is read `for share`: a step back under way holds it, and the
 -- check waits for it to land rather than reading the turn it is undoing.
+-- `security invoker`: the row is read with the caller's rights, so a game he
+-- cannot see is not found here and is left to the insert's own RLS.
 --
 -- Only the application is held to it: migrations, seeds and the service role
 -- write turn logs as they please. `end_game` logs its closing turn under the
@@ -91,7 +93,7 @@ grant execute on function public.undo_turn(uuid, int) to authenticated;
 create or replace function public.enforce_turn_sequence()
   returns trigger
   language plpgsql
-  security definer
+  security invoker
   set search_path to ''
 as $$
 declare
@@ -108,15 +110,14 @@ begin
      for share;
 
   if found and game.status = 'ongoing' and game.turn <> new.turn_no then
-    raise exception 'turn % already played (game is on turn %)',
-      new.turn_no, game.turn
-      using errcode = 'BMTRN';
+    raise exception 'turn already played' using errcode = 'BMTRN';
   end if;
 
   return new;
 end;
 $$;
 
+drop trigger if exists enforce_turn_sequence on public.game_turns;
 create trigger enforce_turn_sequence
   before insert on public.game_turns
   for each row execute function public.enforce_turn_sequence();

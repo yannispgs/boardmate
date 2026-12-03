@@ -12,6 +12,7 @@ import {
   AlreadyClaimedError,
   AlreadyEndedError,
   ScoringLockedError,
+  TurnMovedError,
 } from "@/lib/repositories/errors";
 import type { ScoringLock } from "@/lib/repositories/types";
 import { createGameRepository } from "@/lib/supabase/repositories/games";
@@ -658,6 +659,11 @@ describe("games adapter — generations (Terraforming Mars)", () => {
     await repo().advanceTurn(game.id, 10, 0, 0, 0);
     await repo().advanceTurn(game.id, 10, 0, 0, 0);
     expect(await repo().undoTurn(game.id, 3)).toBe(10);
+
+    // A phone still showing turn 3 ends it: refused, nothing written.
+    await expect(
+      repo().advanceTurn(game.id, 99, 0, 0, 0, { fromTurn: 3 }),
+    ).rejects.toBeInstanceOf(TurnMovedError);
 
     // A phone that read turn 3 before the step back logs it under that
     // number: refused, and the game stays on turn 2.

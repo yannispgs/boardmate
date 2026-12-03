@@ -1388,6 +1388,7 @@ export function createGameRepository(
         waitedSeconds?: number;
         advance?: StageAdvance;
         passing?: boolean;
+        fromTurn?: number;
         phaseOut?: NextPhase;
         phaseKey?: string;
       },
@@ -1407,6 +1408,13 @@ export function createGameRepository(
         .single();
       if (error) {
         throw new Error(`Lecture de la partie: ${error.message}`);
+      }
+
+      // The phone ends the turn it shows, not whichever the game is on now.
+      // Should the game step back between this read and the turn's row, the
+      // row is refused all the same (`enforce_turn_sequence`).
+      if (opts?.fromTurn !== undefined && game.turn !== opts.fromTurn) {
+        throw new TurnMovedError();
       }
 
       const seats = await orderedSeats(supabase, id);

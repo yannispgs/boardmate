@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect, useState } from "react";
+
 import { HoldButton } from "@/components/HoldButton";
 
 /**
@@ -13,7 +15,8 @@ import { HoldButton } from "@/components/HoldButton";
  * takes a **held** press rather than a tap — see {@link HoldButton}.
  *
  * « Tour précédent », a bare ↶ under the row, is the way back from a « Tour
- * suivant » pressed by mistake. Under it rather than beside it: three buttons
+ * suivant » pressed by mistake. Nothing on it says it must be held, so a tap
+ * says it, for a moment, underneath. Under it rather than beside it: three buttons
  * abreast leave « Tour suivant » no room on a narrow phone. Held too: a tap that undoes a tap would only
  * move the mistake one button along.
  */
@@ -47,16 +50,36 @@ export function NextTurnControl({
    */
   onStageGoal?: (() => void) | null;
 }>) {
+  const [tapped, setTapped] = useState(false);
+
+  useEffect(() => {
+    if (!tapped) {
+      return;
+    }
+
+    const timer = setTimeout(() => setTapped(false), 2500);
+
+    return () => clearTimeout(timer);
+  }, [tapped]);
+
   const back =
     onBack === null ? null : (
-      <HoldButton
-        onHold={onBack}
-        disabled={disabled}
-        label="Tour précédent"
-        className="h-11 w-11 rounded-full border border-zinc-300 text-xl text-zinc-600 transition hover:bg-zinc-100 disabled:opacity-60 dark:border-zinc-600 dark:text-zinc-300 dark:hover:bg-zinc-800"
-      >
-        <span aria-hidden="true">↶</span>
-      </HoldButton>
+      <div className="flex flex-col items-center gap-1">
+        <HoldButton
+          onHold={onBack}
+          onTooShort={() => setTapped(true)}
+          disabled={disabled}
+          label="Tour précédent"
+          className="h-11 gap-1.5 rounded-full border border-zinc-300 px-3 text-xl text-zinc-600 transition hover:bg-zinc-100 disabled:opacity-60 dark:border-zinc-600 dark:text-zinc-300 dark:hover:bg-zinc-800"
+        >
+          <span aria-hidden="true">↶</span>
+        </HoldButton>
+        {tapped ? (
+          <p role="status" className="text-xs text-zinc-500 dark:text-zinc-400">
+            Maintenir pour revenir au tour précédent
+          </p>
+        ) : null}
+      </div>
     );
 
   if (atFinalTurn) {

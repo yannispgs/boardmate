@@ -22,6 +22,7 @@ export function HoldButton({
   disabled = false,
   className = "",
   label,
+  onTooShort,
 }: Readonly<{
   children: React.ReactNode;
   onHold: () => void;
@@ -29,6 +30,8 @@ export function HoldButton({
   className?: string;
   /** The button's name, for a button that only shows a symbol. */
   label?: string;
+  /** Let go before the ring closed: a tap, from somebody who may not know. */
+  onTooShort?: () => void;
 }>) {
   const [progress, setProgress] = useState(0);
   const frame = useRef<number | null>(null);
@@ -81,7 +84,12 @@ export function HoldButton({
       aria-label={label}
       title={label}
       onPointerDown={begin}
-      onPointerUp={cancel}
+      onPointerUp={() => {
+        if (frame.current !== null) {
+          onTooShort?.();
+        }
+        cancel();
+      }}
       onPointerLeave={cancel}
       onPointerCancel={cancel}
       // A long press otherwise scrolls the page on Android and pops the

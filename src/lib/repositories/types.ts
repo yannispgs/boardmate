@@ -238,6 +238,12 @@ export interface GameRepository {
       /** The player who just played passes: no more turns this generation. */
       passing?: boolean;
       /**
+       * The turn the phone was showing. When the game has moved since — another
+       * phone stepped it back — nothing is written, and the call throws
+       * `TurnMovedError`.
+       */
+      fromTurn?: number;
+      /**
        * Where the phases put the game when that last pass would otherwise open
        * the next generation. A game split into phases has more to play after
        * the turns are over — Terraforming Mars still has its production to
