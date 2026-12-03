@@ -36,6 +36,7 @@ export function TurnControls({
   disabled,
   onNext,
   onPass,
+  onBack,
   onScoreGoal,
 }: Readonly<{
   atFinalTurn: boolean;
@@ -55,6 +56,8 @@ export function TurnControls({
   onNext: () => Promise<void>;
   /** Null for a game with no generations, where nobody can pass. */
   onPass: (() => void) | null;
+  /** Null while there is no turn to hand back. */
+  onBack: (() => void) | null;
   onScoreGoal: (points: GoalPoints) => Promise<void>;
 }>) {
   const [promptOpen, setPromptOpen] = useState(false);
@@ -103,6 +106,7 @@ export function TurnControls({
         }
         onNext={atStageEnd ? endStage : () => void onNext()}
         onPass={onPass}
+        onBack={onBack}
         onStageGoal={atStageEnd ? endStage : null}
       />
 

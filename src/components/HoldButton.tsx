@@ -21,11 +21,14 @@ export function HoldButton({
   onHold,
   disabled = false,
   className = "",
+  label,
 }: Readonly<{
   children: React.ReactNode;
   onHold: () => void;
   disabled?: boolean;
   className?: string;
+  /** The button's name, for a button that only shows a symbol. */
+  label?: string;
 }>) {
   const [progress, setProgress] = useState(0);
   const frame = useRef<number | null>(null);
@@ -75,6 +78,8 @@ export function HoldButton({
     <button
       type="button"
       disabled={disabled}
+      aria-label={label}
+      title={label}
       onPointerDown={begin}
       onPointerUp={cancel}
       onPointerLeave={cancel}

@@ -49,6 +49,7 @@ import {
   AlreadyClaimedError,
   AlreadyEndedError,
   ScoringLockedError,
+  TurnMovedError,
 } from "@/lib/repositories/errors";
 import type {
   ClosingTurn,
@@ -493,6 +494,13 @@ async function recordTurn(
     pause_duration_s: Math.max(0, Math.round(turn.pauseDurationSeconds)),
     overtime_s: Math.max(0, Math.round(turn.overtimeSeconds)),
   });
+
+  // Another phone stepped the game back after this one read it.
+  /* c8 ignore next 3 -- only a step back landing between two requests of the
+     same « Tour suivant » reaches it; the trigger itself is tested directly */
+  if (error?.code === "BMTRN") {
+    throw new TurnMovedError();
+  }
 
   /* c8 ignore next 3 -- defensive guard: insert errors surface via e2e */
   if (error) {
@@ -1382,6 +1390,7 @@ export function createGameRepository(
         waitedSeconds?: number;
         advance?: StageAdvance;
         passing?: boolean;
+        fromTurn?: number;
         phaseOut?: NextPhase;
         phaseKey?: string;
       },
@@ -1401,6 +1410,16 @@ export function createGameRepository(
         .single();
       if (error) {
         throw new Error(`Lecture de la partie: ${error.message}`);
+      }
+
+      // A phone behind the game only means another phone played since: the
+      // turn on is ended, as it always was. A game *behind* the phone was
+      // stepped back by « Tour précédent », and the turn this phone shows is
+      // no longer anybody's. Should the step back land between this read and
+      // the turn's row, the row is refused all the same
+      // (`enforce_turn_sequence`).
+      if (opts?.fromTurn !== undefined && game.turn < opts.fromTurn) {
+        throw new TurnMovedError();
       }
 
       const seats = await orderedSeats(supabase, id);
@@ -1442,6 +1461,20 @@ export function createGameRepository(
       if (updateError) {
         throw new Error(`Mise à jour du tour: ${updateError.message}`);
       }
+    },
+
+    async undoTurn(id: GameId, fromTurn: number) {
+      // One transaction on the locked game row (see `undo_turn`): the game
+      // steps back, the turn's row goes, and a pass it made is lifted.
+      const { data, error } = await supabase.rpc("undo_turn", {
+        p_game: id,
+        p_from_turn: fromTurn,
+      });
+      if (error) {
+        throw new Error(`Retour au tour précédent: ${error.message}`);
+      }
+
+      return data;
     },
 
     async setScore(

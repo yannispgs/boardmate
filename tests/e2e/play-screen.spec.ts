@@ -412,6 +412,81 @@ test("a full round cycles back to the first player", async ({ page }) => {
   }
 });
 
+test("hands a mistaken turn back on a held « Tour précédent »", async ({
+  page,
+}) => {
+  const players = await seedPlayers(CATAN_MIN_PLAYERS);
+  let gameId = "";
+
+  try {
+    gameId = await funnelToPlay(page, players);
+
+    const current = page.locator('[data-current="true"]');
+    const back = page.getByRole("button", { name: "Tour précédent" });
+
+    // Nothing to hand back before the first turn is over.
+    await expect(current).toContainText(players[0]);
+    await expect(back).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Tour suivant →" }).click();
+    await expect(current).toContainText(players[1]);
+
+    // The turn as logged had run 20 s — set here rather than waited for.
+    const admin = adminClient();
+
+    await expect
+      .poll(async () => {
+        const { data } = await admin
+          .from("game_turns")
+          .update({ duration_s: 20 })
+          .eq("game_id", gameId)
+          .select("id");
+
+        return data?.length;
+      })
+      .toBe(1);
+
+    // A tap hands nothing back: the press is to be held.
+    await back.click();
+    await expect(current).toContainText(players[1]);
+
+    const box = await back.boundingBox();
+
+    if (box === null) {
+      throw new Error("« Tour précédent » has no box");
+    }
+
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await expect(current).toContainText(players[0]);
+    await page.mouse.up();
+
+    // The turn is back with its player, and so is its time: 45 s, less the
+    // 20 it had run and the few since the press.
+    await expect(back).toHaveCount(0);
+    expect(await clockSeconds(page)).toBeLessThanOrEqual(25);
+    expect(await clockSeconds(page)).toBeGreaterThan(15);
+
+    // Its row is gone until he is done.
+    await expect
+      .poll(async () => {
+        const { count } = await adminClient()
+          .from("game_turns")
+          .select("id", { count: "exact", head: true })
+          .eq("game_id", gameId);
+
+        return count;
+      })
+      .toBe(0);
+  } finally {
+    const admin = adminClient();
+    if (gameId) {
+      await admin.from("games").delete().eq("id", gameId);
+    }
+    await admin.from("players").delete().in("name", players);
+  }
+});
+
 test("the turn timer grows each round per the schedule", async ({ page }) => {
   const players = await seedPlayers(CATAN_MIN_PLAYERS);
   let gameId = "";
