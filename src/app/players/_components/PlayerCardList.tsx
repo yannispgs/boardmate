@@ -19,6 +19,7 @@ export function PlayerCardList({
   onToggle,
   actionLabel,
   onDelete,
+  onRename,
   dimmed = false,
   collapsible = false,
 }: Readonly<{
@@ -27,6 +28,7 @@ export function PlayerCardList({
   onToggle?: (player: Player) => void;
   actionLabel: string;
   onDelete?: (player: Player) => void;
+  onRename?: (player: Player, name: string) => Promise<string | null>;
   dimmed?: boolean;
   collapsible?: boolean;
 }>) {
@@ -42,6 +44,7 @@ export function PlayerCardList({
           player={player}
           onToggle={onToggle}
           onDelete={onDelete}
+          onRename={onRename}
           actionLabel={actionLabel}
           dimmed={dimmed}
         />
