@@ -14,6 +14,7 @@ import { worldRecordOf } from "@/lib/game/score-records";
 import { formatNames } from "@/lib/game/tie-break";
 import { hasPlayStats } from "@/lib/game/turn-time";
 import { useExtraRecords } from "@/lib/hooks/use-extra-records";
+import { useMyPermissions } from "@/lib/hooks/use-my-permissions";
 import { usePlayerRecaps } from "@/lib/hooks/use-player-recaps";
 import { useRecordsOfGame } from "@/lib/hooks/use-score-records";
 import { useSpeedRecord } from "@/lib/hooks/use-speed-record";
@@ -27,7 +28,9 @@ import { PlayerRecapSection } from "./PlayerRecapSection";
 import { ScoreRecordBanner } from "./ScoreRecordBanner";
 import { SessionFacts } from "./SessionFacts";
 import { SpeedRecordBanner } from "./SpeedRecordBanner";
+import { TimerToConfigCard } from "./TimerToConfigCard";
 import { useSessionGames } from "./use-session-games";
+import { useTimerToConfig } from "./use-timer-to-config";
 
 /**
  * Who won, under the "Partie terminée !" heading: the whole table on a
@@ -143,6 +146,14 @@ export function EndedGame({
   const chainable =
     game.boardgame.chainable && justEnded(game.endedAt, Date.now());
 
+  // The timer the table settled on during the party, offered to its
+  // configuration — by whoever may rewrite one.
+  const permissions = useMyPermissions();
+  const timer = useTimerToConfig(
+    game,
+    permissions.loading ? null : permissions.can("boardgames.updateScoring"),
+  );
+
   const seeStats = () => {
     statsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
@@ -199,6 +210,8 @@ export function EndedGame({
         </div>
 
         <div className="flex flex-col items-center gap-4 pb-28">
+          <TimerToConfigCard timer={timer} />
+
           {stats ? (
             <button
               type="button"

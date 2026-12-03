@@ -1,3 +1,4 @@
+import { validateConfigValues } from "@/lib/config/validation";
 import type {
   ConfigValues,
   FieldSpec,
@@ -5,6 +6,7 @@ import type {
   TurnSchedule,
 } from "@/lib/domain";
 import { resolveNumber } from "./config-value";
+import { formatDuration } from "./format-time";
 
 /** Config-field keys carrying the turn-time schedule. */
 export const TURN_SCHEDULE_KEYS = {
@@ -96,11 +98,11 @@ export function scheduleError(schedule: TurnSchedule): string | null {
   }
 
   if (stepS < 0) {
-    return "L'ajout par manche ne peut pas être négatif.";
+    return "L'ajout par tour ne peut pas être négatif.";
   }
 
   if (maxS < baseS) {
-    return "Le plafond ne peut pas être plus court que la 1ʳᵉ manche.";
+    return "Le plafond ne peut pas être plus court que le 1ᵉʳ tour.";
   }
 
   return null;
@@ -135,4 +137,43 @@ export function readStoredSchedule(raw: string | null): TurnSchedule | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * A schedule in the words of the timer's pill: « 0:45 par tour », or
+ * « 0:45 · +5 s/tour » once the turns grow.
+ */
+export function scheduleSummary(schedule: TurnSchedule): string {
+  return `${formatDuration(schedule.baseS)}${
+    isFixedSchedule(schedule) ? " par tour" : ` · +${schedule.stepS} s/tour`
+  }`;
+}
+
+/** A schedule as a configuration stores it, under its three keys. */
+export function scheduleValues(schedule: TurnSchedule): ConfigValues {
+  return {
+    [TURN_SCHEDULE_KEYS.base]: schedule.baseS,
+    [TURN_SCHEDULE_KEYS.step]: schedule.stepS,
+    [TURN_SCHEDULE_KEYS.max]: schedule.maxS,
+  };
+}
+
+/**
+ * Whether a configuration holding `values` can take `schedule` and still pass
+ * its template — the timer sheet accepts a wider range than a template may.
+ */
+export function scheduleFits(
+  fields: FieldSpec[],
+  values: ConfigValues,
+  schedule: TurnSchedule,
+): boolean {
+  return validateConfigValues(fields, {
+    ...values,
+    ...scheduleValues(schedule),
+  }).success;
+}
+
+/** Whether two schedules time the turns alike, figure for figure. */
+export function sameSchedule(a: TurnSchedule, b: TurnSchedule): boolean {
+  return a.baseS === b.baseS && a.stepS === b.stepS && a.maxS === b.maxS;
 }
