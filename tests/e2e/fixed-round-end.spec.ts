@@ -1,34 +1,22 @@
 import { expect, type Page, test } from "@playwright/test";
 
 import { backToGames, leaveScoreSheet } from "./utils/end-of-game";
+import { confirmLaunch, funnelToRecap } from "./utils/funnel";
 import { adminClient, dropSeeded, seedPlayers } from "./utils/supabase";
 
 /**
- * Starts a party of the seeded game, without a configuration, through the
- * creation funnel. Resolves to the party's id once its play screen is up.
+ * Starts a party of the seeded game, without a configuration, and resolves to
+ * its id once the play screen is up.
  */
 async function launch(
   page: Page,
   gameName: string,
-  players: readonly string[],
-): Promise<string | null> {
-  await page.goto("/games/new");
-  await page.getByRole("button", { name: gameName, exact: true }).click();
-  await page
-    .getByRole("button", { name: "Sans configuration", exact: true })
-    .click();
-  for (const name of players) {
-    await page.getByRole("button", { name, exact: true }).click();
-  }
-  await page.getByRole("button", { name: "Continuer →" }).click();
+  players: string[],
+): Promise<string> {
+  await funnelToRecap(page, players, undefined, gameName);
   await page.getByRole("button", { name: "Lancer la partie" }).click();
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: "Lancer", exact: true })
-    .click();
-  await expect(page).toHaveURL(/\/games\/[0-9a-f-]+\/play$/);
 
-  return page.url().match(/games\/([0-9a-f-]+)\/play/)?.[1] ?? null;
+  return confirmLaunch(page);
 }
 
 /**
