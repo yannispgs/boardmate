@@ -19,7 +19,8 @@ export interface TimerSchedule {
  * this party only and on this phone only: kept in the phone's storage, so a
  * reload or a phone gone to sleep finds them again, and never written to the
  * party or its configuration — the statistics still read the party as it was
- * launched. Once the party is over they are forgotten.
+ * launched. Once the party is over, the end screen offers them to the
+ * configuration (`useTimerToConfig`), then forgets them.
  */
 export function useTimerSchedule(game: PopulatedGame): TimerSchedule {
   const key = scheduleStorageKey(game.id);

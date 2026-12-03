@@ -4,8 +4,12 @@ import {
   fixedSchedule,
   isFixedSchedule,
   readStoredSchedule,
+  sameSchedule,
   scheduleError,
+  scheduleFits,
   scheduleStorageKey,
+  scheduleSummary,
+  scheduleValues,
   turnDurationForRound,
   turnScheduleFrom,
 } from "./turn-schedule";
@@ -118,5 +122,62 @@ describe("the settings kept on the phone", () => {
     expect(readStoredSchedule("{oops")).toBeNull();
     expect(readStoredSchedule("null")).toBeNull();
     expect(readStoredSchedule('{"baseS":0,"stepS":0,"maxS":0}')).toBeNull();
+  });
+});
+
+describe("scheduleSummary", () => {
+  it("reads a fixed schedule per turn and a growing one per manche", () => {
+    expect(scheduleSummary({ baseS: 45, stepS: 0, maxS: 45 })).toBe(
+      "0:45 par tour",
+    );
+    expect(scheduleSummary({ baseS: 60, stepS: 5, maxS: 600 })).toBe(
+      "1:00 · +5 s/tour",
+    );
+  });
+});
+
+describe("sameSchedule", () => {
+  const config = { baseS: 45, stepS: 5, maxS: 600 };
+
+  it("holds for a party timed as configured, and no other", () => {
+    expect(sameSchedule({ ...config }, config)).toBe(true);
+    expect(sameSchedule({ ...config, baseS: 60 }, config)).toBe(false);
+    expect(sameSchedule({ ...config, stepS: 0 }, config)).toBe(false);
+    expect(sameSchedule({ ...config, maxS: 900 }, config)).toBe(false);
+  });
+});
+
+describe("scheduleValues", () => {
+  it("stores the whole schedule under its config keys", () => {
+    expect(scheduleValues({ baseS: 60, stepS: 5, maxS: 600 })).toEqual({
+      turnBaseS: 60,
+      turnStepS: 5,
+      turnMaxS: 600,
+    });
+  });
+});
+
+describe("scheduleFits", () => {
+  const fields: FieldSpec[] = [
+    { key: "pointsToWin", label: "Points", type: "integer", min: 3 },
+    { key: "turnBaseS", label: "Base", type: "integer", min: 5, max: 600 },
+    { key: "turnStepS", label: "Step", type: "integer", min: 0, max: 120 },
+    { key: "turnMaxS", label: "Max", type: "integer", min: 5, max: 900 },
+  ];
+  const values = { pointsToWin: 10 };
+
+  it("takes a schedule within the template's bounds", () => {
+    expect(
+      scheduleFits(fields, values, { baseS: 60, stepS: 5, maxS: 600 }),
+    ).toBe(true);
+  });
+
+  it("refuses one the timer sheet allowed but the template does not", () => {
+    expect(
+      scheduleFits(fields, values, { baseS: 900, stepS: 0, maxS: 900 }),
+    ).toBe(false);
+    expect(
+      scheduleFits(fields, values, { baseS: 60, stepS: 5, maxS: 1200 }),
+    ).toBe(false);
   });
 });
