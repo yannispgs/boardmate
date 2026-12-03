@@ -165,8 +165,8 @@ export function RecapStep({
     const fogZones = fogPile(board);
 
     requestConfirm({
-      message: "Tout est prêt ? La partie va démarrer.",
-      confirmLabel: "Lancer",
+      message: "Tout est prêt ? La partie va être créée.",
+      confirmLabel: "Créer",
       details:
         fogZones.length > 0 ? (
           <HiddenMaterial zones={fogZones} className={fogDetailsClass} />
@@ -476,7 +476,7 @@ function recapActionLabel(next: PostRecap | null): string {
     return "Choix des objectifs →";
   }
 
-  return "Lancer la partie";
+  return "Créer la partie";
 }
 
 /** The score to reach, whatever is blocking the launch, and the launch button. */

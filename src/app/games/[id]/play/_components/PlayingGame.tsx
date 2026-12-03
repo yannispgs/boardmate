@@ -12,6 +12,7 @@ import {
   playedDraft,
   turnTimerApplies,
 } from "@/lib/game/phase";
+import { isPreparing } from "@/lib/game/preparation";
 import { roundLimitFor } from "@/lib/game/round-limit";
 import { scoreDirectionOf } from "@/lib/game/scoring";
 import {
@@ -33,6 +34,7 @@ import { EndFlow } from "./EndFlow";
 import { FaqPanel } from "./FaqPanel";
 import { GameTieBreak } from "./GameTieBreak";
 import { LastLapBanner } from "./LastLapBanner";
+import { LaunchControl } from "./LaunchControl";
 import { LeaveGuard } from "./LeaveGuard";
 import { LiveScoreSection } from "./LiveScoreSection";
 import { MilestonePanel } from "./MilestonePanel";
@@ -46,6 +48,7 @@ import { PlayStats } from "./PlayStats";
 import { SeatOrderPanel } from "./SeatOrderPanel";
 import { SessionFacts } from "./SessionFacts";
 import { SessionStats } from "./SessionStats";
+import { SetupButton } from "./SetupButton";
 import { StageCard } from "./StageCard";
 import { TimeHogBanner } from "./TimeHogBanner";
 import { useChangeBeat } from "./use-change-beat";
@@ -159,10 +162,28 @@ export function PlayingGame({
   const announces = announcesStage(stages) && timed;
   const stageHoldMs = game.stageHoldS * 1000;
   const stageHold = useStageHold(game.stage, announces, stageHoldMs);
+  // Every game opens on its preparation: the table sets the box up, the clock
+  // holds at the full turn, and « Lancer la partie » starts the first one. The
+  // launch is shown at once on the phone that taps it, before the write lands.
+  const [launching, setLaunching] = useState(false);
+  const preparing = isPreparing(game) && !launching;
+  // The first turn is timed from the launch, on this phone or on another one:
+  // whatever the clock ran while it was held does not belong to anybody.
+  const wasPreparing = useRef(preparing);
+  const { reset: resetClock } = timer;
+  useEffect(() => {
+    if (wasPreparing.current && !preparing) {
+      resetClock();
+    }
+    wasPreparing.current = preparing;
+  }, [preparing, resetClock]);
+
+  // Declared after the launch's reset on purpose: effects run in order, and the
+  // reset lets go of the clock, which a count already open must hold again.
   const { setFrozen } = timer;
   useEffect(() => {
-    setFrozen(stageHold.holding || counting || settingClock);
-  }, [stageHold.holding, counting, settingClock, setFrozen]);
+    setFrozen(preparing || stageHold.holding || counting || settingClock);
+  }, [preparing, stageHold.holding, counting, settingClock, setFrozen]);
 
   const scoring = game.boardgame.scoring;
   const direction = scoreDirectionOf(scoring);
@@ -296,6 +317,22 @@ export function PlayingGame({
       }
       await play.reload();
     });
+  }
+
+  async function launch() {
+    setLaunching(true);
+
+    const launched = await play.run(
+      "Impossible de lancer la partie.",
+      async () => {
+        await repo.launch(game.id);
+        await play.reload();
+      },
+    );
+
+    if (!launched) {
+      setLaunching(false);
+    }
   }
 
   // Passing costs a player the rest of the generation and the app offers no way
@@ -448,7 +485,20 @@ export function PlayingGame({
 
       {/* « Tour 1 » would sit there for the whole game on a table that never
           advances a turn, so an untimed game with no manches says nothing. */}
-      {!timed && !byHand ? null : (
+      {/* The steps written for the box sit right under the phase they belong
+          to, and leave with it. */}
+      {preparing ? (
+        <div className="flex flex-col items-center gap-3">
+          <p className="text-sm uppercase tracking-wide text-zinc-400">
+            Préparation
+          </p>
+          <SetupButton
+            boardgame={game.boardgame}
+            extensions={game.extensions}
+          />
+        </div>
+      ) : null}
+      {preparing || (!timed && !byHand) ? null : (
         <p className="text-sm uppercase tracking-wide text-zinc-400">
           {playProgress(game, stages, game.stages, roundLimit)}
         </p>
@@ -460,7 +510,13 @@ export function PlayingGame({
       {entryOpen || !timed ? null : (
         <PlayBlock
           game={game}
-          timer={timer}
+          // A tap on the held clock launches the game, as the button does.
+          timer={
+            preparing
+              ? { ...timer, running: false, toggle: () => void launch() }
+              : timer
+          }
+          preparing={preparing}
           durationS={durationS}
           onHoldClock={setSettingClock}
           timerSchedule={timerSchedule.schedule}
@@ -476,45 +532,52 @@ export function PlayingGame({
       <ErrorText message={play.error} />
       <ErrorText message={goals.error} />
 
-      <PlayControls
-        game={game}
-        goals={goals}
-        laps={laps}
-        phases={phases}
-        phase={phase}
-        phaseSwapping={phaseSwapping}
-        stageLabel={stageLabel}
-        direction={direction}
-        catalogue={catalogue}
-        atFinalTurn={atFinalTurn}
-        atStageEnd={atStageEnd}
-        entryOpen={entryOpen}
-        timed={timed}
-        byHand={byHand}
-        generations={generations}
-        busy={play.busy}
-        onNext={handleNext}
-        onPass={pass}
-        onBack={canGoBack ? () => void handleBack() : null}
-        onEndPhase={closing => void endPhase(closing)}
-        onNextStage={nextStage}
-        onStageClosed={stage => void bankStage(stage)}
-        onEnd={flow.finishTally}
-      />
+      {preparing ? (
+        <LaunchControl disabled={play.busy} onLaunch={() => void launch()} />
+      ) : (
+        <PlayControls
+          game={game}
+          goals={goals}
+          laps={laps}
+          phases={phases}
+          phase={phase}
+          phaseSwapping={phaseSwapping}
+          stageLabel={stageLabel}
+          direction={direction}
+          catalogue={catalogue}
+          atFinalTurn={atFinalTurn}
+          atStageEnd={atStageEnd}
+          entryOpen={entryOpen}
+          timed={timed}
+          byHand={byHand}
+          generations={generations}
+          busy={play.busy}
+          onNext={handleNext}
+          onPass={pass}
+          onBack={canGoBack ? () => void handleBack() : null}
+          onEndPhase={closing => void endPhase(closing)}
+          onNextStage={nextStage}
+          onStageClosed={stage => void bankStage(stage)}
+          onEnd={flow.finishTally}
+        />
+      )}
 
-      <LiveScoreSection
-        game={game}
-        live={live}
-        flow={flow}
-        disabled={play.busy}
-      />
+      {/* Nothing is scored before the game is launched. */}
+      {preparing ? null : (
+        <LiveScoreSection
+          game={game}
+          live={live}
+          flow={flow}
+          disabled={play.busy}
+        />
+      )}
 
       {/* Above everything the table only *reads*, and next to the controls it
           belongs with: counting the points is an action, and on an evening of
           several deals the blocks below grow deal after deal — leaving the one
           button that ends the party at the bottom of a page that gets longer
           every time it is used. */}
-      {canEnd ? (
+      {canEnd && !preparing ? (
         <EndControls
           game={game}
           flow={flow}
@@ -559,7 +622,7 @@ export function PlayingGame({
       <FaqPanel boardgame={game.boardgame} extensions={game.extensions} />
 
       <MilestonePanel
-        spec={milestoneSpec}
+        spec={preparing ? null : milestoneSpec}
         gameName={game.boardgame.name}
         seats={namedPlayers(game)}
         log={milestones}

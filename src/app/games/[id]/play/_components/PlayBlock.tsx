@@ -59,6 +59,7 @@ function ClockLayer({
 export function PlayBlock({
   game,
   timer,
+  preparing,
   durationS,
   onHoldClock,
   timerSchedule,
@@ -71,6 +72,8 @@ export function PlayBlock({
 }: Readonly<{
   game: PopulatedGame;
   timer: UseTurnTimer;
+  /** The table is still setting up: no die is rolled before the launch. */
+  preparing: boolean;
   durationS: number;
   /** Holds the clock while it is being set by hand, and lets it go after. */
   onHoldClock: (hold: boolean) => void;
@@ -189,6 +192,7 @@ export function PlayBlock({
               durationS={durationS}
               running={timer.running}
               onToggle={timer.toggle}
+              toLaunch={preparing}
               size={size}
             />
           </ClockFrame>
@@ -203,6 +207,7 @@ export function PlayBlock({
               elapsedS={timer.elapsedS}
               running={timer.running}
               onToggle={timer.toggle}
+              toLaunch={preparing}
               label={phase?.label ?? ""}
               size={size}
             />
@@ -210,7 +215,7 @@ export function PlayBlock({
         </ClockLayer>
       </div>
 
-      {spec ? (
+      {spec && !preparing ? (
         <DiceBar
           values={range}
           stats={diceStats(dice.rolls, range)}

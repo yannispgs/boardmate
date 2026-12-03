@@ -1,6 +1,7 @@
 "use client";
 
 import { formatDuration } from "@/lib/game/format-time";
+import { holdLabel } from "./hold-label";
 
 const DISC_SIZE = 240;
 
@@ -21,12 +22,18 @@ export function PhaseStopwatch({
   elapsedS,
   running,
   onToggle,
+  toLaunch = false,
   label,
   size = DISC_SIZE,
 }: Readonly<{
   elapsedS: number;
   running: boolean;
   onToggle: () => void;
+  /**
+   * The game is still being set up: the held clock reads « Toucher pour lancer »
+   * rather than « En pause », since a tap on it launches the game.
+   */
+  toLaunch?: boolean;
   /** The phase being timed, read under the clock. */
   label: string;
   /** Outer diameter in px; smaller when the dice bar shares the screen. */
@@ -38,7 +45,7 @@ export function PhaseStopwatch({
     <button
       type="button"
       onClick={onToggle}
-      aria-label={running ? "Mettre en pause" : "Reprendre"}
+      aria-label={holdLabel(running, toLaunch)}
       className="relative"
     >
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
@@ -61,7 +68,7 @@ export function PhaseStopwatch({
         </span>
         {paused ? (
           <span className="mt-1 text-xs font-semibold opacity-90">
-            EN PAUSE
+            {toLaunch ? "TOUCHER POUR LANCER" : "EN PAUSE"}
           </span>
         ) : null}
       </span>

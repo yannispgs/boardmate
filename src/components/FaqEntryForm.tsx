@@ -3,18 +3,49 @@
 import type { FormEvent } from "react";
 
 import { ErrorText } from "@/components/ErrorText";
+import { OptionPicker } from "@/components/OptionPicker";
+import type { FaqKind } from "@/lib/domain";
 
 /** Mirrors the database's own limits, so a refusal is caught before the trip. */
 const MAX_QUESTION = 300;
 const MAX_ANSWER = 4000;
 
+/** What the form says, for a question and for a setup step. */
+const WORDING: Record<
+  FaqKind,
+  {
+    noun: string;
+    title: string;
+    titleHint: string;
+    body: string;
+    bodyHint: string;
+  }
+> = {
+  question: {
+    noun: "question",
+    title: "Question",
+    titleHint: "La question qu'on se pose",
+    body: "Réponse",
+    bodyHint: "La réponse, telle qu'on la relit à table",
+  },
+  setup: {
+    noun: "étape de mise en place",
+    title: "Étape",
+    titleHint: "Ce qu'on installe (ex. Plateau)",
+    body: "Détail",
+    bodyHint: "Comment l'installer, tel qu'on le relit à table",
+  },
+};
+
 /**
- * Writing a question and its answer, whether it is a new one or one being
- * reworded. Markup only — which section it lands in, and what happens once it is
- * saved, belong to the screen.
+ * Writing a question and its answer, or a setup step and its detail, whether it
+ * is a new one or one being reworded. Markup only — which section it lands in,
+ * and what happens once it is saved, belong to the screen.
  */
 export function FaqEntryForm({
   scopeLabel,
+  kind = "question",
+  onKind,
   question,
   answer,
   editing,
@@ -27,6 +58,9 @@ export function FaqEntryForm({
 }: Readonly<{
   /** The section being written into, so the form says where it will land. */
   scopeLabel: string;
+  kind?: FaqKind;
+  /** Offers the choice between a question and a setup step, for a new entry. */
+  onKind?: (kind: FaqKind) => void;
   question: string;
   answer: string;
   editing: boolean;
@@ -43,6 +77,7 @@ export function FaqEntryForm({
   }
 
   const incomplete = question.trim() === "" || answer.trim() === "";
+  const words = WORDING[kind];
 
   return (
     <form
@@ -50,14 +85,29 @@ export function FaqEntryForm({
       className="flex flex-col gap-2 rounded-xl border border-black/10 p-4 dark:border-white/10"
     >
       <h2 className="text-sm font-semibold">
-        {editing ? "Modifier la question" : `Nouvelle question · ${scopeLabel}`}
+        {editing
+          ? `Modifier ${kind === "setup" ? "l'étape" : "la question"}`
+          : `Nouvelle ${words.noun} · ${scopeLabel}`}
       </h2>
+
+      {onKind !== undefined && !editing ? (
+        <OptionPicker
+          variant="chips"
+          label="Type"
+          options={[
+            { value: "question", label: "Question" },
+            { value: "setup", label: "Mise en place" },
+          ]}
+          value={kind}
+          onChange={value => onKind(value as FaqKind)}
+        />
+      ) : null}
 
       <input
         value={question}
         onChange={e => onQuestion(e.target.value)}
-        placeholder="La question qu'on se pose"
-        aria-label="Question"
+        placeholder={words.titleHint}
+        aria-label={words.title}
         maxLength={MAX_QUESTION}
         className="rounded-lg border border-black/15 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 dark:border-white/15 dark:bg-zinc-900"
       />
@@ -65,8 +115,8 @@ export function FaqEntryForm({
       <textarea
         value={answer}
         onChange={e => onAnswer(e.target.value)}
-        placeholder="La réponse, telle qu'on la relit à table"
-        aria-label="Réponse"
+        placeholder={words.bodyHint}
+        aria-label={words.body}
         maxLength={MAX_ANSWER}
         rows={4}
         className="rounded-lg border border-black/15 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 dark:border-white/15 dark:bg-zinc-900"

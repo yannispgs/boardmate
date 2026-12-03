@@ -14,7 +14,7 @@ async function launch(
   players: string[],
 ): Promise<string> {
   await funnelToRecap(page, players, undefined, gameName);
-  await page.getByRole("button", { name: "Lancer la partie" }).click();
+  await page.getByRole("button", { name: "Créer la partie" }).click();
 
   return confirmLaunch(page);
 }

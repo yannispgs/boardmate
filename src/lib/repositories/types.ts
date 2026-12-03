@@ -207,6 +207,12 @@ export interface GameRepository {
    * another phone moved the game first.
    */
   undoTurn(id: GameId, fromTurn: number): Promise<number | null>;
+  /**
+   * Ends the preparation phase every game opens on: the table has set the box
+   * up and starts its first turn. A no-op on a game already launched, so two
+   * phones tapping together date it once.
+   */
+  launch(id: GameId): Promise<void>;
 
   /**
    * Records the current turn — its active time, any pauses (count + total

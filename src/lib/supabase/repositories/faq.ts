@@ -47,6 +47,7 @@ export function toFaqEntry(row: FaqRow): FaqEntry {
   return {
     id: row.id as FaqEntryId,
     scope: toScope(row),
+    kind: row.kind === "setup" ? "setup" : "question",
     question: row.question,
     answer: row.answer,
     sortOrder: row.sort_order,
@@ -81,6 +82,7 @@ export function createFaqRepository(
       const { data, error } = await faq()
         .insert({
           ...scopeColumns(input.scope),
+          kind: input.kind ?? "question",
           question: input.question,
           answer: input.answer,
           sort_order: input.sortOrder ?? 0,

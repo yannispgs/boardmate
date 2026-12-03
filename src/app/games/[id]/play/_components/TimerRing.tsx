@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { countdownColor } from "@/lib/game/colors";
 import { countdownCue } from "@/lib/game/countdown-cue";
+import { holdLabel } from "./hold-label";
 import { BEEP_URL, playSound, RING_URL } from "./play-audio";
 
 const RING_SIZE = 240;
@@ -55,12 +56,18 @@ export function TimerRing({
   durationS,
   running,
   onToggle,
+  toLaunch = false,
   size = RING_SIZE,
 }: Readonly<{
   remainingS: number;
   durationS: number;
   running: boolean;
   onToggle: () => void;
+  /**
+   * The game is still being set up: the held clock reads « Toucher pour lancer »
+   * rather than « En pause », since a tap on it launches the game.
+   */
+  toLaunch?: boolean;
   /** Outer diameter in px; smaller when the dice bar shares the screen. */
   size?: number;
 }>) {
@@ -106,7 +113,7 @@ export function TimerRing({
     <button
       type="button"
       onClick={onToggle}
-      aria-label={running ? "Mettre en pause" : "Reprendre"}
+      aria-label={holdLabel(running, toLaunch)}
       className="relative"
     >
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
@@ -142,7 +149,7 @@ export function TimerRing({
       <span
         aria-hidden
         className="pointer-events-none absolute inset-0 flex items-center justify-center transition-opacity duration-200"
-        style={{ opacity: paused ? 0.25 : 0 }}
+        style={{ opacity: paused && !toLaunch ? 0.25 : 0 }}
       >
         <svg
           width={size * 0.7}
@@ -174,8 +181,8 @@ export function TimerRing({
           {display.label}
         </span>
         {paused ? (
-          <span className="mt-1 text-xs font-semibold text-zinc-500">
-            EN PAUSE
+          <span className="mt-1 max-w-[55%] text-center text-xs font-semibold text-zinc-500">
+            {toLaunch ? "TOUCHER POUR LANCER" : "EN PAUSE"}
           </span>
         ) : null}
       </span>

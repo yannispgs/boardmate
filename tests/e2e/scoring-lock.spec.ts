@@ -19,7 +19,7 @@ async function secondPhone(browser: Browser): Promise<Page> {
 /** Deals a Papayoo party from the play funnel, and returns its id. */
 async function dealPapayoo(page: Page, players: string[]): Promise<string> {
   await funnelToRecap(page, players, undefined, "Papayoo");
-  await page.getByRole("button", { name: "Lancer la partie" }).click();
+  await page.getByRole("button", { name: "Créer la partie" }).click();
 
   return confirmLaunch(page);
 }

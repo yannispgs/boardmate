@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-
+import { launchPlay } from "./utils/funnel";
 import { adminClient, seedPlayers } from "./utils/supabase";
 
 /** The seeded Splendor boardgame — the first game whose target waits. */
@@ -20,12 +20,13 @@ async function startSplendor(page: Page, players: string[]) {
   }
 
   await page.getByRole("button", { name: "Continuer →" }).click();
-  await page.getByRole("button", { name: "Lancer la partie" }).click();
+  await page.getByRole("button", { name: "Créer la partie" }).click();
   await page
     .getByRole("dialog")
-    .getByRole("button", { name: "Lancer", exact: true })
+    .getByRole("button", { name: "Créer", exact: true })
     .click();
   await expect(page).toHaveURL(/\/games\/[0-9a-f-]+\/play$/);
+  await launchPlay(page);
 
   return page.url().match(/games\/([0-9a-f-]+)\/play/)?.[1] ?? null;
 }

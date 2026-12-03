@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 
-import { funnelToPlay } from "./utils/funnel";
+import { funnelToPlay, launchPlay } from "./utils/funnel";
 import { adminClient, seedPlayers } from "./utils/supabase";
 
 /**
@@ -50,12 +50,13 @@ test("corrects the seating of a simultaneous game already under way", async ({
       await page.getByRole("button", { name, exact: true }).click();
     }
     await page.getByRole("button", { name: "Continuer →" }).click();
-    await page.getByRole("button", { name: "Lancer la partie" }).click();
+    await page.getByRole("button", { name: "Créer la partie" }).click();
     await page
       .getByRole("dialog")
-      .getByRole("button", { name: "Lancer", exact: true })
+      .getByRole("button", { name: "Créer", exact: true })
       .click();
     await expect(page).toHaveURL(/\/games\/[0-9a-f-]+\/play$/);
+    await launchPlay(page);
     gameId = page.url().match(/games\/([0-9a-f-]+)\/play/)?.[1] ?? "";
 
     // A round is played first: everyone plays at once, so the log never names a

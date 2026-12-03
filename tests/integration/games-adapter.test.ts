@@ -95,6 +95,29 @@ describe("games adapter — creation & population", () => {
     expect(populated?.players.map(p => p.score)).toEqual([null, null, null]);
   });
 
+  it("opens on its preparation, and is launched once whoever taps first", async () => {
+    const game = await repo().create({
+      boardgameId: CATAN_ID,
+      configId,
+      playerIds,
+    });
+    gameIds.push(game.id);
+
+    expect(game.playStartedAt).toBeNull();
+
+    await repo().launch(game.id);
+
+    const launched = await repo().getPopulated(game.id);
+    const at = launched?.playStartedAt;
+
+    expect(at).not.toBeNull();
+
+    // A second phone tapping a moment later leaves the first launch's date.
+    await repo().launch(game.id);
+
+    expect((await repo().getPopulated(game.id))?.playStartedAt).toBe(at);
+  });
+
   it("opens a session of one when the party names none", async () => {
     const first = await repo().create({
       boardgameId: CATAN_ID,

@@ -19,6 +19,7 @@ import {
   scopeKey,
   scopeLabel,
   searchFaq,
+  setupSteps,
 } from "@/lib/game/faq";
 
 const APP: FaqScope = { kind: "app" };
@@ -37,10 +38,12 @@ function entry(
   sortOrder: number,
   question = "Question ?",
   answer = "Réponse.",
+  kind: FaqEntry["kind"] = "question",
 ): FaqEntry {
   return {
     id: id as FaqEntryId,
     scope,
+    kind,
     question,
     answer,
     sortOrder,
@@ -370,5 +373,47 @@ describe("moveEntry", () => {
       { id: "f3", sortOrder: 1 },
       { id: "f2", sortOrder: 2 },
     ]);
+  });
+});
+
+describe("setupSteps", () => {
+  const steps = [
+    entry("q", CATAN, 0),
+    entry("s2", CATAN, 2, "Ports", "…", "setup"),
+    entry("s1", CATAN, 1, "Plateau", "…", "setup"),
+    entry("m", MARINS, 0, "Îles", "…", "setup"),
+  ];
+
+  it("lays the game's steps out in order, then those of the extensions played", () => {
+    const sections = setupSteps(steps, "bg-catan" as BoardgameId, [
+      "ext-marins" as ExtensionId,
+    ]);
+
+    expect(sections.map(s => s.entries.map(e => e.id))).toEqual([
+      ["s1", "s2"],
+      ["m"],
+    ]);
+  });
+
+  it("leaves out an extension that is not on the table, and the questions", () => {
+    const sections = setupSteps(steps, "bg-catan" as BoardgameId, []);
+
+    expect(sections.map(s => s.entries.map(e => e.id))).toEqual([["s1", "s2"]]);
+  });
+});
+
+describe("moveEntry across kinds", () => {
+  it("moves a setup step among the steps only", () => {
+    const list = [
+      entry("q", CATAN, 0),
+      entry("s1", CATAN, 1, "Plateau", "…", "setup"),
+      entry("s2", CATAN, 2, "Ports", "…", "setup"),
+    ];
+
+    // Renumbered among the steps alone: the question's 0 does not count.
+    expect(moveEntry(list, "s2" as FaqEntryId, "up")).toEqual([
+      { id: "s2", sortOrder: 0 },
+    ]);
+    expect(moveEntry(list, "s1" as FaqEntryId, "up")).toEqual([]);
   });
 });

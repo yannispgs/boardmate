@@ -390,6 +390,7 @@ export type Database = {
           created_at: string
           extension_id: string | null
           id: string
+          kind: string
           question: string
           sort_order: number
         }
@@ -399,6 +400,7 @@ export type Database = {
           created_at?: string
           extension_id?: string | null
           id?: string
+          kind?: string
           question: string
           sort_order?: number
         }
@@ -408,6 +410,7 @@ export type Database = {
           created_at?: string
           extension_id?: string | null
           id?: string
+          kind?: string
           question?: string
           sort_order?: number
         }
@@ -797,6 +800,7 @@ export type Database = {
           ended_at: string | null
           id: string
           phase: number
+          play_started_at: string | null
           round: number
           scoring_lock: string | null
           scoring_locked_at: string | null
@@ -815,6 +819,7 @@ export type Database = {
           ended_at?: string | null
           id?: string
           phase?: number
+          play_started_at?: string | null
           round?: number
           scoring_lock?: string | null
           scoring_locked_at?: string | null
@@ -833,6 +838,7 @@ export type Database = {
           ended_at?: string | null
           id?: string
           phase?: number
+          play_started_at?: string | null
           round?: number
           scoring_lock?: string | null
           scoring_locked_at?: string | null

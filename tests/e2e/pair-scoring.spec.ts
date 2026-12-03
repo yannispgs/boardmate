@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 import { backToGames, leaveScoreSheet } from "./utils/end-of-game";
+import { launchPlay } from "./utils/funnel";
 import { adminClient, dropSeeded, seedPlayers } from "./utils/supabase";
 
 /**
@@ -51,13 +52,14 @@ test("scores a pair game on the piles shared between neighbours", async ({
       await page.getByRole("button", { name, exact: true }).click();
     }
     await page.getByRole("button", { name: "Continuer →" }).click();
-    await page.getByRole("button", { name: "Lancer la partie" }).click();
+    await page.getByRole("button", { name: "Créer la partie" }).click();
     await page
       .getByRole("dialog")
-      .getByRole("button", { name: "Lancer", exact: true })
+      .getByRole("button", { name: "Créer", exact: true })
       .click();
 
     await expect(page).toHaveURL(/\/games\/[0-9a-f-]+\/play$/);
+    await launchPlay(page);
     gameId = page.url().match(/games\/([0-9a-f-]+)\/play/)?.[1] ?? null;
 
     await page.getByRole("button", { name: "Compter les points" }).click();

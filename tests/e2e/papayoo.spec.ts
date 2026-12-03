@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-
+import { launchPlay } from "./utils/funnel";
 import { adminClient, seedPlayers } from "./utils/supabase";
 
 /**
@@ -48,13 +48,14 @@ test("scores a Papayoo party to 250 with no clock and no turns", async ({
       page.getByRole("button", { name: /Tirer au sort/ }),
     ).toHaveCount(0);
 
-    await page.getByRole("button", { name: "Lancer la partie" }).click();
+    await page.getByRole("button", { name: "Créer la partie" }).click();
     await page
       .getByRole("dialog")
-      .getByRole("button", { name: "Lancer", exact: true })
+      .getByRole("button", { name: "Créer", exact: true })
       .click();
 
     await expect(page).toHaveURL(/\/games\/[0-9a-f-]+\/play$/);
+    await launchPlay(page);
     gameId = page.url().match(/games\/([0-9a-f-]+)\/play/)?.[1] ?? null;
 
     // Nothing to time and nothing to advance: no play block, and no « Tour 1 »

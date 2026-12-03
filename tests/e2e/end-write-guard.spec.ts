@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-
+import { launchPlay } from "./utils/funnel";
 import { adminClient, seedPlayers } from "./utils/supabase";
 
 /**
@@ -29,13 +29,14 @@ test("refuses a second count of a party and shows the table why", async ({
       await page.getByRole("button", { name, exact: true }).click();
     }
     await page.getByRole("button", { name: "Continuer →" }).click();
-    await page.getByRole("button", { name: "Lancer la partie" }).click();
+    await page.getByRole("button", { name: "Créer la partie" }).click();
     await page
       .getByRole("dialog")
-      .getByRole("button", { name: "Lancer", exact: true })
+      .getByRole("button", { name: "Créer", exact: true })
       .click();
 
     await expect(page).toHaveURL(/\/games\/[0-9a-f-]+\/play$/);
+    await launchPlay(page);
     gameId = page.url().match(/games\/([0-9a-f-]+)\/play/)?.[1] ?? "";
 
     // This phone counts the piles and types them in, exactly as it would any

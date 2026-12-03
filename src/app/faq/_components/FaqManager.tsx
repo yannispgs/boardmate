@@ -9,13 +9,14 @@ import { ScreenHeader } from "@/components/ScreenHeader";
 import { StickyActionBar } from "@/components/StickyActionBar";
 import { useConfirm } from "@/components/use-confirm";
 import { useSearch } from "@/components/use-search";
-import type { FaqEntry, FaqEntryId, FaqScope } from "@/lib/domain";
+import type { FaqEntry, FaqEntryId, FaqKind, FaqScope } from "@/lib/domain";
 import {
   entriesInScope,
   faqEmptyMessage,
   groupByScope,
   moveEntry,
   nextSortOrder,
+  ofKind,
   scopeKey,
   scopeLabel,
   searchFaq,
@@ -30,6 +31,7 @@ import { FaqScopePicker } from "./FaqScopePicker";
 /** A question being written, new (`id: null`) or reworded. */
 interface Draft {
   id: FaqEntryId | null;
+  kind: FaqKind;
   question: string;
   answer: string;
 }
@@ -75,7 +77,7 @@ export function FaqManager({
 
   function startAdding() {
     setFormError(null);
-    setDraft({ id: null, question: "", answer: "" });
+    setDraft({ id: null, kind: "question", question: "", answer: "" });
   }
 
   function startEditing(entry: FaqEntry) {
@@ -83,7 +85,12 @@ export function FaqManager({
     // Editing an entry found by search opens its own section, so what is being
     // reworded stays in sight once the form closes.
     setScope(entry.scope);
-    setDraft({ id: entry.id, question: entry.question, answer: entry.answer });
+    setDraft({
+      id: entry.id,
+      kind: entry.kind,
+      question: entry.question,
+      answer: entry.answer,
+    });
   }
 
   async function save() {
@@ -100,6 +107,7 @@ export function FaqManager({
       if (draft.id === null) {
         await add({
           scope,
+          kind: draft.kind,
           question,
           answer,
           sortOrder: nextSortOrder(entries, scope),
@@ -177,16 +185,24 @@ export function FaqManager({
             label(scope),
           )}
         >
-          {shown.map(group => (
-            <FaqEntryCardList
-              key={scopeKey(group.scope)}
-              title={label(group.scope)}
-              entries={group.entries}
-              onEdit={can("faq.update") ? startEditing : undefined}
-              onDelete={can("faq.delete") ? confirmDelete : undefined}
-              onMove={searching || !can("faq.update") ? undefined : move}
-            />
-          ))}
+          {/* A game's setup steps first, as their own list: they are read
+              before anything is asked, and reordered among themselves. */}
+          {shown.flatMap(group =>
+            (["setup", "question"] as const).map(kind => (
+              <FaqEntryCardList
+                key={`${scopeKey(group.scope)}:${kind}`}
+                title={
+                  kind === "setup"
+                    ? `Mise en place · ${label(group.scope)}`
+                    : label(group.scope)
+                }
+                entries={ofKind(group.entries, kind)}
+                onEdit={can("faq.update") ? startEditing : undefined}
+                onDelete={can("faq.delete") ? confirmDelete : undefined}
+                onMove={searching || !can("faq.update") ? undefined : move}
+              />
+            )),
+          )}
         </ListBody>
 
         {/* The bar holds the form too, so it stays for whoever is editing —
@@ -200,11 +216,18 @@ export function FaqManager({
                 onClick={startAdding}
                 className="self-start rounded-lg bg-indigo-600 px-4 py-2 font-medium text-white transition hover:bg-indigo-500"
               >
-                + Ajouter une question
+                + Ajouter
               </button>
             ) : (
               <FaqEntryForm
                 scopeLabel={label(scope)}
+                kind={draft.kind}
+                // Boardmate itself has nothing to set up.
+                onKind={
+                  scope.kind === "app"
+                    ? undefined
+                    : kind => setDraft({ ...draft, kind })
+                }
                 question={draft.question}
                 answer={draft.answer}
                 editing={draft.id !== null}

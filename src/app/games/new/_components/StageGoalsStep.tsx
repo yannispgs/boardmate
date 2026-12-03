@@ -70,7 +70,7 @@ export function StageGoalsStep({
             onClick={onValidate}
             className="rounded-lg bg-indigo-600 px-4 py-2 font-medium text-white transition hover:bg-indigo-500 disabled:opacity-60"
           >
-            {creating ? "Création…" : "Lancer la partie"}
+            {creating ? "Création…" : "Créer la partie"}
           </button>
         </>
       }

@@ -11,6 +11,7 @@ import { OptionPicker } from "@/components/OptionPicker";
 import type {
   Boardgame,
   ExtensionId,
+  FaqKind,
   FaqScope,
   NewFaqEntry,
 } from "@/lib/domain";
@@ -31,6 +32,7 @@ type PlayedExtensions = Array<{ id: ExtensionId; name: string }>;
 /** A question being written at the table, and the section it will land in. */
 interface Draft {
   scope: FaqScope;
+  kind: FaqKind;
   question: string;
   answer: string;
 }
@@ -100,7 +102,12 @@ export function FaqPanel({
 
   function startAdding() {
     setFormError(null);
-    setDraft({ scope: sections[0].scope, question: "", answer: "" });
+    setDraft({
+      scope: sections[0].scope,
+      kind: "question",
+      question: "",
+      answer: "",
+    });
   }
 
   async function save(entry: Draft) {
@@ -188,6 +195,8 @@ export function FaqPanel({
 
               <FaqEntryForm
                 scopeLabel={label(draft.scope)}
+                kind={draft.kind}
+                onKind={kind => setDraft({ ...draft, kind })}
                 question={draft.question}
                 answer={draft.answer}
                 editing={false}
@@ -248,6 +257,7 @@ function newEntry(
 ): NewFaqEntry {
   return {
     scope: draft.scope,
+    kind: draft.kind,
     question,
     answer,
     sortOrder: nextSortOrder(entries, draft.scope),
