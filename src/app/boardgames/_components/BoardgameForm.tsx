@@ -32,6 +32,7 @@ import { preserveUneditedScoring } from "@/lib/game/scoring-preserve";
 import { seatOrderMatters } from "@/lib/game/seat-stats";
 import { cleanTieBreakRules } from "@/lib/game/tie-break-rules";
 import { useCategoryUsage } from "@/lib/hooks/use-category-usage";
+import { RoundLimitByPlayersField } from "./RoundLimitByPlayersField";
 import { ScoreSheetEditor } from "./ScoreSheetEditor";
 import { TieBreakEditor } from "./TieBreakEditor";
 
@@ -688,47 +689,6 @@ export function BoardgameForm({
           />
         </label>
         <label className="flex flex-col gap-1 text-xs text-zinc-500">
-          <span>Nombre de tours (vide = illimité)</span>
-          <input
-            type="number"
-            min={1}
-            value={form.roundLimit}
-            onChange={e => setForm({ ...form, roundLimit: e.target.value })}
-            className={field}
-          />
-        </label>
-        {tablesOf(form).length > 0 ? (
-          <fieldset className="col-span-full flex flex-col gap-1 text-xs text-zinc-500">
-            <legend>
-              Tours selon le nombre de joueurs (vide = valeur ci-dessus)
-            </legend>
-            <div className="flex flex-wrap gap-2">
-              {tablesOf(form).map(n => (
-                <label key={n} className="flex items-center gap-1">
-                  <span>{n === 1 ? "1 joueur" : `${n} joueurs`}</span>
-                  <input
-                    type="number"
-                    min={1}
-                    value={form.roundLimitByPlayers[n] ?? ""}
-                    placeholder={form.roundLimit}
-                    aria-label={`Nombre de tours à ${n} joueurs`}
-                    onChange={e =>
-                      setForm({
-                        ...form,
-                        roundLimitByPlayers: {
-                          ...form.roundLimitByPlayers,
-                          [n]: e.target.value,
-                        },
-                      })
-                    }
-                    className={`${field} w-16`}
-                  />
-                </label>
-              ))}
-            </div>
-          </fieldset>
-        ) : null}
-        <label className="flex flex-col gap-1 text-xs text-zinc-500">
           <span>Tags (séparés par des virgules)</span>
           <input
             value={form.tags}
@@ -739,67 +699,153 @@ export function BoardgameForm({
         </label>
       </div>
 
-      <Field
-        label="Mode de jeu"
-        tipLabel="Chacun son tour ou tous ensemble"
-        tip={
-          <>
-            <p>
-              <strong>Chacun son tour</strong>&nbsp;: les joueurs jouent
-              l&apos;un après l&apos;autre. L&apos;écran de partie suit à qui
-              c&apos;est le tour et fait tourner le premier joueur.
-            </p>
-            <p>
-              <strong>Tout le monde joue en même temps (Splito)</strong>&nbsp;:
-              un seul tour partagé, sans rotation joueur par joueur. Les
-              statistiques selon l&apos;ordre de jeu n&apos;ont alors plus de
-              sens et disparaissent.
-            </p>
-          </>
-        }
-      >
-        {id => (
-          <select
-            id={id}
-            value={form.turnMode}
-            onChange={e =>
-              setForm({ ...form, turnMode: e.target.value as TurnMode })
-            }
-            className={field}
-          >
-            <option value="sequential">Chacun son tour</option>
-            <option value="simultaneous">
-              Tout le monde joue en même temps
-            </option>
-          </select>
-        )}
-      </Field>
+      {/* Everything about the turns, in one place: who plays when, how many
+          tours, and what the play screen measures of them. */}
+      <fieldset className="flex flex-col gap-3 rounded-lg border border-black/10 p-3 dark:border-white/10">
+        <legend className="px-1 text-xs text-zinc-500">Tours</legend>
+        <Field
+          label="Mode de jeu"
+          tipLabel="Chacun son tour ou tous ensemble"
+          tip={
+            <>
+              <p>
+                <strong>Chacun son tour</strong>&nbsp;: les joueurs jouent
+                l&apos;un après l&apos;autre. L&apos;écran de partie suit à qui
+                c&apos;est le tour et fait tourner le premier joueur.
+              </p>
+              <p>
+                <strong>Tout le monde joue en même temps (Splito)</strong>
+                &nbsp;: un seul tour partagé, sans rotation joueur par joueur.
+                Les statistiques selon l&apos;ordre de jeu n&apos;ont alors plus
+                de sens et disparaissent.
+              </p>
+            </>
+          }
+        >
+          {id => (
+            <select
+              id={id}
+              value={form.turnMode}
+              onChange={e =>
+                setForm({ ...form, turnMode: e.target.value as TurnMode })
+              }
+              className={field}
+            >
+              <option value="sequential">Chacun son tour</option>
+              <option value="simultaneous">
+                Tout le monde joue en même temps
+              </option>
+            </select>
+          )}
+        </Field>
 
-      <label className="flex items-center gap-2 text-sm">
-        <input
-          type="checkbox"
-          checked={form.timed}
-          onChange={e => setForm({ ...form, timed: e.target.checked })}
-        />
-        Chronométrer les tours
-        <InfoTip label="Chronométrage des tours">
-          <p>
-            Coché (défaut)&nbsp;: l&apos;écran de partie affiche le chrono du
-            tour en cours et enregistre chaque tour, ce qui alimente les temps
-            par joueur et par tour dans les statistiques.
-          </p>
-          <p>
-            Décoché&nbsp;: pas de bloc de jeu, aucun tour enregistré. Pour les
-            jeux où un tour passe trop vite pour valoir la peine d&apos;être
-            mesuré (Papayoo) ou dont la table décide seule quand on avance
-            (Odin).
-          </p>
-          <p>
-            Les statistiques par tour disparaissent alors du jeu, au lieu de
-            s&apos;afficher à zéro.
-          </p>
-        </InfoTip>
-      </label>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <label className="flex flex-col gap-1 text-xs text-zinc-500">
+            <span>Nombre de tours (vide = illimité)</span>
+            <input
+              type="number"
+              min={1}
+              value={form.roundLimit}
+              onChange={e => setForm({ ...form, roundLimit: e.target.value })}
+              className={field}
+            />
+          </label>
+          {tablesOf(form).length > 0 ? (
+            <RoundLimitByPlayersField
+              tables={tablesOf(form)}
+              values={form.roundLimitByPlayers}
+              fallback={form.roundLimit}
+              fieldClass={field}
+              onChange={(n, value) =>
+                setForm({
+                  ...form,
+                  roundLimitByPlayers: {
+                    ...form.roundLimitByPlayers,
+                    [n]: value,
+                  },
+                })
+              }
+            />
+          ) : null}
+        </div>
+
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={form.timed}
+            onChange={e => setForm({ ...form, timed: e.target.checked })}
+          />
+          Chronométrer les tours
+          <InfoTip label="Chronométrage des tours">
+            <p>
+              Coché (défaut)&nbsp;: l&apos;écran de partie affiche le chrono du
+              tour en cours et enregistre chaque tour, ce qui alimente les temps
+              par joueur et par tour dans les statistiques.
+            </p>
+            <p>
+              Décoché&nbsp;: pas de bloc de jeu, aucun tour enregistré. Pour les
+              jeux où un tour passe trop vite pour valoir la peine d&apos;être
+              mesuré (Papayoo) ou dont la table décide seule quand on avance
+              (Odin).
+            </p>
+            <p>
+              Les statistiques par tour disparaissent alors du jeu, au lieu de
+              s&apos;afficher à zéro.
+            </p>
+          </InfoTip>
+        </label>
+
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={form.turnCountVaries}
+            onChange={e =>
+              setForm({ ...form, turnCountVaries: e.target.checked })
+            }
+          />
+          La partie peut s&apos;arrêter en plein tour de table
+          <InfoTip label="À quoi sert « s'arrêter en plein tour de table »">
+            <p>
+              Pour les jeux dont la fin se déclenche au hasard (Forêt Mixte
+              s&apos;arrête dès la 3<sup>e</sup>&nbsp;carte hiver)&nbsp;: les
+              joueurs placés après n&apos;ont pas joué leur dernier tour.
+            </p>
+            <p>
+              Ajoute au récap de fin de partie les{" "}
+              <strong>points par tour de chacun</strong>, et signale ceux
+              qu&apos;un tour de plus aurait fait passer devant.
+            </p>
+            <p>
+              Purement indicatif&nbsp;: sans effet sur le vainqueur ni sur le
+              classement.
+            </p>
+          </InfoTip>
+        </label>
+
+        {/* Nobody plays first when everybody plays at once — the option would
+            only offer a table of empty columns. */}
+        {seatOrder ? (
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={form.trackSeatStats}
+              onChange={e =>
+                setForm({ ...form, trackSeatStats: e.target.checked })
+              }
+            />
+            Suivre les statistiques selon l&apos;ordre de jeu
+            <InfoTip label="À quoi sert le suivi selon l'ordre de jeu">
+              <p>
+                Active un tableau de stats{" "}
+                <strong>Premier / Intermédiaire / Dernier</strong>&nbsp;à jouer,
+                pour les jeux où l&apos;ordre de jeu influence l&apos;issue
+                (Catan).
+              </p>
+              <p>Sans effet sur le déroulé d&apos;une partie.</p>
+            </InfoTip>
+          </label>
+        ) : null}
+      </fieldset>
 
       <label className="flex items-center gap-2 text-sm">
         <input
@@ -865,57 +911,6 @@ export function BoardgameForm({
           </select>
         )}
       </Field>
-
-      {/* Nobody plays first when everybody plays at once — the option would
-          only offer a table of empty columns. */}
-      {seatOrder ? (
-        <label className="flex items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            checked={form.trackSeatStats}
-            onChange={e =>
-              setForm({ ...form, trackSeatStats: e.target.checked })
-            }
-          />
-          Suivre les statistiques selon l&apos;ordre de jeu
-          <InfoTip label="À quoi sert le suivi selon l'ordre de jeu">
-            <p>
-              Active un tableau de stats{" "}
-              <strong>Premier / Intermédiaire / Dernier</strong>&nbsp;à jouer,
-              pour les jeux où l&apos;ordre de jeu influence l&apos;issue
-              (Catan).
-            </p>
-            <p>Sans effet sur le déroulé d&apos;une partie.</p>
-          </InfoTip>
-        </label>
-      ) : null}
-
-      <label className="flex items-center gap-2 text-sm">
-        <input
-          type="checkbox"
-          checked={form.turnCountVaries}
-          onChange={e =>
-            setForm({ ...form, turnCountVaries: e.target.checked })
-          }
-        />
-        La partie peut s&apos;arrêter en plein tour de table
-        <InfoTip label="À quoi sert « s'arrêter en plein tour de table »">
-          <p>
-            Pour les jeux dont la fin se déclenche au hasard (Forêt Mixte
-            s&apos;arrête dès la 3<sup>e</sup>&nbsp;carte hiver)&nbsp;: les
-            joueurs placés après n&apos;ont pas joué leur dernier tour.
-          </p>
-          <p>
-            Ajoute au récap de fin de partie les{" "}
-            <strong>points par tour de chacun</strong>, et signale ceux
-            qu&apos;un tour de plus aurait fait passer devant.
-          </p>
-          <p>
-            Purement indicatif&nbsp;: sans effet sur le vainqueur ni sur le
-            classement.
-          </p>
-        </InfoTip>
-      </label>
 
       <Field
         label="Générateur de plateau"
