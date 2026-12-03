@@ -29,6 +29,15 @@ test("creates, edits and deletes a boardgame", async ({ page }) => {
   await page.getByLabel("Conseillé max").fill("4");
   await page.getByLabel("Durée moyenne (min)").fill("45");
   await page.getByLabel("Nombre de tours (vide = illimité)").fill("20");
+  // A table of its own: the chip opens the one field, the general count shown
+  // in it until something is typed.
+  await page.getByRole("button", { name: "3 joueurs", exact: true }).click();
+  const atThree = page.getByLabel("Nombre de tours à 3 joueurs");
+  await expect(atThree).toHaveAttribute("placeholder", "20");
+  await atThree.fill("15");
+  await expect(
+    page.getByRole("button", { name: "3 joueurs : 15 tours" }),
+  ).toBeVisible();
   await page.getByLabel("Tags (séparés par des virgules)").fill("famille, dés");
   await page.getByRole("button", { name: "Ajouter" }).click();
 
@@ -42,6 +51,9 @@ test("creates, edits and deletes a boardgame", async ({ page }) => {
   await expect(
     page.getByLabel("Nombre de tours (vide = illimité)"),
   ).toHaveValue("20");
+  await expect(
+    page.getByRole("button", { name: "3 joueurs : 15 tours" }),
+  ).toBeVisible();
   await page.getByLabel("Nom du jeu").fill(renamed);
   // Saving stays on the settings page (it's the game's hub) and confirms.
   // The tick is part of the match: « Enregistré » alone is a case-insensitive

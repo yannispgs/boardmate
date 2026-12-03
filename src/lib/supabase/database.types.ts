@@ -137,6 +137,7 @@ export type Database = {
           rec_min_players: number | null
           round_goals: Json
           round_limit: number | null
+          round_limit_by_players: Json
           scoring: Json | null
           stages: Json | null
           tags: string[]
@@ -165,6 +166,7 @@ export type Database = {
           rec_min_players?: number | null
           round_goals?: Json
           round_limit?: number | null
+          round_limit_by_players?: Json
           scoring?: Json | null
           stages?: Json | null
           tags?: string[]
@@ -193,6 +195,7 @@ export type Database = {
           rec_min_players?: number | null
           round_goals?: Json
           round_limit?: number | null
+          round_limit_by_players?: Json
           scoring?: Json | null
           stages?: Json | null
           tags?: string[]

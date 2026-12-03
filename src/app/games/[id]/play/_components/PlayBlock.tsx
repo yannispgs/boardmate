@@ -8,6 +8,7 @@ import type {
 } from "@/lib/domain";
 import { diceStats, diceValues } from "@/lib/game/dice";
 import { turnTimerApplies } from "@/lib/game/phase";
+import { roundLimitFor } from "@/lib/game/round-limit";
 import { playCalendar } from "@/lib/game/stage";
 import { lastRound } from "@/lib/game/stop-condition";
 import type { UseTurnTimer } from "@/lib/hooks/use-turn-timer";
@@ -114,7 +115,7 @@ export function PlayBlock({
   const calendar = playCalendar(
     stages?.advance,
     game.stages,
-    game.boardgame.roundLimit,
+    roundLimitFor(game.boardgame, game.players.length),
   );
   const schedule =
     stages && calendar.scheduled

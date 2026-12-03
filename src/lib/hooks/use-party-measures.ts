@@ -6,6 +6,7 @@ import type { PopulatedGame } from "@/lib/domain";
 import type { PartyMeasure } from "@/lib/game/party-figures";
 import { partyMeasures } from "@/lib/game/party-figures";
 import { offTurnSeconds } from "@/lib/game/phase-stats";
+import { roundLimitFor } from "@/lib/game/round-limit";
 import { useComparableParties } from "./use-comparable-parties";
 
 /**
@@ -38,7 +39,7 @@ export function usePartyMeasures(
           offTurnS: offTurnSeconds(r.phaseTimes ?? [], phases),
         };
       }),
-      roundLimit: game.boardgame.roundLimit,
+      roundLimit: roundLimitFor(game.boardgame, game.players.length),
       simultaneous,
     });
   }, [game, history, simultaneous]);

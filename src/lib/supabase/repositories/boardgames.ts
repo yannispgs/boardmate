@@ -11,6 +11,7 @@ import type {
   TurnMode,
 } from "@/lib/domain";
 import { toBoardGenerator } from "@/lib/domain";
+import { parseRoundLimitByPlayers } from "@/lib/game/round-limit";
 import { BoardgameInUseError } from "@/lib/repositories/errors";
 import type {
   BoardgameRepository,
@@ -49,6 +50,7 @@ export function toBoardgame(row: BoardgameRow): Boardgame {
     // Authored per boardgame as data; null when the game isn't scored.
     scoring: (row.scoring as ScoringSpec | null) ?? null,
     roundLimit: row.round_limit,
+    roundLimitByPlayers: parseRoundLimitByPlayers(row.round_limit_by_players),
     dice: (row.dice as Boardgame["dice"]) ?? null,
     // Reference data, authored in migrations — never written back from the app.
     roundGoals: row.round_goals as unknown as RoundGoal[],
@@ -88,6 +90,7 @@ function toRow(input: NewBoardgame | BoardgameUpdate): BoardgameWrite {
     tags: input.tags,
     scoring: input.scoring as unknown as Json,
     round_limit: input.roundLimit,
+    round_limit_by_players: input.roundLimitByPlayers as Json | undefined,
     dice: input.dice as unknown as Json,
     track_seat_stats: input.trackSeatStats,
     turn_count_varies: input.turnCountVaries,

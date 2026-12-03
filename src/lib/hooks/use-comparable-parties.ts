@@ -23,7 +23,10 @@ export function useComparableParties(game: PopulatedGame): GameStatsRecord[] {
       id: game.id,
       boardgameId: game.boardgameId,
       playerCount: game.players.length,
-      atTableSize: game.boardgame.scoring?.playerCountSensitive === true,
+      // A game whose length depends on the table is only compared at its size.
+      atTableSize:
+        game.boardgame.scoring?.playerCountSensitive === true ||
+        Object.keys(game.boardgame.roundLimitByPlayers).length > 0,
     });
   }, [records, game]);
 }

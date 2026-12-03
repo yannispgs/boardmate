@@ -1,7 +1,23 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 
 import { backToGames, leaveScoreSheet } from "./utils/end-of-game";
+import { confirmLaunch, funnelToRecap } from "./utils/funnel";
 import { adminClient, dropSeeded, seedPlayers } from "./utils/supabase";
+
+/**
+ * Starts a party of the seeded game, without a configuration, and resolves to
+ * its id once the play screen is up.
+ */
+async function launch(
+  page: Page,
+  gameName: string,
+  players: string[],
+): Promise<string> {
+  await funnelToRecap(page, players, undefined, gameName);
+  await page.getByRole("button", { name: "Lancer la partie" }).click();
+
+  return confirmLaunch(page);
+}
 
 /**
  * Fixed-length end condition (full-suite only — untagged): a game with a round
@@ -36,22 +52,7 @@ test("ends automatically after the last round, then scores", async ({
       .single();
     boardgameId = data?.id ?? null;
 
-    await page.goto("/games/new");
-    await page.getByRole("button", { name: gameName, exact: true }).click();
-    await page
-      .getByRole("button", { name: "Sans configuration", exact: true })
-      .click();
-    for (const name of players) {
-      await page.getByRole("button", { name, exact: true }).click();
-    }
-    await page.getByRole("button", { name: "Continuer →" }).click();
-    await page.getByRole("button", { name: "Lancer la partie" }).click();
-    await page
-      .getByRole("dialog")
-      .getByRole("button", { name: "Lancer", exact: true })
-      .click();
-    await expect(page).toHaveURL(/\/games\/[0-9a-f-]+\/play$/);
-    gameId = page.url().match(/games\/([0-9a-f-]+)\/play/)?.[1] ?? null;
+    gameId = await launch(page, gameName, players);
 
     // The round budget is shown, and the game can't be scored yet.
     await expect(page.getByText("Tour 1 / 1")).toBeVisible();
@@ -125,6 +126,49 @@ test("ends automatically after the last round, then scores", async ({
     expect(turns?.[1]?.duration_s).toBeLessThan(5);
 
     await backToGames(page);
+  } finally {
+    await dropSeeded(admin, {
+      games: [gameId],
+      boardgames: [boardgameId],
+      playerNames: players,
+    });
+  }
+});
+
+/**
+ * A tour count per number of players overrides the single one: this game runs
+ * 3 tours, but 1 at two players — and two are at the table.
+ */
+test("plays the tour count set for the number of players", async ({ page }) => {
+  const admin = adminClient();
+  const players = await seedPlayers(2);
+  const gameName = `E2E Fixed by table ${Date.now().toString(36)}`;
+  let boardgameId: string | null = null;
+  let gameId: string | null = null;
+
+  try {
+    const { data } = await admin
+      .from("boardgames")
+      .insert({
+        name: gameName,
+        min_players: 2,
+        max_players: 4,
+        round_limit: 3,
+        round_limit_by_players: { "2": 1 },
+      })
+      .select("id")
+      .single();
+    boardgameId = data?.id ?? null;
+
+    gameId = await launch(page, gameName, players);
+
+    await expect(page.getByText("Tour 1 / 1")).toBeVisible();
+    await page.getByRole("button", { name: "Tour suivant →" }).click();
+    await expect(page.getByText(/Dernier tour/)).toBeVisible();
+    // The ribbon's end flag falls on that count too.
+    await expect(
+      page.getByRole("img", { name: "Fin de la partie" }),
+    ).toBeVisible();
   } finally {
     await dropSeeded(admin, {
       games: [gameId],
