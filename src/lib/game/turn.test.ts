@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 
+import type { PlayerId } from "@/lib/domain";
+
 import {
   advanceTurn,
   closesRound,
   isFinalTurn,
   turnPosition,
   turnsPerRound,
+  undoableTurn,
 } from "./turn";
 
 describe("turnsPerRound", () => {
@@ -92,5 +95,57 @@ describe("isFinalTurn", () => {
   it("is always false without a round limit", () => {
     expect(isFinalTurn(80, 4, null)).toBe(false);
     expect(isFinalTurn(1, 1, null)).toBe(false);
+  });
+});
+
+describe("undoableTurn", () => {
+  const ann = "ann" as PlayerId;
+  const bob = "bob" as PlayerId;
+  const live = { turn: 5, stage: 2, currentPlayerId: bob };
+
+  it("hands back the turn right behind the game's", () => {
+    const turns = [
+      { turnNo: 3, stage: null, playerId: bob },
+      { turnNo: 4, stage: null, playerId: ann },
+    ];
+
+    expect(undoableTurn(live, turns)).toBe(turns[1]);
+  });
+
+  it("keeps a turn of the generation still being played", () => {
+    const turn = { turnNo: 4, stage: 2, playerId: ann };
+
+    expect(undoableTurn(live, [turn])).toBe(turn);
+  });
+
+  it("refuses once the manche or generation has closed", () => {
+    expect(
+      undoableTurn(live, [{ turnNo: 4, stage: 1, playerId: ann }]),
+    ).toBeNull();
+  });
+
+  it("refuses on the very first turn", () => {
+    expect(undoableTurn({ ...live, turn: 1 }, [])).toBeNull();
+  });
+
+  it("refuses when the last turn was not recorded right behind", () => {
+    // A manche opened by hand moves the counter without recording a turn.
+    expect(
+      undoableTurn(live, [{ turnNo: 3, stage: null, playerId: ann }]),
+    ).toBeNull();
+  });
+
+  it("refuses a simultaneous round, which has nobody to hand back to", () => {
+    expect(
+      undoableTurn(live, [{ turnNo: 4, stage: null, playerId: null }]),
+    ).toBeNull();
+  });
+
+  it("refuses while nobody is up", () => {
+    expect(
+      undoableTurn({ ...live, currentPlayerId: null }, [
+        { turnNo: 4, stage: null, playerId: ann },
+      ]),
+    ).toBeNull();
   });
 });

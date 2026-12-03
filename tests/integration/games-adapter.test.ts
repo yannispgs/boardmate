@@ -12,6 +12,7 @@ import {
   AlreadyClaimedError,
   AlreadyEndedError,
   ScoringLockedError,
+  TurnMovedError,
 } from "@/lib/repositories/errors";
 import type { ScoringLock } from "@/lib/repositories/types";
 import { createGameRepository } from "@/lib/supabase/repositories/games";
@@ -560,6 +561,154 @@ describe("games adapter — generations (Terraforming Mars)", () => {
     expect(p?.turn).toBe(7);
     expect(p?.turns.filter(t => t.stage === 2)).toHaveLength(1);
     expect(p?.currentPlayer?.id).toBe(playerIds[2]);
+  });
+
+  it("hands a mistaken pass back, and refuses once the generation has closed", async () => {
+    const game = await repo().create({
+      boardgameId: marsId,
+      configId: null,
+      playerIds,
+    });
+    gameIds.push(game.id);
+
+    const play = (passing = false) =>
+      repo().advanceTurn(game.id, 10, 0, 0, 0, { advance: "pass", passing });
+
+    // p0 plays 30 s, then p1 passes by mistake: back to p1, in again.
+    await repo().advanceTurn(game.id, 30, 0, 0, 0, { advance: "pass" });
+    await play(true);
+    // A phone still showing an older turn hands nothing back.
+    expect(await repo().undoTurn(game.id, 2)).toBeNull();
+    expect(await repo().undoTurn(game.id, 3)).toBe(10);
+    let p = await repo().getPopulated(game.id);
+    expect(p?.turn).toBe(2);
+    expect(p?.currentPlayer?.id).toBe(playerIds[1]);
+    expect(p?.stagePasses).toEqual([]);
+    expect(p?.turns.map(t => t.turnNo)).toEqual([1]);
+
+    // Once more: p0's own turn comes back, with its 30 s.
+    expect(await repo().undoTurn(game.id, 2)).toBe(30);
+    p = await repo().getPopulated(game.id);
+    expect(p?.turn).toBe(1);
+    expect(p?.currentPlayer?.id).toBe(playerIds[0]);
+    // …and nothing before the first turn.
+    expect(await repo().undoTurn(game.id, 1)).toBeNull();
+
+    // Everybody passes: the generation rolls over and stays closed.
+    await play(true);
+    await play(true);
+    await play(true);
+    p = await repo().getPopulated(game.id);
+    expect(p?.stage).toBe(2);
+    expect(await repo().undoTurn(game.id, p?.turn ?? 0)).toBeNull();
+    expect((await repo().getPopulated(game.id))?.turn).toBe(p?.turn);
+  });
+
+  it("walks back only once when two phones press together", async () => {
+    const game = await repo().create({
+      boardgameId: marsId,
+      configId: null,
+      playerIds,
+    });
+    gameIds.push(game.id);
+
+    await repo().advanceTurn(game.id, 10, 0, 0, 0, { advance: "pass" });
+    await repo().advanceTurn(game.id, 10, 0, 0, 0, { advance: "pass" });
+
+    const results = await Promise.all([
+      repo().undoTurn(game.id, 3),
+      repo().undoTurn(game.id, 3),
+    ]);
+    const p = await repo().getPopulated(game.id);
+
+    expect(results.filter(r => r !== null)).toHaveLength(1);
+    expect(p?.turn).toBe(2);
+    expect(p?.turns).toHaveLength(1);
+  });
+
+  it("hands a lap-game turn back across the lap, with its round", async () => {
+    const game = await repo().create({
+      boardgameId: CATAN_ID,
+      configId: null,
+      playerIds,
+    });
+    gameIds.push(game.id);
+
+    // Three seats: the third turn closes the lap and opens round 2 on p0.
+    for (const s of [10, 20, 30]) {
+      await repo().advanceTurn(game.id, s, 0, 0, 0);
+    }
+    let p = await repo().getPopulated(game.id);
+    expect(p?.round).toBe(2);
+
+    expect(await repo().undoTurn(game.id, 4)).toBe(30);
+    p = await repo().getPopulated(game.id);
+    expect(p?.turn).toBe(3);
+    expect(p?.round).toBe(1);
+    expect(p?.currentPlayer?.id).toBe(playerIds[2]);
+  });
+
+  it("hands nothing back while another phone counts the points", async () => {
+    const game = await repo().create({
+      boardgameId: CATAN_ID,
+      configId: null,
+      playerIds,
+    });
+    gameIds.push(game.id);
+
+    await repo().advanceTurn(game.id, 10, 0, 0, 0);
+    // One phone throughout: the lock is held by its device.
+    const counting = repo();
+    await counting.claimScoring(game.id);
+
+    // The sheet froze the clock on this turn and will close the game on it.
+    expect(await repo().undoTurn(game.id, 2)).toBeNull();
+    const p = await repo().getPopulated(game.id);
+    expect(p?.turn).toBe(2);
+    expect(p?.turns).toHaveLength(1);
+
+    await counting.releaseScoring(game.id);
+    expect(await repo().undoTurn(game.id, 2)).toBe(10);
+  });
+
+  it("refuses a turn ended from a game stepped back meanwhile", async () => {
+    const game = await repo().create({
+      boardgameId: CATAN_ID,
+      configId: null,
+      playerIds,
+    });
+    gameIds.push(game.id);
+
+    await repo().advanceTurn(game.id, 10, 0, 0, 0);
+    await repo().advanceTurn(game.id, 10, 0, 0, 0);
+    expect(await repo().undoTurn(game.id, 3)).toBe(10);
+
+    // A phone still showing turn 3 ends it: refused, nothing written.
+    await expect(
+      repo().advanceTurn(game.id, 99, 0, 0, 0, { fromTurn: 3 }),
+    ).rejects.toBeInstanceOf(TurnMovedError);
+
+    // A phone that read turn 3 before the step back logs it under that
+    // number: refused, and the game stays on turn 2.
+    const stale = await authedClient(user.accessToken)
+      .from("game_turns")
+      .insert({
+        game_id: game.id,
+        player_id: playerIds[1],
+        round: 1,
+        turn_no: 3,
+        duration_s: 10,
+      });
+
+    expect(stale.error?.code).toBe("BMTRN");
+    const p = await repo().getPopulated(game.id);
+    expect(p?.turn).toBe(2);
+    expect(p?.turns.map(t => t.turnNo)).toEqual([1]);
+
+    // A phone merely behind (still on turn 1) ends the turn on, as ever:
+    // another phone played since, nobody stepped anything back.
+    await repo().advanceTurn(game.id, 15, 0, 0, 0, { fromTurn: 1 });
+    expect((await repo().getPopulated(game.id))?.turn).toBe(3);
   });
 
   it("plays a generation as its phases, and rolls over on the last one", async () => {
@@ -2012,7 +2161,7 @@ describe("games adapter — the score form, held by one phone", () => {
 describe("games adapter — error mapping", () => {
   const BAD_UUID = "not-a-uuid";
 
-  it("rethrows a generic error on an invalid id (getPopulated/advanceTurn/end)", async () => {
+  it("rethrows a generic error on an invalid id (getPopulated/advanceTurn/end/undoTurn)", async () => {
     // An invalid UUID is a 22P02 DB error → the generic rethrow in each method.
     await expect(repo().getPopulated(BAD_UUID as GameId)).rejects.toThrow();
 
@@ -2025,6 +2174,8 @@ describe("games adapter — error mapping", () => {
     ).rejects.toThrow();
 
     await expect(repo().endCoop(BAD_UUID as GameId, true)).rejects.toThrow();
+
+    await expect(repo().undoTurn(BAD_UUID as GameId, 1)).rejects.toThrow();
   });
 
   it("rethrows a generic error when create references a bad boardgame id", async () => {

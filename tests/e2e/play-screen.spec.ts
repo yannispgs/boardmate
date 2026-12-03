@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 
 import { funnelToPlay } from "./utils/funnel";
 import {
@@ -11,6 +11,8 @@ import {
   adminClient,
   CATAN_ID,
   CATAN_MIN_PLAYERS,
+  deleteConfigs,
+  seedCatanConfig,
   seedPlayers,
 } from "./utils/supabase";
 
@@ -56,7 +58,7 @@ test("sets the timer for this party only, and keeps it on this phone", async ({
     // Under the disc, the settings the turns are timed on, at a glance.
     const settings = page.getByRole("button", { name: "Réglages du minuteur" });
 
-    await expect(settings).toHaveText(/0:45 · \+5 s\/manche/);
+    await expect(settings).toHaveText(/0:45 · \+5 s\/tour/);
 
     // It takes its own room: the next-turn button sits clear below it.
     const chip = await settings.boundingBox();
@@ -75,8 +77,8 @@ test("sets the timer for this party only, and keeps it on this phone", async ({
 
     const sheet = page.getByRole("dialog", { name: "Réglages du minuteur" });
 
-    await expect(sheet.getByLabel("Durée de la 1ʳᵉ manche")).toHaveValue("45");
-    await expect(sheet.getByLabel("Ajout par manche")).toHaveValue("5");
+    await expect(sheet.getByLabel("Durée du 1ᵉʳ tour")).toHaveValue("45");
+    await expect(sheet.getByLabel("Ajout par tour")).toHaveValue("5");
     await expect(sheet.getByLabel("Plafond")).toBeVisible();
 
     // A cap shorter than the first turn cannot be timed on.
@@ -85,8 +87,8 @@ test("sets the timer for this party only, and keeps it on this phone", async ({
     await sheet.getByRole("button", { name: "Annuler" }).click();
 
     // The turn takes its new length at once, on the time already played.
-    await setTimer(page, { "Durée de la 1ʳᵉ manche": "300", Plafond: "600" });
-    await expect(settings).toHaveText(/5:00 · \+5 s\/manche/);
+    await setTimer(page, { "Durée du 1ᵉʳ tour": "300", Plafond: "600" });
+    await expect(settings).toHaveText(/5:00 · \+5 s\/tour/);
     await expect.poll(() => clockSeconds(page)).toBeGreaterThan(250);
 
     // A reload finds them again: they are kept on this phone…
@@ -113,6 +115,122 @@ test("sets the timer for this party only, and keeps it on this phone", async ({
     if (gameId) {
       await admin.from("games").delete().eq("id", gameId);
     }
+    await admin.from("players").delete().in("name", players);
+  }
+});
+
+/**
+ * Plays a party on `configName` with its own timer (1:00, capped at 10 min),
+ * then ends it and lands on the end screen. Returns the game's id.
+ */
+async function endWithOwnTimer(
+  page: Page,
+  players: string[],
+  configName: string,
+): Promise<string> {
+  const gameId = await funnelToPlay(page, players, configName);
+
+  await setTimer(page, { "Durée du 1ᵉʳ tour": "60", Plafond: "600" });
+
+  // The party ends (how is not the point here); the end screen asks.
+  await adminClient()
+    .from("games")
+    .update({ status: "ended", ended_at: new Date().toISOString() })
+    .eq("id", gameId);
+  await page.reload();
+
+  return gameId;
+}
+
+async function configValues(name: string) {
+  const { data } = await adminClient()
+    .from("configs")
+    .select("values")
+    .eq("name", name)
+    .single();
+
+  return data?.values;
+}
+
+test("offers the party's timer to its configuration once it is over", async ({
+  page,
+}) => {
+  const players = await seedPlayers(CATAN_MIN_PLAYERS);
+  const configName = `E2E minuteur ${Date.now().toString(36)}`;
+  const admin = adminClient();
+  let gameId = "";
+
+  await seedCatanConfig(configName);
+
+  try {
+    gameId = await endWithOwnTimer(page, players, configName);
+
+    const offer = page.getByRole("region", { name: "Réglages du minuteur" });
+
+    await expect(offer).toContainText("1:00 · +5 s/tour");
+    await expect(offer).toContainText(`« ${configName} »`);
+    await offer.getByRole("button", { name: "Garder ce réglage" }).click();
+    await expect(page.getByRole("status")).toContainText(
+      `Minuteur enregistré dans « ${configName} »`,
+    );
+
+    // The whole schedule is written, beside what the configuration held.
+    await expect
+      .poll(() => configValues(configName))
+      .toEqual({
+        pointsToWin: 10,
+        longestRoad: true,
+        largestArmy: true,
+        harborMaster: false,
+        turnBaseS: 60,
+        turnStepS: 5,
+        turnMaxS: 600,
+      });
+
+    // Asked once: the phone has forgotten the party's settings.
+    await page.reload();
+    await expect(page.getByText("Partie terminée !")).toBeVisible();
+    await expect(offer).toHaveCount(0);
+  } finally {
+    if (gameId) {
+      await admin.from("games").delete().eq("id", gameId);
+    }
+    await deleteConfigs([configName]);
+    await admin.from("players").delete().in("name", players);
+  }
+});
+
+test("leaves the configuration alone on « Non merci »", async ({ page }) => {
+  const players = await seedPlayers(CATAN_MIN_PLAYERS);
+  const configName = `E2E minuteur non ${Date.now().toString(36)}`;
+  const admin = adminClient();
+  let gameId = "";
+
+  await seedCatanConfig(configName);
+
+  try {
+    gameId = await endWithOwnTimer(page, players, configName);
+
+    const offer = page.getByRole("region", { name: "Réglages du minuteur" });
+
+    await offer.getByRole("button", { name: "Non merci" }).click();
+    await expect(offer).toHaveCount(0);
+    expect(await configValues(configName)).toEqual({
+      pointsToWin: 10,
+      longestRoad: true,
+      largestArmy: true,
+      harborMaster: false,
+    });
+
+    // Not asked again either.
+    await page.reload();
+    await expect(page.getByText("Partie terminée !")).toBeVisible();
+    await expect(offer).toHaveCount(0);
+  } finally {
+    if (gameId) {
+      await admin.from("games").delete().eq("id", gameId);
+    }
+    await deleteConfigs([configName]);
     await admin.from("players").delete().in("name", players);
   }
 });
@@ -285,6 +403,81 @@ test("a full round cycles back to the first player", async ({ page }) => {
     }
 
     await expect(current).toContainText(players[0]);
+  } finally {
+    const admin = adminClient();
+    if (gameId) {
+      await admin.from("games").delete().eq("id", gameId);
+    }
+    await admin.from("players").delete().in("name", players);
+  }
+});
+
+test("hands a mistaken turn back on a held « Tour précédent »", async ({
+  page,
+}) => {
+  const players = await seedPlayers(CATAN_MIN_PLAYERS);
+  let gameId = "";
+
+  try {
+    gameId = await funnelToPlay(page, players);
+
+    const current = page.locator('[data-current="true"]');
+    const back = page.getByRole("button", { name: "Tour précédent" });
+
+    // Nothing to hand back before the first turn is over.
+    await expect(current).toContainText(players[0]);
+    await expect(back).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Tour suivant →" }).click();
+    await expect(current).toContainText(players[1]);
+
+    // The turn as logged had run 20 s — set here rather than waited for.
+    const admin = adminClient();
+
+    await expect
+      .poll(async () => {
+        const { data } = await admin
+          .from("game_turns")
+          .update({ duration_s: 20 })
+          .eq("game_id", gameId)
+          .select("id");
+
+        return data?.length;
+      })
+      .toBe(1);
+
+    // A tap hands nothing back: the press is to be held.
+    await back.click();
+    await expect(current).toContainText(players[1]);
+
+    const box = await back.boundingBox();
+
+    if (box === null) {
+      throw new Error("« Tour précédent » has no box");
+    }
+
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await expect(current).toContainText(players[0]);
+    await page.mouse.up();
+
+    // The turn is back with its player, and so is its time: 45 s, less the
+    // 20 it had run and the few since the press.
+    await expect(back).toHaveCount(0);
+    expect(await clockSeconds(page)).toBeLessThanOrEqual(25);
+    expect(await clockSeconds(page)).toBeGreaterThan(15);
+
+    // Its row is gone until he is done.
+    await expect
+      .poll(async () => {
+        const { count } = await adminClient()
+          .from("game_turns")
+          .select("id", { count: "exact", head: true })
+          .eq("game_id", gameId);
+
+        return count;
+      })
+      .toBe(0);
   } finally {
     const admin = adminClient();
     if (gameId) {

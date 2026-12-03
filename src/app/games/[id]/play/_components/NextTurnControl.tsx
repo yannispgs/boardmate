@@ -11,6 +11,11 @@ import { HoldButton } from "@/components/HoldButton";
  * which ends the current player's generation. He is skipped until everyone has
  * passed and the next generation opens. Since that cannot be undone, passing
  * takes a **held** press rather than a tap — see {@link HoldButton}.
+ *
+ * « Tour précédent », a bare ↶ at the head of the row, is the way back from a
+ * « Tour suivant » pressed by mistake. Its ring sits under the arrow rather
+ * than beside it, so the button stays narrow enough for three abreast. Held
+ * too: a tap that undoes a tap would only move the mistake one button along.
  */
 export function NextTurnControl({
   atFinalTurn,
@@ -19,6 +24,7 @@ export function NextTurnControl({
   stageGoalLabel = "Noter l'objectif de la manche",
   onNext,
   onPass,
+  onBack = null,
   onStageGoal,
 }: Readonly<{
   atFinalTurn: boolean;
@@ -33,12 +39,26 @@ export function NextTurnControl({
   onNext: () => void;
   /** Null for a game with no generations, where nobody can pass. */
   onPass: (() => void) | null;
+  /** Null while there is no turn to hand back (see `undoableTurn`). */
+  onBack?: (() => void) | null;
   /**
    * Set on the last turn of a stage that is also the game's last: the goal is
    * still scored, but there is no next stage to move on to.
    */
   onStageGoal?: (() => void) | null;
 }>) {
+  const back =
+    onBack === null ? null : (
+      <HoldButton
+        onHold={onBack}
+        disabled={disabled}
+        label="Tour précédent"
+        className="shrink-0 flex-col gap-0.5 rounded-xl border border-zinc-300 px-2.5 py-1.5 text-xl leading-none text-zinc-600 transition hover:bg-zinc-100 disabled:opacity-60 dark:border-zinc-600 dark:text-zinc-300 dark:hover:bg-zinc-800"
+      >
+        <span aria-hidden="true">↶</span>
+      </HoldButton>
+    );
+
   if (atFinalTurn) {
     return (
       <div className="flex flex-col items-center gap-3">
@@ -56,24 +76,25 @@ export function NextTurnControl({
             {stageGoalLabel}
           </button>
         ) : null}
+
+        {back}
       </div>
     );
   }
 
   return (
-    // Side by side, "Passe" on the left at a third of the width: it is the way
-    // out, not the way on, and the size says so before the label does.
-    <div className="flex w-full max-w-sm items-stretch gap-3">
+    <div className="flex w-full max-w-sm items-stretch gap-2">
+      {/* Side by side: ↶, then "Passe" at a third of the width — the way out,
+          not the way on, and the size says so before the label does. */}
+      {back}
+
       {onPass === null ? null : (
         <HoldButton
           onHold={onPass}
           disabled={disabled}
-          className="flex-1 gap-2 rounded-xl border border-zinc-300 px-3 py-3 text-base font-semibold text-zinc-700 transition hover:bg-zinc-100 disabled:opacity-60 dark:border-zinc-600 dark:text-zinc-200 dark:hover:bg-zinc-800"
+          className="flex-1 flex-col gap-1 rounded-xl border border-zinc-300 px-2 py-2 text-base leading-none font-semibold text-zinc-700 transition hover:bg-zinc-100 disabled:opacity-60 dark:border-zinc-600 dark:text-zinc-200 dark:hover:bg-zinc-800"
         >
-          <span className="flex flex-col items-center leading-tight">
-            <span>Passe</span>
-            <span className="text-xs font-normal opacity-60">maintenir</span>
-          </span>
+          <span>Passe</span>
         </HoldButton>
       )}
 
@@ -83,7 +104,7 @@ export function NextTurnControl({
         type="button"
         onClick={() => onNext()}
         disabled={disabled}
-        className="flex-[2] rounded-xl bg-indigo-600 px-6 py-4 text-lg font-semibold text-white transition hover:bg-indigo-500 disabled:opacity-60"
+        className="flex-[2] rounded-xl bg-indigo-600 px-3 py-4 text-lg font-semibold text-white transition hover:bg-indigo-500 disabled:opacity-60"
       >
         {nextLabel ?? "Tour suivant →"}
       </button>

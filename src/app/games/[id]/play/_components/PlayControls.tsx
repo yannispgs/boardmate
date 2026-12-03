@@ -43,6 +43,7 @@ export function PlayControls({
   busy,
   onNext,
   onPass,
+  onBack,
   onEndPhase,
   onNextStage,
   onStageClosed,
@@ -76,6 +77,8 @@ export function PlayControls({
   busy: boolean;
   onNext: () => Promise<void>;
   onPass: () => void;
+  /** Null while there is no turn to hand back (see `undoableTurn`). */
+  onBack: (() => void) | null;
   onEndPhase: (closing: PhaseSpec) => void;
   onNextStage: () => Promise<void>;
   /** A manche the table closes itself has just been written down. */
@@ -157,6 +160,7 @@ export function PlayControls({
         disabled={busy || goals.busy}
         onNext={onNext}
         onPass={generations ? onPass : null}
+        onBack={onBack}
         onScoreGoal={points => goals.save(game.stage, points)}
       />
       <PastGoalCorrection
