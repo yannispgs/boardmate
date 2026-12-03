@@ -4,8 +4,8 @@ import { useEffect, useState } from "react";
 import type { PopulatedGame, TurnSchedule } from "@/lib/domain";
 import { justEnded } from "@/lib/game/chained-game";
 import {
-  changedScheduleValues,
   readStoredSchedule,
+  sameSchedule,
   scheduleFits,
   scheduleStorageKey,
   scheduleValues,
@@ -57,7 +57,7 @@ export function useTimerToConfig(
 
     if (
       stored === null ||
-      changedScheduleValues(stored, game.turnSchedule) === null ||
+      sameSchedule(stored, game.turnSchedule) ||
       config === null ||
       !justEnded(game.endedAt, Date.now())
     ) {

@@ -200,12 +200,12 @@ export function TimerSettings({
             ) : (
               <>
                 <SecondsField
-                  label="Durée de la 1ʳᵉ manche"
+                  label="Durée du 1ᵉʳ tour"
                   value={base}
                   onChange={setBase}
                 />
                 <SecondsField
-                  label="Ajout par manche"
+                  label="Ajout par tour"
                   value={step}
                   onChange={setStep}
                 />

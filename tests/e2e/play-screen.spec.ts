@@ -58,7 +58,7 @@ test("sets the timer for this party only, and keeps it on this phone", async ({
     // Under the disc, the settings the turns are timed on, at a glance.
     const settings = page.getByRole("button", { name: "Réglages du minuteur" });
 
-    await expect(settings).toHaveText(/0:45 · \+5 s\/manche/);
+    await expect(settings).toHaveText(/0:45 · \+5 s\/tour/);
 
     // It takes its own room: the next-turn button sits clear below it.
     const chip = await settings.boundingBox();
@@ -77,8 +77,8 @@ test("sets the timer for this party only, and keeps it on this phone", async ({
 
     const sheet = page.getByRole("dialog", { name: "Réglages du minuteur" });
 
-    await expect(sheet.getByLabel("Durée de la 1ʳᵉ manche")).toHaveValue("45");
-    await expect(sheet.getByLabel("Ajout par manche")).toHaveValue("5");
+    await expect(sheet.getByLabel("Durée du 1ᵉʳ tour")).toHaveValue("45");
+    await expect(sheet.getByLabel("Ajout par tour")).toHaveValue("5");
     await expect(sheet.getByLabel("Plafond")).toBeVisible();
 
     // A cap shorter than the first turn cannot be timed on.
@@ -87,8 +87,8 @@ test("sets the timer for this party only, and keeps it on this phone", async ({
     await sheet.getByRole("button", { name: "Annuler" }).click();
 
     // The turn takes its new length at once, on the time already played.
-    await setTimer(page, { "Durée de la 1ʳᵉ manche": "300", Plafond: "600" });
-    await expect(settings).toHaveText(/5:00 · \+5 s\/manche/);
+    await setTimer(page, { "Durée du 1ᵉʳ tour": "300", Plafond: "600" });
+    await expect(settings).toHaveText(/5:00 · \+5 s\/tour/);
     await expect.poll(() => clockSeconds(page)).toBeGreaterThan(250);
 
     // A reload finds them again: they are kept on this phone…
@@ -130,7 +130,7 @@ async function endWithOwnTimer(
 ): Promise<string> {
   const gameId = await funnelToPlay(page, players, configName);
 
-  await setTimer(page, { "Durée de la 1ʳᵉ manche": "60", Plafond: "600" });
+  await setTimer(page, { "Durée du 1ᵉʳ tour": "60", Plafond: "600" });
 
   // The party ends (how is not the point here); the end screen asks.
   await adminClient()
@@ -167,7 +167,7 @@ test("offers the party's timer to its configuration once it is over", async ({
 
     const offer = page.getByRole("region", { name: "Réglages du minuteur" });
 
-    await expect(offer).toContainText("1:00 · +5 s/manche");
+    await expect(offer).toContainText("1:00 · +5 s/tour");
     await expect(offer).toContainText(`« ${configName} »`);
     await offer.getByRole("button", { name: "Garder ce réglage" }).click();
     await expect(page.getByRole("status")).toContainText(

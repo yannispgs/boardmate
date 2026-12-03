@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { FieldSpec, GameId } from "@/lib/domain";
 import {
-  changedScheduleValues,
   fixedSchedule,
   isFixedSchedule,
   readStoredSchedule,
+  sameSchedule,
   scheduleError,
   scheduleFits,
   scheduleStorageKey,
@@ -131,25 +131,19 @@ describe("scheduleSummary", () => {
       "0:45 par tour",
     );
     expect(scheduleSummary({ baseS: 60, stepS: 5, maxS: 600 })).toBe(
-      "1:00 · +5 s/manche",
+      "1:00 · +5 s/tour",
     );
   });
 });
 
-describe("changedScheduleValues", () => {
+describe("sameSchedule", () => {
   const config = { baseS: 45, stepS: 5, maxS: 600 };
 
-  it("writes only the figures that differ, under their config keys", () => {
-    expect(
-      changedScheduleValues({ baseS: 60, stepS: 5, maxS: 600 }, config),
-    ).toEqual({ turnBaseS: 60 });
-    expect(
-      changedScheduleValues({ baseS: 30, stepS: 0, maxS: 30 }, config),
-    ).toEqual({ turnBaseS: 30, turnStepS: 0, turnMaxS: 30 });
-  });
-
-  it("has nothing to write for a party timed as configured", () => {
-    expect(changedScheduleValues({ ...config }, config)).toBeNull();
+  it("holds for a party timed as configured, and no other", () => {
+    expect(sameSchedule({ ...config }, config)).toBe(true);
+    expect(sameSchedule({ ...config, baseS: 60 }, config)).toBe(false);
+    expect(sameSchedule({ ...config, stepS: 0 }, config)).toBe(false);
+    expect(sameSchedule({ ...config, maxS: 900 }, config)).toBe(false);
   });
 });
 

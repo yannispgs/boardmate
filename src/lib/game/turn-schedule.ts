@@ -98,11 +98,11 @@ export function scheduleError(schedule: TurnSchedule): string | null {
   }
 
   if (stepS < 0) {
-    return "L'ajout par manche ne peut pas être négatif.";
+    return "L'ajout par tour ne peut pas être négatif.";
   }
 
   if (maxS < baseS) {
-    return "Le plafond ne peut pas être plus court que la 1ʳᵉ manche.";
+    return "Le plafond ne peut pas être plus court que le 1ᵉʳ tour.";
   }
 
   return null;
@@ -141,11 +141,11 @@ export function readStoredSchedule(raw: string | null): TurnSchedule | null {
 
 /**
  * A schedule in the words of the timer's pill: « 0:45 par tour », or
- * « 0:45 · +5 s/manche » once the turns grow.
+ * « 0:45 · +5 s/tour » once the turns grow.
  */
 export function scheduleSummary(schedule: TurnSchedule): string {
   return `${formatDuration(schedule.baseS)}${
-    isFixedSchedule(schedule) ? " par tour" : ` · +${schedule.stepS} s/manche`
+    isFixedSchedule(schedule) ? " par tour" : ` · +${schedule.stepS} s/tour`
   }`;
 }
 
@@ -173,24 +173,7 @@ export function scheduleFits(
   }).success;
 }
 
-/**
- * The configuration values a party's own timer settings would write over
- * `from`: only the figures that differ, under their config keys — or null when
- * the party was timed exactly as its configuration says.
- */
-export function changedScheduleValues(
-  own: TurnSchedule,
-  from: TurnSchedule,
-): ConfigValues | null {
-  const changed = Object.fromEntries(
-    (
-      [
-        [TURN_SCHEDULE_KEYS.base, own.baseS, from.baseS],
-        [TURN_SCHEDULE_KEYS.step, own.stepS, from.stepS],
-        [TURN_SCHEDULE_KEYS.max, own.maxS, from.maxS],
-      ] as const
-    ).flatMap(([key, mine, theirs]) => (mine === theirs ? [] : [[key, mine]])),
-  );
-
-  return Object.keys(changed).length > 0 ? changed : null;
+/** Whether two schedules time the turns alike, figure for figure. */
+export function sameSchedule(a: TurnSchedule, b: TurnSchedule): boolean {
+  return a.baseS === b.baseS && a.stepS === b.stepS && a.maxS === b.maxS;
 }
