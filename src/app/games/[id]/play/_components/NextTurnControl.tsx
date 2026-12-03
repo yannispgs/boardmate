@@ -1,7 +1,5 @@
 "use client";
 
-import { useEffect, useState } from "react";
-
 import { HoldButton } from "@/components/HoldButton";
 
 /**
@@ -14,11 +12,10 @@ import { HoldButton } from "@/components/HoldButton";
  * passed and the next generation opens. Since that cannot be undone, passing
  * takes a **held** press rather than a tap — see {@link HoldButton}.
  *
- * « Tour précédent », a bare ↶ under the row, is the way back from a « Tour
- * suivant » pressed by mistake. Nothing on it says it must be held, so a tap
- * says it, for a moment, underneath. Under it rather than beside it: three buttons
- * abreast leave « Tour suivant » no room on a narrow phone. Held too: a tap that undoes a tap would only
- * move the mistake one button along.
+ * « Tour précédent », a bare ↶ at the head of the row, is the way back from a
+ * « Tour suivant » pressed by mistake. Its ring sits under the arrow rather
+ * than beside it, so the button stays narrow enough for three abreast. Held
+ * too: a tap that undoes a tap would only move the mistake one button along.
  */
 export function NextTurnControl({
   atFinalTurn,
@@ -50,36 +47,16 @@ export function NextTurnControl({
    */
   onStageGoal?: (() => void) | null;
 }>) {
-  const [tapped, setTapped] = useState(false);
-
-  useEffect(() => {
-    if (!tapped) {
-      return;
-    }
-
-    const timer = setTimeout(() => setTapped(false), 2500);
-
-    return () => clearTimeout(timer);
-  }, [tapped]);
-
   const back =
     onBack === null ? null : (
-      <div className="flex flex-col items-center gap-1">
-        <HoldButton
-          onHold={onBack}
-          onTooShort={() => setTapped(true)}
-          disabled={disabled}
-          label="Tour précédent"
-          className="h-11 gap-1.5 rounded-full border border-zinc-300 px-3 text-xl text-zinc-600 transition hover:bg-zinc-100 disabled:opacity-60 dark:border-zinc-600 dark:text-zinc-300 dark:hover:bg-zinc-800"
-        >
-          <span aria-hidden="true">↶</span>
-        </HoldButton>
-        {tapped ? (
-          <p className="text-xs text-zinc-500 dark:text-zinc-400">
-            Maintenir pour revenir au tour précédent
-          </p>
-        ) : null}
-      </div>
+      <HoldButton
+        onHold={onBack}
+        disabled={disabled}
+        label="Tour précédent"
+        className="shrink-0 flex-col gap-0.5 rounded-xl border border-zinc-300 px-2.5 py-1.5 text-xl leading-none text-zinc-600 transition hover:bg-zinc-100 disabled:opacity-60 dark:border-zinc-600 dark:text-zinc-300 dark:hover:bg-zinc-800"
+      >
+        <span aria-hidden="true">↶</span>
+      </HoldButton>
     );
 
   if (atFinalTurn) {
@@ -106,36 +83,34 @@ export function NextTurnControl({
   }
 
   return (
-    <div className="flex w-full max-w-sm flex-col items-center gap-3">
-      {/* Side by side, "Passe" on the left at a third of the width: it is the
-          way out, not the way on, and the size says so before the label does. */}
-      <div className="flex w-full items-stretch gap-3">
-        {onPass === null ? null : (
-          <HoldButton
-            onHold={onPass}
-            disabled={disabled}
-            className="flex-1 gap-2 rounded-xl border border-zinc-300 px-3 py-3 text-base font-semibold text-zinc-700 transition hover:bg-zinc-100 disabled:opacity-60 dark:border-zinc-600 dark:text-zinc-200 dark:hover:bg-zinc-800"
-          >
-            <span className="flex flex-col items-center leading-tight">
-              <span>Passe</span>
-              <span className="text-xs font-normal opacity-60">maintenir</span>
-            </span>
-          </HoldButton>
-        )}
-
-        {/* Wrapped, not passed straight through: the click event would otherwise
-          land as the handler's first argument. */}
-        <button
-          type="button"
-          onClick={() => onNext()}
-          disabled={disabled}
-          className="flex-[2] rounded-xl bg-indigo-600 px-6 py-4 text-lg font-semibold text-white transition hover:bg-indigo-500 disabled:opacity-60"
-        >
-          {nextLabel ?? "Tour suivant →"}
-        </button>
-      </div>
-
+    <div className="flex w-full max-w-sm items-stretch gap-3">
+      {/* Side by side: ↶, then "Passe" at a third of the width — the way out,
+          not the way on, and the size says so before the label does. */}
       {back}
+
+      {onPass === null ? null : (
+        <HoldButton
+          onHold={onPass}
+          disabled={disabled}
+          className="flex-1 gap-1.5 rounded-xl border border-zinc-300 px-2 py-3 text-base font-semibold text-zinc-700 transition hover:bg-zinc-100 disabled:opacity-60 dark:border-zinc-600 dark:text-zinc-200 dark:hover:bg-zinc-800"
+        >
+          <span className="flex flex-col items-center leading-tight">
+            <span>Passe</span>
+            <span className="text-xs font-normal opacity-60">maintenir</span>
+          </span>
+        </HoldButton>
+      )}
+
+      {/* Wrapped, not passed straight through: the click event would otherwise
+          land as the handler's first argument. */}
+      <button
+        type="button"
+        onClick={() => onNext()}
+        disabled={disabled}
+        className="flex-[2] whitespace-nowrap rounded-xl bg-indigo-600 px-3 py-4 text-lg font-semibold text-white transition hover:bg-indigo-500 disabled:opacity-60"
+      >
+        {nextLabel ?? "Tour suivant →"}
+      </button>
     </div>
   );
 }
