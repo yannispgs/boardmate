@@ -69,7 +69,7 @@ export function roundLimitsFromInputs(
     Object.fromEntries(
       Object.entries(inputs).map(([n, typed]) => [
         n,
-        Number(typed.trim() || NaN),
+        Number(typed.trim() || Number.NaN),
       ]),
     ),
   );

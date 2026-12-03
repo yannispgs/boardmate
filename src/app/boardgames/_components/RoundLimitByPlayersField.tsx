@@ -12,6 +12,21 @@ import { flushSync } from "react-dom";
  * A chip with a count of its own shows it (« 3 · 9 ») and stands out; the
  * others follow the general count, given as `fallback`.
  */
+/**
+ * Only a whole count of at least one is saved: anything else is shown red
+ * rather than passed off as set.
+ */
+function chipTone(typed: string): string {
+  if (typed === "") {
+    return "border-black/15 text-zinc-500 dark:border-white/15";
+  }
+  const count = Number(typed);
+  if (Number.isInteger(count) && count >= 1) {
+    return "border-indigo-500 bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300";
+  }
+  return "border-red-500 text-red-600 dark:text-red-400";
+}
+
 export function RoundLimitByPlayersField({
   tables,
   values,
@@ -43,6 +58,8 @@ export function RoundLimitByPlayersField({
       <div className="flex flex-wrap gap-1">
         {tables.map(n => {
           const own = (values[n] ?? "").trim();
+          const players = n === 1 ? "1 joueur" : `${n} joueurs`;
+          const tone = chipTone(own);
 
           return (
             <button
@@ -50,12 +67,10 @@ export function RoundLimitByPlayersField({
               type="button"
               onClick={() => toggle(n)}
               aria-pressed={shown === n}
-              aria-label={`${n === 1 ? "1 joueur" : `${n} joueurs`}${own === "" ? "" : ` : ${own} tours`}`}
-              className={`min-w-8 rounded-full border px-2 py-0.5 text-sm font-medium transition ${
-                own === ""
-                  ? "border-black/15 text-zinc-500 dark:border-white/15"
-                  : "border-indigo-500 bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300"
-              } ${shown === n ? "ring-2 ring-indigo-500" : ""}`}
+              aria-label={own === "" ? players : `${players} : ${own} tours`}
+              className={`min-w-8 rounded-full border px-2 py-0.5 text-sm font-medium transition ${tone} ${
+                shown === n ? "ring-2 ring-indigo-500" : ""
+              }`}
             >
               {own === "" ? n : `${n} · ${own}`}
             </button>

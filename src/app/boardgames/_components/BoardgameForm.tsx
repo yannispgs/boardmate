@@ -714,10 +714,12 @@ export function BoardgameForm({
                 c&apos;est le tour et fait tourner le premier joueur.
               </p>
               <p>
-                <strong>Tout le monde joue en même temps (Splito)</strong>
-                &nbsp;: un seul tour partagé, sans rotation joueur par joueur.
-                Les statistiques selon l&apos;ordre de jeu n&apos;ont alors plus
-                de sens et disparaissent.
+                <strong>
+                  Tout le monde joue en même temps (Splito)&nbsp;:
+                </strong>{" "}
+                un seul tour partagé, sans rotation joueur par joueur. Les
+                statistiques selon l&apos;ordre de jeu n&apos;ont alors plus de
+                sens et disparaissent.
               </p>
             </>
           }
