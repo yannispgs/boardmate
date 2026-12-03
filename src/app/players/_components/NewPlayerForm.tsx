@@ -2,6 +2,7 @@
 
 import type { FormEvent } from "react";
 import { ErrorText } from "@/components/ErrorText";
+import { nameInputClass } from "./player-name";
 
 /**
  * The creation form itself — markup only. What a typed name means, and when the
@@ -41,11 +42,7 @@ export function NewPlayerForm({
         aria-label="Nom du joueur"
         aria-invalid={error ? true : undefined}
         maxLength={20}
-        className={`rounded-lg border bg-white px-3 py-2 outline-none dark:bg-zinc-900 ${
-          error
-            ? "border-red-500 focus:border-red-500"
-            : "border-black/15 focus:border-indigo-500 dark:border-white/15"
-        }`}
+        className={nameInputClass(error !== null)}
       />
       <ErrorText message={error} />
       <div className="flex gap-2">
