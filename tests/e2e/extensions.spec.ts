@@ -45,8 +45,8 @@ test("launches a Catan game with the Marins extension and a scenario", {
 
     // The scenario owns the board but ships no map, so the funnel skips the
     // board step rather than drawing one under the wrong rules.
-    await page.getByRole("button", { name: "Lancer la partie" }).click();
-    await page.getByRole("button", { name: "Lancer", exact: true }).click();
+    await page.getByRole("button", { name: "Créer la partie" }).click();
+    await page.getByRole("button", { name: "Créer", exact: true }).click();
 
     await expect(page).toHaveURL(/\/games\/[0-9a-f-]+\/play/);
     gameId = page.url().match(/games\/([0-9a-f-]+)\/play/)?.[1];

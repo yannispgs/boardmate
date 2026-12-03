@@ -21,6 +21,7 @@ import {
 } from "@/lib/game/stage";
 import { isFinalTurn, turnsPerRound, undoableTurn } from "@/lib/game/turn";
 import { turnDurationForRound } from "@/lib/game/turn-schedule";
+import { useFaq } from "@/lib/hooks/use-faq";
 import { useOverlaysOpen } from "@/lib/hooks/use-overlays-open";
 import { useTurnTimer } from "@/lib/hooks/use-turn-timer";
 import { useWakeLock } from "@/lib/hooks/use-wake-lock";
@@ -42,10 +43,12 @@ import { PastGoalCorrection } from "./PastGoalCorrection";
 import { PhaseBar } from "./PhaseBar";
 import { PlayBlock } from "./PlayBlock";
 import { PlayControls } from "./PlayControls";
+import { PlayHeading } from "./PlayHeading";
 import { PlayStats } from "./PlayStats";
 import { SeatOrderPanel } from "./SeatOrderPanel";
 import { SessionFacts } from "./SessionFacts";
 import { SessionStats } from "./SessionStats";
+import { SetupButton } from "./SetupButton";
 import { StageCard } from "./StageCard";
 import { TimeHogBanner } from "./TimeHogBanner";
 import { useChangeBeat } from "./use-change-beat";
@@ -56,6 +59,7 @@ import { useLiveScores } from "./use-live-scores";
 import { useMilestones } from "./use-milestones";
 import type { PlayGame } from "./use-play-game";
 import { usePlaySounds } from "./use-play-sounds";
+import { usePreparation } from "./use-preparation";
 import { useSessionGames } from "./use-session-games";
 import { useStageGoals } from "./use-stage-goals";
 import { useStageHold } from "./use-stage-hold";
@@ -90,6 +94,10 @@ export function PlayingGame({
   const sitting = useSessionGames(game.sessionId, game.id);
 
   usePlaySounds();
+
+  // Read once for the whole screen: the panel and « Mise en place » show the
+  // same entries, so a step written in one shows up in the other.
+  const faq = useFaq();
 
   // Every goal tile the game can be set up with — the extensions' included, so
   // an Oceania tile still reads out by name during a game played with it.
@@ -159,10 +167,14 @@ export function PlayingGame({
   const announces = announcesStage(stages) && timed;
   const stageHoldMs = game.stageHoldS * 1000;
   const stageHold = useStageHold(game.stage, announces, stageHoldMs);
+  const { preparing, launch } = usePreparation(game, play, timer);
+
+  // Declared after the launch's reset on purpose: effects run in order, and the
+  // reset lets go of the clock, which a count already open must hold again.
   const { setFrozen } = timer;
   useEffect(() => {
-    setFrozen(stageHold.holding || counting || settingClock);
-  }, [stageHold.holding, counting, settingClock, setFrozen]);
+    setFrozen(preparing || stageHold.holding || counting || settingClock);
+  }, [preparing, stageHold.holding, counting, settingClock, setFrozen]);
 
   const scoring = game.boardgame.scoring;
   const direction = scoreDirectionOf(scoring);
@@ -180,7 +192,8 @@ export function PlayingGame({
   const roundLimit = calendar.roundLimit;
   const perRound = turnsPerRound(game.boardgame.turnMode, game.players.length);
   const atFinalTurn = isFinalTurn(game.turn, perRound, roundLimit);
-  const canEnd = roundLimit === null || atFinalTurn;
+  // Nothing ends before it has started: the preparation has no end to offer.
+  const canEnd = !preparing && (roundLimit === null || atFinalTurn);
 
   // The table has just gone round for the last time this manche: the goal tile
   // is scored now, while the birds are still on the table.
@@ -446,13 +459,21 @@ export function PlayingGame({
           is most of them. */}
       <PartyRank games={sitting} gameId={game.id} />
 
-      {/* « Tour 1 » would sit there for the whole game on a table that never
-          advances a turn, so an untimed game with no manches says nothing. */}
-      {!timed && !byHand ? null : (
-        <p className="text-sm uppercase tracking-wide text-zinc-400">
-          {playProgress(game, stages, game.stages, roundLimit)}
-        </p>
-      )}
+      <PlayHeading
+        preparing={preparing}
+        setup={
+          <SetupButton
+            faq={faq}
+            boardgame={game.boardgame}
+            extensions={game.extensions}
+          />
+        }
+        progress={
+          timed || byHand
+            ? playProgress(game, stages, game.stages, roundLimit)
+            : null
+        }
+      />
 
       {/* The whole play block (who's up / countdown / dice) gives way to the
           score form once you end the game — and never shows at all for a game
@@ -461,6 +482,8 @@ export function PlayingGame({
         <PlayBlock
           game={game}
           timer={timer}
+          preparing={preparing}
+          onLaunch={launch}
           durationS={durationS}
           onHoldClock={setSettingClock}
           timerSchedule={timerSchedule.schedule}
@@ -477,6 +500,8 @@ export function PlayingGame({
       <ErrorText message={goals.error} />
 
       <PlayControls
+        preparing={preparing}
+        onLaunch={launch}
         game={game}
         goals={goals}
         laps={laps}
@@ -506,6 +531,7 @@ export function PlayingGame({
         game={game}
         live={live}
         flow={flow}
+        preparing={preparing}
         disabled={play.busy}
       />
 
@@ -556,10 +582,15 @@ export function PlayingGame({
           nothing worth telling. */}
       <SessionFacts game={game} games={sitting} />
 
-      <FaqPanel boardgame={game.boardgame} extensions={game.extensions} />
+      <FaqPanel
+        faq={faq}
+        boardgame={game.boardgame}
+        extensions={game.extensions}
+      />
 
       <MilestonePanel
         spec={milestoneSpec}
+        preparing={preparing}
         gameName={game.boardgame.name}
         seats={namedPlayers(game)}
         log={milestones}

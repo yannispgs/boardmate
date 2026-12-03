@@ -13,10 +13,17 @@ export type FaqScope =
   | { kind: "boardgame"; boardgameId: BoardgameId }
   | { kind: "extension"; extensionId: ExtensionId };
 
+/**
+ * What an entry is: a rule question, or a step of setting the game up — read
+ * first, and shown on the play screen until the first turn is played.
+ */
+export type FaqKind = "question" | "setup";
+
 /** One question and its answer, at one scope. */
 export interface FaqEntry {
   id: FaqEntryId;
   scope: FaqScope;
+  kind: FaqKind;
   question: string;
   /**
    * The answer, **plain text**. It is authored by one user and read by the
@@ -31,6 +38,8 @@ export interface FaqEntry {
 
 export interface NewFaqEntry {
   scope: FaqScope;
+  /** A question unless said otherwise. */
+  kind?: FaqKind;
   question: string;
   answer: string;
   sortOrder?: number;

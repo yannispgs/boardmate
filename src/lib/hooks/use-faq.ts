@@ -10,7 +10,7 @@ import type {
 } from "@/lib/domain";
 import { getFaqRepository } from "@/lib/repositories";
 
-interface UseFaq {
+export interface UseFaq {
   entries: FaqEntry[];
   loading: boolean;
   error: string | null;

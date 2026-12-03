@@ -4,6 +4,7 @@ import type { PhaseSpec, PopulatedGame, RoundGoal } from "@/lib/domain";
 import { needsPhaseButton, nextPhase } from "@/lib/game/phase";
 import type { ScoreDirection } from "@/lib/game/scoring";
 import { stageGoalLabel, stageScores } from "@/lib/game/stage";
+import { LaunchControl } from "./LaunchControl";
 import { namedPlayers } from "./named-players";
 import { PastGoalCorrection } from "./PastGoalCorrection";
 import { PhaseControls } from "./PhaseControls";
@@ -37,6 +38,8 @@ export function PlayControls({
   atFinalTurn,
   atStageEnd,
   entryOpen,
+  preparing,
+  onLaunch,
   timed,
   byHand,
   generations,
@@ -68,6 +71,9 @@ export function PlayControls({
   atStageEnd: boolean;
   /** The end-of-game score form is open and owns the screen. */
   entryOpen: boolean;
+  /** The table is still setting up: launching is all there is to do. */
+  preparing: boolean;
+  onLaunch: () => void;
   /** The app puts a clock on this game at all. */
   timed: boolean;
   /** The table closes its own manches (Odin, Papayoo). */
@@ -87,6 +93,10 @@ export function PlayControls({
 }>) {
   if (entryOpen) {
     return null;
+  }
+
+  if (preparing) {
+    return <LaunchControl disabled={busy} onLaunch={onLaunch} />;
   }
 
   // A game whose manches the table closes itself (Odin, Phase 10) is played

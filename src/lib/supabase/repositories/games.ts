@@ -89,6 +89,8 @@ function toGame(row: GameRow): Game {
     /* c8 ignore next -- defensive `?? null`; the cast value is already nullable */
     currentPlayerId: (row.current_player_id as PlayerId | null) ?? null,
     startedAt: row.started_at,
+    /* c8 ignore next -- `?? null` guards a backend without the column yet */
+    playStartedAt: row.play_started_at ?? null,
     endedAt: row.ended_at,
     tieBreak: (row.tie_break as TieBreakRecord | null) ?? null,
   };
@@ -1267,6 +1269,9 @@ export function createGameRepository(
           round: 1,
           turn: 1,
           status: "ongoing",
+          // Opens on its preparation: the table launches it from the play
+          // screen. Left to the column's default, it would be launched now.
+          play_started_at: null,
           // Only the next party of an evening names its session; left out, the
           // column's default opens a new one, which is what a party played on
           // its own is.
@@ -1460,6 +1465,19 @@ export function createGameRepository(
       /* c8 ignore next 3 -- defensive guard: update errors surface via e2e */
       if (updateError) {
         throw new Error(`Mise à jour du tour: ${updateError.message}`);
+      }
+    },
+
+    async launch(id: GameId) {
+      // Only a game still setting up is launched: a second phone tapping at
+      // the same time finds it already started and leaves its date alone.
+      const { error } = await games()
+        .update({ play_started_at: new Date().toISOString() })
+        .eq("id", id)
+        .is("play_started_at", null);
+      /* c8 ignore next 3 -- defensive guard: update errors surface via e2e */
+      if (error) {
+        throw new Error(`Lancement de la partie: ${error.message}`);
       }
     },
 
@@ -1806,6 +1824,16 @@ export function createGameRepository(
           "Content-Type": "application/json",
         },
         body: JSON.stringify({ p_game: id, p_device: device }),
+      });
+    },
+    /* c8 ignore stop */
+
+    /* c8 ignore start -- fires on a Realtime change, exercised via e2e */
+    watchLaunch(id, onLaunched) {
+      return watchRow(supabase, "games", id, row => {
+        if (row.play_started_at !== null) {
+          onLaunched();
+        }
       });
     },
     /* c8 ignore stop */

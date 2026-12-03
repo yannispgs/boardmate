@@ -207,6 +207,12 @@ export interface GameRepository {
    * another phone moved the game first.
    */
   undoTurn(id: GameId, fromTurn: number): Promise<number | null>;
+  /**
+   * Ends the preparation phase every game opens on: the table has set the box
+   * up and starts its first turn. A no-op on a game already launched, so two
+   * phones tapping together date it once.
+   */
+  launch(id: GameId): Promise<void>;
 
   /**
    * Records the current turn — its active time, any pauses (count + total
@@ -427,6 +433,11 @@ export interface GameRepository {
    * the request has to outlive the page, so it cannot wait on anything.
    */
   releaseScoringOnExit(id: GameId): void;
+  /**
+   * Calls back once another phone has launched a party still being prepared
+   * on this one.
+   */
+  watchLaunch(id: GameId, onLaunched: () => void): Unsubscribe;
   /** Follows who holds the score form of a party, as other phones take it. */
   watchScoringLock(
     id: GameId,

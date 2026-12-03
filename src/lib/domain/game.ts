@@ -50,6 +50,12 @@ export interface Game {
   currentPlayerId: PlayerId | null;
   /** ISO 8601 timestamps. */
   startedAt: string;
+  /**
+   * When the table started its first turn. Null while it is still setting the
+   * game up: every game opens on that preparation phase, the clock stopped,
+   * until somebody taps « Lancer la partie ».
+   */
+  playStartedAt: string | null;
   endedAt: string | null;
   /**
    * How the players tied on the best score were separated, when the game ended

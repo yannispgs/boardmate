@@ -11,6 +11,7 @@ import { OptionPicker } from "@/components/OptionPicker";
 import type {
   Boardgame,
   ExtensionId,
+  FaqKind,
   FaqScope,
   NewFaqEntry,
 } from "@/lib/domain";
@@ -22,7 +23,7 @@ import {
   scopeLabel,
   searchFaq,
 } from "@/lib/game/faq";
-import { useFaq } from "@/lib/hooks/use-faq";
+import type { UseFaq } from "@/lib/hooks/use-faq";
 import { FaqSectionList } from "./FaqSectionList";
 
 /** The extensions this game is played with. */
@@ -31,6 +32,7 @@ type PlayedExtensions = Array<{ id: ExtensionId; name: string }>;
 /** A question being written at the table, and the section it will land in. */
 interface Draft {
   scope: FaqScope;
+  kind: FaqKind;
   question: string;
   answer: string;
 }
@@ -53,14 +55,17 @@ interface Draft {
  * already there.
  */
 export function FaqPanel({
+  faq,
   boardgame,
   extensions,
 }: Readonly<{
+  /** The FAQ the play screen holds, shared with « Mise en place ». */
+  faq: UseFaq;
   boardgame: Boardgame;
   /** The extensions this game is played with (empty when none). */
   extensions: PlayedExtensions;
 }>) {
-  const { entries, loading, error, add } = useFaq();
+  const { entries, loading, error, add } = faq;
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -100,7 +105,12 @@ export function FaqPanel({
 
   function startAdding() {
     setFormError(null);
-    setDraft({ scope: sections[0].scope, question: "", answer: "" });
+    setDraft({
+      scope: sections[0].scope,
+      kind: "question",
+      question: "",
+      answer: "",
+    });
   }
 
   async function save(entry: Draft) {
@@ -188,6 +198,8 @@ export function FaqPanel({
 
               <FaqEntryForm
                 scopeLabel={label(draft.scope)}
+                kind={draft.kind}
+                onKind={kind => setDraft({ ...draft, kind })}
                 question={draft.question}
                 answer={draft.answer}
                 editing={false}
@@ -248,6 +260,7 @@ function newEntry(
 ): NewFaqEntry {
   return {
     scope: draft.scope,
+    kind: draft.kind,
     question,
     answer,
     sortOrder: nextSortOrder(entries, draft.scope),

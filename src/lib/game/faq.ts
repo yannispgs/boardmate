@@ -8,6 +8,7 @@ import type {
   BoardgameId,
   ExtensionId,
   FaqEntry,
+  FaqKind,
   FaqScope,
 } from "@/lib/domain";
 import { normalizeSearch } from "@/lib/game/player-search";
@@ -41,6 +42,24 @@ export function entriesInScope(
   return entries
     .filter(e => sameScope(e.scope, scope))
     .sort((a, b) => a.sortOrder - b.sortOrder);
+}
+
+/** The entries of one kind, in the order given. */
+export function ofKind(entries: FaqEntry[], kind: FaqKind): FaqEntry[] {
+  return entries.filter(e => e.kind === kind);
+}
+
+/**
+ * The setup steps of a game about to be played: its own, then those of each
+ * extension on the table — an extension's steps only exist when it is played.
+ * Each comes with the section it belongs to, for the extension's to say so.
+ */
+export function setupSteps(
+  entries: FaqEntry[],
+  boardgameId: BoardgameId,
+  extensionIds: ExtensionId[],
+): Array<{ scope: FaqScope; entries: FaqEntry[] }> {
+  return gameFaqSections(ofKind(entries, "setup"), boardgameId, extensionIds);
 }
 
 /**
@@ -222,7 +241,8 @@ export function moveEntry(
     return [];
   }
 
-  const ordered = entriesInScope(entries, entry.scope);
+  // Setup steps and questions are two lists, each moved within itself.
+  const ordered = ofKind(entriesInScope(entries, entry.scope), entry.kind);
   const from = ordered.findIndex(e => e.id === id);
   const to = direction === "up" ? from - 1 : from + 1;
 

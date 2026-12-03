@@ -18,16 +18,19 @@ export function LiveScoreSection({
   game,
   live,
   flow,
+  preparing,
   disabled,
 }: Readonly<{
   game: PopulatedGame;
   live: LiveScores;
   flow: EndFlowState;
+  /** Nothing is scored before the game is launched. */
+  preparing: boolean;
   disabled: boolean;
 }>) {
   const scoring = game.boardgame.scoring;
 
-  if (scoring?.timing !== "live") {
+  if (preparing || scoring?.timing !== "live") {
     return null;
   }
 

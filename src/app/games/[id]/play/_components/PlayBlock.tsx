@@ -58,7 +58,9 @@ function ClockLayer({
  */
 export function PlayBlock({
   game,
-  timer,
+  timer: clock,
+  preparing,
+  onLaunch,
   durationS,
   onHoldClock,
   timerSchedule,
@@ -71,6 +73,12 @@ export function PlayBlock({
 }: Readonly<{
   game: PopulatedGame;
   timer: UseTurnTimer;
+  /**
+   * The table is still setting up: the clock is held, a tap on it launches the
+   * game as the button does, and no die is rolled before that.
+   */
+  preparing: boolean;
+  onLaunch: () => void;
   durationS: number;
   /** Holds the clock while it is being set by hand, and lets it go after. */
   onHoldClock: (hold: boolean) => void;
@@ -86,6 +94,9 @@ export function PlayBlock({
   /** The phase being played, or null for a game that declares none. */
   phase: PhaseSpec | null;
 }>) {
+  const timer = preparing
+    ? { ...clock, running: false, toggle: onLaunch }
+    : clock;
   const players = game.players.map(p => p.player);
   // The clock a phase runs decides what the table watches: the per-player
   // countdown it already knows, a shared stopwatch, or nothing at all. A game
@@ -125,6 +136,12 @@ export function PlayBlock({
   /** Who the table is on: the seat that is up, or the one it is waiting for. */
   function ribbon() {
     if (game.boardgame.turnMode === "simultaneous") {
+      // Nobody is waited on before the game starts: a wait flagged during the
+      // setup would be charged to the first round.
+      if (preparing) {
+        return null;
+      }
+
       // A simultaneous round is one shared turn, so nobody is "up": the table
       // instead flags whoever it is waiting on.
       return (
@@ -189,6 +206,7 @@ export function PlayBlock({
               durationS={durationS}
               running={timer.running}
               onToggle={timer.toggle}
+              toLaunch={preparing}
               size={size}
             />
           </ClockFrame>
@@ -203,6 +221,7 @@ export function PlayBlock({
               elapsedS={timer.elapsedS}
               running={timer.running}
               onToggle={timer.toggle}
+              toLaunch={preparing}
               label={phase?.label ?? ""}
               size={size}
             />
@@ -210,7 +229,7 @@ export function PlayBlock({
         </ClockLayer>
       </div>
 
-      {spec ? (
+      {spec && !preparing ? (
         <DiceBar
           values={range}
           stats={diceStats(dice.rolls, range)}

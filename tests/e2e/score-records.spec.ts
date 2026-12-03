@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-
+import { confirmLaunch } from "./utils/funnel";
 import {
   adminClient,
   boardgameId,
@@ -73,14 +73,8 @@ test("crowns a personal best and a game record on the reveal", async ({
       await page.getByRole("button", { name, exact: true }).click();
     }
     await page.getByRole("button", { name: "Continuer →" }).click();
-    await page.getByRole("button", { name: "Lancer la partie" }).click();
-    await page
-      .getByRole("dialog")
-      .getByRole("button", { name: "Lancer", exact: true })
-      .click();
-
-    await expect(page).toHaveURL(/\/games\/[0-9a-f-]+\/play$/);
-    gameId = page.url().match(/games\/([0-9a-f-]+)\/play/)?.[1] ?? null;
+    await page.getByRole("button", { name: "Créer la partie" }).click();
+    gameId = await confirmLaunch(page);
 
     // The first player goes past his own 30 and past everyone's 90; the other
     // two stay under their own best.
@@ -320,14 +314,8 @@ test("reads a record against tables of the same size only", async ({
       await page.getByRole("button", { name, exact: true }).click();
     }
     await page.getByRole("button", { name: "Continuer →" }).click();
-    await page.getByRole("button", { name: "Lancer la partie" }).click();
-    await page
-      .getByRole("dialog")
-      .getByRole("button", { name: "Lancer", exact: true })
-      .click();
-
-    await expect(page).toHaveURL(/\/games\/[0-9a-f-]+\/play$/);
-    gameId = page.url().match(/games\/([0-9a-f-]+)\/play/)?.[1] ?? null;
+    await page.getByRole("button", { name: "Créer la partie" }).click();
+    gameId = await confirmLaunch(page);
 
     // 20 beats his own 100 and the table's 50 — but not the 5 of the four-player
     // deal, which is why it must be left out of the comparison.
@@ -410,14 +398,8 @@ test("crowns nothing at Papayoo, where a nought is a lucky deal", async ({
       await page.getByRole("button", { name, exact: true }).click();
     }
     await page.getByRole("button", { name: "Continuer →" }).click();
-    await page.getByRole("button", { name: "Lancer la partie" }).click();
-    await page
-      .getByRole("dialog")
-      .getByRole("button", { name: "Lancer", exact: true })
-      .click();
-
-    await expect(page).toHaveURL(/\/games\/[0-9a-f-]+\/play$/);
-    gameId = page.url().match(/games\/([0-9a-f-]+)\/play/)?.[1] ?? null;
+    await page.getByRole("button", { name: "Créer la partie" }).click();
+    gameId = await confirmLaunch(page);
 
     // A clean sweep: nought beats the 50 the table had never gone under, and
     // beats its own player's 90 on the way. It is also the one score at this

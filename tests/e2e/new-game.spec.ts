@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { funnelToPlay, funnelToRecap } from "./utils/funnel";
+import { confirmLaunch, funnelToPlay, funnelToRecap } from "./utils/funnel";
 import {
   adminClient,
   CATAN_MIN_PLAYERS,
@@ -88,13 +88,7 @@ test("tweaks the win target at the recap and it takes effect", async ({
 
     await page.getByRole("button", { name: "Choisis le plateau →" }).click();
     await page.getByRole("button", { name: "Valider ce plateau" }).click();
-    await page
-      .getByRole("dialog")
-      .getByRole("button", { name: "Lancer", exact: true })
-      .click();
-
-    await expect(page).toHaveURL(/\/games\/[0-9a-f-]+\/play$/);
-    gameId = page.url().match(/games\/([0-9a-f-]+)\/play/)?.[1] ?? null;
+    gameId = await confirmLaunch(page);
 
     // Reaching the tweaked target (5, not Catan's default 10) ends the game.
     // Type the total directly so the test doesn't depend on the starting score.
@@ -143,13 +137,7 @@ test("raises the win target when the harbour-master bonus is on", async ({
 
     await page.getByRole("button", { name: "Choisis le plateau →" }).click();
     await page.getByRole("button", { name: "Valider ce plateau" }).click();
-    await page
-      .getByRole("dialog")
-      .getByRole("button", { name: "Lancer", exact: true })
-      .click();
-
-    await expect(page).toHaveURL(/\/games\/[0-9a-f-]+\/play$/);
-    gameId = page.url().match(/games\/([0-9a-f-]+)\/play/)?.[1] ?? null;
+    gameId = await confirmLaunch(page);
 
     // 5 points is no longer enough — the end prompt only fires at 6.
     await page.getByRole("button", { name: "Ouvrir les scores" }).click();

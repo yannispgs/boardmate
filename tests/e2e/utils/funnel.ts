@@ -51,16 +51,39 @@ export async function funnelToPlay(
 }
 
 /**
- * Confirms the final « Lancer » dialog and waits for the play screen. Returns
- * the new game's id (parsed from the URL).
+ * Starts the game on the play screen: every game opens on its preparation, the
+ * clock held until « Lancer la partie » is tapped.
  */
-export async function confirmLaunch(page: Page): Promise<string> {
+export async function launchPlay(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Lancer la partie →" }).click();
+  await expect(
+    page.getByRole("button", { name: "Lancer la partie →" }),
+  ).toBeHidden();
+}
+
+/**
+ * Confirms the final « Créer » dialog and waits for the play screen, which
+ * opens on the game's preparation. Returns the new game's id (from the URL).
+ */
+export async function confirmCreate(page: Page): Promise<string> {
   await page
     .getByRole("dialog")
-    .getByRole("button", { name: "Lancer", exact: true })
+    .getByRole("button", { name: "Créer", exact: true })
     .click();
 
   await expect(page).toHaveURL(/\/games\/[0-9a-f-]+\/play$/);
 
   return page.url().match(/games\/([0-9a-f-]+)\/play/)?.[1] ?? "";
+}
+
+/**
+ * Confirms the final « Créer » dialog and launches the game on the play
+ * screen. Returns the new game's id (parsed from the URL).
+ */
+export async function confirmLaunch(page: Page): Promise<string> {
+  const id = await confirmCreate(page);
+
+  await launchPlay(page);
+
+  return id;
 }

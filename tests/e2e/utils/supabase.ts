@@ -530,7 +530,12 @@ export async function deleteScenarios(names: string[]): Promise<void> {
  * Boardmate itself), which is what a game in progress must *not* show.
  */
 export async function seedFaqEntries(
-  entries: Array<{ question: string; answer: string; scope: "catan" | "app" }>,
+  entries: Array<{
+    question: string;
+    answer: string;
+    scope: "catan" | "app";
+    kind?: "question" | "setup";
+  }>,
 ): Promise<string[]> {
   const { error } = await adminClient()
     .from("faq_entries")
@@ -539,6 +544,7 @@ export async function seedFaqEntries(
         boardgame_id: entry.scope === "catan" ? CATAN_ID : null,
         question: entry.question,
         answer: entry.answer,
+        kind: entry.kind ?? "question",
         sort_order: i,
       })),
     );
