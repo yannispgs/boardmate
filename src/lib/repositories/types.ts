@@ -433,6 +433,11 @@ export interface GameRepository {
    * the request has to outlive the page, so it cannot wait on anything.
    */
   releaseScoringOnExit(id: GameId): void;
+  /**
+   * Calls back once another phone has launched a party still being prepared
+   * on this one.
+   */
+  watchLaunch(id: GameId, onLaunched: () => void): Unsubscribe;
   /** Follows who holds the score form of a party, as other phones take it. */
   watchScoringLock(
     id: GameId,

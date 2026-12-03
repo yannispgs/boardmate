@@ -23,7 +23,7 @@ import {
   scopeLabel,
   searchFaq,
 } from "@/lib/game/faq";
-import { useFaq } from "@/lib/hooks/use-faq";
+import type { UseFaq } from "@/lib/hooks/use-faq";
 import { FaqSectionList } from "./FaqSectionList";
 
 /** The extensions this game is played with. */
@@ -55,14 +55,17 @@ interface Draft {
  * already there.
  */
 export function FaqPanel({
+  faq,
   boardgame,
   extensions,
 }: Readonly<{
+  /** The FAQ the play screen holds, shared with « Mise en place ». */
+  faq: UseFaq;
   boardgame: Boardgame;
   /** The extensions this game is played with (empty when none). */
   extensions: PlayedExtensions;
 }>) {
-  const { entries, loading, error, add } = useFaq();
+  const { entries, loading, error, add } = faq;
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [draft, setDraft] = useState<Draft | null>(null);

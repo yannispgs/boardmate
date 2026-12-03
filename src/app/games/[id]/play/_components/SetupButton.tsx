@@ -5,7 +5,7 @@ import { Modal } from "@/components/Modal";
 import { ModalHeader } from "@/components/ModalHeader";
 import type { Boardgame, ExtensionId } from "@/lib/domain";
 import { scopeKey, scopeLabel, setupSteps } from "@/lib/game/faq";
-import { useFaq } from "@/lib/hooks/use-faq";
+import type { UseFaq } from "@/lib/hooks/use-faq";
 
 /**
  * The game's setup steps, one tap away while the table is still setting up:
@@ -17,14 +17,20 @@ import { useFaq } from "@/lib/hooks/use-faq";
  * written; the play screen stops rendering it once the game is launched.
  */
 export function SetupButton({
+  faq,
   boardgame,
   extensions,
 }: Readonly<{
+  /**
+   * The FAQ the play screen already holds, shared with its panel: a step
+   * written there during the preparation shows up here at once.
+   */
+  faq: UseFaq;
   boardgame: Boardgame;
   /** The extensions this game is played with: their steps join the game's. */
   extensions: Array<{ id: ExtensionId; name: string }>;
 }>) {
-  const { entries } = useFaq();
+  const { entries } = faq;
   const [open, setOpen] = useState(false);
   const sections = setupSteps(
     entries,
@@ -46,7 +52,7 @@ export function SetupButton({
         className="flex items-center gap-1.5 rounded-full bg-amber-500 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-amber-400"
       >
         <span aria-hidden="true">📋</span>
-        Mise en place
+        <span>Mise en place</span>
       </button>
 
       {open ? (

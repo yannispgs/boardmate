@@ -1828,6 +1828,16 @@ export function createGameRepository(
     },
     /* c8 ignore stop */
 
+    /* c8 ignore start -- fires on a Realtime change, exercised via e2e */
+    watchLaunch(id, onLaunched) {
+      return watchRow(supabase, "games", id, row => {
+        if (row.play_started_at !== null) {
+          onLaunched();
+        }
+      });
+    },
+    /* c8 ignore stop */
+
     watchScoringLock(id, onChange) {
       // Who holds it now, for a phone opening the party mid-count — then every
       // change from there on.

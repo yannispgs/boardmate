@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { launchPlay } from "./utils/funnel";
+import { confirmLaunch } from "./utils/funnel";
 import { adminClient, seedPlayers } from "./utils/supabase";
 
 /**
@@ -42,13 +42,7 @@ test("plays a simultaneous game: shared round + wait picker", async ({
     ).toHaveCount(0);
 
     await page.getByRole("button", { name: "Créer la partie" }).click();
-    await page
-      .getByRole("dialog")
-      .getByRole("button", { name: "Créer", exact: true })
-      .click();
-    await expect(page).toHaveURL(/\/games\/[0-9a-f-]+\/play$/);
-    await launchPlay(page);
-    gameId = page.url().match(/games\/([0-9a-f-]+)\/play/)?.[1] ?? "";
+    gameId = await confirmLaunch(page);
 
     // Everyone plays at once — no "current player", and Splito is 13 fixed rounds.
     await expect(page.getByText("Tout le monde joue")).toBeVisible();

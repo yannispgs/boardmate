@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { launchPlay } from "./utils/funnel";
+import { confirmLaunch } from "./utils/funnel";
 import { adminClient, seedPlayers } from "./utils/supabase";
 
 /**
@@ -47,13 +47,7 @@ test("plays a cooperative game: shared victory, no individual winner", async ({
     await page.getByRole("button", { name: "Continuer →" }).click();
 
     await page.getByRole("button", { name: "Créer la partie" }).click();
-    await page
-      .getByRole("dialog")
-      .getByRole("button", { name: "Créer", exact: true })
-      .click();
-    await expect(page).toHaveURL(/\/games\/[0-9a-f-]+\/play$/);
-    await launchPlay(page);
-    gameId = page.url().match(/games\/([0-9a-f-]+)\/play/)?.[1] ?? "";
+    gameId = await confirmLaunch(page);
 
     // A coop game ends on a shared outcome, not a winner pick.
     await page

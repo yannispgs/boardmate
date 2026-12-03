@@ -12,7 +12,6 @@ import {
   playedDraft,
   turnTimerApplies,
 } from "@/lib/game/phase";
-import { isPreparing } from "@/lib/game/preparation";
 import { roundLimitFor } from "@/lib/game/round-limit";
 import { scoreDirectionOf } from "@/lib/game/scoring";
 import {
@@ -22,6 +21,7 @@ import {
 } from "@/lib/game/stage";
 import { isFinalTurn, turnsPerRound, undoableTurn } from "@/lib/game/turn";
 import { turnDurationForRound } from "@/lib/game/turn-schedule";
+import { useFaq } from "@/lib/hooks/use-faq";
 import { useOverlaysOpen } from "@/lib/hooks/use-overlays-open";
 import { useTurnTimer } from "@/lib/hooks/use-turn-timer";
 import { useWakeLock } from "@/lib/hooks/use-wake-lock";
@@ -44,6 +44,7 @@ import { PastGoalCorrection } from "./PastGoalCorrection";
 import { PhaseBar } from "./PhaseBar";
 import { PlayBlock } from "./PlayBlock";
 import { PlayControls } from "./PlayControls";
+import { PlayHeading } from "./PlayHeading";
 import { PlayStats } from "./PlayStats";
 import { SeatOrderPanel } from "./SeatOrderPanel";
 import { SessionFacts } from "./SessionFacts";
@@ -59,6 +60,7 @@ import { useLiveScores } from "./use-live-scores";
 import { useMilestones } from "./use-milestones";
 import type { PlayGame } from "./use-play-game";
 import { usePlaySounds } from "./use-play-sounds";
+import { usePreparation } from "./use-preparation";
 import { useSessionGames } from "./use-session-games";
 import { useStageGoals } from "./use-stage-goals";
 import { useStageHold } from "./use-stage-hold";
@@ -93,6 +95,10 @@ export function PlayingGame({
   const sitting = useSessionGames(game.sessionId, game.id);
 
   usePlaySounds();
+
+  // Read once for the whole screen: the panel and « Mise en place » show the
+  // same entries, so a step written in one shows up in the other.
+  const faq = useFaq();
 
   // Every goal tile the game can be set up with — the extensions' included, so
   // an Oceania tile still reads out by name during a game played with it.
@@ -162,21 +168,7 @@ export function PlayingGame({
   const announces = announcesStage(stages) && timed;
   const stageHoldMs = game.stageHoldS * 1000;
   const stageHold = useStageHold(game.stage, announces, stageHoldMs);
-  // Every game opens on its preparation: the table sets the box up, the clock
-  // holds at the full turn, and « Lancer la partie » starts the first one. The
-  // launch is shown at once on the phone that taps it, before the write lands.
-  const [launching, setLaunching] = useState(false);
-  const preparing = isPreparing(game) && !launching;
-  // The first turn is timed from the launch, on this phone or on another one:
-  // whatever the clock ran while it was held does not belong to anybody.
-  const wasPreparing = useRef(preparing);
-  const { reset: resetClock } = timer;
-  useEffect(() => {
-    if (wasPreparing.current && !preparing) {
-      resetClock();
-    }
-    wasPreparing.current = preparing;
-  }, [preparing, resetClock]);
+  const { preparing, launch } = usePreparation(game, play, timer);
 
   // Declared after the launch's reset on purpose: effects run in order, and the
   // reset lets go of the clock, which a count already open must hold again.
@@ -317,22 +309,6 @@ export function PlayingGame({
       }
       await play.reload();
     });
-  }
-
-  async function launch() {
-    setLaunching(true);
-
-    const launched = await play.run(
-      "Impossible de lancer la partie.",
-      async () => {
-        await repo.launch(game.id);
-        await play.reload();
-      },
-    );
-
-    if (!launched) {
-      setLaunching(false);
-    }
   }
 
   // Passing costs a player the rest of the generation and the app offers no way
@@ -483,26 +459,21 @@ export function PlayingGame({
           is most of them. */}
       <PartyRank games={sitting} gameId={game.id} />
 
-      {/* « Tour 1 » would sit there for the whole game on a table that never
-          advances a turn, so an untimed game with no manches says nothing. */}
-      {/* The steps written for the box sit right under the phase they belong
-          to, and leave with it. */}
-      {preparing ? (
-        <div className="flex flex-col items-center gap-3">
-          <p className="text-sm uppercase tracking-wide text-zinc-400">
-            Préparation
-          </p>
+      <PlayHeading
+        preparing={preparing}
+        setup={
           <SetupButton
+            faq={faq}
             boardgame={game.boardgame}
             extensions={game.extensions}
           />
-        </div>
-      ) : null}
-      {preparing || (!timed && !byHand) ? null : (
-        <p className="text-sm uppercase tracking-wide text-zinc-400">
-          {playProgress(game, stages, game.stages, roundLimit)}
-        </p>
-      )}
+        }
+        progress={
+          timed || byHand
+            ? playProgress(game, stages, game.stages, roundLimit)
+            : null
+        }
+      />
 
       {/* The whole play block (who's up / countdown / dice) gives way to the
           score form once you end the game — and never shows at all for a game
@@ -510,13 +481,9 @@ export function PlayingGame({
       {entryOpen || !timed ? null : (
         <PlayBlock
           game={game}
-          // A tap on the held clock launches the game, as the button does.
-          timer={
-            preparing
-              ? { ...timer, running: false, toggle: () => void launch() }
-              : timer
-          }
+          timer={timer}
           preparing={preparing}
+          onLaunch={launch}
           durationS={durationS}
           onHoldClock={setSettingClock}
           timerSchedule={timerSchedule.schedule}
@@ -533,7 +500,7 @@ export function PlayingGame({
       <ErrorText message={goals.error} />
 
       {preparing ? (
-        <LaunchControl disabled={play.busy} onLaunch={() => void launch()} />
+        <LaunchControl disabled={play.busy} onLaunch={launch} />
       ) : (
         <PlayControls
           game={game}
@@ -619,7 +586,11 @@ export function PlayingGame({
           nothing worth telling. */}
       <SessionFacts game={game} games={sitting} />
 
-      <FaqPanel boardgame={game.boardgame} extensions={game.extensions} />
+      <FaqPanel
+        faq={faq}
+        boardgame={game.boardgame}
+        extensions={game.extensions}
+      />
 
       <MilestonePanel
         spec={preparing ? null : milestoneSpec}

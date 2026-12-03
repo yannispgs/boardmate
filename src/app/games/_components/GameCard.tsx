@@ -65,17 +65,20 @@ function PlayOrder({
 }
 
 /**
- * The card's one-line status: how the finished game ended, or whose turn it is
- * in a running one. A running game with nobody to name — it never started, or
- * the box hands no turn round the table — has nothing to say.
+ * The card's one-line status: how the finished game ended, that a new one is
+ * still being set up, or whose turn it is in a running one. A running game with
+ * nobody to name — the box hands no turn round the table — has nothing to say.
  */
 function StatusLine({
   ended,
+  preparing,
   outcome,
   progress,
   currentPlayerName,
 }: Readonly<{
   ended: boolean;
+  /** Not launched yet: nobody is up while the table sets the box up. */
+  preparing: boolean;
   outcome: string;
   progress: GameProgress;
   currentPlayerName: string | null;
@@ -85,6 +88,14 @@ function StatusLine({
       <span className="mt-0.5 text-xs font-medium text-amber-600 dark:text-amber-500">
         {outcome === "" ? null : `${outcome} · `}
         {progressSummary(progress)}
+      </span>
+    );
+  }
+
+  if (preparing) {
+    return (
+      <span className="mt-0.5 text-xs font-medium text-indigo-600 dark:text-indigo-400">
+        En préparation
       </span>
     );
   }
@@ -271,6 +282,7 @@ export function GameCard({
             </span>
             <StatusLine
               ended={ended}
+              preparing={!ended && game.playStartedAt === null}
               outcome={outcome}
               progress={progress}
               currentPlayerName={

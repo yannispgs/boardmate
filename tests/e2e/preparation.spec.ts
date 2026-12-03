@@ -58,15 +58,16 @@ test("sets the game up, then launches it from the clock", async ({ page }) => {
     await expect(steps.getByText(QUESTION)).toHaveCount(0);
     await steps.getByRole("button", { name: "Fermer" }).click();
 
-    // The clock holds while the table sets up.
+    // The clock holds while the table sets up, and says what a tap does.
     const clock = page.getByRole("button", {
       name: "Lancer la partie",
       exact: true,
     });
-    const before = await clock.textContent();
 
-    await page.waitForTimeout(1500);
-    expect(await clock.textContent()).toBe(before);
+    await expect(clock).toContainText("Toucher pour lancer", {
+      ignoreCase: true,
+    });
+    await expect(clock).toContainText("45");
 
     // A tap on it launches the game.
     await clock.click();
@@ -96,6 +97,44 @@ test("sets the game up, then launches it from the clock", async ({ page }) => {
       await admin.from("games").delete().eq("id", gameId);
     }
     await deleteFaqEntries(written);
+    await admin.from("players").delete().in("name", players);
+  }
+});
+
+/**
+ * Two phones at the table (full-suite only — untagged): the one that did not
+ * tap follows the launch on its own, without a reload.
+ */
+test("follows a launch made on another phone", async ({ page, browser }) => {
+  const admin = adminClient();
+  const players = await seedPlayers(CATAN_MIN_PLAYERS);
+  const other = await (
+    await browser.newContext({ storageState: "tests/e2e/.auth/user.json" })
+  ).newPage();
+  let gameId = "";
+
+  try {
+    await funnelToRecap(page, players);
+    await page.getByRole("button", { name: "Choisis le plateau →" }).click();
+    await page.getByRole("button", { name: "Valider ce plateau" }).click();
+    gameId = await confirmCreate(page);
+
+    await other.goto(`/games/${gameId}/play`);
+    await expect(other.getByText("Préparation", { exact: true })).toBeVisible();
+
+    await page.getByRole("button", { name: "Lancer la partie →" }).click();
+
+    await expect(
+      other.getByRole("button", { name: /Tour suivant/ }),
+    ).toBeVisible();
+    await expect(other.getByText("Préparation", { exact: true })).toHaveCount(
+      0,
+    );
+  } finally {
+    await other.context().close();
+    if (gameId) {
+      await admin.from("games").delete().eq("id", gameId);
+    }
     await admin.from("players").delete().in("name", players);
   }
 });

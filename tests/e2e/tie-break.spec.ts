@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { launchPlay } from "./utils/funnel";
+import { confirmLaunch } from "./utils/funnel";
 import { adminClient, seedPlayers } from "./utils/supabase";
 
 /**
@@ -63,14 +63,7 @@ test("keeps a tie for the win secret until the reveal reaches it", async ({
     }
     await page.getByRole("button", { name: "Continuer →" }).click();
     await page.getByRole("button", { name: "Créer la partie" }).click();
-    await page
-      .getByRole("dialog")
-      .getByRole("button", { name: "Créer", exact: true })
-      .click();
-
-    await expect(page).toHaveURL(/\/games\/[0-9a-f-]+\/play$/);
-    await launchPlay(page);
-    gameId = page.url().match(/games\/([0-9a-f-]+)\/play/)?.[1] ?? null;
+    gameId = await confirmLaunch(page);
 
     // Two players finish level in the lead, the third trails.
     await page.getByRole("button", { name: "Compter les points" }).click();
@@ -174,14 +167,7 @@ test("settles a tie over the score form when the table typed the totals", async 
     }
     await page.getByRole("button", { name: "Continuer →" }).click();
     await page.getByRole("button", { name: "Créer la partie" }).click();
-    await page
-      .getByRole("dialog")
-      .getByRole("button", { name: "Créer", exact: true })
-      .click();
-
-    await expect(page).toHaveURL(/\/games\/[0-9a-f-]+\/play$/);
-    await launchPlay(page);
-    gameId = page.url().match(/games\/([0-9a-f-]+)\/play/)?.[1] ?? null;
+    gameId = await confirmLaunch(page);
 
     await page.getByRole("button", { name: "Entrer les scores" }).click();
     await page.getByLabel(`Score de ${players[0]}`).fill("10");

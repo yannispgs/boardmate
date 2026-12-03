@@ -15,6 +15,8 @@ const WORDING: Record<
   FaqKind,
   {
     noun: string;
+    /** The entry being edited, as « Modifier … » names it. */
+    article: string;
     title: string;
     titleHint: string;
     body: string;
@@ -23,6 +25,7 @@ const WORDING: Record<
 > = {
   question: {
     noun: "question",
+    article: "la question",
     title: "Question",
     titleHint: "La question qu'on se pose",
     body: "Réponse",
@@ -30,8 +33,9 @@ const WORDING: Record<
   },
   setup: {
     noun: "étape de mise en place",
+    article: "l'étape",
     title: "Étape",
-    titleHint: "Ce qu'on installe (ex. Plateau)",
+    titleHint: "Ce qu'on installe",
     body: "Détail",
     bodyHint: "Comment l'installer, tel qu'on le relit à table",
   },
@@ -86,7 +90,7 @@ export function FaqEntryForm({
     >
       <h2 className="text-sm font-semibold">
         {editing
-          ? `Modifier ${kind === "setup" ? "l'étape" : "la question"}`
+          ? `Modifier ${words.article}`
           : `Nouvelle ${words.noun} · ${scopeLabel}`}
       </h2>
 

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { launchPlay } from "./utils/funnel";
+import { confirmLaunch, launchPlay } from "./utils/funnel";
 import {
   adminClient,
   dropSeeded,
@@ -38,14 +38,7 @@ test("deals the next party from the end screen, same table, same seats", async (
     }
     await page.getByRole("button", { name: "Continuer →" }).click();
     await page.getByRole("button", { name: "Créer la partie" }).click();
-    await page
-      .getByRole("dialog")
-      .getByRole("button", { name: "Créer", exact: true })
-      .click();
-
-    await expect(page).toHaveURL(/\/games\/[0-9a-f-]+\/play$/);
-    await launchPlay(page);
-    const first = page.url().match(/games\/([0-9a-f-]+)\/play/)?.[1] ?? "";
+    const first = await confirmLaunch(page);
 
     games.push(first);
 
