@@ -34,3 +34,43 @@ export function parseRoundLimitByPlayers(raw: unknown): Record<number, number> {
     }),
   );
 }
+
+/**
+ * The tables the editor offers a tour count for: every number of players the
+ * box allows (from `min` to `max`, when both are known and at most 11 apart),
+ * plus any count already stored outside them — so that a changed box neither
+ * hides a count still in force nor drops it on save. Empty when the box allows
+ * a single number and nothing is stored: the general count already says it.
+ */
+export function roundLimitTables(
+  min: number | null,
+  max: number | null,
+  stored: readonly number[],
+): number[] {
+  const box =
+    min !== null &&
+    max !== null &&
+    Number.isInteger(min) &&
+    Number.isInteger(max) &&
+    min >= 1 &&
+    max > min &&
+    max - min <= 10
+      ? Array.from({ length: max - min + 1 }, (_, i) => min + i)
+      : [];
+
+  return [...new Set([...box, ...stored])].sort((a, b) => a - b);
+}
+
+/** The tour counts typed in the editor, kept to the whole positive ones. */
+export function roundLimitsFromInputs(
+  inputs: Readonly<Record<number, string>>,
+): Record<number, number> {
+  return parseRoundLimitByPlayers(
+    Object.fromEntries(
+      Object.entries(inputs).map(([n, typed]) => [
+        n,
+        Number(typed.trim() || NaN),
+      ]),
+    ),
+  );
+}

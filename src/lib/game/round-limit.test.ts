@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { parseRoundLimitByPlayers, roundLimitFor } from "./round-limit";
+import {
+  parseRoundLimitByPlayers,
+  roundLimitFor,
+  roundLimitsFromInputs,
+  roundLimitTables,
+} from "./round-limit";
 
 describe("roundLimitFor", () => {
   const game = { roundLimit: 12, roundLimitByPlayers: { 2: 10, 3: 9 } };
@@ -35,5 +40,32 @@ describe("parseRoundLimitByPlayers", () => {
     ).toEqual({});
     expect(parseRoundLimitByPlayers(null)).toEqual({});
     expect(parseRoundLimitByPlayers([1, 2])).toEqual({});
+  });
+});
+
+describe("roundLimitTables", () => {
+  it("offers every table the box allows", () => {
+    expect(roundLimitTables(2, 5, [])).toEqual([2, 3, 4, 5]);
+  });
+
+  it("keeps a count stored outside the box in sight", () => {
+    expect(roundLimitTables(2, 4, [5])).toEqual([2, 3, 4, 5]);
+    expect(roundLimitTables(null, 4, [2])).toEqual([2]);
+    expect(roundLimitTables(2, 2, [2])).toEqual([2]);
+  });
+
+  it("offers nothing for a single table, an unknown box or a huge one", () => {
+    expect(roundLimitTables(2, 2, [])).toEqual([]);
+    expect(roundLimitTables(null, null, [])).toEqual([]);
+    expect(roundLimitTables(1, 20, [])).toEqual([]);
+    expect(roundLimitTables(4, 2, [])).toEqual([]);
+  });
+});
+
+describe("roundLimitsFromInputs", () => {
+  it("keeps the whole positive counts typed, and drops the rest", () => {
+    expect(
+      roundLimitsFromInputs({ 2: "10", 3: "", 4: " 8 ", 5: "0", 6: "2.5" }),
+    ).toEqual({ 2: 10, 4: 8 });
   });
 });

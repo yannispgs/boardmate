@@ -24,6 +24,10 @@ import {
   type TurnMode,
   type WinCondition,
 } from "@/lib/domain";
+import {
+  roundLimitsFromInputs,
+  roundLimitTables,
+} from "@/lib/game/round-limit";
 import { preserveUneditedScoring } from "@/lib/game/scoring-preserve";
 import { seatOrderMatters } from "@/lib/game/seat-stats";
 import { cleanTieBreakRules } from "@/lib/game/tie-break-rules";
@@ -231,28 +235,12 @@ const toNum = (s: string): number | null => {
   return Number.isFinite(n) ? n : null;
 };
 
-/** The player counts the game is played at, when its box says. */
-function playerCounts(form: FormState): number[] {
-  const min = toNum(form.minPlayers);
-  const max = toNum(form.maxPlayers);
-
-  if (min === null || max === null || min < 1 || max < min || max - min > 10) {
-    return [];
-  }
-
-  return Array.from({ length: max - min + 1 }, (_, i) => min + i);
-}
-
-/** The per-player tour counts typed in, for the tables the game is played at. */
-function roundLimitsOf(form: FormState): Record<number, number> {
-  return Object.fromEntries(
-    playerCounts(form).flatMap(n => {
-      const limit = toNum(form.roundLimitByPlayers[n] ?? "");
-
-      return limit !== null && Number.isInteger(limit) && limit > 0
-        ? [[n, limit]]
-        : [];
-    }),
+/** The tables a tour count can be typed for — see `roundLimitTables`. */
+function tablesOf(form: FormState): number[] {
+  return roundLimitTables(
+    toNum(form.minPlayers),
+    toNum(form.maxPlayers),
+    Object.keys(form.roundLimitByPlayers).map(Number),
   );
 }
 
@@ -267,7 +255,7 @@ function toInput(
     minPlayers: toNum(form.minPlayers),
     maxPlayers: toNum(form.maxPlayers),
     roundLimit: toNum(form.roundLimit),
-    roundLimitByPlayers: roundLimitsOf(form),
+    roundLimitByPlayers: roundLimitsFromInputs(form.roundLimitByPlayers),
     recMinPlayers: toNum(form.recMinPlayers),
     recMaxPlayers: toNum(form.recMaxPlayers),
     avgDurationMin: toNum(form.avgDurationMin),
@@ -709,15 +697,15 @@ export function BoardgameForm({
             className={field}
           />
         </label>
-        {playerCounts(form).length > 1 ? (
-          <fieldset className="col-span-2 flex flex-col gap-1 text-xs text-zinc-500 sm:col-span-4">
+        {tablesOf(form).length > 0 ? (
+          <fieldset className="col-span-full flex flex-col gap-1 text-xs text-zinc-500">
             <legend>
               Tours selon le nombre de joueurs (vide = valeur ci-dessus)
             </legend>
             <div className="flex flex-wrap gap-2">
-              {playerCounts(form).map(n => (
+              {tablesOf(form).map(n => (
                 <label key={n} className="flex items-center gap-1">
-                  <span>{n} joueurs</span>
+                  <span>{n === 1 ? "1 joueur" : `${n} joueurs`}</span>
                   <input
                     type="number"
                     min={1}

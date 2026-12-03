@@ -179,6 +179,10 @@ test("plays the tour count set for the number of players", async ({ page }) => {
     await expect(page.getByText("Tour 1 / 1")).toBeVisible();
     await page.getByRole("button", { name: "Tour suivant →" }).click();
     await expect(page.getByText(/Dernier tour/)).toBeVisible();
+    // The ribbon's end flag falls on that count too.
+    await expect(
+      page.getByRole("img", { name: "Fin de la partie" }),
+    ).toBeVisible();
   } finally {
     await dropSeeded(admin, {
       games: [gameId],
