@@ -496,6 +496,8 @@ async function recordTurn(
   });
 
   // Another phone stepped the game back after this one read it.
+  /* c8 ignore next 3 -- only a step back landing between two requests of the
+     same « Tour suivant » reaches it; the trigger itself is tested directly */
   if (error?.code === "BMTRN") {
     throw new TurnMovedError();
   }
@@ -1410,10 +1412,13 @@ export function createGameRepository(
         throw new Error(`Lecture de la partie: ${error.message}`);
       }
 
-      // The phone ends the turn it shows, not whichever the game is on now.
-      // Should the game step back between this read and the turn's row, the
-      // row is refused all the same (`enforce_turn_sequence`).
-      if (opts?.fromTurn !== undefined && game.turn !== opts.fromTurn) {
+      // A phone behind the game only means another phone played since: the
+      // turn on is ended, as it always was. A game *behind* the phone was
+      // stepped back by « Tour précédent », and the turn this phone shows is
+      // no longer anybody's. Should the step back land between this read and
+      // the turn's row, the row is refused all the same
+      // (`enforce_turn_sequence`).
+      if (opts?.fromTurn !== undefined && game.turn < opts.fromTurn) {
         throw new TurnMovedError();
       }
 

@@ -681,6 +681,11 @@ describe("games adapter — generations (Terraforming Mars)", () => {
     const p = await repo().getPopulated(game.id);
     expect(p?.turn).toBe(2);
     expect(p?.turns.map(t => t.turnNo)).toEqual([1]);
+
+    // A phone merely behind (still on turn 1) ends the turn on, as ever:
+    // another phone played since, nobody stepped anything back.
+    await repo().advanceTurn(game.id, 15, 0, 0, 0, { fromTurn: 1 });
+    expect((await repo().getPopulated(game.id))?.turn).toBe(3);
   });
 
   it("plays a generation as its phases, and rolls over on the last one", async () => {

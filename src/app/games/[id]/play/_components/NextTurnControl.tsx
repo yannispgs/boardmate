@@ -75,7 +75,7 @@ export function NextTurnControl({
           <span aria-hidden="true">↶</span>
         </HoldButton>
         {tapped ? (
-          <p role="status" className="text-xs text-zinc-500 dark:text-zinc-400">
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">
             Maintenir pour revenir au tour précédent
           </p>
         ) : null}

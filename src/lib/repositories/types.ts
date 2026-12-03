@@ -238,9 +238,9 @@ export interface GameRepository {
       /** The player who just played passes: no more turns this generation. */
       passing?: boolean;
       /**
-       * The turn the phone was showing. When the game has moved since — another
-       * phone stepped it back — nothing is written, and the call throws
-       * `TurnMovedError`.
+       * The turn the phone was showing. When the game is now behind it —
+       * another phone stepped it back — nothing is written, and the call
+       * throws `TurnMovedError`. A game ahead of it is ended as usual.
        */
       fromTurn?: number;
       /**
