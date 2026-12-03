@@ -92,12 +92,9 @@ export function NextTurnControl({
         <HoldButton
           onHold={onPass}
           disabled={disabled}
-          className="flex-1 gap-1.5 rounded-xl border border-zinc-300 px-2 py-3 text-base font-semibold text-zinc-700 transition hover:bg-zinc-100 disabled:opacity-60 dark:border-zinc-600 dark:text-zinc-200 dark:hover:bg-zinc-800"
+          className="flex-1 flex-col gap-1 rounded-xl border border-zinc-300 px-2 py-2 text-base leading-none font-semibold text-zinc-700 transition hover:bg-zinc-100 disabled:opacity-60 dark:border-zinc-600 dark:text-zinc-200 dark:hover:bg-zinc-800"
         >
-          <span className="flex flex-col items-center leading-tight">
-            <span>Passe</span>
-            <span className="text-xs font-normal opacity-60">maintenir</span>
-          </span>
+          <span>Passe</span>
         </HoldButton>
       )}
 
