@@ -34,7 +34,6 @@ import { EndFlow } from "./EndFlow";
 import { FaqPanel } from "./FaqPanel";
 import { GameTieBreak } from "./GameTieBreak";
 import { LastLapBanner } from "./LastLapBanner";
-import { LaunchControl } from "./LaunchControl";
 import { LeaveGuard } from "./LeaveGuard";
 import { LiveScoreSection } from "./LiveScoreSection";
 import { MilestonePanel } from "./MilestonePanel";
@@ -193,7 +192,8 @@ export function PlayingGame({
   const roundLimit = calendar.roundLimit;
   const perRound = turnsPerRound(game.boardgame.turnMode, game.players.length);
   const atFinalTurn = isFinalTurn(game.turn, perRound, roundLimit);
-  const canEnd = roundLimit === null || atFinalTurn;
+  // Nothing ends before it has started: the preparation has no end to offer.
+  const canEnd = !preparing && (roundLimit === null || atFinalTurn);
 
   // The table has just gone round for the last time this manche: the goal tile
   // is scored now, while the birds are still on the table.
@@ -499,52 +499,48 @@ export function PlayingGame({
       <ErrorText message={play.error} />
       <ErrorText message={goals.error} />
 
-      {preparing ? (
-        <LaunchControl disabled={play.busy} onLaunch={launch} />
-      ) : (
-        <PlayControls
-          game={game}
-          goals={goals}
-          laps={laps}
-          phases={phases}
-          phase={phase}
-          phaseSwapping={phaseSwapping}
-          stageLabel={stageLabel}
-          direction={direction}
-          catalogue={catalogue}
-          atFinalTurn={atFinalTurn}
-          atStageEnd={atStageEnd}
-          entryOpen={entryOpen}
-          timed={timed}
-          byHand={byHand}
-          generations={generations}
-          busy={play.busy}
-          onNext={handleNext}
-          onPass={pass}
-          onBack={canGoBack ? () => void handleBack() : null}
-          onEndPhase={closing => void endPhase(closing)}
-          onNextStage={nextStage}
-          onStageClosed={stage => void bankStage(stage)}
-          onEnd={flow.finishTally}
-        />
-      )}
+      <PlayControls
+        preparing={preparing}
+        onLaunch={launch}
+        game={game}
+        goals={goals}
+        laps={laps}
+        phases={phases}
+        phase={phase}
+        phaseSwapping={phaseSwapping}
+        stageLabel={stageLabel}
+        direction={direction}
+        catalogue={catalogue}
+        atFinalTurn={atFinalTurn}
+        atStageEnd={atStageEnd}
+        entryOpen={entryOpen}
+        timed={timed}
+        byHand={byHand}
+        generations={generations}
+        busy={play.busy}
+        onNext={handleNext}
+        onPass={pass}
+        onBack={canGoBack ? () => void handleBack() : null}
+        onEndPhase={closing => void endPhase(closing)}
+        onNextStage={nextStage}
+        onStageClosed={stage => void bankStage(stage)}
+        onEnd={flow.finishTally}
+      />
 
-      {/* Nothing is scored before the game is launched. */}
-      {preparing ? null : (
-        <LiveScoreSection
-          game={game}
-          live={live}
-          flow={flow}
-          disabled={play.busy}
-        />
-      )}
+      <LiveScoreSection
+        game={game}
+        live={live}
+        flow={flow}
+        preparing={preparing}
+        disabled={play.busy}
+      />
 
       {/* Above everything the table only *reads*, and next to the controls it
           belongs with: counting the points is an action, and on an evening of
           several deals the blocks below grow deal after deal — leaving the one
           button that ends the party at the bottom of a page that gets longer
           every time it is used. */}
-      {canEnd && !preparing ? (
+      {canEnd ? (
         <EndControls
           game={game}
           flow={flow}
@@ -593,7 +589,8 @@ export function PlayingGame({
       />
 
       <MilestonePanel
-        spec={preparing ? null : milestoneSpec}
+        spec={milestoneSpec}
+        preparing={preparing}
         gameName={game.boardgame.name}
         seats={namedPlayers(game)}
         log={milestones}

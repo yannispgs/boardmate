@@ -33,6 +33,7 @@ export function MilestonePanel({
   gameName,
   seats,
   log,
+  preparing,
 }: Readonly<{
   /** The milestones this game hands out, or null for a game with none. */
   spec: MilestoneSpec | null;
@@ -40,10 +41,12 @@ export function MilestonePanel({
   gameName: string;
   seats: ReadonlyArray<{ id: PlayerId; name: string }>;
   log: MilestoneLog;
+  /** No milestone is claimed before the game is launched. */
+  preparing: boolean;
 }>) {
   const [open, setOpen] = useState(false);
 
-  if (spec === null) {
+  if (spec === null || preparing) {
     return null;
   }
 
