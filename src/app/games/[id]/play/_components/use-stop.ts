@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import type { PopulatedGame } from "@/lib/domain";
 import type { UseTurnTimer } from "@/lib/hooks/use-turn-timer";
 import { getGameRepository } from "@/lib/repositories";
@@ -23,6 +23,10 @@ import type { PlayGame } from "./use-play-game";
  * refuses, and a stopped one would never learn the party was taken back.
  * The end is not followed: the phone that records it stays on its reveal
  * while the party is already `ended`, and a reload would cut it short.
+ *
+ * A change is weighed against the screen as it stands when it lands, not as
+ * it stood when the watch began: this phone's own stop comes back from the
+ * database after its reload, and may land as late as the reveal.
  */
 export function useStop(
   game: PopulatedGame,
@@ -31,16 +35,22 @@ export function useStop(
   closingTurn: () => ClosingTurn | null,
 ) {
   const repo = getGameRepository();
-  const { reload } = play;
+  const shown = useRef({ status: game.status, reload: play.reload });
+
+  useEffect(() => {
+    shown.current = { status: game.status, reload: play.reload };
+  });
 
   useEffect(
     () =>
       repo.watchStatus(game.id, status => {
-        if (status !== "ended" && status !== game.status) {
+        const { status: now, reload } = shown.current;
+
+        if ((status === "ongoing" || status === "scoring") && status !== now) {
           void reload();
         }
       }),
-    [repo, game.id, game.status, reload],
+    [repo, game.id],
   );
 
   async function moved(cause: unknown) {
