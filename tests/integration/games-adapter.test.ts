@@ -1859,6 +1859,59 @@ describe("games adapter — listing & ending", () => {
     });
   });
 
+  it("stops a party before its points, hands it back, then ends it from there", async () => {
+    const game = await repo().create({
+      boardgameId: CATAN_ID,
+      configId: null,
+      playerIds,
+    });
+    gameIds.push(game.id);
+    const closing = {
+      elapsedSeconds: 42,
+      pauseCount: 0,
+      pauseDurationSeconds: 0,
+      overtimeSeconds: 0,
+      turnMode: "sequential" as const,
+      blockedById: null,
+      waitedSeconds: 0,
+      staged: false,
+    };
+
+    await repo().advanceTurn(game.id, 10, 0, 0, 0);
+    await repo().stop(game.id, closing);
+
+    let populated = await repo().getPopulated(game.id);
+    expect(populated?.status).toBe("scoring");
+    expect(populated?.endedAt).not.toBeNull();
+    expect(populated?.turns.find(t => t.turnNo === 2)?.durationS).toBe(42);
+    // Still on the table: listed with the parties being played.
+    expect((await repo().list()).some(g => g.id === game.id)).toBe(true);
+    // A second phone pressing too finds it stopped.
+    await expect(repo().stop(game.id, closing)).rejects.toBeInstanceOf(
+      AlreadyEndedError,
+    );
+
+    // Taken back: the turn it stopped on comes off the books, with its time.
+    expect(await repo().resume(game.id)).toBe(42);
+    populated = await repo().getPopulated(game.id);
+    expect(populated?.status).toBe("ongoing");
+    expect(populated?.endedAt).toBeNull();
+    expect(populated?.turns).toHaveLength(1);
+    await expect(repo().resume(game.id)).rejects.toBeInstanceOf(
+      AlreadyEndedError,
+    );
+
+    await repo().stop(game.id, { ...closing, elapsedSeconds: 50 });
+    const stoppedAt = (await repo().getPopulated(game.id))?.endedAt;
+    // The closing turn handed again at the end is not written twice.
+    await repo().end(game.id, [playerIds[0]], undefined, null, closing);
+
+    populated = await repo().getPopulated(game.id);
+    expect(populated?.status).toBe("ended");
+    expect(populated?.endedAt).toBe(stoppedAt);
+    expect(populated?.turns.map(t => t.durationS)).toEqual([10, 50]);
+  });
+
   it("adds no last turn to a party somebody else already closed", async () => {
     const game = await repo().create({
       boardgameId: CATAN_ID,

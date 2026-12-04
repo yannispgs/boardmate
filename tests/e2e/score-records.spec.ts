@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { openScoreSheet } from "./utils/end-of-game";
 import { confirmLaunch } from "./utils/funnel";
 import {
   adminClient,
@@ -78,7 +79,7 @@ test("crowns a personal best and a game record on the reveal", async ({
 
     // The first player goes past his own 30 and past everyone's 90; the other
     // two stay under their own best.
-    await page.getByRole("button", { name: "Compter les points" }).click();
+    await openScoreSheet(page, "Compter les points");
     await page.getByLabel(`Points — ${players[0]}`).fill("100");
     await page.getByLabel(`Points — ${players[1]}`).fill("40");
     await page.getByLabel(`Points — ${players[2]}`).fill("10");
@@ -319,7 +320,7 @@ test("reads a record against tables of the same size only", async ({
 
     // 20 beats his own 100 and the table's 50 — but not the 5 of the four-player
     // deal, which is why it must be left out of the comparison.
-    await page.getByRole("button", { name: "Entrer les scores" }).click();
+    await openScoreSheet(page, "Entrer les scores");
     await page.getByLabel(`Score de ${players[0]}`).fill("20");
     await page.getByLabel(`Score de ${players[1]}`).fill("110");
     await page.getByLabel(`Score de ${players[2]}`).fill("120");
@@ -405,7 +406,7 @@ test("crowns nothing at Papayoo, where a nought is a lucky deal", async ({
     // beats its own player's 90 on the way. It is also the one score at this
     // game that owes as much to the deal as to the play, which is why it is
     // worth nothing here.
-    await page.getByRole("button", { name: "Entrer les scores" }).click();
+    await openScoreSheet(page, "Entrer les scores");
     await page.getByLabel(`Score de ${players[0]}`).fill("0");
     await page.getByLabel(`Score de ${players[1]}`).fill("110");
     await page.getByLabel(`Score de ${players[2]}`).fill("140");

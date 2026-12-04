@@ -1156,10 +1156,22 @@ export type Database = {
       has_real_permission: { Args: { p_key: string }; Returns: boolean }
       is_admin_role: { Args: { p_role_id: string }; Returns: boolean }
       my_permissions: { Args: never; Returns: string[] }
+      record_closing_turn: {
+        Args: {
+          p_closing_turn: Json
+          p_game: string
+          p_player: string
+          p_round: number
+          p_stage: number
+          p_turn: number
+        }
+        Returns: undefined
+      }
       release_scoring: {
         Args: { p_device: string; p_game: string }
         Returns: undefined
       }
+      resume_game: { Args: { p_game: string }; Returns: number }
       set_game_seat_order: {
         Args: { p_game: string; p_players: string[] }
         Returns: undefined
@@ -1167,6 +1179,10 @@ export type Database = {
       simulated_role_ids: { Args: never; Returns: string[] }
       start_role_simulation: { Args: { p_role_ids: string[] }; Returns: string }
       stop_role_simulation: { Args: never; Returns: undefined }
+      stop_game: {
+        Args: { p_closing_turn?: Json; p_game: string }
+        Returns: undefined
+      }
       undo_turn: {
         Args: { p_from_turn: number; p_game: string }
         Returns: number

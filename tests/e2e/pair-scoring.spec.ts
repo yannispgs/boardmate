@@ -1,6 +1,10 @@
 import { expect, test } from "@playwright/test";
 
-import { backToGames, leaveScoreSheet } from "./utils/end-of-game";
+import {
+  backToGames,
+  leaveScoreSheet,
+  openScoreSheet,
+} from "./utils/end-of-game";
 import { confirmLaunch } from "./utils/funnel";
 import { adminClient, dropSeeded, seedPlayers } from "./utils/supabase";
 
@@ -55,7 +59,7 @@ test("scores a pair game on the piles shared between neighbours", async ({
     await page.getByRole("button", { name: "Créer la partie" }).click();
     gameId = await confirmLaunch(page);
 
-    await page.getByRole("button", { name: "Compter les points" }).click();
+    await openScoreSheet(page, "Compter les points");
 
     // Nothing is countable until every pile has been visited: one missing pile
     // would silently zero two players.

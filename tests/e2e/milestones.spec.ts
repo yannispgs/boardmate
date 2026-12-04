@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-
+import { openScoreSheet } from "./utils/end-of-game";
 import {
   adminClient,
   boardgameId,
@@ -131,7 +131,7 @@ test("gives out milestones from the game's left panel", async ({ page }) => {
 
     // What was tracked during the game is already on the scoresheet — filled
     // in, and editable like every other cell.
-    await page.getByRole("button", { name: "Compter les points" }).click();
+    await openScoreSheet(page, "Compter les points");
 
     const sheet = page.getByRole("dialog", { name: "Comptage des points" });
 

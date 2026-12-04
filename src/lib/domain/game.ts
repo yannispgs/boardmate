@@ -14,7 +14,12 @@ import type {
 import type { Player } from "./player";
 import type { TieBreakRecord } from "./tie-break";
 
-export type GameStatus = "ongoing" | "ended";
+/**
+ * `scoring`: the table pressed « Terminer la partie » and is counting the
+ * points. Still the table's to write (see the scores_pending migration), not
+ * in the books yet.
+ */
+export type GameStatus = "ongoing" | "scoring" | "ended";
 
 export interface Game {
   id: GameId;

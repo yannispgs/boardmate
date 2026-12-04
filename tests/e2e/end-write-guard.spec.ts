@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { openScoreSheet } from "./utils/end-of-game";
 import { confirmLaunch } from "./utils/funnel";
 import { adminClient, seedPlayers } from "./utils/supabase";
 
@@ -34,7 +35,7 @@ test("refuses a second count of a party and shows the table why", async ({
 
     // This phone counts the piles and types them in, exactly as it would any
     // other evening.
-    await page.getByRole("button", { name: "Entrer les scores" }).click();
+    await openScoreSheet(page, "Entrer les scores");
     await page.getByLabel(`Score de ${players[0]}`).fill("100");
     await page.getByLabel(`Score de ${players[1]}`).fill("150");
     await page.getByLabel(`Score de ${players[2]}`).fill("0");

@@ -3,14 +3,19 @@ import type { ReactNode } from "react";
 /**
  * The line over the play block: « Préparation » and the setup steps while the
  * table sets the box up, then where the game is — or nothing at all, for a
- * table that never advances a turn: « Tour 1 » would sit there all game.
+ * table that never advances a turn: « Tour 1 » would sit there all game. Once
+ * the party is stopped, « Scores à saisir »: the lap it stopped on is no
+ * longer news.
  */
 export function PlayHeading({
   preparing,
+  stopped,
   setup,
   progress,
 }: Readonly<{
   preparing: boolean;
+  /** The party is stopped and waits for its points. */
+  stopped: boolean;
   /** The « Mise en place » button, shown under « Préparation ». */
   setup: ReactNode;
   /** Where the game is, or null for a game with no turn to count. */
@@ -24,6 +29,14 @@ export function PlayHeading({
         </p>
         {setup}
       </div>
+    );
+  }
+
+  if (stopped) {
+    return (
+      <p className="text-sm uppercase tracking-wide text-amber-500">
+        Scores à saisir
+      </p>
     );
   }
 

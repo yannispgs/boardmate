@@ -1,6 +1,10 @@
 import { expect, test } from "@playwright/test";
 
-import { backToGames, leaveScoreSheet } from "./utils/end-of-game";
+import {
+  backToGames,
+  leaveScoreSheet,
+  openScoreSheet,
+} from "./utils/end-of-game";
 import { confirmLaunch } from "./utils/funnel";
 import { adminClient, dropSeeded, seedPlayers } from "./utils/supabase";
 
@@ -55,7 +59,7 @@ test("scores a category game and reveals the final ranking", async ({
     gameId = await confirmLaunch(page);
 
     // Open the end-of-game scoresheet.
-    await page.getByRole("button", { name: "Compter les points" }).click();
+    await openScoreSheet(page, "Compter les points");
 
     // "Total final" stays disabled until every cell holds a number.
     const submit = page.getByRole("button", { name: "Total final" });

@@ -19,6 +19,8 @@ import {
   isLastTurnOfStage,
   playCalendar,
 } from "@/lib/game/stage";
+import { stopsAtRoundEnd } from "@/lib/game/stop-condition";
+import { stopOffer } from "@/lib/game/stop-offer";
 import { isFinalTurn, turnsPerRound, undoableTurn } from "@/lib/game/turn";
 import { turnDurationForRound } from "@/lib/game/turn-schedule";
 import { useFaq } from "@/lib/hooks/use-faq";
@@ -45,11 +47,13 @@ import { PlayBlock } from "./PlayBlock";
 import { PlayControls } from "./PlayControls";
 import { PlayHeading } from "./PlayHeading";
 import { PlayStats } from "./PlayStats";
+import { ResumeControl } from "./ResumeControl";
 import { SeatOrderPanel } from "./SeatOrderPanel";
 import { SessionFacts } from "./SessionFacts";
 import { SessionStats } from "./SessionStats";
 import { SetupButton } from "./SetupButton";
 import { StageCard } from "./StageCard";
+import { StopControl } from "./StopControl";
 import { TimeHogBanner } from "./TimeHogBanner";
 import { useChangeBeat } from "./use-change-beat";
 import { useDiceLog } from "./use-dice-log";
@@ -64,6 +68,7 @@ import { useSessionGames } from "./use-session-games";
 import { useStageGoals } from "./use-stage-goals";
 import { useStageHold } from "./use-stage-hold";
 import { useStageLaps } from "./use-stage-laps";
+import { useStop } from "./use-stop";
 import { useTimerSchedule } from "./use-timer-schedule";
 
 /**
@@ -82,6 +87,11 @@ export function PlayingGame({
   const timer = useTurnTimer();
 
   const flow = useEndFlow(game, play, closingTurn);
+  const stopper = useStop(game, play, timer, closingTurn);
+  // « Terminer la partie » was pressed: the party is over, its points are not
+  // counted yet. Nothing is played any more — the clock is held and the
+  // controls give way to the score sheet.
+  const stopped = game.status === "scoring";
   const live = useLiveScores(game, play);
   const dice = useDiceLog(game, play);
   const milestones = useMilestones(game);
@@ -116,7 +126,7 @@ export function PlayingGame({
   // usually the table arguing over a rule or counting cards, precisely when the
   // phone must not lock. It sleeps again once the game ends or the screen is
   // left. Games without a timer are covered too, since they never "run".
-  useWakeLock(game.status === "ongoing");
+  useWakeLock(game.status !== "ended");
 
   // Counting the points replaces the timer: the turn in progress stops where it
   // is, and that is what gets recorded when the game ends. Frozen further down
@@ -157,7 +167,9 @@ export function PlayingGame({
   // reading: opening the FAQ or the stats pauses the clock too, and blacking
   // out over the panel that was just asked for is the opposite of helpful.
   const overlayOpen = useOverlaysOpen();
-  const veil = useDimVeil(timed && !counting && !overlayOpen && !timer.running);
+  const veil = useDimVeil(
+    timed && !counting && !stopped && !overlayOpen && !timer.running,
+  );
 
   // A stage that turns over on its own does it *to* the table, not because
   // somebody asked — so the clock waits to be told the change has been seen.
@@ -173,8 +185,17 @@ export function PlayingGame({
   // reset lets go of the clock, which a count already open must hold again.
   const { setFrozen } = timer;
   useEffect(() => {
-    setFrozen(preparing || stageHold.holding || counting || settingClock);
-  }, [preparing, stageHold.holding, counting, settingClock, setFrozen]);
+    setFrozen(
+      preparing || stopped || stageHold.holding || counting || settingClock,
+    );
+  }, [
+    preparing,
+    stopped,
+    stageHold.holding,
+    counting,
+    settingClock,
+    setFrozen,
+  ]);
 
   const scoring = game.boardgame.scoring;
   const direction = scoreDirectionOf(scoring);
@@ -192,8 +213,26 @@ export function PlayingGame({
   const roundLimit = calendar.roundLimit;
   const perRound = turnsPerRound(game.boardgame.turnMode, game.players.length);
   const atFinalTurn = isFinalTurn(game.turn, perRound, roundLimit);
+  // A timed party stops first and is scored after (« Terminer la partie »,
+  // then the sheet). Three kinds go straight from playing to the books: a
+  // cooperative game, whose outcome is one tap; a game scored manche by
+  // manche, already added up; and a game that times nothing, with no turn
+  // to stop.
+  const stopsFirst = timed && !byHand && game.boardgame.kind !== "cooperative";
   // Nothing ends before it has started: the preparation has no end to offer.
-  const canEnd = !preparing && (roundLimit === null || atFinalTurn);
+  const offer =
+    preparing || stopped || !stopsFirst
+      ? "hidden"
+      : stopOffer({
+          turn: game.turn,
+          seatCount: perRound,
+          roundLimit,
+          roundEnd: stopsAtRoundEnd(scoring),
+          turnCountVaries: game.boardgame.turnCountVaries,
+        });
+  const canEnd =
+    stopped ||
+    (!stopsFirst && !preparing && (roundLimit === null || atFinalTurn));
 
   // The table has just gone round for the last time this manche: the goal tile
   // is scored now, while the birds are still on the table.
@@ -461,6 +500,7 @@ export function PlayingGame({
 
       <PlayHeading
         preparing={preparing}
+        stopped={stopped}
         setup={
           <SetupButton
             faq={faq}
@@ -478,7 +518,7 @@ export function PlayingGame({
       {/* The whole play block (who's up / countdown / dice) gives way to the
           score form once you end the game — and never shows at all for a game
           that times nothing. */}
-      {entryOpen || !timed ? null : (
+      {entryOpen || stopped || !timed ? null : (
         <PlayBlock
           game={game}
           timer={timer}
@@ -513,7 +553,7 @@ export function PlayingGame({
         catalogue={catalogue}
         atFinalTurn={atFinalTurn}
         atStageEnd={atStageEnd}
-        entryOpen={entryOpen}
+        entryOpen={entryOpen || stopped}
         timed={timed}
         byHand={byHand}
         generations={generations}
@@ -540,10 +580,19 @@ export function PlayingGame({
           several deals the blocks below grow deal after deal — leaving the one
           button that ends the party at the bottom of a page that gets longer
           every time it is used. */}
+      <StopControl
+        offer={offer}
+        upName={upName(game)}
+        elapsedS={timer.elapsedS}
+        disabled={play.busy}
+        onStop={() => void stopper.stop()}
+      />
+
       {canEnd ? (
         <EndControls
           game={game}
           flow={flow}
+          stopped={stopped}
           milestoneClaims={milestones.claims}
           stageScores={goals.scores}
           goalCorrection={
@@ -560,6 +609,14 @@ export function PlayingGame({
           // A manche corrected from the sheet is still being written: ending
           // now could book a sum the database then refuses.
           disabled={play.busy || goals.busy}
+        />
+      ) : null}
+
+      {stopped ? (
+        <ResumeControl
+          game={game}
+          disabled={play.busy || entryOpen}
+          onResume={() => void stopper.resume()}
         />
       ) : null}
 
@@ -610,6 +667,17 @@ export function PlayingGame({
           that may be open when the table stops the clock to argue. */}
       <DimVeil veil={veil} elapsedS={timer.elapsedS} />
     </div>
+  );
+}
+
+/** Who is up, by name — null in a round everybody plays at once. */
+function upName(game: PopulatedGame): string | null {
+  if (game.boardgame.turnMode === "simultaneous") {
+    return null;
+  }
+
+  return (
+    namedPlayers(game).find(p => p.id === game.currentPlayerId)?.name ?? null
   );
 }
 

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { openScoreSheet } from "./utils/end-of-game";
 import { confirmLaunch } from "./utils/funnel";
 import { adminClient, seedPlayers } from "./utils/supabase";
 
@@ -66,7 +67,7 @@ test("keeps a tie for the win secret until the reveal reaches it", async ({
     gameId = await confirmLaunch(page);
 
     // Two players finish level in the lead, the third trails.
-    await page.getByRole("button", { name: "Compter les points" }).click();
+    await openScoreSheet(page, "Compter les points");
     for (const name of players) {
       await page.getByLabel(`Bonus — ${name}`).fill("0");
     }
@@ -169,7 +170,7 @@ test("settles a tie over the score form when the table typed the totals", async 
     await page.getByRole("button", { name: "Créer la partie" }).click();
     gameId = await confirmLaunch(page);
 
-    await page.getByRole("button", { name: "Entrer les scores" }).click();
+    await openScoreSheet(page, "Entrer les scores");
     await page.getByLabel(`Score de ${players[0]}`).fill("10");
     await page.getByLabel(`Score de ${players[1]}`).fill("10");
     await page.getByLabel(`Score de ${players[2]}`).fill("4");
@@ -192,7 +193,8 @@ test("settles a tie over the score form when the table typed the totals", async 
       .eq("id", gameId)
       .single();
 
-    expect(pending?.status).toBe("ongoing");
+    // Stopped, waiting for its points: not in the books yet.
+    expect(pending?.status).toBe("scoring");
 
     await page.getByLabel(`Le plus de jetons — ${players[1]}`).fill("5");
     await page.getByLabel(`Le plus de jetons — ${players[0]}`).fill("2");

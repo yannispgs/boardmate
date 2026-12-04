@@ -126,8 +126,12 @@ test("tells the evening's story once it has one, and not before", async ({
     seeded.push(alone);
 
     await page.goto(`/games/${alone}/play`);
+    // Its end is on offer: stopped first if it is timed, scored straight away
+    // if not.
     await expect(
-      page.getByRole("button", { name: "Entrer les scores" }),
+      page.getByRole("button", {
+        name: /^(Terminer la partie|Entrer les scores)$/,
+      }),
     ).toBeVisible();
     await expect(facts).toHaveCount(0);
 

@@ -1,6 +1,10 @@
 import { expect, type Page, test } from "@playwright/test";
 
-import { backToGames, leaveScoreSheet } from "./utils/end-of-game";
+import {
+  backToGames,
+  leaveScoreSheet,
+  openScoreSheet,
+} from "./utils/end-of-game";
 import { confirmLaunch, funnelToRecap } from "./utils/funnel";
 import { adminClient, dropSeeded, seedPlayers } from "./utils/supabase";
 
@@ -91,7 +95,7 @@ test("ends automatically after the last round, then scores", async ({
     await expect(sheet.getByLabel("Ajout par manche")).toHaveCount(0);
     await sheet.getByRole("button", { name: "Annuler" }).click();
 
-    await page.getByRole("button", { name: "Compter les points" }).click();
+    await openScoreSheet(page, "Compter les points");
     // Opening the score form takes the timer's place.
     await expect(
       page.getByRole("button", { name: "Ajouter du temps" }),

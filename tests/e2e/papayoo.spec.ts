@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { openScoreSheet } from "./utils/end-of-game";
 import { confirmLaunch } from "./utils/funnel";
 import { adminClient, seedPlayers } from "./utils/supabase";
 
@@ -65,7 +66,7 @@ test("scores a Papayoo party to 250 with no clock and no turns", async ({
     // correctable all evening — for an order nothing on any screen reads.
     await expect(page.getByText("Corriger l'ordre des joueurs")).toHaveCount(0);
 
-    await page.getByRole("button", { name: "Entrer les scores" }).click();
+    await openScoreSheet(page, "Entrer les scores");
     await page.getByLabel(`Score de ${players[0]}`).fill("100");
     await page.getByLabel(`Score de ${players[1]}`).fill("100");
 

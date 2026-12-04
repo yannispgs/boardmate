@@ -1056,7 +1056,8 @@ export function createGameRepository(
       const status = filter?.status ?? "ongoing";
       const { data, error } = await games()
         .select(LIST_SELECT)
-        .eq("status", status)
+        // A party waiting for its points is still on the table, not over.
+        .in("status", status === "ongoing" ? ["ongoing", "scoring"] : [status])
         .order("started_at", { ascending: false });
       /* c8 ignore next 3 -- defensive guard: a healthy select doesn't error */
       if (error) {
@@ -1481,6 +1482,39 @@ export function createGameRepository(
       }
     },
 
+    async stop(id, closingTurn) {
+      const { error } = await supabase.rpc("stop_game", {
+        p_game: id,
+        ...(closingTurn ? { p_closing_turn: closingRow(closingTurn) } : {}),
+      });
+
+      if (error?.code === "BMEND") {
+        throw new AlreadyEndedError();
+      }
+
+      if (error) {
+        throw new Error(`Fin de la partie: ${error.message}`);
+      }
+    },
+
+    async resume(id) {
+      const { data, error } = await supabase.rpc("resume_game", {
+        p_game: id,
+      });
+
+      if (error?.code === "BMEND") {
+        throw new AlreadyEndedError(
+          "Cette partie a déjà été reprise ou terminée.",
+        );
+      }
+
+      if (error) {
+        throw new Error(`Reprise de la partie: ${error.message}`);
+      }
+
+      return data;
+    },
+
     async undoTurn(id: GameId, fromTurn: number) {
       // One transaction on the locked game row (see `undo_turn`): the game
       // steps back, the turn's row goes, and a pass it made is lifted.
@@ -1786,7 +1820,7 @@ export function createGameRepository(
 
       const row = data.at(0);
 
-      if (row?.status !== "ongoing") {
+      if (row === undefined || row.status === "ended") {
         throw new AlreadyEndedError();
       }
 
