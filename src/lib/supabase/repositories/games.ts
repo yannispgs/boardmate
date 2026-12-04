@@ -1454,7 +1454,7 @@ export function createGameRepository(
         rotated: nextTurnState(game.turn, perRound),
       });
 
-      const { error: updateError } = await games()
+      const { data: moved, error: updateError } = await games()
         .update({
           turn: next.turn,
           round: next.round,
@@ -1462,10 +1462,19 @@ export function createGameRepository(
           phase: next.phase,
           current_player_id: next.playerId,
         })
-        .eq("id", id);
+        .eq("id", id)
+        // Stopped by another phone since this turn's row went in: the party
+        // stays on the turn it stopped on, which `stop_game` found recorded.
+        .eq("status", "ongoing")
+        .eq("turn", game.turn)
+        .select("id");
       /* c8 ignore next 3 -- defensive guard: update errors surface via e2e */
       if (updateError) {
         throw new Error(`Mise à jour du tour: ${updateError.message}`);
+      }
+
+      if (moved.length === 0) {
+        throw new TurnMovedError();
       }
     },
 
@@ -1500,11 +1509,18 @@ export function createGameRepository(
     async resume(id) {
       const { data, error } = await supabase.rpc("resume_game", {
         p_game: id,
+        p_device: device,
       });
 
       if (error?.code === "BMEND") {
         throw new AlreadyEndedError(
           "Cette partie a déjà été reprise ou terminée.",
+        );
+      }
+
+      if (error?.code === "BMLCK") {
+        throw new ScoringLockedError(
+          "Un autre joueur est en train de saisir les scores.",
         );
       }
 

@@ -30,6 +30,7 @@ export async function stopGame(page: Page): Promise<void> {
     .getByRole("button", { name: "Terminer la partie", exact: true })
     .click();
   await expect(confirm.or(stopped)).toBeVisible();
+
   if (await confirm.isVisible()) {
     await confirm.click();
   }
@@ -53,6 +54,7 @@ export async function openScoreSheet(
   });
 
   await expect(stop.or(sheet)).toBeVisible();
+
   if (await stop.isVisible()) {
     await stopGame(page);
   }

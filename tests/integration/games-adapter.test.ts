@@ -2030,6 +2030,67 @@ describe("games adapter — the score form, held by one phone", () => {
     return game;
   }
 
+  it("hands a stopped party back only once nobody else is scoring it", async () => {
+    const game = await freshGame();
+    const scorer = phone();
+    const other = phone();
+
+    await scorer.stop(game.id, null);
+    await scorer.claimScoring(game.id);
+
+    await expect(other.resume(game.id)).rejects.toBeInstanceOf(
+      ScoringLockedError,
+    );
+    expect((await repo().getPopulated(game.id))?.status).toBe("scoring");
+
+    // The one filling the sheet may change its mind.
+    await scorer.resume(game.id);
+    expect((await repo().getPopulated(game.id))?.status).toBe("ongoing");
+  });
+
+  it("records the turn a party stops on once, though « Tour suivant » got there first", async () => {
+    const game = await freshGame();
+    const admin = serviceClient();
+
+    // The turn row of a « Tour suivant » that lands just before the stop,
+    // its step to the next turn not taken yet.
+    await admin.from("game_turns").insert({
+      game_id: game.id,
+      player_id: playerIds[0],
+      round: 1,
+      turn_no: 1,
+      duration_s: 30,
+    });
+    await repo().stop(game.id, {
+      elapsedSeconds: 31,
+      pauseCount: 0,
+      pauseDurationSeconds: 0,
+      overtimeSeconds: 0,
+      turnMode: "sequential",
+      blockedById: null,
+      waitedSeconds: 0,
+      staged: false,
+    });
+
+    const stopped = await repo().getPopulated(game.id);
+
+    expect(stopped?.turns.map(t => t.durationS)).toEqual([30]);
+    expect(stopped?.turn).toBe(1);
+    // Kept out of the books until scored.
+    expect((await repo().listStats()).some(r => r.gameId === game.id)).toBe(
+      false,
+    );
+
+    await repo().end(game.id, [playerIds[0]]);
+
+    await expect(repo().stop(game.id, null)).rejects.toBeInstanceOf(
+      AlreadyEndedError,
+    );
+    await expect(repo().resume(game.id)).rejects.toBeInstanceOf(
+      AlreadyEndedError,
+    );
+  });
+
   it("gives the form to the first phone and tells the second who has it", async () => {
     const game = await freshGame();
     const first = phone();

@@ -8,6 +8,8 @@ export interface OngoingGame {
   title: string;
   /** Who is at the table. */
   players: string;
+  /** Stopped, its points still to count: picked up to score it, not play. */
+  stopped: boolean;
 }
 
 /**
@@ -32,7 +34,7 @@ export function OngoingGameCard({
         </span>
         <span className="flex h-10 shrink-0 items-center gap-1.5 rounded-lg bg-white px-3.5 text-sm font-semibold text-indigo-900">
           <PlayIcon className="h-3.5 w-3.5" />
-          Reprendre
+          {game.stopped ? "Scores" : "Reprendre"}
         </span>
       </Link>
     );

@@ -214,8 +214,7 @@ function EndControl({
   return (
     <WinnerPicker
       players={players}
-      // Once stopped, the party is already over: this only names its winner.
-      openLabel={stopped ? "Désigner le gagnant" : undefined}
+      stopped={stopped}
       onPick={flow.endByHand}
       disabled={disabled}
       submitBlocked={submitBlocked}
@@ -228,7 +227,7 @@ function EndControl({
 
 function WinnerPicker({
   players,
-  openLabel,
+  stopped,
   onPick,
   disabled,
   submitBlocked,
@@ -237,7 +236,7 @@ function WinnerPicker({
   onOpenChange,
 }: Readonly<{
   players: { id: PlayerId; name: string }[];
-  openLabel?: string;
+  stopped: boolean;
   onPick: (ids: PlayerId[]) => void;
   disabled: boolean;
   submitBlocked: boolean;
@@ -254,7 +253,9 @@ function WinnerPicker({
   if (!open) {
     return (
       <EndGameButton
-        label={openLabel}
+        // Once stopped, the party is already over: this only names its
+        // winner.
+        label={stopped ? "Désigner le gagnant" : undefined}
         onClick={() => onOpenChange(true)}
         disabled={closed}
       />

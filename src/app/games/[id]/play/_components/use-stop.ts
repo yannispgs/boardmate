@@ -4,7 +4,10 @@ import { useEffect } from "react";
 import type { PopulatedGame } from "@/lib/domain";
 import type { UseTurnTimer } from "@/lib/hooks/use-turn-timer";
 import { getGameRepository } from "@/lib/repositories";
-import { AlreadyEndedError } from "@/lib/repositories/errors";
+import {
+  AlreadyEndedError,
+  ScoringLockedError,
+} from "@/lib/repositories/errors";
 import type { ClosingTurn } from "@/lib/repositories/types";
 import type { PlayGame } from "./use-play-game";
 
@@ -39,7 +42,10 @@ export function useStop(
   );
 
   async function moved(cause: unknown) {
-    if (!(cause instanceof AlreadyEndedError)) {
+    if (
+      !(cause instanceof AlreadyEndedError) &&
+      !(cause instanceof ScoringLockedError)
+    ) {
       throw cause;
     }
 
@@ -65,9 +71,11 @@ export function useStop(
           const resumedS = await repo.resume(game.id);
 
           timer.reset();
+
           if (resumedS !== null) {
             timer.setElapsed(resumedS);
           }
+
           await play.reload();
         } catch (cause) {
           await moved(cause);

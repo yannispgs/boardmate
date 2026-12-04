@@ -228,6 +228,7 @@ export interface GameRepository {
    *
    * @throws AlreadyEndedError when the party is no longer waiting for its
    * points — resumed or ended from another phone.
+   * @throws ScoringLockedError when another phone is filling the score sheet.
    */
   resume(id: GameId): Promise<number | null>;
 

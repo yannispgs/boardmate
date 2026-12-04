@@ -20,6 +20,8 @@ export interface OngoingSummary {
   id: string;
   title: string;
   players: string;
+  /** Stopped, its points still to count. */
+  stopped: boolean;
 }
 
 export interface RecentSummary {
@@ -35,8 +37,8 @@ function newestFirst(a: string, b: string): number {
 }
 
 /**
- * The games in progress, most recently started first: « Catan · Tour 7 », and
- * who is playing.
+ * The games in progress, most recently started first: « Catan · Tour 7 » (or
+ * « Catan · Scores à saisir » once stopped), and who is playing.
  */
 export function ongoingSummaries(
   games: readonly GameListItem[],
@@ -47,11 +49,16 @@ export function ongoingSummaries(
     .map(game => {
       const boardgame = boardgameOf(game);
       const progress = gameProgress(game, boardgame?.stages ?? null);
+      const stopped = game.status === "scoring";
+      const where = stopped
+        ? "Scores à saisir"
+        : `${progress.label} ${progress.count}`;
 
       return {
         id: game.id,
-        title: `${boardgame?.name ?? UNKNOWN} · ${progress.label} ${progress.count}`,
+        title: `${boardgame?.name ?? UNKNOWN} · ${where}`,
         players: game.players.map(p => p.name).join(", "),
+        stopped,
       };
     });
 }

@@ -107,6 +107,10 @@ $$;
 
 -- The turn a party stops on, written by whichever of `stop_game` and
 -- `end_game` stops it. The caller has locked the game row and read it.
+--
+-- A phone that pressed « Tour suivant » just before may have recorded that
+-- very turn already, its step to the next one refused once the party stopped
+-- (`advanceTurn` only moves an `ongoing` party): the turn is not written twice.
 create or replace function public.record_closing_turn(
   p_game         uuid,
   p_round        int,
@@ -125,6 +129,13 @@ begin
      or not (
        (p_closing_turn ->> 'simultaneous')::boolean
        or p_player is not null
+     )
+     or exists (
+       select 1
+         from public.game_turns t
+        where t.game_id = p_game
+          and t.round = p_round
+          and t.turn_no = p_turn
      )
   then
     return;
@@ -193,7 +204,10 @@ $$;
 -- stopped on is taken back off the books and handed back, so the player who
 -- was up picks up where his clock stood. Returns that turn's seconds, or null
 -- when the stop recorded none.
-create or replace function public.resume_game(p_game uuid)
+--
+-- Not while another phone is filling the score sheet (BMLCK): its form would
+-- vanish under it, with everything typed so far.
+create or replace function public.resume_game(p_game uuid, p_device uuid)
   returns int
   language plpgsql
   security invoker
@@ -203,7 +217,7 @@ declare
   game    record;
   resumed int;
 begin
-  select g.status, g.round, g.turn
+  select g.status, g.round, g.turn, g.scoring_lock
     into game
     from public.games g
    where g.id = p_game
@@ -211,6 +225,11 @@ begin
 
   if not found or game.status <> 'scoring' then
     raise exception 'game is not waiting for its points' using errcode = 'BMEND';
+  end if;
+
+  if game.scoring_lock is not null and game.scoring_lock <> p_device then
+    raise exception 'another device is counting the points'
+      using errcode = 'BMLCK';
   end if;
 
   delete from public.game_turns t
@@ -362,14 +381,14 @@ $$;
 
 revoke execute on function public.record_closing_turn(uuid, int, int, int, uuid, jsonb) from public, anon;
 revoke execute on function public.stop_game(uuid, jsonb) from public, anon;
-revoke execute on function public.resume_game(uuid) from public, anon;
+revoke execute on function public.resume_game(uuid, uuid) from public, anon;
 grant execute on function public.record_closing_turn(uuid, int, int, int, uuid, jsonb) to authenticated;
 grant execute on function public.stop_game(uuid, jsonb) to authenticated;
-grant execute on function public.resume_game(uuid) to authenticated;
+grant execute on function public.resume_game(uuid, uuid) to authenticated;
 
 -- Down (no party may be in `scoring`: end or resume them first):
 --   drop function public.stop_game(uuid, jsonb);
---   drop function public.resume_game(uuid);
+--   drop function public.resume_game(uuid, uuid);
 --   -- enforce_turn_sequence: re-run its definition from 20261202120000_undo_turn.sql;
 --   -- end_game, claim_scoring, release_scoring: re-run their definitions
 --   -- from 20261115120000_scoring_lock.sql; game_is_ongoing and the

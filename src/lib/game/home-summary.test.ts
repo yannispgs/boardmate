@@ -19,6 +19,7 @@ function game(
     boardgameId: fields.boardgameId ?? "catan",
     round: 1,
     stage: 1,
+    status: "ongoing",
     startedAt: "2026-10-01T20:00:00Z",
     endedAt: null,
     ...fields,
@@ -53,9 +54,29 @@ describe("ongoingSummaries", () => {
     );
 
     expect(summaries).toEqual([
-      { id: "b", title: "Odin · Manche 3", players: "Yannou, Candice" },
-      { id: "a", title: "Catan · Tour 7", players: "Yannou, Candice" },
+      {
+        id: "b",
+        title: "Odin · Manche 3",
+        players: "Yannou, Candice",
+        stopped: false,
+      },
+      {
+        id: "a",
+        title: "Catan · Tour 7",
+        players: "Yannou, Candice",
+        stopped: false,
+      },
     ]);
+  });
+
+  it("says a stopped game waits for its points, not its next turn", () => {
+    const [summary] = ongoingSummaries(
+      [game("a", { round: 7, status: "scoring" })],
+      boardgameOf,
+    );
+
+    expect(summary.title).toBe("Catan · Scores à saisir");
+    expect(summary.stopped).toBe(true);
   });
 
   it("still names a game whose boardgame is not loaded yet", () => {

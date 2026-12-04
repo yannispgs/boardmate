@@ -1171,7 +1171,7 @@ export type Database = {
         Args: { p_device: string; p_game: string }
         Returns: undefined
       }
-      resume_game: { Args: { p_game: string }; Returns: number }
+      resume_game: { Args: { p_device: string; p_game: string }; Returns: number }
       set_game_seat_order: {
         Args: { p_game: string; p_players: string[] }
         Returns: undefined

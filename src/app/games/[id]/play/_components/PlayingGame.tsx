@@ -20,7 +20,7 @@ import {
   playCalendar,
 } from "@/lib/game/stage";
 import { stopsAtRoundEnd } from "@/lib/game/stop-condition";
-import { stopOffer } from "@/lib/game/stop-offer";
+import { type StopOffer, stopOffer } from "@/lib/game/stop-offer";
 import { isFinalTurn, turnsPerRound, undoableTurn } from "@/lib/game/turn";
 import { turnDurationForRound } from "@/lib/game/turn-schedule";
 import { useFaq } from "@/lib/hooks/use-faq";
@@ -213,26 +213,15 @@ export function PlayingGame({
   const roundLimit = calendar.roundLimit;
   const perRound = turnsPerRound(game.boardgame.turnMode, game.players.length);
   const atFinalTurn = isFinalTurn(game.turn, perRound, roundLimit);
-  // A timed party stops first and is scored after (« Terminer la partie »,
-  // then the sheet). Three kinds go straight from playing to the books: a
-  // cooperative game, whose outcome is one tap; a game scored manche by
-  // manche, already added up; and a game that times nothing, with no turn
-  // to stop.
-  const stopsFirst = timed && !byHand && game.boardgame.kind !== "cooperative";
-  // Nothing ends before it has started: the preparation has no end to offer.
-  const offer =
-    preparing || stopped || !stopsFirst
-      ? "hidden"
-      : stopOffer({
-          turn: game.turn,
-          seatCount: perRound,
-          roundLimit,
-          roundEnd: stopsAtRoundEnd(scoring),
-          turnCountVaries: game.boardgame.turnCountVaries,
-        });
-  const canEnd =
-    stopped ||
-    (!stopsFirst && !preparing && (roundLimit === null || atFinalTurn));
+  const { offer, canEnd } = endingOf(game, {
+    preparing,
+    stopped,
+    timed,
+    byHand,
+    perRound,
+    roundLimit,
+    atFinalTurn,
+  });
 
   // The table has just gone round for the last time this manche: the goal tile
   // is scored now, while the birds are still on the table.
@@ -615,7 +604,8 @@ export function PlayingGame({
       {stopped ? (
         <ResumeControl
           game={game}
-          disabled={play.busy || entryOpen}
+          // Not under the feet of a phone filling the score sheet.
+          disabled={play.busy || entryOpen || flow.scoring.holder === "other"}
           onResume={() => void stopper.resume()}
         />
       ) : null}
@@ -668,6 +658,57 @@ export function PlayingGame({
       <DimVeil veil={veil} elapsedS={timer.elapsedS} />
     </div>
   );
+}
+
+/**
+ * How the party may end from here: « Terminer la partie » (`offer`), or the
+ * score sheet straight away (`canEnd`).
+ *
+ * A timed party stops first and is scored after (« Terminer la partie », then
+ * the sheet). Three kinds go straight from playing to the books: a
+ * cooperative game, whose outcome is one tap; a game scored manche by manche,
+ * already added up; and a game that times nothing, with no turn to stop.
+ */
+function endingOf(
+  game: PopulatedGame,
+  at: Readonly<{
+    preparing: boolean;
+    stopped: boolean;
+    timed: boolean;
+    byHand: boolean;
+    perRound: number;
+    roundLimit: number | null;
+    atFinalTurn: boolean;
+  }>,
+): { offer: StopOffer; canEnd: boolean } {
+  const stopsFirst =
+    at.timed && !at.byHand && game.boardgame.kind !== "cooperative";
+
+  if (at.stopped) {
+    return { offer: "hidden", canEnd: true };
+  }
+
+  if (at.preparing) {
+    return { offer: "hidden", canEnd: false };
+  }
+
+  if (stopsFirst) {
+    return {
+      offer: stopOffer({
+        turn: game.turn,
+        seatCount: at.perRound,
+        roundLimit: at.roundLimit,
+        roundEnd: stopsAtRoundEnd(game.boardgame.scoring),
+        turnCountVaries: game.boardgame.turnCountVaries,
+      }),
+      canEnd: false,
+    };
+  }
+
+  return {
+    offer: "hidden",
+    canEnd: at.roundLimit === null || at.atFinalTurn,
+  };
 }
 
 /** Who is up, by name — null in a round everybody plays at once. */
