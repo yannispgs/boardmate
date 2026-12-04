@@ -1,3 +1,4 @@
+import { createClient } from "@supabase/supabase-js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type {
@@ -15,6 +16,7 @@ import {
   TurnMovedError,
 } from "@/lib/repositories/errors";
 import type { ScoringLock } from "@/lib/repositories/types";
+import type { Database } from "@/lib/supabase/database.types";
 import { createGameRepository } from "@/lib/supabase/repositories/games";
 import {
   authedClient,
@@ -23,6 +25,7 @@ import {
   serviceClient,
   type TestUser,
 } from "./client";
+import { localSupabaseEnv } from "./env";
 
 const CATAN_ID = "78047bc0-5293-4787-be48-ba7339d48c2d" as BoardgameId;
 
@@ -2046,6 +2049,65 @@ describe("games adapter — the score form, held by one phone", () => {
     // The one filling the sheet may change its mind.
     await scorer.resume(game.id);
     expect((await repo().getPopulated(game.id))?.status).toBe("ongoing");
+  });
+
+  it("leaves a party stopped between a turn's row and its step where it stopped", async () => {
+    const game = await freshGame();
+    const admin = serviceClient();
+    const { url, anonKey } = localSupabaseEnv();
+    // The stop lands on another phone just as this one, its turn written,
+    // moves the party on.
+    const racing = createClient<Database>(url, anonKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: {
+        headers: { Authorization: `Bearer ${user.accessToken}` },
+        fetch: async (input, init) => {
+          if (init?.method === "PATCH" && String(input).includes("/games?")) {
+            await admin
+              .from("games")
+              .update({ status: "scoring" })
+              .eq("id", game.id);
+          }
+
+          return fetch(input, init);
+        },
+      },
+    });
+
+    await expect(
+      createGameRepository(racing).advanceTurn(game.id, 30, 0, 0, 0),
+    ).rejects.toBeInstanceOf(TurnMovedError);
+
+    const stopped = await repo().getPopulated(game.id);
+
+    expect(stopped?.turn).toBe(1);
+    expect(stopped?.turns.map(t => t.turnNo)).toEqual([1]);
+  });
+
+  it("lets a player who passed as the party stopped back in when it resumes", async () => {
+    const game = await freshGame();
+    const admin = serviceClient();
+
+    await admin.from("game_turns").insert({
+      game_id: game.id,
+      player_id: playerIds[0],
+      round: 1,
+      turn_no: 1,
+      duration_s: 30,
+    });
+    await admin
+      .from("game_stage_passes")
+      .insert({ game_id: game.id, player_id: playerIds[0], stage: 1 });
+    await repo().stop(game.id, null);
+
+    expect(await repo().resume(game.id)).toBe(30);
+
+    const { count } = await admin
+      .from("game_stage_passes")
+      .select("id", { count: "exact", head: true })
+      .eq("game_id", game.id);
+
+    expect(count).toBe(0);
   });
 
   it("records the turn a party stops on once, though « Tour suivant » got there first", async () => {

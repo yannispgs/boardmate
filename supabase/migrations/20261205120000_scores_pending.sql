@@ -207,6 +207,10 @@ $$;
 --
 -- Not while another phone is filling the score sheet (BMLCK): its form would
 -- vanish under it, with everything typed so far.
+--
+-- The turn handed back may have been a pass that landed just as the party
+-- stopped: its player is in again, as `undo_turn` does.
+drop function if exists public.resume_game(uuid);
 create or replace function public.resume_game(p_game uuid, p_device uuid)
   returns int
   language plpgsql
@@ -215,9 +219,9 @@ create or replace function public.resume_game(p_game uuid, p_device uuid)
 as $$
 declare
   game    record;
-  resumed int;
+  resumed record;
 begin
-  select g.status, g.round, g.turn, g.scoring_lock
+  select g.status, g.round, g.turn, g.stage, g.scoring_lock
     into game
     from public.games g
    where g.id = p_game
@@ -236,7 +240,12 @@ begin
    where t.game_id = p_game
      and t.round = game.round
      and t.turn_no = game.turn
-  returning t.duration_s into resumed;
+  returning t.duration_s, t.player_id into resumed;
+
+  delete from public.game_stage_passes p
+   where p.game_id = p_game
+     and p.player_id = resumed.player_id
+     and p.stage = game.stage;
 
   update public.games
      set status = 'ongoing',
@@ -245,7 +254,7 @@ begin
          scoring_locked_at = null
    where id = p_game;
 
-  return resumed;
+  return resumed.duration_s;
 end;
 $$;
 
