@@ -1890,8 +1890,20 @@ export function createGameRepository(
 
     /* c8 ignore start -- fires on a Realtime change, exercised via e2e */
     watchStatus(id, onChange) {
-      return watchRow(supabase, "games", id, row => {
-        onChange(row.status as GameStatus);
+      // A change only says that the row moved: the status it carries may be
+      // long gone by the time it lands — a turn played before a stop can
+      // arrive after the party is over. What is called back is the status
+      // read now.
+      return watchRow(supabase, "games", id, () => {
+        void games()
+          .select("status")
+          .eq("id", id)
+          .single()
+          .then(({ data }) => {
+            if (data) {
+              onChange(data.status as GameStatus);
+            }
+          });
       });
     },
     /* c8 ignore stop */

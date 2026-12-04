@@ -25,8 +25,9 @@ import type { PlayGame } from "./use-play-game";
  * while the party is already `ended`, and a reload would cut it short.
  *
  * A change is weighed against the screen as it stands when it lands, not as
- * it stood when the watch began: this phone's own stop comes back from the
- * database after its reload, and may land as late as the reveal.
+ * it stood when the watch began, and by the status stored then
+ * (`watchStatus`), not the one the change carried: a turn played before the
+ * stop, or this phone's own stop, may come back as late as the reveal.
  */
 export function useStop(
   game: PopulatedGame,
