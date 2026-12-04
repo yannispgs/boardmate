@@ -21,6 +21,8 @@ import type { PlayGame } from "./use-play-game";
  * The other phones follow as it happens: a phone still showing « Tour
  * suivant » on a stopped party would otherwise offer a turn the database
  * refuses, and a stopped one would never learn the party was taken back.
+ * The end is not followed: the phone that records it stays on its reveal
+ * while the party is already `ended`, and a reload would cut it short.
  */
 export function useStop(
   game: PopulatedGame,
@@ -34,7 +36,7 @@ export function useStop(
   useEffect(
     () =>
       repo.watchStatus(game.id, status => {
-        if (status !== game.status) {
+        if (status !== "ended" && status !== game.status) {
           void reload();
         }
       }),
