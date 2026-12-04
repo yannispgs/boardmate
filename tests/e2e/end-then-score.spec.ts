@@ -115,3 +115,58 @@ test("stops the party, hands it back, then scores it", async ({ page }) => {
     await admin.from("players").delete().in("name", players);
   }
 });
+
+/**
+ * Two phones at the table (full-suite only — untagged): the one that did not
+ * tap follows the stop, then the resume, without a reload — it never offers
+ * « Tour suivant » on a party that is no longer played.
+ */
+test("follows a stop and a resume made on another phone", async ({
+  page,
+  browser,
+}) => {
+  const admin = adminClient();
+  const players = await seedPlayers(CATAN_MIN_PLAYERS);
+  const other = await (
+    await browser.newContext({ storageState: "tests/e2e/.auth/user.json" })
+  ).newPage();
+  let gameId: string | null = null;
+
+  try {
+    gameId = await funnelToPlay(page, players);
+    await other.goto(`/games/${gameId}/play`);
+
+    const otherNext = other.getByRole("button", { name: "Tour suivant →" });
+
+    await expect(otherNext).toBeVisible();
+
+    await page
+      .getByRole("button", { name: "Terminer la partie", exact: true })
+      .click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Terminer", exact: true })
+      .click();
+
+    await expect(
+      other.getByText("Scores à saisir", { exact: true }),
+    ).toBeVisible();
+    await expect(otherNext).toHaveCount(0);
+
+    const resume = page.getByRole("button", { name: "Reprendre la partie" });
+    const dialog = page.getByRole("dialog");
+
+    await hold(page, resume, dialog);
+    await dialog
+      .getByRole("button", { name: "Reprendre", exact: true })
+      .click();
+
+    await expect(otherNext).toBeVisible();
+  } finally {
+    await other.context().close();
+    if (gameId) {
+      await admin.from("games").delete().eq("id", gameId);
+    }
+    await admin.from("players").delete().in("name", players);
+  }
+});

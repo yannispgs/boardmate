@@ -455,6 +455,11 @@ export interface GameRepository {
    * on this one.
    */
   watchLaunch(id: GameId, onLaunched: () => void): Unsubscribe;
+  /**
+   * Calls back with the party's status each time another phone moves it —
+   * stopped, resumed, ended — so every phone at the table follows.
+   */
+  watchStatus(id: GameId, onChange: (status: GameStatus) => void): Unsubscribe;
   /** Follows who holds the score form of a party, as other phones take it. */
   watchScoringLock(
     id: GameId,

@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import type { PopulatedGame } from "@/lib/domain";
 import type { UseTurnTimer } from "@/lib/hooks/use-turn-timer";
 import { getGameRepository } from "@/lib/repositories";
@@ -13,6 +14,10 @@ import type { PlayGame } from "./use-play-game";
  * Both are table-wide: every phone has the screen open, and the second one to
  * press finds the party already moved. That is no failure — the reload shows
  * where the table is, with the reason under it.
+ *
+ * The other phones follow as it happens: a phone still showing « Tour
+ * suivant » on a stopped party would otherwise offer a turn the database
+ * refuses, and a stopped one would never learn the party was taken back.
  */
 export function useStop(
   game: PopulatedGame,
@@ -21,6 +26,17 @@ export function useStop(
   closingTurn: () => ClosingTurn | null,
 ) {
   const repo = getGameRepository();
+  const { reload } = play;
+
+  useEffect(
+    () =>
+      repo.watchStatus(game.id, status => {
+        if (status !== game.status) {
+          void reload();
+        }
+      }),
+    [repo, game.id, game.status, reload],
+  );
 
   async function moved(cause: unknown) {
     if (!(cause instanceof AlreadyEndedError)) {

@@ -230,6 +230,41 @@ begin
 end;
 $$;
 
+-- A phone that has not heard of the stop yet still shows « Tour suivant »:
+-- the turn it would record comes after the one the party stopped on, and is
+-- refused like a turn played on a game stepped back (BMTRN), which sends that
+-- phone back to the party as it now stands.
+create or replace function public.enforce_turn_sequence()
+  returns trigger
+  language plpgsql
+  security invoker
+  set search_path to ''
+as $$
+declare
+  game record;
+begin
+  if current_setting('role', true) is distinct from 'authenticated' then
+    return new;
+  end if;
+
+  select g.status, g.turn
+    into game
+    from public.games g
+   where g.id = new.game_id
+     for share;
+
+  if found and game.status = 'scoring' then
+    raise exception 'game stopped' using errcode = 'BMTRN';
+  end if;
+
+  if found and game.status = 'ongoing' and game.turn <> new.turn_no then
+    raise exception 'turn already played' using errcode = 'BMTRN';
+  end if;
+
+  return new;
+end;
+$$;
+
 -- Ends a party, from `ongoing` (the games that skip `scoring`) or from
 -- `scoring`. A stopped party already has its closing turn and its end time;
 -- neither is written twice.
@@ -335,6 +370,7 @@ grant execute on function public.resume_game(uuid) to authenticated;
 -- Down (no party may be in `scoring`: end or resume them first):
 --   drop function public.stop_game(uuid, jsonb);
 --   drop function public.resume_game(uuid);
+--   -- enforce_turn_sequence: re-run its definition from 20261202120000_undo_turn.sql;
 --   -- end_game, claim_scoring, release_scoring: re-run their definitions
 --   -- from 20261115120000_scoring_lock.sql; game_is_ongoing and the
 --   -- games_update policy: from 20260813120000/20260813130000;

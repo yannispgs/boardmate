@@ -1890,6 +1890,12 @@ describe("games adapter — listing & ending", () => {
     await expect(repo().stop(game.id, closing)).rejects.toBeInstanceOf(
       AlreadyEndedError,
     );
+    // A phone that missed the stop still shows « Tour suivant »: its turn is
+    // refused, and nothing moves.
+    await expect(
+      repo().advanceTurn(game.id, 5, 0, 0, 0, { fromTurn: 2 }),
+    ).rejects.toBeInstanceOf(TurnMovedError);
+    expect((await repo().getPopulated(game.id))?.turns).toHaveLength(2);
 
     // Taken back: the turn it stopped on comes off the books, with its time.
     expect(await repo().resume(game.id)).toBe(42);

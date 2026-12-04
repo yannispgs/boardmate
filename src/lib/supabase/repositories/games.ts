@@ -1872,6 +1872,14 @@ export function createGameRepository(
     },
     /* c8 ignore stop */
 
+    /* c8 ignore start -- fires on a Realtime change, exercised via e2e */
+    watchStatus(id, onChange) {
+      return watchRow(supabase, "games", id, row => {
+        onChange(row.status as GameStatus);
+      });
+    },
+    /* c8 ignore stop */
+
     watchScoringLock(id, onChange) {
       // Who holds it now, for a phone opening the party mid-count — then every
       // change from there on.
