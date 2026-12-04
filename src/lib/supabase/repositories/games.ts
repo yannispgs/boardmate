@@ -1056,7 +1056,8 @@ export function createGameRepository(
       const status = filter?.status ?? "ongoing";
       const { data, error } = await games()
         .select(LIST_SELECT)
-        .eq("status", status)
+        // A party waiting for its points is still on the table, not over.
+        .in("status", status === "ongoing" ? ["ongoing", "scoring"] : [status])
         .order("started_at", { ascending: false });
       /* c8 ignore next 3 -- defensive guard: a healthy select doesn't error */
       if (error) {
@@ -1453,7 +1454,7 @@ export function createGameRepository(
         rotated: nextTurnState(game.turn, perRound),
       });
 
-      const { error: updateError } = await games()
+      const { data: moved, error: updateError } = await games()
         .update({
           turn: next.turn,
           round: next.round,
@@ -1461,10 +1462,19 @@ export function createGameRepository(
           phase: next.phase,
           current_player_id: next.playerId,
         })
-        .eq("id", id);
+        .eq("id", id)
+        // Stopped by another phone since this turn's row went in: the party
+        // stays on the turn it stopped on, which `stop_game` found recorded.
+        .eq("status", "ongoing")
+        .eq("turn", game.turn)
+        .select("id");
       /* c8 ignore next 3 -- defensive guard: update errors surface via e2e */
       if (updateError) {
         throw new Error(`Mise à jour du tour: ${updateError.message}`);
+      }
+
+      if (moved.length === 0) {
+        throw new TurnMovedError();
       }
     },
 
@@ -1479,6 +1489,46 @@ export function createGameRepository(
       if (error) {
         throw new Error(`Lancement de la partie: ${error.message}`);
       }
+    },
+
+    async stop(id, closingTurn) {
+      const { error } = await supabase.rpc("stop_game", {
+        p_game: id,
+        ...(closingTurn ? { p_closing_turn: closingRow(closingTurn) } : {}),
+      });
+
+      if (error?.code === "BMEND") {
+        throw new AlreadyEndedError();
+      }
+
+      if (error) {
+        throw new Error(`Fin de la partie: ${error.message}`);
+      }
+    },
+
+    async resume(id) {
+      const { data, error } = await supabase.rpc("resume_game", {
+        p_game: id,
+        p_device: device,
+      });
+
+      if (error?.code === "BMEND") {
+        throw new AlreadyEndedError(
+          "Cette partie a déjà été reprise ou terminée.",
+        );
+      }
+
+      if (error?.code === "BMLCK") {
+        throw new ScoringLockedError(
+          "Un autre joueur est en train de saisir les scores.",
+        );
+      }
+
+      if (error) {
+        throw new Error(`Reprise de la partie: ${error.message}`);
+      }
+
+      return data;
     },
 
     async undoTurn(id: GameId, fromTurn: number) {
@@ -1786,7 +1836,7 @@ export function createGameRepository(
 
       const row = data.at(0);
 
-      if (row?.status !== "ongoing") {
+      if (row === undefined || row.status === "ended") {
         throw new AlreadyEndedError();
       }
 
@@ -1834,6 +1884,14 @@ export function createGameRepository(
         if (row.play_started_at !== null) {
           onLaunched();
         }
+      });
+    },
+    /* c8 ignore stop */
+
+    /* c8 ignore start -- fires on a Realtime change, exercised via e2e */
+    watchStatus(id, onChange) {
+      return watchRow(supabase, "games", id, row => {
+        onChange(row.status as GameStatus);
       });
     },
     /* c8 ignore stop */

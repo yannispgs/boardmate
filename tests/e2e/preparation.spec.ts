@@ -45,6 +45,9 @@ test("sets the game up, then launches it from the clock", async ({ page }) => {
     await expect(
       page.getByRole("button", { name: "Entrer les scores" }),
     ).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Terminer la partie", exact: true }),
+    ).toHaveCount(0);
 
     // The setup steps, and only them.
     await page.getByRole("button", { name: "Mise en place" }).click();

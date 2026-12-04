@@ -532,6 +532,63 @@ describe("RBAC — keys finer than CRUD", () => {
     }
   });
 
+  it("lets a player stop his game, then score it, though it is no longer played", async () => {
+    const { live, dispose } = await gamesOnBothSidesOfTheSplit("Stopped");
+    const service = serviceClient();
+    const { data: subject } = await service
+      .from("players")
+      .insert({ name: `Stopped-${Date.now().toString(36)}` })
+      .select("*")
+      .single();
+    const playerId = subject?.id as PlayerId;
+    await service
+      .from("game_players")
+      .insert({ game_id: live, player_id: playerId, seat_order: 0 });
+    await service
+      .from("games")
+      .update({ current_player_id: playerId })
+      .eq("id", live);
+
+    const player = await userWith(["games.read", "games.updateLive"]);
+    const games = createGameRepository(player.db);
+
+    try {
+      await games.stop(live as GameId, {
+        elapsedSeconds: 42,
+        pauseCount: 0,
+        pauseDurationSeconds: 0,
+        overtimeSeconds: 0,
+        turnMode: "sequential",
+        blockedById: null,
+        waitedSeconds: 0,
+        staged: false,
+      });
+
+      // `scoring` is not `ongoing`, and `games.updateDone` is not his: the
+      // party must still read as live, or the table that stopped it could
+      // never hand its points in.
+      await games.claimScoring(live as GameId);
+      await games.end(live as GameId, [playerId], [{ playerId, score: 17 }]);
+
+      const { data: game } = await service
+        .from("games")
+        .select("status")
+        .eq("id", live)
+        .single();
+      const { data: turns } = await service
+        .from("game_turns")
+        .select("duration_s")
+        .eq("game_id", live);
+
+      expect(game?.status).toBe("ended");
+      expect(turns).toEqual([{ duration_s: 42 }]);
+    } finally {
+      await player.dispose();
+      await dispose();
+      await service.from("players").delete().eq("id", playerId);
+    }
+  });
+
   it("carries the parent's status down to the rows hanging off it", async () => {
     const { live, done, dispose } = await gamesOnBothSidesOfTheSplit("Child");
     const player = await userWith(["games.read", "games.updateLive"]);

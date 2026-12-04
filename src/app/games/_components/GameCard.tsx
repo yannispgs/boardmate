@@ -72,6 +72,7 @@ function PlayOrder({
 function StatusLine({
   ended,
   preparing,
+  stopped,
   outcome,
   progress,
   currentPlayerName,
@@ -79,6 +80,8 @@ function StatusLine({
   ended: boolean;
   /** Not launched yet: nobody is up while the table sets the box up. */
   preparing: boolean;
+  /** Stopped with « Terminer la partie »: the points are still to count. */
+  stopped: boolean;
   outcome: string;
   progress: GameProgress;
   currentPlayerName: string | null;
@@ -88,6 +91,14 @@ function StatusLine({
       <span className="mt-0.5 text-xs font-medium text-amber-600 dark:text-amber-500">
         {outcome === "" ? null : `${outcome} · `}
         {progressSummary(progress)}
+      </span>
+    );
+  }
+
+  if (stopped) {
+    return (
+      <span className="mt-0.5 text-xs font-medium text-amber-600 dark:text-amber-500">
+        Scores à saisir
       </span>
     );
   }
@@ -283,6 +294,7 @@ export function GameCard({
             <StatusLine
               ended={ended}
               preparing={!ended && game.playStartedAt === null}
+              stopped={game.status === "scoring"}
               outcome={outcome}
               progress={progress}
               currentPlayerName={

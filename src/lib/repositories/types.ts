@@ -213,6 +213,24 @@ export interface GameRepository {
    * phones tapping together date it once.
    */
   launch(id: GameId): Promise<void>;
+  /**
+   * « Terminer la partie »: records the turn the party stops on and moves it
+   * to `scoring`, where the points are counted. The end time is set now, not
+   * when the sheet is handed in.
+   *
+   * @throws AlreadyEndedError when another phone stopped or ended it first.
+   */
+  stop(id: GameId, closingTurn: ClosingTurn | null): Promise<void>;
+  /**
+   * « Reprendre la partie »: takes a stopped party back to `ongoing`. The turn
+   * it stopped on comes back off the books, and its seconds are returned so
+   * the clock picks up where it stood; null when the stop recorded no turn.
+   *
+   * @throws AlreadyEndedError when the party is no longer waiting for its
+   * points — resumed or ended from another phone.
+   * @throws ScoringLockedError when another phone is filling the score sheet.
+   */
+  resume(id: GameId): Promise<number | null>;
 
   /**
    * Records the current turn — its active time, any pauses (count + total
@@ -417,7 +435,7 @@ export interface GameRepository {
   ): Promise<void>;
   subscribe(onChange: () => void): Unsubscribe;
   /**
-   * Takes the score form of an ongoing party for this phone, or keeps it, and
+   * Takes the score form of a party not yet ended for this phone, or keeps it, and
    * says who holds it afterwards — another phone that got there first, if one
    * did. `takeOver` takes it from that phone, which the database allows only
    * ten minutes after it was taken.
@@ -438,6 +456,11 @@ export interface GameRepository {
    * on this one.
    */
   watchLaunch(id: GameId, onLaunched: () => void): Unsubscribe;
+  /**
+   * Calls back with the party's status each time another phone moves it —
+   * stopped, resumed, ended — so every phone at the table follows.
+   */
+  watchStatus(id: GameId, onChange: (status: GameStatus) => void): Unsubscribe;
   /** Follows who holds the score form of a party, as other phones take it. */
   watchScoringLock(
     id: GameId,

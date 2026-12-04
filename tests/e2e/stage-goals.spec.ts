@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-
+import { openScoreSheet } from "./utils/end-of-game";
 import { takeStage } from "./utils/play-screen";
 import { stagePoints } from "./utils/stage-prompt";
 import { adminClient, seedPlayers } from "./utils/supabase";
@@ -109,7 +109,7 @@ test("scores each manche's goal and carries the total to the sheet", async ({
 
     // The sheet already knows what the manches paid — added up, and not asked
     // for a second time. Nectar is there too, because Océanie is on the table.
-    await page.getByRole("button", { name: "Compter les points" }).click();
+    await openScoreSheet(page, "Compter les points");
 
     const sheet = page.getByRole("dialog", { name: "Comptage des points" });
     const total = sheet.getByLabel(`Objectifs de manche — ${names[0]}`);

@@ -25,7 +25,9 @@ export interface TimerSchedule {
 export function useTimerSchedule(game: PopulatedGame): TimerSchedule {
   const key = scheduleStorageKey(game.id);
   const [own, setOwn] = useState<TurnSchedule | null>(null);
-  const over = game.status !== "ongoing";
+  // Stopped is not over: the points are still to count, and the party may
+  // yet be taken back.
+  const over = game.status === "ended";
 
   // Read after the first paint: storage is the browser's, and the server's
   // render has to match the first one here.

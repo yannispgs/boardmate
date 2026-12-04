@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { openScoreSheet } from "./utils/end-of-game";
 import { confirmLaunch, launchPlay } from "./utils/funnel";
 import {
   adminClient,
@@ -43,7 +44,7 @@ test("deals the next party from the end screen, same table, same seats", async (
     games.push(first);
 
     // First deal, counted and handed in — but the table is staying put.
-    await page.getByRole("button", { name: "Entrer les scores" }).click();
+    await openScoreSheet(page, "Entrer les scores");
     await page.getByLabel(`Score de ${players[0]}`).fill("100");
     await page.getByLabel(`Score de ${players[1]}`).fill("150");
     await page.getByLabel(`Score de ${players[2]}`).fill("0");
@@ -146,8 +147,12 @@ test("deals the next party from the end screen, same table, same seats", async (
 
     // Nothing to fill in and nothing carried over: the new deal starts blank,
     // ready for its own scores.
+    // Its end is on offer: stopped first if it is timed, scored straight away
+    // if not.
     await expect(
-      page.getByRole("button", { name: "Entrer les scores" }),
+      page.getByRole("button", {
+        name: /^(Terminer la partie|Entrer les scores)$/,
+      }),
     ).toBeVisible();
 
     // The evening now says where it is, which the first deal could not.

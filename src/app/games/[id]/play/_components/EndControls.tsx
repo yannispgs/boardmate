@@ -49,6 +49,8 @@ export function EndControls(
     goalCorrection?: ReactNode;
     /** The sheet's read-only goal line was tapped. */
     onGoalLineTap?: () => void;
+    /** The party is already stopped: nothing here ends it any more. */
+    stopped?: boolean;
     disabled: boolean;
   }>,
 ) {
@@ -75,6 +77,7 @@ function EndControl({
   stageScores,
   goalCorrection,
   onGoalLineTap,
+  stopped = false,
   disabled,
   submitBlocked,
   closed,
@@ -94,6 +97,7 @@ function EndControl({
   stageScores: StageScore[];
   goalCorrection?: ReactNode;
   onGoalLineTap?: () => void;
+  stopped?: boolean;
   disabled: boolean;
   /** The form's last button is greyed out: this phone is not counting. */
   submitBlocked: boolean;
@@ -210,6 +214,7 @@ function EndControl({
   return (
     <WinnerPicker
       players={players}
+      stopped={stopped}
       onPick={flow.endByHand}
       disabled={disabled}
       submitBlocked={submitBlocked}
@@ -222,6 +227,7 @@ function EndControl({
 
 function WinnerPicker({
   players,
+  stopped,
   onPick,
   disabled,
   submitBlocked,
@@ -230,6 +236,7 @@ function WinnerPicker({
   onOpenChange,
 }: Readonly<{
   players: { id: PlayerId; name: string }[];
+  stopped: boolean;
   onPick: (ids: PlayerId[]) => void;
   disabled: boolean;
   submitBlocked: boolean;
@@ -245,7 +252,13 @@ function WinnerPicker({
 
   if (!open) {
     return (
-      <EndGameButton onClick={() => onOpenChange(true)} disabled={closed} />
+      <EndGameButton
+        // Once stopped, the party is already over: this only names its
+        // winner.
+        label={stopped ? "Désigner le gagnant" : undefined}
+        onClick={() => onOpenChange(true)}
+        disabled={closed}
+      />
     );
   }
 

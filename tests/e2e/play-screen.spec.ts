@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 
+import { stopGame } from "./utils/end-of-game";
 import { funnelToPlay } from "./utils/funnel";
 import {
   clockSeconds,
@@ -132,7 +133,10 @@ async function endWithOwnTimer(
 
   await setTimer(page, { "Durée du 1ᵉʳ tour": "60", Plafond: "600" });
 
-  // The party ends (how is not the point here); the end screen asks.
+  // Stopped first, as a timed party is: waiting for its points is not over,
+  // and the timer is kept through it.
+  await stopGame(page);
+  // Then it ends (how is not the point here); the end screen asks.
   await adminClient()
     .from("games")
     .update({ status: "ended", ended_at: new Date().toISOString() })

@@ -1,3 +1,4 @@
+import { createClient } from "@supabase/supabase-js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type {
@@ -15,6 +16,7 @@ import {
   TurnMovedError,
 } from "@/lib/repositories/errors";
 import type { ScoringLock } from "@/lib/repositories/types";
+import type { Database } from "@/lib/supabase/database.types";
 import { createGameRepository } from "@/lib/supabase/repositories/games";
 import {
   authedClient,
@@ -23,6 +25,7 @@ import {
   serviceClient,
   type TestUser,
 } from "./client";
+import { localSupabaseEnv } from "./env";
 
 const CATAN_ID = "78047bc0-5293-4787-be48-ba7339d48c2d" as BoardgameId;
 
@@ -1859,6 +1862,65 @@ describe("games adapter — listing & ending", () => {
     });
   });
 
+  it("stops a party before its points, hands it back, then ends it from there", async () => {
+    const game = await repo().create({
+      boardgameId: CATAN_ID,
+      configId: null,
+      playerIds,
+    });
+    gameIds.push(game.id);
+    const closing = {
+      elapsedSeconds: 42,
+      pauseCount: 0,
+      pauseDurationSeconds: 0,
+      overtimeSeconds: 0,
+      turnMode: "sequential" as const,
+      blockedById: null,
+      waitedSeconds: 0,
+      staged: false,
+    };
+
+    await repo().advanceTurn(game.id, 10, 0, 0, 0);
+    await repo().stop(game.id, closing);
+
+    let populated = await repo().getPopulated(game.id);
+    expect(populated?.status).toBe("scoring");
+    expect(populated?.endedAt).not.toBeNull();
+    expect(populated?.turns.find(t => t.turnNo === 2)?.durationS).toBe(42);
+    // Still on the table: listed with the parties being played.
+    expect((await repo().list()).some(g => g.id === game.id)).toBe(true);
+    // A second phone pressing too finds it stopped.
+    await expect(repo().stop(game.id, closing)).rejects.toBeInstanceOf(
+      AlreadyEndedError,
+    );
+    // A phone that missed the stop still shows « Tour suivant »: its turn is
+    // refused, and nothing moves.
+    await expect(
+      repo().advanceTurn(game.id, 5, 0, 0, 0, { fromTurn: 2 }),
+    ).rejects.toBeInstanceOf(TurnMovedError);
+    expect((await repo().getPopulated(game.id))?.turns).toHaveLength(2);
+
+    // Taken back: the turn it stopped on comes off the books, with its time.
+    expect(await repo().resume(game.id)).toBe(42);
+    populated = await repo().getPopulated(game.id);
+    expect(populated?.status).toBe("ongoing");
+    expect(populated?.endedAt).toBeNull();
+    expect(populated?.turns).toHaveLength(1);
+    await expect(repo().resume(game.id)).rejects.toBeInstanceOf(
+      AlreadyEndedError,
+    );
+
+    await repo().stop(game.id, { ...closing, elapsedSeconds: 50 });
+    const stoppedAt = (await repo().getPopulated(game.id))?.endedAt;
+    // The closing turn handed again at the end is not written twice.
+    await repo().end(game.id, [playerIds[0]], undefined, null, closing);
+
+    populated = await repo().getPopulated(game.id);
+    expect(populated?.status).toBe("ended");
+    expect(populated?.endedAt).toBe(stoppedAt);
+    expect(populated?.turns.map(t => t.durationS)).toEqual([10, 50]);
+  });
+
   it("adds no last turn to a party somebody else already closed", async () => {
     const game = await repo().create({
       boardgameId: CATAN_ID,
@@ -1970,6 +2032,126 @@ describe("games adapter — the score form, held by one phone", () => {
 
     return game;
   }
+
+  it("hands a stopped party back only once nobody else is scoring it", async () => {
+    const game = await freshGame();
+    const scorer = phone();
+    const other = phone();
+
+    await scorer.stop(game.id, null);
+    await scorer.claimScoring(game.id);
+
+    await expect(other.resume(game.id)).rejects.toBeInstanceOf(
+      ScoringLockedError,
+    );
+    expect((await repo().getPopulated(game.id))?.status).toBe("scoring");
+
+    // The one filling the sheet may change its mind.
+    await scorer.resume(game.id);
+    expect((await repo().getPopulated(game.id))?.status).toBe("ongoing");
+  });
+
+  it("leaves a party stopped between a turn's row and its step where it stopped", async () => {
+    const game = await freshGame();
+    const admin = serviceClient();
+    const { url, anonKey } = localSupabaseEnv();
+    // The stop lands on another phone just as this one, its turn written,
+    // moves the party on.
+    const racing = createClient<Database>(url, anonKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: {
+        headers: { Authorization: `Bearer ${user.accessToken}` },
+        fetch: async (input, init) => {
+          if (init?.method === "PATCH" && String(input).includes("/games?")) {
+            await admin
+              .from("games")
+              .update({ status: "scoring" })
+              .eq("id", game.id);
+          }
+
+          return fetch(input, init);
+        },
+      },
+    });
+
+    await expect(
+      createGameRepository(racing).advanceTurn(game.id, 30, 0, 0, 0),
+    ).rejects.toBeInstanceOf(TurnMovedError);
+
+    const stopped = await repo().getPopulated(game.id);
+
+    expect(stopped?.turn).toBe(1);
+    expect(stopped?.turns.map(t => t.turnNo)).toEqual([1]);
+  });
+
+  it("lets a player who passed as the party stopped back in when it resumes", async () => {
+    const game = await freshGame();
+    const admin = serviceClient();
+
+    await admin.from("game_turns").insert({
+      game_id: game.id,
+      player_id: playerIds[0],
+      round: 1,
+      turn_no: 1,
+      duration_s: 30,
+    });
+    await admin
+      .from("game_stage_passes")
+      .insert({ game_id: game.id, player_id: playerIds[0], stage: 1 });
+    await repo().stop(game.id, null);
+
+    expect(await repo().resume(game.id)).toBe(30);
+
+    const { count } = await admin
+      .from("game_stage_passes")
+      .select("id", { count: "exact", head: true })
+      .eq("game_id", game.id);
+
+    expect(count).toBe(0);
+  });
+
+  it("records the turn a party stops on once, though « Tour suivant » got there first", async () => {
+    const game = await freshGame();
+    const admin = serviceClient();
+
+    // The turn row of a « Tour suivant » that lands just before the stop,
+    // its step to the next turn not taken yet.
+    await admin.from("game_turns").insert({
+      game_id: game.id,
+      player_id: playerIds[0],
+      round: 1,
+      turn_no: 1,
+      duration_s: 30,
+    });
+    await repo().stop(game.id, {
+      elapsedSeconds: 31,
+      pauseCount: 0,
+      pauseDurationSeconds: 0,
+      overtimeSeconds: 0,
+      turnMode: "sequential",
+      blockedById: null,
+      waitedSeconds: 0,
+      staged: false,
+    });
+
+    const stopped = await repo().getPopulated(game.id);
+
+    expect(stopped?.turns.map(t => t.durationS)).toEqual([30]);
+    expect(stopped?.turn).toBe(1);
+    // Kept out of the books until scored.
+    expect((await repo().listStats()).some(r => r.gameId === game.id)).toBe(
+      false,
+    );
+
+    await repo().end(game.id, [playerIds[0]]);
+
+    await expect(repo().stop(game.id, null)).rejects.toBeInstanceOf(
+      AlreadyEndedError,
+    );
+    await expect(repo().resume(game.id)).rejects.toBeInstanceOf(
+      AlreadyEndedError,
+    );
+  });
 
   it("gives the form to the first phone and tells the second who has it", async () => {
     const game = await freshGame();

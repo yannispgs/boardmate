@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { type Browser, expect, type Page, test } from "@playwright/test";
-
+import { openScoreSheet } from "./utils/end-of-game";
 import { confirmLaunch, funnelToRecap } from "./utils/funnel";
 import { adminClient, seedPlayers } from "./utils/supabase";
 
@@ -73,7 +73,7 @@ test("holds the score form for the phone counting the points", async ({
     await expect(otherOpen).toBeEnabled();
 
     // This phone opens the form: the other one hears of it straight away.
-    await page.getByRole("button", { name: "Entrer les scores" }).click();
+    await openScoreSheet(page, "Entrer les scores");
 
     await expect(otherOpen).toBeDisabled();
     await expect(other.getByText(OTHER_COUNTING)).toBeVisible();
@@ -90,7 +90,7 @@ test("holds the score form for the phone counting the points", async ({
 
     // Opened again here, and taken meanwhile by a phone that got there first:
     // the sheet can still be filled in, not handed in.
-    await page.getByRole("button", { name: "Entrer les scores" }).click();
+    await openScoreSheet(page, "Entrer les scores");
     await page.getByLabel(`Score de ${players[0]}`).fill("100");
     await page.getByLabel(`Score de ${players[1]}`).fill("150");
     await page.getByLabel(`Score de ${players[2]}`).fill("0");
@@ -144,7 +144,7 @@ test("asks before a link or the back button takes the phone counting the points 
   browser,
 }) => {
   await atTable(page, browser, async ({ players, gameId, other }) => {
-    await page.getByRole("button", { name: "Entrer les scores" }).click();
+    await openScoreSheet(page, "Entrer les scores");
     await page.getByLabel(`Score de ${players[0]}`).fill("100");
 
     // The play screen's one way out, a tap away from the form.
