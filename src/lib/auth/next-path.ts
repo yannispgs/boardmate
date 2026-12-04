@@ -16,9 +16,21 @@ export function safeNextPath(next: string | null, origin: string): string {
     return "/";
   }
 
-  const url = new URL(next, origin);
+  let url: URL;
 
-  return url.origin === origin
-    ? `${url.pathname}${url.search}${url.hash}`
-    : "/";
+  try {
+    url = new URL(next, origin);
+  } catch {
+    // An unreadable host (`//[`) is no page of ours either — and throwing here
+    // would cost the user the session the link was about to open.
+    return "/";
+  }
+
+  // `/.//evil.example` normalises to a path starting `//`, which a browser
+  // reads as another host the day this is used as a relative destination.
+  if (url.origin !== origin || url.pathname.startsWith("//")) {
+    return "/";
+  }
+
+  return `${url.pathname}${url.search}${url.hash}`;
 }

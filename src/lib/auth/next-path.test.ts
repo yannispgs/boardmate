@@ -27,5 +27,11 @@ describe("safeNextPath", () => {
     expect(safeNextPath("//evil.example/x", origin)).toBe("/");
     expect(safeNextPath("/\\evil.example", origin)).toBe("/");
     expect(safeNextPath("javascript:alert(1)", origin)).toBe("/");
+    expect(safeNextPath("/.//evil.example", origin)).toBe("/");
+  });
+
+  it("falls back to the home page on an unreadable host instead of throwing", () => {
+    expect(safeNextPath("//[", origin)).toBe("/");
+    expect(safeNextPath("//evil:99999", origin)).toBe("/");
   });
 });
