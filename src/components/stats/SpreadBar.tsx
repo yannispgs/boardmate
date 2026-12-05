@@ -16,21 +16,23 @@ import type { Spread, SpreadAnchor } from "@/lib/game/recap-spread";
 const WIDTH = 320; // viewBox width (scales to the container via w-full)
 const HEIGHT = 20; // tall enough for the cursor to stand out of the dots
 const BAND = 14; // height of the shaded zone, centred on the track
-const PAD = 5; // room for the cursor at either end, so it is never clipped
+const PAD = 6; // room for the cursor and its outline at either end, unclipped
 const MARK = 3.5; // radius of a past party — 4.2 px on the glass
-const CURSOR = 6; // width of tonight's cursor — wider than the amber dots
+const CURSOR = 8; // tonight's cursor: with its outline, wider than an amber dot
+const OUTLINE = 2; // drawn under the fill, so 1 unit of it shows on each side
 
 /**
  * Everything past the reference figure, as ground rather than as a mark.
  *
- * The line already speaks two languages in 8 px of height — round grey dot for
- * a past party, indigo bar for this one — and a third mark on it would be read
+ * The line already speaks two languages in 12 px of height — round dot for a
+ * past party, indigo bar for this one — and a third mark on it would be read
  * as one of those. A band cannot be: it is not an object.
  *
  * It is also the only form that survives the drawing scale. Tinting the track
  * on either side of the reference was the first idea and it fails on
  * arithmetic: the track is 2 units thick, which is 1.2 px on the glass, and a
- * shade of grey 1.2 px tall is not there. The band takes the full height.
+ * shade of grey 1.2 px tall is not there. The band takes the height the dots
+ * live in (BAND), centred; only the cursor stands out of it, above and below.
  *
  * Running to the right end is what makes it « above »: true while the scale
  * ascends, which the one measure that anchors — a share of the table's time —
@@ -235,16 +237,19 @@ export function SpreadBar({
       {/* The party just played, and the only mark the reader actually looks
           for — so it is the widest thing on the line and the brightest, which
           it was neither of: 3 units of an indigo pitched for a white page came
-          out as the faintest stroke of the whole bar on this one. Wider again
-          since a player's own dots turned amber and one size up: at 4 units it
-          drowned among them. */}
+          out as the faintest stroke of the whole bar on this one. Once a
+          player's own dots turned amber and one size up, 4 units drowned among
+          them: it now stands taller than the band the dots live in, and its
+          dark outline is painted under the fill (`paintOrder`) so it rings the
+          indigo instead of eating into it. */}
       <rect
         x={x(bar.cursor) - CURSOR / 2}
-        y={0.75}
+        y={OUTLINE / 2}
         width={CURSOR}
-        height={HEIGHT - 1.5}
+        height={HEIGHT - OUTLINE}
         rx={CURSOR / 2}
-        strokeWidth={1.5}
+        strokeWidth={OUTLINE}
+        paintOrder="stroke"
         className="fill-indigo-500 stroke-white dark:fill-indigo-400 dark:stroke-zinc-950"
       />
     </svg>
