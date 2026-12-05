@@ -14,21 +14,25 @@ import type { Spread, SpreadAnchor } from "@/lib/game/recap-spread";
  * drawn, and it was too small to find on the track.
  */
 const WIDTH = 320; // viewBox width (scales to the container via w-full)
-const HEIGHT = 14;
-const PAD = 5; // room for the cursor at either end, so it is never clipped
+const HEIGHT = 20; // tall enough for the cursor to stand out of the dots
+const BAND = 14; // height of the shaded zone, centred on the track
+const PAD = 6; // room for the cursor and its outline at either end, unclipped
 const MARK = 3.5; // radius of a past party — 4.2 px on the glass
+const CURSOR = 8; // tonight's cursor: with its outline, wider than an amber dot
+const OUTLINE = 2; // drawn under the fill, so 1 unit of it shows on each side
 
 /**
  * Everything past the reference figure, as ground rather than as a mark.
  *
- * The line already speaks two languages in 8 px of height — round grey dot for
- * a past party, indigo bar for this one — and a third mark on it would be read
+ * The line already speaks two languages in 12 px of height — round dot for a
+ * past party, cyan bar for this one — and a third mark on it would be read
  * as one of those. A band cannot be: it is not an object.
  *
  * It is also the only form that survives the drawing scale. Tinting the track
  * on either side of the reference was the first idea and it fails on
  * arithmetic: the track is 2 units thick, which is 1.2 px on the glass, and a
- * shade of grey 1.2 px tall is not there. The band takes the full height.
+ * shade of grey 1.2 px tall is not there. The band takes the height the dots
+ * live in (BAND), centred; only the cursor stands out of it, above and below.
  *
  * Running to the right end is what makes it « above »: true while the scale
  * ascends, which the one measure that anchors — a share of the table's time —
@@ -56,9 +60,9 @@ function Band({
     <>
       <rect
         x={left}
-        y={0}
+        y={(HEIGHT - BAND) / 2}
         width={width}
-        height={HEIGHT}
+        height={BAND}
         className="fill-black/[0.07] dark:fill-white/[0.09]"
       />
 
@@ -90,9 +94,9 @@ function Band({
             <mask id={mask} maskUnits="userSpaceOnUse">
               <rect
                 x={0}
-                y={0}
+                y={(HEIGHT - BAND) / 2}
                 width={WIDTH}
-                height={HEIGHT}
+                height={BAND}
                 fill={`url(#${ramp})`}
               />
             </mask>
@@ -100,9 +104,9 @@ function Band({
 
           <rect
             x={left}
-            y={0}
+            y={(HEIGHT - BAND) / 2}
             width={width}
-            height={HEIGHT}
+            height={BAND}
             mask={`url(#${mask})`}
             className="fill-red-500/25 dark:fill-red-400/30"
           />
@@ -233,14 +237,22 @@ export function SpreadBar({
       {/* The party just played, and the only mark the reader actually looks
           for — so it is the widest thing on the line and the brightest, which
           it was neither of: 3 units of an indigo pitched for a white page came
-          out as the faintest stroke of the whole bar on this one. */}
+          out as the faintest stroke of the whole bar on this one. Once a
+          player's own dots turned amber and one size up, 4 units drowned among
+          them: it now stands taller than the band the dots live in, and its
+          dark outline is painted under the fill (`paintOrder`) so it rings the
+          colour instead of eating into it. Cyan rather than the indigo it was:
+          the brightest hue left free once yellow marks his own parties and red
+          says « la pire » and « too long » on the same card. */}
       <rect
-        x={x(bar.cursor) - 2}
-        y={0}
-        width={4}
-        height={HEIGHT}
-        rx={2}
-        className="fill-indigo-500 dark:fill-indigo-400"
+        x={x(bar.cursor) - CURSOR / 2}
+        y={OUTLINE / 2}
+        width={CURSOR}
+        height={HEIGHT - OUTLINE}
+        rx={CURSOR / 2}
+        strokeWidth={OUTLINE}
+        paintOrder="stroke"
+        className="fill-cyan-500 stroke-white dark:fill-cyan-300 dark:stroke-zinc-950"
       />
     </svg>
   );
