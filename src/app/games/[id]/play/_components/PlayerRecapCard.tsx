@@ -124,7 +124,8 @@ function barLabel(measure: RecapMeasure): string {
 
 /**
  * One measure, on two lines: the figure and where it falls above, the spread of
- * his own parties below with this party's cursor on it.
+ * the past parties below — his own, or everybody's with his picked out — with
+ * this party's cursor on it.
  *
  * The two lines are the compromise the width forces. Squeezed onto one, the bar
  * keeps about 150 px on a phone, and four parties within a few points of each
