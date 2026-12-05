@@ -25,7 +25,7 @@ const OUTLINE = 2; // drawn under the fill, so 1 unit of it shows on each side
  * Everything past the reference figure, as ground rather than as a mark.
  *
  * The line already speaks two languages in 12 px of height — round dot for a
- * past party, indigo bar for this one — and a third mark on it would be read
+ * past party, cyan bar for this one — and a third mark on it would be read
  * as one of those. A band cannot be: it is not an object.
  *
  * It is also the only form that survives the drawing scale. Tinting the track
@@ -241,7 +241,9 @@ export function SpreadBar({
           player's own dots turned amber and one size up, 4 units drowned among
           them: it now stands taller than the band the dots live in, and its
           dark outline is painted under the fill (`paintOrder`) so it rings the
-          indigo instead of eating into it. */}
+          colour instead of eating into it. Cyan rather than the indigo it was:
+          the brightest hue left free once yellow marks his own parties and red
+          says « la pire » and « too long » on the same card. */}
       <rect
         x={x(bar.cursor) - CURSOR / 2}
         y={OUTLINE / 2}
@@ -250,7 +252,7 @@ export function SpreadBar({
         rx={CURSOR / 2}
         strokeWidth={OUTLINE}
         paintOrder="stroke"
-        className="fill-indigo-500 stroke-white dark:fill-indigo-400 dark:stroke-zinc-950"
+        className="fill-cyan-500 stroke-white dark:fill-cyan-300 dark:stroke-zinc-950"
       />
     </svg>
   );
