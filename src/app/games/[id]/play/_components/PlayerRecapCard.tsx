@@ -161,10 +161,13 @@ function Measure({ measure }: Readonly<{ measure: RecapMeasure }>) {
 
           <SpreadBar
             bar={bar}
+            mine={measure.pastMine}
             label={`${measureLabel(measure.key)} — ${measureValue(
               measure.key,
               measure.value,
-            )} parmi ses ${measure.past.length + 1} parties`}
+            )} parmi ${
+              measure.pastMine.every(Boolean) ? "ses" : "les"
+            } ${measure.past.length + 1} parties`}
           />
 
           <span className="w-10 shrink-0 text-[10px] tabular-nums text-zinc-400 dark:text-zinc-500">

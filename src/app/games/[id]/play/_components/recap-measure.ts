@@ -92,13 +92,17 @@ export interface MeasureStanding {
   tone: Tone;
 }
 
-/** The same sentence, said the way {@link standing} classified it. */
-function say(where: Standing): string {
+/**
+ * The same sentence, said the way {@link standing} classified it — « sa » when
+ * every dot on the bar is his own party, « la » when the others' are there too:
+ * the best among everybody's is not his.
+ */
+function say(where: Standing, own: boolean): string {
   switch (where.kind) {
     case "best":
-      return "sa meilleure";
+      return own ? "sa meilleure" : "la meilleure";
     case "worst":
-      return "sa pire";
+      return own ? "sa pire" : "la pire";
     case "rank":
       return `${ordinal(where.rank)} sur ${where.total}`;
     default:
@@ -114,7 +118,8 @@ function say(where: Standing): string {
  *
  * Neither « meilleure » nor a percentage is ever called a record: the marks a
  * party really takes are crowned once, by the banners at the top of this screen.
- * These read against one player's own history, and nobody else's.
+ * These read against the parties on the bar: one player's own, or everybody's
+ * when the section is switched to « Tous les joueurs ».
  */
 export function measureStanding(measure: RecapMeasure): MeasureStanding | null {
   if (measure.rank === null || measure.direction === null) {
@@ -134,5 +139,8 @@ export function measureStanding(measure: RecapMeasure): MeasureStanding | null {
     measure.direction,
   );
 
-  return { text: say(where), tone: standingTone(where) };
+  return {
+    text: say(where, measure.pastMine.every(Boolean)),
+    tone: standingTone(where),
+  };
 }

@@ -21,6 +21,13 @@ import { timeShareIndex } from "./turn-time";
 /** Which past parties a recap is read against. */
 export type RecapScope = "all" | "sameTable";
 
+/**
+ * Whose past parties a recap is read against: the player's own, or every
+ * player's — which is what tells a player where he stands among the others,
+ * not only against himself.
+ */
+export type RecapWhose = "self" | "everyone";
+
 /** The measures a party can place a player on. */
 export type MeasureKey =
   | "score"
@@ -52,6 +59,11 @@ export interface RecapMeasure {
   value: number;
   /** The same figure on the parties before tonight, in no particular order. */
   past: number[];
+  /**
+   * Per entry of `past`, whether it is the player's own — all of them when the
+   * recap reads his parties only, a share of them when it reads everybody's.
+   */
+  pastMine: boolean[];
   /**
    * Which end of the scale is the good one, or `null` when neither is. A share
    * of the table's time is a fact about an evening, not a performance: calling
@@ -241,23 +253,33 @@ const ANCHORS: Partial<Record<MeasureKey, MeasureAnchor>> = {
   timeShare: { value: 100, ceiling: MONOPOLY_INDEX },
 };
 
+/** One figure of a past party, and whether it is the player's own. */
+interface PastFigure {
+  value: number | null;
+  mine: boolean;
+}
+
 /** Builds one measure, or null when tonight produced no figure for it. */
 function measureOf(
   key: MeasureKey,
   value: number | null,
-  past: readonly (number | null)[],
+  past: readonly PastFigure[],
   direction: ScoreDirection | null,
 ): RecapMeasure | null {
   if (value === null) {
     return null;
   }
 
-  const kept = past.filter((p): p is number => p !== null);
+  const known = past.filter((p): p is PastFigure & { value: number } => {
+    return p.value !== null;
+  });
+  const kept = known.map(p => p.value);
 
   return {
     key,
     value,
     past: kept,
+    pastMine: known.map(p => p.mine),
     direction,
     rank: direction === null ? null : rankAmong(value, kept, direction),
     anchor: ANCHORS[key] ?? null,
@@ -326,7 +348,21 @@ function measuresOf(
   before: readonly RecapParty[],
   playerId: PlayerId,
   setup: RecapSetup,
+  whose: RecapWhose,
 ): RecapMeasure[] {
+  // A party he wasn't at gives him no figure, so under « self » it drops out on
+  // its own; under « everyone » each seat of it is a figure of its own.
+  const pastOf = (
+    parties: readonly RecapParty[],
+    read: (party: RecapParty, id: PlayerId) => number | null,
+  ): PastFigure[] => {
+    return parties.flatMap(party => {
+      const ids =
+        whose === "self" ? [playerId] : party.players.map(p => p.playerId);
+
+      return ids.map(id => ({ value: read(party, id), mine: id === playerId }));
+    });
+  };
   const measures: RecapMeasure[] = [];
   const direction =
     setup.scoring === null ? null : winnerDirection(setup.scoring.winCondition);
@@ -341,7 +377,7 @@ function measuresOf(
       measureOf(
         "score",
         scoreOf(tonight, playerId),
-        before.map(p => scoreOf(p, playerId)),
+        pastOf(before, scoreOf),
         direction,
       ),
     );
@@ -349,7 +385,7 @@ function measuresOf(
       measureOf(
         "placement",
         placement(tonight, playerId, direction),
-        before.map(p => placement(p, playerId, direction)),
+        pastOf(before, (p, id) => placement(p, id, direction)),
         "lowest",
       ),
     );
@@ -360,7 +396,7 @@ function measuresOf(
       measureOf(
         "timeShare",
         timeShare(tonight, playerId),
-        before.map(p => timeShare(p, playerId)),
+        pastOf(before, timeShare),
         null,
       ),
     );
@@ -368,7 +404,7 @@ function measuresOf(
       measureOf(
         "avgTurn",
         avgTurn(tonight, playerId),
-        before.map(p => avgTurn(p, playerId)),
+        pastOf(before, avgTurn),
         null,
       ),
     );
@@ -381,7 +417,7 @@ function measuresOf(
       measureOf(
         "speed",
         speedOf(tonight, playerId),
-        races.map(p => speedOf(p, playerId)),
+        pastOf(races, speedOf),
         "lowest",
       ),
     );
@@ -409,6 +445,7 @@ export function playerRecaps({
   names,
   setup,
   scope,
+  whose = "self",
 }: Readonly<{
   tonight: RecapParty;
   history: readonly RecapParty[];
@@ -416,6 +453,7 @@ export function playerRecaps({
   names: ReadonlyMap<PlayerId, string>;
   setup: RecapSetup;
   scope: RecapScope;
+  whose?: RecapWhose;
 }>): PlayerRecap[] {
   const parties = historyFor(tonight, history, scope);
   const direction =
@@ -429,7 +467,7 @@ export function playerRecaps({
       name: names.get(player.playerId) ?? "",
       place: places?.get(player.playerId) ?? null,
       parties: partiesOf(parties, player.playerId),
-      measures: measuresOf(tonight, parties, player.playerId, setup),
+      measures: measuresOf(tonight, parties, player.playerId, setup, whose),
     };
   });
 
