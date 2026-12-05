@@ -113,23 +113,6 @@ function Band({
 }
 
 /**
- * One measure's spread on a single line: a track running from the measure's
- * poor end to its good one, a grey dot for each party already played, and a
- * cursor on the one just played.
- *
- * Which figure sits at which end is {@link Spread}'s business, not this
- * component's — it draws left to right and asks nothing about what it means.
- *
- * It replaces a dot plot in a modal. The plot said more — how many parties
- * shared a figure, since the dots stacked — but it said it a tap away and one
- * player at a time. At the end of a six-handed game the question is « où je me
- * situe », and that answer belongs on the line, not behind a press.
- *
- * Parties that land close together overlap here rather than stacking. That is
- * the price of the line: the bar is read for where the cursor sits among the
- * others, not for the shape of the crowd.
- */
-/**
  * A set of past parties as dots — one path rather than one circle each. Two
  * parties on the same figure land on the same spot, so as elements they would
  * have nothing to be told apart by; as a single path they are just ink. A
@@ -159,6 +142,24 @@ function Marks({
   );
 }
 
+/**
+ * One measure's spread on a single line: a track running from the measure's
+ * poor end to its good one, a dot for each past figure — grey, or amber for
+ * the player's own when the bar holds everybody's — and a cursor on the one
+ * just played.
+ *
+ * Which figure sits at which end is {@link Spread}'s business, not this
+ * component's — it draws left to right and asks nothing about what it means.
+ *
+ * It replaces a dot plot in a modal. The plot said more — how many parties
+ * shared a figure, since the dots stacked — but it said it a tap away and one
+ * player at a time. At the end of a six-handed game the question is « où je me
+ * situe », and that answer belongs on the line, not behind a press.
+ *
+ * Parties that land close together overlap here rather than stacking. That is
+ * the price of the line: the bar is read for where the cursor sits among the
+ * others, not for the shape of the crowd.
+ */
 export function SpreadBar({
   bar,
   label,
@@ -166,16 +167,16 @@ export function SpreadBar({
 }: Readonly<{
   bar: Spread;
   /**
-   * Per mark, whether it is the player's own party. Absent, or all true, when
-   * the bar reads his parties only.
+   * Per mark, whether it is the player's own party — given only when the bar
+   * holds everybody's. Absent, every dot is his and all are drawn grey.
    */
   mine?: readonly boolean[];
   /** What the bar is, for the reader who cannot see it. */
   label: string;
 }>) {
   const mid = HEIGHT / 2;
-  // No split to draw when every dot is his — the bar as it always was.
-  const own = mine === undefined || mine.every(Boolean);
+  // Read on his parties only: no split to draw, the bar as it always was.
+  const own = mine === undefined;
   const inner = WIDTH - PAD * 2;
   const x = (t: number) => {
     return PAD + t * inner;

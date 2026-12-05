@@ -231,8 +231,11 @@ test("places each player among every player's past parties", async ({
       .getByRole("switch", { name: "Tous les joueurs", exact: true })
       .click();
 
-    // Both past parties, every seat of each: six figures, plus tonight's.
-    await expect(score).toHaveAccessibleName(/parmi les 7 parties/);
+    // Both past parties, every seat of each: six results, plus tonight's —
+    // counted as results, since three parties is all there were.
+    await expect(score).toHaveAccessibleName(
+      /parmi 7 résultats de tous les joueurs/,
+    );
     await expect(page.getByText(/les points jaunes ses parties/)).toBeVisible();
 
     // His dots and the others' are two marks told apart by their colour —

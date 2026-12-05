@@ -606,6 +606,69 @@ describe("playerRecaps, on a race", () => {
     expect(speed?.rank).toBe(2);
   });
 
+  it("counts a race won together once when it reads everybody's", () => {
+    const tonight = lap("t", [[ann, 10, true]], 12, 10);
+    const recaps = playerRecaps({
+      tonight,
+      history: [
+        tonight,
+        lap(
+          "p1",
+          [
+            [bob, 10, true],
+            [cat, 10, true],
+          ],
+          6,
+          10,
+        ),
+        lap(
+          "p2",
+          [
+            [ann, 10, true],
+            [bob, 4],
+          ],
+          9,
+          10,
+        ),
+      ],
+      names,
+      setup: raced,
+      scope: "all",
+      whose: "everyone",
+    });
+    const speed = measures(recaps, ann).get("speed");
+
+    expect(speed?.past.toSorted((a, b) => a - b)).toEqual([6, 9]);
+    expect(speed?.pastMine.filter(Boolean)).toHaveLength(1);
+  });
+
+  it("reads everybody's races even on a bar only his victories fill", () => {
+    const tonight = lap("t", [[ann, 10, true]], 12, 10);
+    const recaps = playerRecaps({
+      tonight,
+      history: [
+        tonight,
+        lap(
+          "p1",
+          [
+            [ann, 10, true],
+            [bob, 4],
+          ],
+          9,
+          10,
+        ),
+      ],
+      names,
+      setup: raced,
+      scope: "all",
+      whose: "everyone",
+    });
+    const speed = measures(recaps, ann).get("speed");
+
+    expect(speed?.pastMine).toEqual([true]);
+    expect(speed?.whose).toBe("everyone");
+  });
+
   it("keeps the races to another finish line off the scale", () => {
     const tonight = lap("t", [[ann, 10, true]], 12, 10);
     const recaps = playerRecaps({

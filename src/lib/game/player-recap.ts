@@ -11,11 +11,14 @@ import { timeShareIndex } from "./turn-time";
  * same game** — the second half of the end-of-game screen, next to the party's
  * own figures.
  *
- * The unit is deliberately one player against himself, not against the table:
+ * The unit is by default one player against himself, not against the table:
  * the table is already ranked by the score sheet, and « 82 points » says
  * nothing until you know he usually makes 60. Every measure here is therefore
- * a value placed among the values that player has produced before, and nothing
- * in this file ever compares two players.
+ * a value placed among the values that player has produced before.
+ *
+ * The one exception is asked for: read « everyone », a measure is placed among
+ * every player's past figures on the game — still never tonight's table — and
+ * each of those figures says whether it is his own (`pastMine`).
  */
 
 /** Which past parties a recap is read against. */
@@ -64,6 +67,8 @@ export interface RecapMeasure {
    * recap reads his parties only, a share of them when it reads everybody's.
    */
   pastMine: boolean[];
+  /** Whose parties `past` was drawn from — what the words around it say. */
+  whose: RecapWhose;
   /**
    * Which end of the scale is the good one, or `null` when neither is. A share
    * of the table's time is a fact about an evening, not a performance: calling
@@ -265,6 +270,7 @@ function measureOf(
   value: number | null,
   past: readonly PastFigure[],
   direction: ScoreDirection | null,
+  whose: RecapWhose,
 ): RecapMeasure | null {
   if (value === null) {
     return null;
@@ -280,6 +286,7 @@ function measureOf(
     value,
     past: kept,
     pastMine: known.map(p => p.mine),
+    whose,
     direction,
     rank: direction === null ? null : rankAmong(value, kept, direction),
     anchor: ANCHORS[key] ?? null,
@@ -363,6 +370,21 @@ function measuresOf(
       return ids.map(id => ({ value: read(party, id), mine: id === playerId }));
     });
   };
+  // A race is one figure however many crossed the line together: a shared
+  // victory is still one race, and one lap count — not one per winner.
+  const racesOf = (parties: readonly RecapParty[]): PastFigure[] => {
+    if (whose === "self") {
+      return pastOf(parties, speedOf);
+    }
+
+    return parties.flatMap(party => {
+      if (!party.players.some(p => p.isWinner)) {
+        return [];
+      }
+
+      return [{ value: party.rounds, mine: won(party, playerId) }];
+    });
+  };
   const measures: RecapMeasure[] = [];
   const direction =
     setup.scoring === null ? null : winnerDirection(setup.scoring.winCondition);
@@ -379,6 +401,7 @@ function measuresOf(
         scoreOf(tonight, playerId),
         pastOf(before, scoreOf),
         direction,
+        whose,
       ),
     );
     add(
@@ -387,6 +410,7 @@ function measuresOf(
         placement(tonight, playerId, direction),
         pastOf(before, (p, id) => placement(p, id, direction)),
         "lowest",
+        whose,
       ),
     );
   }
@@ -398,6 +422,7 @@ function measuresOf(
         timeShare(tonight, playerId),
         pastOf(before, timeShare),
         null,
+        whose,
       ),
     );
     add(
@@ -406,6 +431,7 @@ function measuresOf(
         avgTurn(tonight, playerId),
         pastOf(before, avgTurn),
         null,
+        whose,
       ),
     );
   }
@@ -417,8 +443,9 @@ function measuresOf(
       measureOf(
         "speed",
         speedOf(tonight, playerId),
-        pastOf(races, speedOf),
+        racesOf(races),
         "lowest",
+        whose,
       ),
     );
   }

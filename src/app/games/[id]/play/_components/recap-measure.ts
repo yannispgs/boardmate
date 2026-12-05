@@ -1,6 +1,10 @@
 import { timeIndexColor } from "@/lib/game/colors";
 import { formatDuration } from "@/lib/game/format-time";
-import type { MeasureKey, RecapMeasure } from "@/lib/game/player-recap";
+import type {
+  MeasureKey,
+  RecapMeasure,
+  RecapWhose,
+} from "@/lib/game/player-recap";
 import type { Standing, Tone } from "@/lib/game/recap-spread";
 import { standing, standingTone } from "@/lib/game/recap-spread";
 
@@ -65,13 +69,18 @@ export function measureValueColor(
  * is the same figure under the same name, and two explanations of one index is
  * how they start drifting apart.
  */
-export function measureHint(key: MeasureKey): string | null {
+export function measureHint(
+  key: MeasureKey,
+  whose: RecapWhose = "self",
+): string | null {
   if (key === "placement") {
     return "0 = premier, 100 = dernier. La barre garde le bon côté à droite, comme les autres.";
   }
 
   if (key === "speed") {
-    return "Tours joués pour atteindre l'objectif, sur tes victoires au même objectif.";
+    return whose === "self"
+      ? "Tours joués pour atteindre l'objectif, sur tes victoires au même objectif."
+      : "Tours joués pour atteindre l'objectif, sur les victoires de tous les joueurs au même objectif.";
   }
 
   if (key === "timeShare") {
@@ -94,8 +103,8 @@ export interface MeasureStanding {
 
 /**
  * The same sentence, said the way {@link standing} classified it — « sa » when
- * every dot on the bar is his own party, « la » when the others' are there too:
- * the best among everybody's is not his.
+ * the bar reads his own parties, « la » when it reads everybody's: the best
+ * among everybody's is not his to claim, even on a bar he happens to fill alone.
  */
 function say(where: Standing, own: boolean): string {
   switch (where.kind) {
@@ -140,7 +149,7 @@ export function measureStanding(measure: RecapMeasure): MeasureStanding | null {
   );
 
   return {
-    text: say(where, measure.pastMine.every(Boolean)),
+    text: say(where, measure.whose === "self"),
     tone: standingTone(where),
   };
 }
