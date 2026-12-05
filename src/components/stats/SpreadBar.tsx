@@ -14,9 +14,11 @@ import type { Spread, SpreadAnchor } from "@/lib/game/recap-spread";
  * drawn, and it was too small to find on the track.
  */
 const WIDTH = 320; // viewBox width (scales to the container via w-full)
-const HEIGHT = 14;
+const HEIGHT = 20; // tall enough for the cursor to stand out of the dots
+const BAND = 14; // height of the shaded zone, centred on the track
 const PAD = 5; // room for the cursor at either end, so it is never clipped
 const MARK = 3.5; // radius of a past party — 4.2 px on the glass
+const CURSOR = 6; // width of tonight's cursor — wider than the amber dots
 
 /**
  * Everything past the reference figure, as ground rather than as a mark.
@@ -56,9 +58,9 @@ function Band({
     <>
       <rect
         x={left}
-        y={0}
+        y={(HEIGHT - BAND) / 2}
         width={width}
-        height={HEIGHT}
+        height={BAND}
         className="fill-black/[0.07] dark:fill-white/[0.09]"
       />
 
@@ -90,9 +92,9 @@ function Band({
             <mask id={mask} maskUnits="userSpaceOnUse">
               <rect
                 x={0}
-                y={0}
+                y={(HEIGHT - BAND) / 2}
                 width={WIDTH}
-                height={HEIGHT}
+                height={BAND}
                 fill={`url(#${ramp})`}
               />
             </mask>
@@ -100,9 +102,9 @@ function Band({
 
           <rect
             x={left}
-            y={0}
+            y={(HEIGHT - BAND) / 2}
             width={width}
-            height={HEIGHT}
+            height={BAND}
             mask={`url(#${mask})`}
             className="fill-red-500/25 dark:fill-red-400/30"
           />
@@ -233,14 +235,17 @@ export function SpreadBar({
       {/* The party just played, and the only mark the reader actually looks
           for — so it is the widest thing on the line and the brightest, which
           it was neither of: 3 units of an indigo pitched for a white page came
-          out as the faintest stroke of the whole bar on this one. */}
+          out as the faintest stroke of the whole bar on this one. Wider again
+          since a player's own dots turned amber and one size up: at 4 units it
+          drowned among them. */}
       <rect
-        x={x(bar.cursor) - 2}
-        y={0}
-        width={4}
-        height={HEIGHT}
-        rx={2}
-        className="fill-indigo-500 dark:fill-indigo-400"
+        x={x(bar.cursor) - CURSOR / 2}
+        y={0.75}
+        width={CURSOR}
+        height={HEIGHT - 1.5}
+        rx={CURSOR / 2}
+        strokeWidth={1.5}
+        className="fill-indigo-500 stroke-white dark:fill-indigo-400 dark:stroke-zinc-950"
       />
     </svg>
   );
