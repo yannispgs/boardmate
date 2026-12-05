@@ -113,9 +113,40 @@ function Band({
 }
 
 /**
+ * A set of past parties as dots — one path rather than one circle each. Two
+ * parties on the same figure land on the same spot, so as elements they would
+ * have nothing to be told apart by; as a single path they are just ink. A
+ * zero-length subpath under a round cap is drawn as a disc — the spec's own way
+ * of writing a dot.
+ */
+function Marks({
+  marks,
+  x,
+  width,
+  className,
+}: Readonly<{
+  marks: readonly number[];
+  x: (t: number) => number;
+  width: number;
+  className: string;
+}>) {
+  const mid = HEIGHT / 2;
+
+  return (
+    <path
+      d={marks.map(t => `M${x(t)} ${mid}h0`).join("")}
+      strokeWidth={width}
+      strokeLinecap="round"
+      className={className}
+    />
+  );
+}
+
+/**
  * One measure's spread on a single line: a track running from the measure's
- * poor end to its good one, a grey dot for each party already played, and a
- * cursor on the one just played.
+ * poor end to its good one, a dot for each past figure — grey, or amber for
+ * the player's own when the bar holds everybody's — and a cursor on the one
+ * just played.
  *
  * Which figure sits at which end is {@link Spread}'s business, not this
  * component's — it draws left to right and asks nothing about what it means.
@@ -132,12 +163,20 @@ function Band({
 export function SpreadBar({
   bar,
   label,
+  mine,
 }: Readonly<{
   bar: Spread;
+  /**
+   * Per mark, whether it is the player's own party — given only when the bar
+   * holds everybody's. Absent, every dot is his and all are drawn grey.
+   */
+  mine?: readonly boolean[];
   /** What the bar is, for the reader who cannot see it. */
   label: string;
 }>) {
   const mid = HEIGHT / 2;
+  // Read on his parties only: no split to draw, the bar as it always was.
+  const own = mine === undefined;
   const inner = WIDTH - PAD * 2;
   const x = (t: number) => {
     return PAD + t * inner;
@@ -165,11 +204,6 @@ export function SpreadBar({
         className="stroke-black/10 dark:stroke-white/15"
       />
 
-      {/* One path for every past party rather than one circle each. Two
-          parties on the same figure land on the same spot, so as elements they
-          would have nothing to be told apart by; as a single path they are just
-          ink. A zero-length subpath under a round cap is drawn as a disc — the
-          spec's own way of writing a dot. */}
       {/* Grey on the dark reading is one step lighter than the instinct: this
           bar lives on a screen that paints itself dark, where a colour taken
           down to sit behind the cursor simply stops being there. A dot has to
@@ -177,12 +211,24 @@ export function SpreadBar({
           other parties fell — so it is lit to about the weight of the two end
           labels, and told apart from the cursor by its colour, not by being
           faint. */}
-      <path
-        d={bar.marks.map(t => `M${x(t)} ${mid}h0`).join("")}
-        strokeWidth={MARK * 2}
-        strokeLinecap="round"
+      {/* When the bar holds everybody's parties, his own are drawn last and
+          in amber, one size up: the others stay the grey they always were, so
+          the crowd is still there to be read — his dots sit on top of it. */}
+      <Marks
+        marks={bar.marks.filter((_, i) => mine?.[i] !== true || own)}
+        x={x}
+        width={MARK * 2}
         className="stroke-zinc-300 dark:stroke-zinc-500"
       />
+
+      {own ? null : (
+        <Marks
+          marks={bar.marks.filter((_, i) => mine?.[i] === true)}
+          x={x}
+          width={MARK * 2.4}
+          className="stroke-amber-500 dark:stroke-amber-300"
+        />
+      )}
 
       {/* The party just played, and the only mark the reader actually looks
           for — so it is the widest thing on the line and the brightest, which

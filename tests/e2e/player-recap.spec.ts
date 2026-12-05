@@ -185,6 +185,86 @@ test("places each player's party among his own past parties", async ({
   }
 });
 
+/**
+ * The second switch: every bar widened from the player's own parties to every
+ * player's on the game, his own still picked out among them.
+ */
+test("places each player among every player's past parties", async ({
+  page,
+}) => {
+  const admin = adminClient();
+  const players = await seedPlayers(3);
+  const seeded: string[] = [];
+  let bgId: string | null = null;
+
+  try {
+    bgId = await seedBoardgame(admin, {
+      name: `E2E Tous ${Date.now().toString(36)}`,
+      minPlayers: 2,
+      maxPlayers: 3,
+      roundLimit: 3,
+      isTimed: false,
+      scoring: TABLE_SENSITIVE_SCORING,
+    });
+
+    const table = scoreTable(players, await playerIds(players));
+
+    seeded.push(await seedParty(admin, bgId as string, table([40, 10, 20])));
+    seeded.push(await seedParty(admin, bgId as string, table([60, 30, 5])));
+
+    const tonight = await seedParty(admin, bgId as string, table([50, 30, 10]));
+
+    seeded.push(tonight);
+
+    await page.goto(`/games/${tonight}/play`);
+
+    const first = page.getByRole("listitem").filter({ hasText: players[0] });
+    const score = first.getByRole("img", { name: /^Score — 50 pts/ });
+
+    // Untouched, the screen reads his own parties: one kind of dot.
+    await expect(score).toHaveAccessibleName(/parmi ses 3 parties/);
+    await expect(score.locator("path")).toHaveCount(1);
+    // First at all three of his tables: nothing separates his positions.
+    await expect(first).toContainText("1ʳᵉ sur 3");
+
+    await page
+      .getByRole("switch", { name: "Tous les joueurs", exact: true })
+      .click();
+
+    // Both past parties, every seat of each: six results, plus tonight's —
+    // counted as results, since three parties is all there were.
+    await expect(score).toHaveAccessibleName(
+      /parmi 7 résultats de tous les joueurs/,
+    );
+    await expect(page.getByText(/les points jaunes ses parties/)).toBeVisible();
+
+    // His dots and the others' are two marks told apart by their colour —
+    // both drawn, so the others never disappear behind his.
+    const paths = score.locator("path");
+
+    await expect(paths).toHaveCount(2);
+
+    const colours = await paths.evaluateAll(nodes => {
+      return nodes.map(node => getComputedStyle(node).stroke);
+    });
+
+    expect(new Set(colours).size).toBe(2);
+
+    // Among everybody's positions his first places are the good end of a
+    // spread — the best one, but no longer only his to claim.
+    await expect(first).toContainText("la meilleure");
+
+    // The parties counted under his name are still his own.
+    await expect(first).toContainText("2 parties avant celle-ci");
+  } finally {
+    await dropSeeded(admin, {
+      games: seeded,
+      boardgames: [bgId],
+      playerNames: players,
+    });
+  }
+});
+
 /** What a tabbed evening leaves in the books, for the cleanup to find. */
 interface Evening {
   players: string[];

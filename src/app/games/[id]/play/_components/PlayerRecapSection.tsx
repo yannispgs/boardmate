@@ -1,13 +1,19 @@
 "use client";
 
 import { Toggle } from "@/components/Toggle";
-import type { PlayerRecap, RecapScope } from "@/lib/game/player-recap";
+import type {
+  PlayerRecap,
+  RecapScope,
+  RecapWhose,
+} from "@/lib/game/player-recap";
 
 import { PlayerRecapCardList } from "./PlayerRecapCardList";
 
 /** The two readings, both written on the switch so neither is left implicit. */
 const ALL_LABEL = "Toutes les parties";
 const SAME_TABLE_LABEL = "À nombre de joueurs égal";
+const SELF_LABEL = "Ses parties";
+const EVERYONE_LABEL = "Tous les joueurs";
 
 /**
  * The « joueurs » half of the end-of-game screen: each player of the party
@@ -36,6 +42,13 @@ const SAME_TABLE_LABEL = "À nombre de joueurs égal";
  * read is legible without touching anything — and the switch left off is the
  * honest default, all of a player's parties.
  *
+ * A second switch, always there, widens every bar from the player's own
+ * parties to everybody's on the game: « 82 points, est-ce beaucoup pour moi »
+ * becomes « et parmi tout le monde ». His own dots stay on the bar, picked out
+ * in amber over the others' grey, so the second question never hides the
+ * first. It stacks under the table-size one rather than merging with it: the
+ * two choose independent things — which parties, and whose.
+ *
  * Its name lives on the tab that opens it ({@link EndRecapTabs}), not here.
  */
 export function PlayerRecapSection({
@@ -43,6 +56,8 @@ export function PlayerRecapSection({
   byTable,
   scope,
   onScope,
+  whose,
+  onWhose,
   rightGutter,
 }: Readonly<{
   recaps: readonly PlayerRecap[];
@@ -50,6 +65,8 @@ export function PlayerRecapSection({
   byTable: boolean;
   scope: RecapScope;
   onScope: (scope: RecapScope) => void;
+  whose: RecapWhose;
+  onWhose: (whose: RecapWhose) => void;
   /**
    * Whether something is pinned to the screen's right edge. Only the rows make
    * room for it: they are the one thing here that runs to the edge, and the
@@ -61,8 +78,18 @@ export function PlayerRecapSection({
   return (
     <section className="flex flex-col gap-4">
       <p className="text-center text-sm text-zinc-500 dark:text-zinc-400">
-        Chacun face à ses propres parties sur ce jeu : le curseur est celle-ci,
-        les points gris ses parties d&apos;avant.
+        {whose === "self" ? (
+          <>
+            Chacun face à ses propres parties sur ce jeu : le curseur est
+            celle-ci, les points gris ses parties d&apos;avant.
+          </>
+        ) : (
+          <>
+            Chacun face aux parties de tous les joueurs sur ce jeu : le curseur
+            est celle-ci, les points jaunes ses parties d&apos;avant, les gris
+            celles des autres.
+          </>
+        )}
       </p>
 
       {byTable ? (
@@ -74,6 +101,14 @@ export function PlayerRecapSection({
           className="self-center"
         />
       ) : null}
+
+      <Toggle
+        off={SELF_LABEL}
+        on={EVERYONE_LABEL}
+        checked={whose === "everyone"}
+        onChange={on => onWhose(on ? "everyone" : "self")}
+        className="self-center"
+      />
 
       <PlayerRecapCardList recaps={recaps} rightGutter={rightGutter} />
     </section>

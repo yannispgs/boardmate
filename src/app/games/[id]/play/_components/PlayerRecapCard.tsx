@@ -107,8 +107,25 @@ const PODIUM_TINT: Record<number, string> = {
 const PLAIN_TINT = "bg-black/[0.03] dark:bg-white/[0.04]";
 
 /**
+ * What the bar says to a reader who cannot see it. On everybody's parties the
+ * dots are one per player per party, so they are counted as results — calling
+ * them parties would announce seven evenings where there were three.
+ */
+function barLabel(measure: RecapMeasure): string {
+  const value = measureValue(measure.key, measure.value);
+  const count = measure.past.length + 1;
+  const among =
+    measure.whose === "self"
+      ? `parmi ses ${count} parties`
+      : `parmi ${count} résultats de tous les joueurs`;
+
+  return `${measureLabel(measure.key)} — ${value} ${among}`;
+}
+
+/**
  * One measure, on two lines: the figure and where it falls above, the spread of
- * his own parties below with this party's cursor on it.
+ * the past parties below — his own, or everybody's with his picked out — with
+ * this party's cursor on it.
  *
  * The two lines are the compromise the width forces. Squeezed onto one, the bar
  * keeps about 150 px on a phone, and four parties within a few points of each
@@ -122,7 +139,7 @@ function Measure({ measure }: Readonly<{ measure: RecapMeasure }>) {
     measure.anchor ?? undefined,
   );
   const standing = measureStanding(measure);
-  const hint = measureHint(measure.key);
+  const hint = measureHint(measure.key, measure.whose);
   const valueColor = measureValueColor(measure.key, measure.value);
 
   return (
@@ -161,10 +178,8 @@ function Measure({ measure }: Readonly<{ measure: RecapMeasure }>) {
 
           <SpreadBar
             bar={bar}
-            label={`${measureLabel(measure.key)} — ${measureValue(
-              measure.key,
-              measure.value,
-            )} parmi ses ${measure.past.length + 1} parties`}
+            mine={measure.whose === "self" ? undefined : measure.pastMine}
+            label={barLabel(measure)}
           />
 
           <span className="w-10 shrink-0 text-[10px] tabular-nums text-zinc-400 dark:text-zinc-500">

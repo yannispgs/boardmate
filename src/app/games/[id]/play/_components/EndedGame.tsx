@@ -8,7 +8,7 @@ import { ExtensionBadgeList } from "@/components/games/ExtensionBadgeList";
 import type { PopulatedGame } from "@/lib/domain";
 import { justEnded } from "@/lib/game/chained-game";
 import { playedExtensions } from "@/lib/game/extensions";
-import type { RecapScope } from "@/lib/game/player-recap";
+import type { RecapScope, RecapWhose } from "@/lib/game/player-recap";
 import { hasComparablePast } from "@/lib/game/player-recap";
 import { worldRecordOf } from "@/lib/game/score-records";
 import { formatNames } from "@/lib/game/tie-break";
@@ -134,7 +134,8 @@ export function EndedGame({
   // — but its players still have a history, so the link down is worth showing
   // as soon as either of the two sections has something to say.
   const [scope, setScope] = useState<RecapScope>("all");
-  const { recaps, byTable, loading } = usePlayerRecaps(game, scope);
+  const [whose, setWhose] = useState<RecapWhose>("self");
+  const { recaps, byTable, loading } = usePlayerRecaps(game, scope, whose);
   const comparable = !loading && hasComparablePast(recaps);
   const stats = hasPlayStats(game.boardgame) || comparable;
 
@@ -269,6 +270,8 @@ export function EndedGame({
                 byTable={byTable}
                 scope={scope}
                 onScope={setScope}
+                whose={whose}
+                onWhose={setWhose}
                 // The score handle below is pinned to the right edge and stays
                 // there while this block scrolls, so whichever line happens to
                 // be halfway down the screen is drawn under it — and the end of

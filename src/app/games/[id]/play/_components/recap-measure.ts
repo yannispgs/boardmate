@@ -1,6 +1,10 @@
 import { timeIndexColor } from "@/lib/game/colors";
 import { formatDuration } from "@/lib/game/format-time";
-import type { MeasureKey, RecapMeasure } from "@/lib/game/player-recap";
+import type {
+  MeasureKey,
+  RecapMeasure,
+  RecapWhose,
+} from "@/lib/game/player-recap";
 import type { Standing, Tone } from "@/lib/game/recap-spread";
 import { standing, standingTone } from "@/lib/game/recap-spread";
 
@@ -65,13 +69,18 @@ export function measureValueColor(
  * is the same figure under the same name, and two explanations of one index is
  * how they start drifting apart.
  */
-export function measureHint(key: MeasureKey): string | null {
+export function measureHint(
+  key: MeasureKey,
+  whose: RecapWhose = "self",
+): string | null {
   if (key === "placement") {
     return "0 = premier, 100 = dernier. La barre garde le bon côté à droite, comme les autres.";
   }
 
   if (key === "speed") {
-    return "Tours joués pour atteindre l'objectif, sur tes victoires au même objectif.";
+    return whose === "self"
+      ? "Tours joués pour atteindre l'objectif, sur tes victoires au même objectif."
+      : "Tours joués pour atteindre l'objectif, sur les victoires de tous les joueurs au même objectif.";
   }
 
   if (key === "timeShare") {
@@ -92,13 +101,17 @@ export interface MeasureStanding {
   tone: Tone;
 }
 
-/** The same sentence, said the way {@link standing} classified it. */
-function say(where: Standing): string {
+/**
+ * The same sentence, said the way {@link standing} classified it — « sa » when
+ * the bar reads his own parties, « la » when it reads everybody's: the best
+ * among everybody's is not his to claim, even on a bar he happens to fill alone.
+ */
+function say(where: Standing, own: boolean): string {
   switch (where.kind) {
     case "best":
-      return "sa meilleure";
+      return own ? "sa meilleure" : "la meilleure";
     case "worst":
-      return "sa pire";
+      return own ? "sa pire" : "la pire";
     case "rank":
       return `${ordinal(where.rank)} sur ${where.total}`;
     default:
@@ -114,7 +127,8 @@ function say(where: Standing): string {
  *
  * Neither « meilleure » nor a percentage is ever called a record: the marks a
  * party really takes are crowned once, by the banners at the top of this screen.
- * These read against one player's own history, and nobody else's.
+ * These read against the parties on the bar: one player's own, or everybody's
+ * when the section is switched to « Tous les joueurs ».
  */
 export function measureStanding(measure: RecapMeasure): MeasureStanding | null {
   if (measure.rank === null || measure.direction === null) {
@@ -134,5 +148,8 @@ export function measureStanding(measure: RecapMeasure): MeasureStanding | null {
     measure.direction,
   );
 
-  return { text: say(where), tone: standingTone(where) };
+  return {
+    text: say(where, measure.whose === "self"),
+    tone: standingTone(where),
+  };
 }

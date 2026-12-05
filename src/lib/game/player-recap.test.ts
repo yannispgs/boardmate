@@ -606,6 +606,69 @@ describe("playerRecaps, on a race", () => {
     expect(speed?.rank).toBe(2);
   });
 
+  it("counts a race won together once when it reads everybody's", () => {
+    const tonight = lap("t", [[ann, 10, true]], 12, 10);
+    const recaps = playerRecaps({
+      tonight,
+      history: [
+        tonight,
+        lap(
+          "p1",
+          [
+            [bob, 10, true],
+            [cat, 10, true],
+          ],
+          6,
+          10,
+        ),
+        lap(
+          "p2",
+          [
+            [ann, 10, true],
+            [bob, 4],
+          ],
+          9,
+          10,
+        ),
+      ],
+      names,
+      setup: raced,
+      scope: "all",
+      whose: "everyone",
+    });
+    const speed = measures(recaps, ann).get("speed");
+
+    expect(speed?.past.toSorted((a, b) => a - b)).toEqual([6, 9]);
+    expect(speed?.pastMine.filter(Boolean)).toHaveLength(1);
+  });
+
+  it("reads everybody's races even on a bar only his victories fill", () => {
+    const tonight = lap("t", [[ann, 10, true]], 12, 10);
+    const recaps = playerRecaps({
+      tonight,
+      history: [
+        tonight,
+        lap(
+          "p1",
+          [
+            [ann, 10, true],
+            [bob, 4],
+          ],
+          9,
+          10,
+        ),
+      ],
+      names,
+      setup: raced,
+      scope: "all",
+      whose: "everyone",
+    });
+    const speed = measures(recaps, ann).get("speed");
+
+    expect(speed?.pastMine).toEqual([true]);
+    expect(speed?.whose).toBe("everyone");
+  });
+
   it("keeps the races to another finish line off the scale", () => {
     const tonight = lap("t", [[ann, 10, true]], 12, 10);
     const recaps = playerRecaps({
@@ -706,6 +769,80 @@ describe("playerRecaps, read at the same table size", () => {
 
     expect(table[0].parties).toBe(1);
     expect(measures(table, ann).get("score")?.past).toEqual([40]);
+  });
+});
+
+describe("playerRecaps, read against every player", () => {
+  const tonight = party("t", [
+    [ann, 50, true],
+    [bob, 30],
+  ]);
+  const history = [
+    tonight,
+    party("p1", [
+      [ann, 40, true],
+      [bob, 10],
+    ]),
+    party("p2", [
+      [bob, 70, true],
+      [cat, 60],
+    ]),
+  ];
+  const read = (whose: "self" | "everyone") => {
+    return playerRecaps({
+      tonight,
+      history,
+      names,
+      setup: scored,
+      scope: "all",
+      whose,
+    });
+  };
+
+  it("lays every seat of the past parties on his bar, his own marked", () => {
+    const score = measures(read("everyone"), ann).get("score");
+    const pairs = score?.past.map((v, i) => [v, score.pastMine[i]]);
+
+    expect(pairs?.toSorted((a, b) => Number(a[0]) - Number(b[0]))).toEqual([
+      [10, false],
+      [40, true],
+      [60, false],
+      [70, false],
+    ]);
+    // Bob's 70 and Cat's 60 beat his 50: tonight comes third of the five.
+    expect(score?.rank).toBe(3);
+  });
+
+  it("still counts only the parties he sat at under his name", () => {
+    const recap = read("everyone").find(r => r.playerId === ann);
+
+    expect(recap?.parties).toBe(1);
+  });
+
+  it("places him among everybody's positions, not only his own", () => {
+    const placement = measures(read("everyone"), bob).get("placement");
+
+    expect(placement?.past.toSorted((a, b) => a - b)).toEqual([0, 0, 100, 100]);
+    expect(placement?.pastMine.filter(Boolean)).toHaveLength(2);
+  });
+
+  it("marks every dot as his own when it reads his parties only", () => {
+    const score = measures(read("self"), ann).get("score");
+
+    expect(score?.past).toEqual([40]);
+    expect(score?.pastMine).toEqual([true]);
+  });
+
+  it("reads his parties only when nobody asks for more", () => {
+    const recaps = playerRecaps({
+      tonight,
+      history,
+      names,
+      setup: scored,
+      scope: "all",
+    });
+
+    expect(measures(recaps, ann).get("score")?.past).toEqual([40]);
   });
 });
 

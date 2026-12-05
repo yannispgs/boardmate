@@ -8,6 +8,7 @@ import type {
   RecapParty,
   RecapScope,
   RecapSetup,
+  RecapWhose,
 } from "@/lib/game/player-recap";
 import { canCompareByTable, playerRecaps } from "@/lib/game/player-recap";
 import { tracksPlayerTurns } from "@/lib/game/turn-time";
@@ -67,7 +68,8 @@ export interface UsePlayerRecaps {
 
 /**
  * What each player of the party just ended did, measured against his **own**
- * past evenings on the same game.
+ * past evenings on the same game — or, with `whose` set to « everyone », against
+ * every player's.
  *
  * It reads the same history the records already pull down (`useGameStats`), so
  * mounting it next to the record banners costs no extra request — but it still
@@ -77,6 +79,7 @@ export interface UsePlayerRecaps {
 export function usePlayerRecaps(
   game: PopulatedGame,
   scope: RecapScope,
+  whose: RecapWhose = "self",
 ): UsePlayerRecaps {
   const { records, loading } = useGameStats();
 
@@ -92,9 +95,9 @@ export function usePlayerRecaps(
     };
 
     return {
-      recaps: playerRecaps({ tonight, history, names, setup, scope }),
+      recaps: playerRecaps({ tonight, history, names, setup, scope, whose }),
       byTable: canCompareByTable(tonight, history, setup),
       loading,
     };
-  }, [game, records, scope, loading]);
+  }, [game, records, scope, whose, loading]);
 }
