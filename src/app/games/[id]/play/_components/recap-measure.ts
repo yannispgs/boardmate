@@ -101,6 +101,15 @@ export interface MeasureStanding {
   tone: Tone;
 }
 
+/** A run of identical figures, said as one: « comme ses 3 autres ». */
+function sameAs(others: number, own: boolean): string {
+  if (others === 1) {
+    return own ? "comme sa précédente" : "comme la précédente";
+  }
+
+  return own ? `comme ses ${others} autres` : `comme les ${others} autres`;
+}
+
 /**
  * The same sentence, said the way {@link standing} classified it — « sa » when
  * the bar reads his own parties, « la » when it reads everybody's: the best
@@ -114,6 +123,8 @@ function say(where: Standing, own: boolean): string {
       return own ? "sa pire" : "la pire";
     case "rank":
       return `${ordinal(where.rank)} sur ${where.total}`;
+    case "same":
+      return sameAs(where.others, own);
     default:
       return `top ${where.percent} %`;
   }
