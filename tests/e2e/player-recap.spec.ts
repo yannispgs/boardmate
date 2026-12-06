@@ -100,8 +100,8 @@ test("places each player's party among his own past parties", async ({
     ).toBeVisible();
 
     // Without the duel he was first at all three tables: nothing separates the
-    // positions any more, so neither end is his and the rank says it plainly.
-    await expect(first).toContainText("1ʳᵉ sur 3");
+    // positions any more, so neither end is his — tonight is said as the same.
+    await expect(first).toContainText("comme ses 2 autres");
     await expect(first).not.toContainText("sa meilleure");
 
     // Both readings stay written either way; the bold one is the one the
@@ -225,7 +225,7 @@ test("places each player among every player's past parties", async ({
     await expect(score).toHaveAccessibleName(/parmi ses 3 parties/);
     await expect(score.locator("path")).toHaveCount(1);
     // First at all three of his tables: nothing separates his positions.
-    await expect(first).toContainText("1ʳᵉ sur 3");
+    await expect(first).toContainText("comme ses 2 autres");
 
     await page
       .getByRole("switch", { name: "Tous les joueurs", exact: true })

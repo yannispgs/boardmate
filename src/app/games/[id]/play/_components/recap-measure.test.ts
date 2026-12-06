@@ -34,6 +34,39 @@ describe("measureStanding", () => {
   });
 });
 
+describe("measureStanding, on a run of identical figures", () => {
+  const same = (whose: RecapMeasure["whose"], past: number[]) => {
+    return {
+      ...best(whose),
+      key: "placement" as const,
+      value: 100,
+      past,
+      pastMine: past.map(() => true),
+      direction: "lowest" as const,
+      rank: 1,
+    };
+  };
+
+  it("says he did as every other time, in plain text", () => {
+    expect(measureStanding(same("self", [100, 100, 100]))).toEqual({
+      text: "comme ses 3 autres",
+      tone: "neutral",
+    });
+  });
+
+  it("says it of the one party before", () => {
+    expect(measureStanding(same("self", [100]))?.text).toBe(
+      "comme sa précédente",
+    );
+  });
+
+  it("says it of everybody's on everybody's bar", () => {
+    expect(measureStanding(same("everyone", [100, 100]))?.text).toBe(
+      "comme les 2 autres",
+    );
+  });
+});
+
 describe("measureHint", () => {
   it("says whose victories a speed is read on", () => {
     expect(measureHint("speed", "self")).toContain("tes victoires");

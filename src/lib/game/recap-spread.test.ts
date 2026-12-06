@@ -207,9 +207,21 @@ describe("standing", () => {
 
   it("calls a run of identical figures neither best nor worst", () => {
     expect(standing(1, 50, [50, 50], "highest")).toEqual({
-      kind: "rank",
-      rank: 1,
-      total: 3,
+      kind: "same",
+      others: 2,
+    });
+  });
+
+  it("never ranks a run of identical figures first, at either end", () => {
+    // Last every time — the « 100 » that once came out « 1ʳᵉ sur 4 ».
+    expect(standing(1, 100, [100, 100, 100], "lowest")).toEqual({
+      kind: "same",
+      others: 3,
+    });
+    // Long enough a run for a percentage, which would have said « top 13 % ».
+    expect(standing(1, 100, Array(7).fill(100), "lowest")).toEqual({
+      kind: "same",
+      others: 7,
     });
   });
 

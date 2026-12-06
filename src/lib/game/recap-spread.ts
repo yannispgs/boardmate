@@ -158,6 +158,7 @@ const RANK_UP_TO = 10;
 export type Standing =
   | { kind: "best" }
   | { kind: "worst" }
+  | { kind: "same"; others: number }
   | { kind: "rank"; rank: number; total: number }
   | { kind: "percent"; percent: number };
 
@@ -171,7 +172,10 @@ export type Standing =
  * whether or not it was beaten to it.
  *
  * A run where every figure is identical is neither: it is the same party played
- * over, and calling it his best would be flattery.
+ * over, and calling it his best would be flattery. Nor is it a rank — nothing
+ * beat it, so it would come out « 1ʳᵉ », which on a player who finished last
+ * every time reads as the very opposite of the « 100 » printed next to it. It
+ * is said as what it is: the same as the others.
  */
 export function standing(
   rank: number,
@@ -184,14 +188,16 @@ export function standing(
   const best = direction === "highest" ? high : low;
   const worst = direction === "highest" ? low : high;
 
-  if (low !== high) {
-    if (value === best) {
-      return { kind: "best" };
-    }
+  if (low === high) {
+    return { kind: "same", others: past.length };
+  }
 
-    if (value === worst) {
-      return { kind: "worst" };
-    }
+  if (value === best) {
+    return { kind: "best" };
+  }
+
+  if (value === worst) {
+    return { kind: "worst" };
   }
 
   const total = past.length + 1;
@@ -226,6 +232,10 @@ export function standingTone(where: Standing): Tone {
 
   if (where.kind === "worst") {
     return "bad";
+  }
+
+  if (where.kind === "same") {
+    return "neutral";
   }
 
   const percent =
