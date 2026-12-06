@@ -1,0 +1,379 @@
+import { describe, expect, it } from "vitest";
+
+import type {
+  Boardgame,
+  BoardgameId,
+  GameListItem,
+  GameStatsRecord,
+  Player,
+  PlayerId,
+  PopulatedGame,
+} from "@/lib/domain";
+
+import {
+  boardgameStats,
+  boardgameSummary,
+  gameDetail,
+  gameSummary,
+  playerStats,
+  playerSummary,
+  resolveByName,
+} from "./read-models";
+
+const CATAN = "bg-catan" as BoardgameId;
+const WINGSPAN = "bg-wingspan" as BoardgameId;
+const ALICE = "p-alice" as PlayerId;
+const BOB = "p-bob" as PlayerId;
+
+const alice = { id: ALICE, name: "Alice", isActive: true } as Player;
+const bob = { id: BOB, name: "Bob", isActive: false } as Player;
+const catan = {
+  id: CATAN,
+  name: "Catan",
+  kind: "competitive",
+  minPlayers: 3,
+  maxPlayers: 4,
+} as Boardgame;
+
+function party(
+  id: string,
+  boardgameId: BoardgameId,
+  endedAt: string,
+  seats: Array<[PlayerId, string, number | null, boolean]>,
+  turns: Array<[PlayerId, number]> = [],
+): GameStatsRecord {
+  return {
+    gameId: id as GameStatsRecord["gameId"],
+    boardgameId,
+    boardgameName: boardgameId === CATAN ? "Catan" : "Wingspan",
+    dice: null,
+    endedAt,
+    players: seats.map(([playerId, name, score, isWinner], seatOrder) => ({
+      playerId,
+      name,
+      seatOrder,
+      score,
+      isWinner,
+    })),
+    turns: turns.map(([playerId, durationS]) => ({
+      playerId,
+      round: 1,
+      durationS,
+      pauseDurationS: 0,
+      overtimeS: 0,
+    })),
+    diceRolls: [],
+  };
+}
+
+// Catan twice (Alice then Bob wins), Wingspan once (Alice wins, Bob unscored).
+const records = [
+  party(
+    "g1",
+    CATAN,
+    "2026-11-01T20:00:00Z",
+    [
+      [ALICE, "Alice", 10, true],
+      [BOB, "Bob", 8, false],
+    ],
+    [
+      [ALICE, 60],
+      [BOB, 30],
+      [ALICE, 120],
+    ],
+  ),
+  party(
+    "g2",
+    CATAN,
+    "2026-11-08T20:00:00Z",
+    [
+      [ALICE, "Alice", 7, false],
+      [BOB, "Bob", 12, true],
+    ],
+    [
+      [ALICE, 30],
+      [BOB, 270],
+    ],
+  ),
+  party("g3", WINGSPAN, "2026-11-15T20:00:00Z", [
+    [ALICE, "Alice", 90, true],
+    [BOB, "Bob", null, false],
+  ]),
+];
+
+describe("resolveByName", () => {
+  const players = [
+    { id: "1", name: "Amélie" },
+    { id: "2", name: "Amélie-Rose" },
+    { id: "3", name: "Bruno" },
+  ];
+
+  it("takes an exact id", () => {
+    expect(resolveByName(players, "3", "joueur").name).toBe("Bruno");
+  });
+
+  it("prefers the exact name to the longer ones holding it, accents aside", () => {
+    expect(resolveByName(players, "amelie", "joueur").id).toBe("1");
+  });
+
+  it("takes a single partial match", () => {
+    expect(resolveByName(players, "rose", "joueur").id).toBe("2");
+  });
+
+  it("names the candidates when several match", () => {
+    expect(() => resolveByName(players, "am", "joueur")).toThrow(
+      "Plusieurs joueurs correspondent à « am » : Amélie, Amélie-Rose.",
+    );
+  });
+
+  it("names the namesakes when two share the name", () => {
+    const twins = [
+      { id: "1", name: "Léa" },
+      { id: "2", name: "Lea" },
+      { id: "3", name: "Léane" },
+    ];
+
+    expect(() => resolveByName(twins, "lea", "joueur")).toThrow(
+      "Plusieurs joueurs correspondent à « lea » : Léa, Lea.",
+    );
+  });
+
+  it("says so when nothing matches", () => {
+    expect(() => resolveByName(players, "zoé", "joueur")).toThrow(
+      "Aucun joueur ne correspond à « zoé ».",
+    );
+  });
+});
+
+describe("summaries", () => {
+  it("counts a game's ended parties", () => {
+    expect(boardgameSummary(catan, records)).toEqual({
+      id: CATAN,
+      name: "Catan",
+      kind: "competitive",
+      minPlayers: 3,
+      maxPlayers: 4,
+      endedParties: 2,
+    });
+  });
+
+  it("counts a player's parties and wins", () => {
+    expect(playerSummary(bob, records)).toEqual({
+      id: BOB,
+      name: "Bob",
+      active: false,
+      endedParties: 3,
+      wins: 1,
+    });
+  });
+
+  it("names the game of a listed party", () => {
+    const item = {
+      id: "g1",
+      boardgameId: CATAN,
+      status: "ended",
+      startedAt: "2026-11-01T19:00:00Z",
+      endedAt: "2026-11-01T20:00:00Z",
+      extensions: [{ name: "Marins" }],
+      players: [{ id: ALICE, name: "Alice", score: 10, isWinner: true }],
+    } as unknown as GameListItem;
+
+    expect(gameSummary(item, new Map([[CATAN, "Catan"]]))).toEqual({
+      id: "g1",
+      boardgame: "Catan",
+      status: "ended",
+      startedAt: "2026-11-01T19:00:00Z",
+      endedAt: "2026-11-01T20:00:00Z",
+      extensions: ["Marins"],
+      players: [{ name: "Alice", score: 10, winner: true }],
+    });
+    expect(gameSummary(item, new Map()).boardgame).toBeNull();
+  });
+});
+
+describe("gameDetail", () => {
+  it("lists the seats in play order, with each one's turns and time", () => {
+    const game = {
+      id: "g1",
+      boardgame: { name: "Catan" },
+      status: "ongoing",
+      startedAt: "2026-11-01T19:00:00Z",
+      endedAt: null,
+      round: 2,
+      extensions: [{ name: "Marins" }],
+      winThreshold: 10,
+      tieBreak: null,
+      currentPlayerId: BOB,
+      players: [
+        {
+          playerId: BOB,
+          seatOrder: 1,
+          score: null,
+          scoreBreakdown: null,
+          isWinner: false,
+          player: { name: "Bob" },
+        },
+        {
+          playerId: ALICE,
+          seatOrder: 0,
+          score: 4,
+          scoreBreakdown: { routes: 2, villes: 2 },
+          isWinner: false,
+          player: { name: "Alice" },
+        },
+      ],
+      turns: [
+        { playerId: ALICE, durationS: 60 },
+        { playerId: BOB, durationS: 45 },
+        { playerId: ALICE, durationS: 90 },
+        { playerId: null, durationS: 10 },
+      ],
+    } as unknown as PopulatedGame;
+
+    const detail = gameDetail(game);
+
+    expect(detail.players).toEqual([
+      {
+        name: "Alice",
+        seat: 1,
+        score: 4,
+        scoreBreakdown: { routes: 2, villes: 2 },
+        winner: false,
+        turns: 2,
+        playingMinutes: 2.5,
+        averageTurnSeconds: 75,
+      },
+      {
+        name: "Bob",
+        seat: 2,
+        score: null,
+        scoreBreakdown: null,
+        winner: false,
+        turns: 1,
+        playingMinutes: 0.8,
+        averageTurnSeconds: 45,
+      },
+    ]);
+    expect(detail.currentPlayer).toBe("Bob");
+    expect(detail.extensions).toEqual(["Marins"]);
+    expect(detail.laps).toBe(2);
+  });
+
+  it("names nobody when the player on turn is not seated", () => {
+    const game = {
+      boardgame: { name: "Catan" },
+      extensions: [],
+      players: [],
+      turns: [],
+      currentPlayerId: BOB,
+    } as unknown as PopulatedGame;
+
+    expect(gameDetail(game).currentPlayer).toBeNull();
+  });
+
+  it("names nobody when no one is playing", () => {
+    const game = {
+      boardgame: { name: "Catan" },
+      extensions: [],
+      players: [],
+      turns: [],
+      currentPlayerId: null,
+    } as unknown as PopulatedGame;
+
+    expect(gameDetail(game).currentPlayer).toBeNull();
+  });
+});
+
+describe("playerStats", () => {
+  it("sums up a player overall and game by game, most played first", () => {
+    expect(playerStats(alice, records)).toEqual({
+      player: "Alice",
+      endedParties: 3,
+      wins: 2,
+      winRate: 67,
+      byBoardgame: [
+        {
+          boardgame: "Catan",
+          parties: 2,
+          wins: 1,
+          bestScore: 10,
+          averageScore: 8.5,
+          averageTurnSeconds: 70,
+          lastPlayedAt: "2026-11-08T20:00:00Z",
+        },
+        {
+          boardgame: "Wingspan",
+          parties: 1,
+          wins: 1,
+          bestScore: 90,
+          averageScore: 90,
+          averageTurnSeconds: null,
+          lastPlayedAt: "2026-11-15T20:00:00Z",
+        },
+      ],
+    });
+  });
+
+  it("leaves the figures empty for a player who never finished a party", () => {
+    const zoe = { id: "p-zoe", name: "Zoé", isActive: true } as Player;
+
+    expect(playerStats(zoe, records)).toEqual({
+      player: "Zoé",
+      endedParties: 0,
+      wins: 0,
+      winRate: null,
+      byBoardgame: [],
+    });
+  });
+
+  it("leaves the last date empty when no party recorded its end", () => {
+    const undated = { ...records[2], endedAt: null };
+
+    expect(
+      playerStats(alice, [undated]).byBoardgame[0].lastPlayedAt,
+    ).toBeNull();
+  });
+
+  it("gives no score figure for a game never scored", () => {
+    const wingspan = playerStats(bob, records).byBoardgame.find(
+      g => g.boardgame === "Wingspan",
+    );
+
+    expect(wingspan?.bestScore).toBeNull();
+    expect(wingspan?.averageScore).toBeNull();
+  });
+});
+
+describe("boardgameStats", () => {
+  it("sums up a game: time, winning score, best scores, winners", () => {
+    expect(boardgameStats(catan, records)).toEqual({
+      boardgame: "Catan",
+      endedParties: 2,
+      averagePlayingMinutes: 4.3,
+      averageWinningScore: 11,
+      bestScores: [
+        { player: "Bob", score: 12, endedAt: "2026-11-08T20:00:00Z" },
+        { player: "Alice", score: 10, endedAt: "2026-11-01T20:00:00Z" },
+        { player: "Bob", score: 8, endedAt: "2026-11-01T20:00:00Z" },
+        { player: "Alice", score: 7, endedAt: "2026-11-08T20:00:00Z" },
+      ],
+      players: [
+        { name: "Alice", parties: 2, wins: 1 },
+        { name: "Bob", parties: 2, wins: 1 },
+      ],
+    });
+  });
+
+  it("is empty for a game never played", () => {
+    const other = { ...catan, id: "bg-other" as BoardgameId, name: "Autre" };
+
+    expect(boardgameStats(other, records)).toEqual({
+      boardgame: "Autre",
+      endedParties: 0,
+      averagePlayingMinutes: null,
+      averageWinningScore: null,
+      bestScores: [],
+      players: [],
+    });
+  });
+});

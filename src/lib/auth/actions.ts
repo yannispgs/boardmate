@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 
+import { safeNextPath } from "@/lib/auth/next-path";
 import { isUnknownAddress } from "@/lib/auth/otp-error";
 import { authRateLimitError } from "@/lib/auth/rate-limit";
 import { createClient } from "@/lib/supabase/server";
@@ -18,6 +19,13 @@ export interface SignInState {
 export interface VerifyState {
   error?: string;
 }
+
+/**
+ * Any origin of ours to read `next` against. Only the path survives
+ * {@link safeNextPath}, so which host this names does not matter — what
+ * matters is that `next` resolves to the same one, i.e. names no other site.
+ */
+const SITE = "https://boardmate.invalid";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
 
@@ -80,7 +88,8 @@ export async function signInWithEmail(
 
 /**
  * Verifies the emailed code and establishes the session (cookies are set by the
- * server client), then redirects home.
+ * server client), then goes on to the page the visitor was turned away from
+ * (`next`, kept only if it is one of ours — see {@link safeNextPath}), or home.
  */
 export async function verifyCode(
   _prev: VerifyState,
@@ -115,7 +124,7 @@ export async function verifyCode(
   }
 
   // redirect() throws NEXT_REDIRECT — must stay outside any try/catch.
-  redirect("/");
+  redirect(safeNextPath(textField(formData, "next") || null, SITE));
 }
 
 /** Signs out and returns to the login page. */

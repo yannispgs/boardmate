@@ -9,9 +9,9 @@ export const metadata: Metadata = {
 export default async function LoginPage({
   searchParams,
 }: Readonly<{
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; next?: string }>;
 }>) {
-  const { error } = await searchParams;
+  const { error, next } = await searchParams;
   const initialError =
     error === "link"
       ? "Ce lien a expiré ou n'est plus valide. Demande-toi un nouveau lien."
@@ -29,7 +29,7 @@ export default async function LoginPage({
         </p>
       </header>
 
-      <LoginForm initialError={initialError} />
+      <LoginForm initialError={initialError} next={next} />
     </main>
   );
 }

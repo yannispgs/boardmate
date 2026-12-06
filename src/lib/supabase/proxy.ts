@@ -5,11 +5,42 @@ import { requirePublicEnv } from "@/lib/env";
 import { authCookieOptions } from "@/lib/supabase/cookie-options";
 import type { Database } from "@/lib/supabase/database.types";
 
-/** Paths reachable without an authenticated session. */
-const PUBLIC_PATHS = ["/login", "/auth"];
+/**
+ * Paths reachable without an authenticated session.
+ *
+ * `/api/mcp` and its protected-resource metadata are not open: the Claude
+ * connector carries no cookie, it sends an OAuth bearer token, and the route
+ * itself refuses a request without a valid one (401) — a redirect to the login
+ * page would only hide that answer from the client that needs it to sign in.
+ */
+const PUBLIC_PATHS = [
+  "/login",
+  "/auth",
+  "/api/mcp",
+  "/.well-known/oauth-protected-resource",
+];
 
 function isPublicPath(pathname: string): boolean {
   return PUBLIC_PATHS.some(p => pathname === p || pathname.startsWith(`${p}/`));
+}
+
+/**
+ * The login page, remembering the page that was asked for so that signing in
+ * leads back to it — the consent page of the Claude connector, mostly, which
+ * is reached signed out and must be come back to with its `authorization_id`.
+ * The home page needs no reminder: it is where a sign-in lands anyway.
+ */
+function loginUrl(request: NextRequest): URL {
+  const { pathname, search } = request.nextUrl;
+  const url = request.nextUrl.clone();
+  url.pathname = "/login";
+  url.search = "";
+
+  if (pathname !== "/") {
+    url.searchParams.set("next", `${pathname}${search}`);
+  }
+
+  return url;
 }
 
 /**
@@ -48,9 +79,7 @@ export async function updateSession(
   } = await supabase.auth.getUser();
 
   if (!user && !isPublicPath(request.nextUrl.pathname)) {
-    const url = request.nextUrl.clone();
-    url.pathname = "/login";
-    return NextResponse.redirect(url);
+    return NextResponse.redirect(loginUrl(request));
   }
 
   return response;

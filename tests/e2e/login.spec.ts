@@ -12,7 +12,7 @@ test("redirects unauthenticated visitors to the login page", {
 }, async ({ page }) => {
   await page.goto("/players");
 
-  await expect(page).toHaveURL("/login");
+  await expect(page).toHaveURL("/login?next=%2Fplayers");
   await expect(page.getByLabel("Adresse e-mail")).toBeVisible();
 });
 
@@ -59,4 +59,26 @@ test("never mails, nor registers, an address without an account", async ({
 
   expect(await hasMailFor(unknown)).toBe(false);
   expect(await accountExists(unknown)).toBe(false);
+});
+
+test("brings a visitor back to the page they were turned away from", async ({
+  page,
+}) => {
+  const email = uniqueEmail("e2e-next");
+  await createAdminAccount(email);
+  await clearMailbox();
+
+  await page.goto("/players?tab=all");
+  await expect(page).toHaveURL(/\/login\?next=/);
+
+  await page.getByLabel("Adresse e-mail").fill(email);
+  await page.getByRole("button", { name: "Recevoir un code" }).click();
+  await expect(page.getByText("Entre ton code")).toBeVisible();
+
+  await page
+    .getByLabel("Code de connexion")
+    .fill(await waitForLoginCode(email));
+  await page.getByRole("button", { name: "Se connecter" }).click();
+
+  await expect(page).toHaveURL("/players?tab=all");
 });
