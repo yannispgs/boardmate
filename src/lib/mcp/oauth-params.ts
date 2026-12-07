@@ -33,9 +33,14 @@ export type TokenRequest =
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * A token request read from its form. The client id must look like one: the
- * database would otherwise answer a cast error, not an OAuth one.
+ * Whether a client id looks like one — asked before the database is: it would
+ * otherwise answer a cast error, not an OAuth one.
  */
+export function isClientId(value: string): boolean {
+  return UUID.test(value);
+}
+
+/** A token request read from its form, its client id checked by {@link isClientId}. */
 export function parseTokenRequest(form: URLSearchParams): TokenRequest {
   const field = (name: string) => form.get(name) || null;
   const grantType = field("grant_type");
@@ -47,7 +52,7 @@ export function parseTokenRequest(form: URLSearchParams): TokenRequest {
   if (grantType !== "authorization_code" && grantType !== "refresh_token") {
     return { error: "unsupported_grant_type" };
   }
-  if (!clientId || !UUID.test(clientId)) {
+  if (!clientId || !isClientId(clientId)) {
     return { error: "invalid_request" };
   }
 

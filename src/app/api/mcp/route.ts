@@ -9,8 +9,8 @@ import { createPlayerRepository } from "@/lib/supabase/repositories/players";
 
 /**
  * The Claude connector: Boardmate read through MCP, from Claude or Claude
- * Code, as the account that authorised it (OAuth through Supabase Auth, see
- * `/oauth/consent`). Read-only — every tool is a read — and gated on
+ * Code, as the account that authorised it (Boardmate's own OAuth server, see
+ * `/oauth/authorize`). Read-only — every tool is a read — and gated on
  * `mcp.use`, checked at each request by {@link verifyToken}.
  */
 function reposFor(ctx: ToolContext) {
