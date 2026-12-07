@@ -56,7 +56,7 @@
 
 ---
 
-### Tâche 1 : stockage OAuth en base (tables et fonctions)
+### Task 1: stockage OAuth en base (tables et fonctions)
 
 **Fichiers :**
 - Créer `supabase/migrations/20261207130000_mcp_oauth_store.sql`.
@@ -152,7 +152,7 @@
 
   Message : `feat(mcp): OAuth store — clients, single-use codes, rotating tokens, hashed at rest`
 
-### Tâche 2 : jeton interne et lecture seule sur la revendication `mcp`
+### Task 2: jeton interne et lecture seule sur la revendication `mcp`
 
 **Fichiers :**
 - Créer `src/lib/mcp/internal-token.ts` et `src/lib/mcp/internal-token.test.ts`.
@@ -246,7 +246,7 @@
 
   Message : `feat(mcp): read as the account through a 5-minute internal token; read-only keyed on the mcp claim`
 
-### Tâche 3 : routes OAuth (métadonnées, inscription, échange de jetons)
+### Task 3: routes OAuth (métadonnées, inscription, échange de jetons)
 
 **Fichiers :**
 - Créer `src/lib/mcp/oauth-params.ts` et `src/lib/mcp/oauth-params.test.ts`.
@@ -305,7 +305,7 @@
 
   Message : `feat(mcp): Boardmate's own OAuth endpoints — metadata, open registration, token`
 
-### Tâche 4 : page d'autorisation `/oauth/authorize`
+### Task 4: page d'autorisation `/oauth/authorize`
 
 **Fichiers :**
 - Déplacer `src/app/oauth/consent/` vers `src/app/oauth/authorize/` (`page.tsx`, `actions.ts`).
@@ -351,7 +351,7 @@
 
   Message : `feat(mcp): /oauth/authorize — always asks, carries PKCE and state through`
 
-### Tâche 5 : e2e et nettoyage
+### Task 5: e2e et nettoyage
 
 **Fichiers :**
 - Réécrire `tests/e2e/mcp-connector.spec.ts`.
@@ -398,7 +398,7 @@
 
   Puis `gh workflow run e2e-full.yml --ref feat/mcp-server`.
 
-### Tâche 6 : configuration des projets et description de la PR
+### Task 6: configuration des projets et description de la PR
 
 - [ ] **Étape 1 : générer deux clés de production.**
 
