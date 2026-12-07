@@ -1155,6 +1155,7 @@ export type Database = {
       has_permission: { Args: { p_key: string }; Returns: boolean }
       has_real_permission: { Args: { p_key: string }; Returns: boolean }
       is_admin_role: { Args: { p_role_id: string }; Returns: boolean }
+      is_connector_call: { Args: never; Returns: boolean }
       my_permissions: { Args: never; Returns: string[] }
       record_closing_turn: {
         Args: {
