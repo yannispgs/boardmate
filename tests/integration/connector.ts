@@ -1,13 +1,14 @@
 import { createHash, randomBytes } from "node:crypto";
 
+import { serviceClient } from "./client";
 import { localSupabaseEnv } from "./env";
 
 const REDIRECT_URI = "http://127.0.0.1:3000/integration-mcp-callback";
 
 /**
  * A real connector token for `accessToken`'s account, minted the way Claude
- * gets one: register a client, open the authorize URL, approve as the account,
- * trade the code. Returns the token and the client to delete afterwards.
+ * gets one: a client created by the admin (as in the projects), the authorize
+ * URL, the account's approval, the code traded. Returns the token and the client to delete afterwards.
  */
 export async function connectorToken(
   accessToken: string,
@@ -16,20 +17,12 @@ export async function connectorToken(
   const auth = `${url}/auth/v1`;
   const asAccount = { apikey: anonKey, Authorization: `Bearer ${accessToken}` };
 
-  const registered = await fetch(`${auth}/oauth/clients/register`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      client_name: "Claude intégration",
-      redirect_uris: [REDIRECT_URI],
-      token_endpoint_auth_method: "none",
-      grant_types: ["authorization_code"],
-      response_types: ["code"],
-    }),
+  const { data: client } = await serviceClient().auth.admin.oauth.createClient({
+    client_name: "Claude intégration",
+    redirect_uris: [REDIRECT_URI],
+    token_endpoint_auth_method: "none",
   });
-  const { client_id: clientId } = (await registered.json()) as {
-    client_id: string;
-  };
+  const clientId = client?.client_id as string;
 
   const verifier = randomBytes(32).toString("base64url");
   const authorize = await fetch(

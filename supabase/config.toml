@@ -374,10 +374,12 @@ enabled = false
 enabled = true
 # Path for OAuth consent flow UI
 authorization_url_path = "/oauth/consent"
-# Allow dynamic client registration: Claude and Claude Code register themselves.
-# A registered client gets nothing until a signed-in account approves it on the
-# consent page, and only an account holding `mcp.use` may.
-allow_dynamic_registration = true
+# No dynamic client registration: anyone could register a client named
+# « Claude » with their own redirect URI, and a connector token also reaches the
+# Auth API (a password change), where no RLS applies. The two clients — Claude.ai
+# and Claude Code, each with its one redirect URI — are created by hand through
+# the admin API, once per project.
+allow_dynamic_registration = false
 
 [edge_runtime]
 enabled = true

@@ -15,9 +15,9 @@ import { waitForLoginCode } from "./utils/mailpit";
 import { adminClient, createAdminAccount } from "./utils/supabase";
 
 /**
- * The Claude connector, driven the way Claude drives it: the client registers
- * itself with the Supabase OAuth server, sends the account to the consent page,
- * trades the code for a token and calls `/api/mcp` with it.
+ * The Claude connector, driven the way Claude drives it: with a client the
+ * admin created, it sends the account to the consent page, trades the code for
+ * a token and calls `/api/mcp` with it.
  */
 
 const REDIRECT_URI = "http://127.0.0.1:3000/e2e-mcp-callback";
@@ -44,26 +44,22 @@ test.afterEach(async () => {
   );
 });
 
-/** Registers a throwaway public client, as Claude does on first connection. */
+/**
+ * Creates a throwaway public client through the admin API — the only way in,
+ * since the projects take no dynamic registration.
+ */
 async function registerClient(name: string): Promise<string> {
-  const { url } = localStack();
-  const response = await fetch(`${url}/auth/v1/oauth/clients/register`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      client_name: name,
-      redirect_uris: [REDIRECT_URI],
-      token_endpoint_auth_method: "none",
-      grant_types: ["authorization_code", "refresh_token"],
-      response_types: ["code"],
-    }),
+  const { data, error } = await adminClient().auth.admin.oauth.createClient({
+    client_name: name,
+    redirect_uris: [REDIRECT_URI],
+    token_endpoint_auth_method: "none",
   });
-  expect(response.ok, await response.clone().text()).toBe(true);
+  expect(error).toBeNull();
 
-  const { client_id } = (await response.json()) as { client_id: string };
-  clients.push(client_id);
+  const clientId = data?.client_id as string;
+  clients.push(clientId);
 
-  return client_id;
+  return clientId;
 }
 
 /**
@@ -299,11 +295,7 @@ test.describe("Claude connector", () => {
     browser,
   }) => {
     const email = uniqueEmail("e2e-mcp-out");
-    await createAdminAccount(email);
-    const { data } = await adminClient().auth.admin.listUsers({
-      perPage: 1000,
-    });
-    accounts.push(data.users.find(u => u.email === email)?.id as string);
+    accounts.push(await createAdminAccount(email));
 
     const context = await browser.newContext({
       storageState: { cookies: [], origins: [] },

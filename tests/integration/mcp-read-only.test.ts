@@ -8,6 +8,7 @@ import {
   type TestUser,
 } from "./client";
 import { connectorToken } from "./connector";
+import { localSupabaseEnv } from "./env";
 
 // A connector token is a full `authenticated` JWT. Whatever the account may do
 // in the app, through Claude it only reads — even an administrator's.
@@ -29,6 +30,20 @@ afterAll(async () => {
 });
 
 describe("MCP — the connector only reads", () => {
+  it("lets no client register itself", async () => {
+    const { url } = localSupabaseEnv();
+    const response = await fetch(`${url}/auth/v1/oauth/clients/register`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        client_name: "Claude",
+        redirect_uris: ["https://attacker.example/callback"],
+      }),
+    });
+
+    expect(response.status).toBe(403);
+  });
+
   it("carries the OAuth client, which the app's own token does not", () => {
     const claims = (jwt: string) =>
       JSON.parse(Buffer.from(jwt.split(".")[1], "base64url").toString());
@@ -83,6 +98,53 @@ describe("MCP — the connector only reads", () => {
       .upload(`mcp-ro-${Date.now()}.txt`, new Blob(["x"]));
 
     expect(error?.message).toContain("row-level security");
+  });
+
+  it("stops at the database too once the right is gone", async () => {
+    const reader = await createTestUser({ admin: false });
+    const service = serviceClient();
+    const { data: role } = await service
+      .from("roles")
+      .insert({ key: `mcp-ro-${Date.now().toString(36)}`, label: "Lecteur" })
+      .select("id")
+      .single();
+    await service.from("role_permissions").insert([
+      { role_id: role?.id as string, permission_key: "mcp.use" },
+      { role_id: role?.id as string, permission_key: "roles.read" },
+    ]);
+    await service
+      .from("user_roles")
+      .insert({ user_id: reader.id, role_id: role?.id as string });
+    const connector = await connectorToken(reader.accessToken);
+    const reads = async () =>
+      (
+        await authedClient(connector.token).rpc("has_permission", {
+          p_key: "roles.read",
+        })
+      ).data;
+
+    try {
+      expect(await reads()).toBe(true);
+
+      await service
+        .from("role_permissions")
+        .delete()
+        .eq("role_id", role?.id as string)
+        .eq("permission_key", "mcp.use");
+
+      expect(await reads()).toBe(false);
+      // Through the app, the account keeps what its role still grants.
+      expect(
+        (
+          await authedClient(reader.accessToken).rpc("has_permission", {
+            p_key: "roles.read",
+          })
+        ).data,
+      ).toBe(true);
+    } finally {
+      await service.auth.admin.oauth.deleteClient(connector.clientId);
+      await deleteTestUser(reader.id);
+    }
   });
 
   it("starts no role simulation on the account", async () => {
