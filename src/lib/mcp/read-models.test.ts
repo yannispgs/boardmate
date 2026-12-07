@@ -286,7 +286,7 @@ describe("gameDetail", () => {
 
 describe("playerStats", () => {
   it("sums up a player overall and game by game, most played first", () => {
-    expect(playerStats(alice, records)).toEqual({
+    expect(playerStats(alice, records, [catan])).toEqual({
       player: "Alice",
       endedParties: 3,
       wins: 2,
@@ -317,7 +317,7 @@ describe("playerStats", () => {
   it("leaves the figures empty for a player who never finished a party", () => {
     const zoe = { id: "p-zoe", name: "Zoé", isActive: true } as Player;
 
-    expect(playerStats(zoe, records)).toEqual({
+    expect(playerStats(zoe, records, [])).toEqual({
       player: "Zoé",
       endedParties: 0,
       wins: 0,
@@ -330,17 +330,87 @@ describe("playerStats", () => {
     const undated = { ...records[2], endedAt: null };
 
     expect(
-      playerStats(alice, [undated]).byBoardgame[0].lastPlayedAt,
+      playerStats(alice, [undated], []).byBoardgame[0].lastPlayedAt,
     ).toBeNull();
   });
 
   it("gives no score figure for a game never scored", () => {
-    const wingspan = playerStats(bob, records).byBoardgame.find(
+    const wingspan = playerStats(bob, records, []).byBoardgame.find(
       g => g.boardgame === "Wingspan",
     );
 
     expect(wingspan?.bestScore).toBeNull();
     expect(wingspan?.averageScore).toBeNull();
+  });
+});
+
+// Papayoo is won at the low end: Alice wins with 12, Bob ends on 140.
+const PAPAYOO = "bg-papayoo" as BoardgameId;
+const papayoo = {
+  ...catan,
+  id: PAPAYOO,
+  name: "Papayoo",
+  scoring: { winCondition: { type: "lowest" } },
+} as unknown as Boardgame;
+const papayooParties = [
+  {
+    ...party("g4", PAPAYOO, "2026-11-20T20:00:00Z", [
+      [ALICE, "Alice", 12, true],
+      [BOB, "Bob", 140, false],
+    ]),
+    boardgameName: "Papayoo",
+  },
+  {
+    ...party("g5", PAPAYOO, "2026-11-21T20:00:00Z", [
+      [ALICE, "Alice", 30, false],
+      [BOB, "Bob", 25, true],
+    ]),
+    boardgameName: "Papayoo",
+  },
+];
+
+describe("a game won at the low end", () => {
+  it("gives each player their lowest score as their best", () => {
+    expect(
+      playerStats(bob, papayooParties, [papayoo]).byBoardgame[0].bestScore,
+    ).toBe(25);
+  });
+
+  it("ranks the game's best scores from the lowest", () => {
+    expect(
+      boardgameStats(papayoo, papayooParties).bestScores.map(b => b.score),
+    ).toEqual([12, 25, 30, 140]);
+  });
+});
+
+describe("namesakes", () => {
+  it("keeps two players of the same name apart", () => {
+    const twin = "p-alice-2" as PlayerId;
+    const parties = [
+      party("g6", CATAN, "2026-11-22T20:00:00Z", [
+        [ALICE, "Alice", 10, true],
+        [twin, "Alice", 8, false],
+      ]),
+    ];
+
+    expect(boardgameStats(catan, parties).players).toEqual([
+      { name: "Alice", parties: 1, wins: 1 },
+      { name: "Alice", parties: 1, wins: 0 },
+    ]);
+  });
+
+  it("keeps two games of the same name apart", () => {
+    const parties = [
+      party("g7", CATAN, "2026-11-22T20:00:00Z", [[ALICE, "Alice", 10, true]]),
+      {
+        ...party("g8", WINGSPAN, "2026-11-23T20:00:00Z", [
+          [ALICE, "Alice", 50, true],
+        ]),
+        boardgameName: "Catan",
+      },
+    ];
+
+    expect(playerStats(alice, parties, []).byBoardgame).toHaveLength(2);
   });
 });
 
@@ -362,6 +432,19 @@ describe("boardgameStats", () => {
         { name: "Bob", parties: 2, wins: 1 },
       ],
     });
+  });
+
+  it("keeps the order of the parties between two equal scores", () => {
+    const parties = [
+      party("g9", CATAN, "2026-11-24T20:00:00Z", [
+        [ALICE, "Alice", 10, true],
+        [BOB, "Bob", 10, true],
+      ]),
+    ];
+
+    expect(
+      boardgameStats(catan, parties).bestScores.map(b => b.player),
+    ).toEqual(["Alice", "Bob"]);
   });
 
   it("is empty for a game never played", () => {

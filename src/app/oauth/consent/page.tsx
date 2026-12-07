@@ -1,15 +1,28 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import type { ReactNode } from "react";
 
+import { CenteredCard } from "@/components/CenteredCard";
 import { mayUseConnector } from "@/lib/mcp/access";
 import { createClient } from "@/lib/supabase/server";
 
 import { decideAuthorization } from "./actions";
 
 export const metadata: Metadata = {
-  title: "Connecteur Claude — Boardmate",
+  title: "Accès à Boardmate",
 };
+
+/**
+ * Where the client sends the account back — the one thing on this page a
+ * client cannot choose to look like somebody else: any client may call itself
+ * « Claude », only Claude's own address is `claude.ai`.
+ */
+function hostOf(uri: string): string {
+  try {
+    return new URL(uri).host || uri;
+  } catch {
+    return uri;
+  }
+}
 
 const buttonClass =
   "flex-1 rounded-lg px-3 py-2 font-medium transition disabled:opacity-60";
@@ -32,12 +45,12 @@ export default async function ConsentPage({
 
   if (!authorizationId) {
     return (
-      <Shell>
+      <CenteredCard title="Accès à Boardmate">
         <p>
           Cette page s&apos;ouvre depuis Claude, quand tu y ajoutes Boardmate.
           Il n&apos;y a rien à autoriser ici.
         </p>
-      </Shell>
+      </CenteredCard>
     );
   }
 
@@ -45,12 +58,12 @@ export default async function ConsentPage({
 
   if (!(await mayUseConnector(supabase))) {
     return (
-      <Shell>
+      <CenteredCard title="Accès à Boardmate">
         <p>
           Ton compte n&apos;a pas accès au connecteur Claude. Demande à un
           administrateur de te l&apos;ouvrir.
         </p>
-      </Shell>
+      </CenteredCard>
     );
   }
 
@@ -59,12 +72,12 @@ export default async function ConsentPage({
 
   if (detailsError || !details) {
     return (
-      <Shell>
+      <CenteredCard title="Accès à Boardmate">
         <p>
           Cette demande a expiré ou n&apos;est plus valide. Relance la connexion
           depuis Claude.
         </p>
-      </Shell>
+      </CenteredCard>
     );
   }
 
@@ -74,10 +87,15 @@ export default async function ConsentPage({
   }
 
   return (
-    <Shell>
+    <CenteredCard title="Accès à Boardmate">
       <p>
         <strong>{details.client.name}</strong> demande à consulter Boardmate en
         ton nom ({details.user.email}).
+      </p>
+      <p className="text-sm text-zinc-600 dark:text-zinc-300">
+        Après ton accord, tu seras renvoyé vers{" "}
+        <strong className="break-all">{hostOf(details.redirect_uri)}</strong>.
+        Si ce n&apos;est pas l&apos;outil que tu viens d&apos;ouvrir, refuse.
       </p>
       <ul className="list-disc space-y-1 pl-5 text-sm text-zinc-600 dark:text-zinc-300">
         <li>
@@ -110,22 +128,6 @@ export default async function ConsentPage({
           Autoriser
         </button>
       </form>
-    </Shell>
-  );
-}
-
-function Shell({ children }: Readonly<{ children: ReactNode }>) {
-  return (
-    <main className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center gap-6 px-6 py-16">
-      <header className="flex flex-col items-center gap-2 text-center">
-        <span aria-hidden className="text-5xl">
-          🎲
-        </span>
-        <h1 className="text-2xl font-semibold tracking-tight">
-          Connecteur Claude
-        </h1>
-      </header>
-      {children}
-    </main>
+    </CenteredCard>
   );
 }

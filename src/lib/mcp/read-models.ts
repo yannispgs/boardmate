@@ -15,6 +15,7 @@ import type {
 } from "@/lib/domain/game";
 import type { Player } from "@/lib/domain/player";
 import { normalizeSearch, searchByName } from "@/lib/game/player-search";
+import { scoreDirectionOf } from "@/lib/game/scoring";
 
 /** Minutes, to one decimal: what a duration is asked in. */
 function minutes(seconds: number): number {
@@ -69,6 +70,29 @@ export function resolveByName<T extends { id: string; name: string }>(
 
   throw new Error(
     `Plusieurs ${what}s correspondent à « ${query} » : ${names}.`,
+  );
+}
+
+/**
+ * Whether score `a` beats score `b` on this game: a game won at the low end
+ * (Papayoo, Phase 10…) has its best score at the bottom.
+ */
+function beats(boardgame: Pick<Boardgame, "scoring"> | undefined) {
+  const lowest = scoreDirectionOf(boardgame?.scoring ?? null) === "lowest";
+
+  return (a: number, b: number) => (lowest ? a < b : a > b);
+}
+
+/** The best of `scores` on this game, or null when none was kept. */
+function bestOf(
+  scores: number[],
+  boardgame: Pick<Boardgame, "scoring"> | undefined,
+): number | null {
+  const better = beats(boardgame);
+
+  return scores.reduce<number | null>(
+    (best, score) => (best === null || better(score, best) ? score : best),
+    null,
   );
 }
 
@@ -167,15 +191,23 @@ export function gameDetail(game: PopulatedGame) {
   };
 }
 
-/** A player's record, overall and game by game. */
-export function playerStats(player: Player, records: GameStatsRecord[]) {
+/**
+ * A player's record, overall and game by game. `boardgames` says which way each
+ * game is won, so that its best score is the right end of the range.
+ */
+export function playerStats(
+  player: Player,
+  records: GameStatsRecord[],
+  boardgames: Boardgame[],
+) {
   const parties = partiesOf(records, player.id);
   const byGame = new Map<string, typeof parties>();
 
+  // By id, not by name: two games may share one.
   for (const party of parties) {
-    const list = byGame.get(party.record.boardgameName) ?? [];
+    const list = byGame.get(party.record.boardgameId) ?? [];
     list.push(party);
-    byGame.set(party.record.boardgameName, list);
+    byGame.set(party.record.boardgameId, list);
   }
 
   const wins = parties.filter(({ seat }) => seat.isWinner).length;
@@ -186,7 +218,7 @@ export function playerStats(player: Player, records: GameStatsRecord[]) {
     wins,
     winRate: parties.length ? Math.round((wins / parties.length) * 100) : null,
     byBoardgame: [...byGame.entries()]
-      .map(([boardgame, list]) => {
+      .map(([boardgameId, list]) => {
         const scores = list.flatMap(({ seat }) =>
           seat.score === null ? [] : [seat.score],
         );
@@ -195,18 +227,23 @@ export function playerStats(player: Player, records: GameStatsRecord[]) {
         );
 
         return {
-          boardgame,
+          boardgame: list[0].record.boardgameName,
           parties: list.length,
           wins: list.filter(({ seat }) => seat.isWinner).length,
-          bestScore: scores.length ? Math.max(...scores) : null,
+          bestScore: bestOf(
+            scores,
+            boardgames.find(bg => bg.id === boardgameId),
+          ),
           averageScore: average(scores),
           averageTurnSeconds: average(turns.map(t => t.durationS)),
-          lastPlayedAt:
-            list
-              .map(({ record }) => record.endedAt)
-              .filter((d): d is string => d !== null)
-              .sort()
-              .at(-1) ?? null,
+          // ISO 8601 dates: the latest is the greatest string.
+          lastPlayedAt: list.reduce<string | null>(
+            (latest, { record }) =>
+              record.endedAt && (!latest || record.endedAt > latest)
+                ? record.endedAt
+                : latest,
+            null,
+          ),
         };
       })
       .sort((a, b) => b.parties - a.parties),
@@ -222,16 +259,33 @@ export function boardgameStats(
   const seats = parties.flatMap(record =>
     record.players.map(seat => ({ record, seat })),
   );
+  const better = beats(boardgame);
   const scored = seats
     .filter(({ seat }) => seat.score !== null)
-    .sort((a, b) => Number(b.seat.score) - Number(a.seat.score));
-  const byPlayer = new Map<string, { parties: number; wins: number }>();
+    .sort((a, b) => {
+      const [x, y] = [Number(a.seat.score), Number(b.seat.score)];
+
+      if (better(x, y)) {
+        return -1;
+      }
+
+      return better(y, x) ? 1 : 0;
+    });
+  // By id, not by name: two players may share one.
+  const byPlayer = new Map<
+    string,
+    { name: string; parties: number; wins: number }
+  >();
 
   for (const { seat } of seats) {
-    const tally = byPlayer.get(seat.name) ?? { parties: 0, wins: 0 };
+    const tally = byPlayer.get(seat.playerId) ?? {
+      name: seat.name,
+      parties: 0,
+      wins: 0,
+    };
     tally.parties += 1;
     tally.wins += seat.isWinner ? 1 : 0;
-    byPlayer.set(seat.name, tally);
+    byPlayer.set(seat.playerId, tally);
   }
 
   return {
@@ -250,8 +304,8 @@ export function boardgameStats(
       score: seat.score,
       endedAt: record.endedAt,
     })),
-    players: [...byPlayer.entries()]
-      .map(([name, tally]) => ({ name, ...tally }))
-      .sort((a, b) => b.wins - a.wins || b.parties - a.parties),
+    players: [...byPlayer.values()].sort(
+      (a, b) => b.wins - a.wins || b.parties - a.parties,
+    ),
   };
 }

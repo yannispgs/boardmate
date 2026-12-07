@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 
+import { CenteredCard } from "@/components/CenteredCard";
+
 import { LoginForm } from "./_components/LoginForm";
 
 export const metadata: Metadata = {
@@ -18,18 +20,11 @@ export default async function LoginPage({
       : undefined;
 
   return (
-    <main className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center gap-8 px-6 py-16">
-      <header className="flex flex-col items-center gap-2 text-center">
-        <span aria-hidden className="text-5xl">
-          🎲
-        </span>
-        <h1 className="text-2xl font-semibold tracking-tight">Boardmate</h1>
-        <p className="text-sm text-zinc-500 dark:text-zinc-400">
-          Connecte-toi pour accéder à tes soirées jeux.
-        </p>
-      </header>
-
+    <CenteredCard
+      title="Boardmate"
+      subtitle="Connecte-toi pour accéder à tes soirées jeux."
+    >
       <LoginForm initialError={initialError} next={next} />
-    </main>
+    </CenteredCard>
   );
 }

@@ -148,12 +148,17 @@ export const TOOLS = {
       "et jeu par jeu meilleur score, score moyen, temps moyen par tour.",
     inputSchema: z.object({ player: playerArg }),
     async run({ player }, repos) {
-      const [players, records] = await Promise.all([
+      const [players, records, boardgames] = await Promise.all([
         repos.players.list(),
         repos.games.listStats(),
+        repos.boardgames.list(),
       ]);
 
-      return playerStats(resolveByName(players, player, "joueur"), records);
+      return playerStats(
+        resolveByName(players, player, "joueur"),
+        records,
+        boardgames,
+      );
     },
   }),
 
