@@ -12,12 +12,17 @@ import type { Database } from "@/lib/supabase/database.types";
  * connector carries no cookie, it sends an OAuth bearer token, and the route
  * itself refuses a request without a valid one (401) — a redirect to the login
  * page would only hide that answer from the client that needs it to sign in.
+ * Boardmate's OAuth endpoints (metadata, registration, token) are called by
+ * that same client, without a cookie either.
  */
 const PUBLIC_PATHS = [
   "/login",
   "/auth",
   "/api/mcp",
   "/.well-known/oauth-protected-resource",
+  "/.well-known/oauth-authorization-server",
+  "/api/oauth/register",
+  "/api/oauth/token",
 ];
 
 function isPublicPath(pathname: string): boolean {
