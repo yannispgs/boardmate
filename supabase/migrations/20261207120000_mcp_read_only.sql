@@ -1,10 +1,11 @@
 -- The Claude connector reads, and only reads — whatever the account behind it
 -- may do in the app.
 --
--- A connector token is a full `authenticated` Supabase JWT: anyone can register
--- an OAuth client, and an account that approves the wrong one hands it a token
--- PostgREST would let write. What tells it apart is the `client_id` claim the
--- OAuth server adds; the app's own sessions never carry one.
+-- `/api/mcp` reads as the account through a 5-minute internal token: a full
+-- `authenticated` JWT Boardmate signs with the key Supabase Auth trusts, which
+-- PostgREST would let write. What tells it apart is its `mcp` claim; the app's
+-- own sessions never carry one, and the Boardmate token Claude holds
+-- (`bm_at_…`) opens neither the database nor the Auth API.
 --
 -- Every write policy goes through `has_permission`, which goes through
 -- `has_real_permission`: narrowing the latter to read permissions shuts them
@@ -13,14 +14,14 @@
 -- writes that ask for no permission (logos, a role simulation) are shut one by
 -- one below.
 
-/** Whether the request comes through an OAuth client — the Claude connector. */
+/** Whether the request comes through the Claude connector's internal token. */
 create or replace function public.is_connector_call()
 returns boolean
 language sql
 stable
 set search_path to 'public', 'pg_temp'
 as $$
-  select (select auth.jwt()) ->> 'client_id' is not null;
+  select coalesce(((select auth.jwt()) ->> 'mcp')::boolean, false);
 $$;
 
 create or replace function public.has_real_permission(p_key text)

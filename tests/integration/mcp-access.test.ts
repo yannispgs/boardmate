@@ -8,10 +8,13 @@ import {
   serviceClient,
   type TestUser,
 } from "./client";
+import { connectorToken } from "./connector";
 import { localSupabaseEnv } from "./env";
 
-// The Claude connector's door. `verifyToken` runs before every tool: what it
-// lets through is what `/api/mcp` serves, and the RLS policies do the rest.
+// The Claude connector's door. `verifyToken` runs before every tool: a
+// Boardmate access token (`bm_at_…`) names the account, and what it lets
+// through reads as that account with a 5-minute internal token — the RLS
+// policies do the rest.
 
 const request = new Request("http://localhost/api/mcp", { method: "POST" });
 
@@ -19,6 +22,16 @@ let admin: TestUser;
 let nobody: TestUser;
 let allowed: TestUser;
 let roleId: string;
+let adminToken: string;
+let allowedToken: string;
+const clientIds: string[] = [];
+
+async function boardmateToken(user: TestUser): Promise<string> {
+  const { token, clientId } = await connectorToken(user.accessToken);
+  clientIds.push(clientId);
+
+  return token;
+}
 
 beforeAll(async () => {
   // The token check builds its client from the app's public env, as it does
@@ -48,6 +61,11 @@ beforeAll(async () => {
   await service
     .from("user_roles")
     .insert({ user_id: allowed.id, role_id: roleId });
+
+  [adminToken, allowedToken] = await Promise.all([
+    boardmateToken(admin),
+    boardmateToken(allowed),
+  ]);
 });
 
 afterAll(async () => {
@@ -55,6 +73,7 @@ afterAll(async () => {
     [admin, nobody, allowed].filter(Boolean).map(u => deleteTestUser(u.id)),
   );
   await serviceClient().from("roles").delete().eq("id", roleId);
+  await serviceClient().from("mcp_clients").delete().in("id", clientIds);
 });
 
 describe("MCP — who the connector lets in", () => {
@@ -63,29 +82,37 @@ describe("MCP — who the connector lets in", () => {
   });
 
   it("refuses a token that is not one", async () => {
-    expect(await verifyToken(request, "not-a-jwt")).toBeUndefined();
+    expect(await verifyToken(request, "bm_at_nope")).toBeUndefined();
   });
 
-  it("refuses a signed-in account that does not hold mcp.use", async () => {
+  it("refuses the app's own Supabase session", async () => {
+    expect(await verifyToken(request, admin.accessToken)).toBeUndefined();
     expect(await verifyToken(request, nobody.accessToken)).toBeUndefined();
   });
 
   it("lets in an account whose role holds mcp.use", async () => {
-    const auth = await verifyToken(request, allowed.accessToken);
+    const auth = await verifyToken(request, allowedToken);
+    const [header, payload] = (auth?.token ?? "")
+      .split(".")
+      .slice(0, 2)
+      .map(part => JSON.parse(Buffer.from(part, "base64url").toString()));
 
-    expect(auth?.token).toBe(allowed.accessToken);
+    expect(auth?.clientId).toBe("boardmate");
     expect(auth?.extra).toEqual({ userId: allowed.id });
+    expect(header.kid).toBe("boardmate-local-dev");
+    expect(payload).toMatchObject({ sub: allowed.id, mcp: true });
+    expect(auth?.expiresAt).toBe(payload.exp);
     expect(auth?.expiresAt).toBeGreaterThan(Date.now() / 1000);
   });
 
   it("lets in an administrator, who holds every permission", async () => {
-    expect(await verifyToken(request, admin.accessToken)).toBeDefined();
+    expect(await verifyToken(request, adminToken)).toBeDefined();
   });
 
   it("shuts the door as soon as the right is taken away", async () => {
     const service = serviceClient();
     await service.from("user_roles").delete().eq("user_id", allowed.id);
 
-    expect(await verifyToken(request, allowed.accessToken)).toBeUndefined();
+    expect(await verifyToken(request, allowedToken)).toBeUndefined();
   });
 });

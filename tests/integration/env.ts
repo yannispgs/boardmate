@@ -1,4 +1,5 @@
 import { execSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 
 export interface LocalSupabaseEnv {
   url: string;
@@ -53,3 +54,23 @@ export function localSupabaseEnv(): LocalSupabaseEnv {
   cached = parsed as LocalSupabaseEnv;
   return cached;
 }
+
+/**
+ * The private JWK `/api/mcp` signs its internal token with — `MCP_SIGNING_KEY`
+ * when set, else the local stack's own key (`supabase/signing_keys.json`, the
+ * one Supabase Auth trusts locally and in CI). Set into `MCP_SIGNING_KEY` when
+ * absent, so `verifyToken` signs in the tests as it does on Vercel.
+ */
+export const signingKey: string =
+  process.env.MCP_SIGNING_KEY ??
+  JSON.stringify(
+    (
+      JSON.parse(
+        readFileSync(
+          new URL("../../supabase/signing_keys.json", import.meta.url),
+          "utf8",
+        ),
+      ) as object[]
+    )[0],
+  );
+process.env.MCP_SIGNING_KEY ??= signingKey;

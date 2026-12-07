@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { signInternalToken } from "@/lib/mcp/internal-token";
+
 import {
   authedClient,
   createTestUser,
@@ -10,46 +12,73 @@ import {
 import { connectorToken } from "./connector";
 import { localSupabaseEnv } from "./env";
 
-// A connector token is a full `authenticated` JWT. Whatever the account may do
-// in the app, through Claude it only reads — even an administrator's.
+// `/api/mcp` reads as the account through a 5-minute internal token: a full
+// `authenticated` JWT, marked `mcp`. Whatever the account may do in the app,
+// through Claude it only reads — even an administrator's.
 
 let admin: TestUser;
-let clientId: string;
 let token: string;
+
+function claims(jwt: string): Record<string, unknown> {
+  return JSON.parse(Buffer.from(jwt.split(".")[1], "base64url").toString());
+}
+
+async function nonAdminRoleId(): Promise<string> {
+  const { data: role } = await serviceClient()
+    .from("roles")
+    .select("id")
+    .eq("is_admin", false)
+    .limit(1)
+    .single();
+
+  return role?.id as string;
+}
 
 beforeAll(async () => {
   admin = await createTestUser();
-  ({ token, clientId } = await connectorToken(admin.accessToken));
+  token = signInternalToken(admin.id);
 });
 
 afterAll(async () => {
-  const service = serviceClient();
-  await service.auth.admin.oauth.deleteClient(clientId);
-  await service.from("roles").delete().like("key", "mcp-ro-%");
+  await serviceClient().from("roles").delete().like("key", "mcp-ro-%");
   await deleteTestUser(admin.id);
 });
 
 describe("MCP — the connector only reads", () => {
-  it("lets no client register itself", async () => {
-    const { url } = localSupabaseEnv();
-    const response = await fetch(`${url}/auth/v1/oauth/clients/register`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        client_name: "Claude",
-        redirect_uris: ["https://attacker.example/callback"],
-      }),
-    });
-
-    expect(response.status).toBe(403);
+  it("marks the internal token, which the app's own token is not", () => {
+    expect(claims(token).mcp).toBe(true);
+    expect(claims(admin.accessToken).mcp).toBeUndefined();
   });
 
-  it("carries the OAuth client, which the app's own token does not", () => {
-    const claims = (jwt: string) =>
-      JSON.parse(Buffer.from(jwt.split(".")[1], "base64url").toString());
+  it("a Boardmate token opens neither the database nor the Auth API", async () => {
+    const { url, anonKey } = localSupabaseEnv();
+    const boardmate = await connectorToken(admin.accessToken);
+    const headers = {
+      apikey: anonKey,
+      Authorization: `Bearer ${boardmate.token}`,
+      "Content-Type": "application/json",
+    };
 
-    expect(claims(token).client_id).toBe(clientId);
-    expect(claims(admin.accessToken).client_id).toBeUndefined();
+    try {
+      expect(boardmate.token).toMatch(/^bm_at_/);
+
+      const rest = await fetch(`${url}/rest/v1/boardgames?select=id`, {
+        headers,
+      });
+      expect(rest.status).toBe(401);
+
+      const auth = await fetch(`${url}/auth/v1/user`, {
+        method: "PUT",
+        headers,
+        body: JSON.stringify({ password: "mcp-ro-takeover-123" }),
+      });
+      expect([401, 403]).toContain(auth.status);
+    } finally {
+      await serviceClient()
+        .from("mcp_clients")
+        .delete()
+        .eq("id", boardmate.clientId);
+    }
   });
 
   it("reads what the account reads", async () => {
@@ -115,10 +144,9 @@ describe("MCP — the connector only reads", () => {
     await service
       .from("user_roles")
       .insert({ user_id: reader.id, role_id: role?.id as string });
-    const connector = await connectorToken(reader.accessToken);
     const reads = async () =>
       (
-        await authedClient(connector.token).rpc("has_permission", {
+        await authedClient(signInternalToken(reader.id)).rpc("has_permission", {
           p_key: "roles.read",
         })
       ).data;
@@ -142,23 +170,33 @@ describe("MCP — the connector only reads", () => {
         ).data,
       ).toBe(true);
     } finally {
-      await service.auth.admin.oauth.deleteClient(connector.clientId);
       await deleteTestUser(reader.id);
     }
   });
 
   it("starts no role simulation on the account", async () => {
-    const { data: role } = await serviceClient()
-      .from("roles")
-      .select("id")
-      .eq("is_admin", false)
-      .limit(1)
-      .single();
-
     const { error } = await authedClient(token).rpc("start_role_simulation", {
-      p_role_ids: [role?.id as string],
+      p_role_ids: [await nonAdminRoleId()],
     });
 
     expect(error?.message).toBe("Le connecteur Claude ne fait que lire");
+  });
+
+  it("stops starting and stopping a role simulation", async () => {
+    const app = authedClient(admin.accessToken);
+    // The administrator previews a role through the app; Claude may not cut
+    // it short.
+    const { error: started } = await app.rpc("start_role_simulation", {
+      p_role_ids: [await nonAdminRoleId()],
+    });
+    expect(started).toBeNull();
+
+    try {
+      const { error } = await authedClient(token).rpc("stop_role_simulation");
+
+      expect(error?.message).toBe("Le connecteur Claude ne fait que lire");
+    } finally {
+      await app.rpc("stop_role_simulation");
+    }
   });
 });

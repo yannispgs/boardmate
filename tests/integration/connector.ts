@@ -1,70 +1,50 @@
 import { createHash, randomBytes } from "node:crypto";
 
-import { serviceClient } from "./client";
-import { localSupabaseEnv } from "./env";
+import { anonClient, authedClient } from "./client";
 
 const REDIRECT_URI = "http://127.0.0.1:3000/integration-mcp-callback";
 
 /**
- * A real connector token for `accessToken`'s account, minted the way Claude
- * gets one: a client created by the admin (as in the projects), the authorize
- * URL, the account's approval, the code traded. Returns the token and the client to delete afterwards.
+ * A real Boardmate access token (`bm_at_…`) for `accessToken`'s account,
+ * minted the way Claude gets one: the client registers itself, the account
+ * approves (a code), the code is traded with its PKCE verifier. Returns the
+ * token and the client to delete afterwards (`mcp_clients`).
  */
 export async function connectorToken(
   accessToken: string,
 ): Promise<{ token: string; clientId: string }> {
-  const { url, anonKey } = localSupabaseEnv();
-  const auth = `${url}/auth/v1`;
-  const asAccount = { apikey: anonKey, Authorization: `Bearer ${accessToken}` };
-
-  const { data: client } = await serviceClient().auth.admin.oauth.createClient({
-    client_name: "Claude intégration",
-    redirect_uris: [REDIRECT_URI],
-    token_endpoint_auth_method: "none",
-  });
-  const clientId = client?.client_id as string;
+  const { data: clientId, error: registerError } = await anonClient().rpc(
+    "mcp_register_client",
+    { p_name: "Claude intégration", p_redirect_uris: [REDIRECT_URI] },
+  );
+  if (registerError || !clientId) {
+    throw registerError ?? new Error("no client");
+  }
 
   const verifier = randomBytes(32).toString("base64url");
-  const authorize = await fetch(
-    `${auth}/oauth/authorize?${new URLSearchParams({
-      response_type: "code",
-      client_id: clientId,
-      redirect_uri: REDIRECT_URI,
-      code_challenge: createHash("sha256").update(verifier).digest("base64url"),
-      code_challenge_method: "S256",
-    })}`,
-    { redirect: "manual" },
-  );
-  const authorizationId = new URL(
-    authorize.headers.get("location") ?? "",
-  ).searchParams.get("authorization_id");
-
-  // Reading the request ties it to the account, as the consent page does.
-  await fetch(`${auth}/oauth/authorizations/${authorizationId}`, {
-    headers: asAccount,
-  });
-  const consent = await fetch(
-    `${auth}/oauth/authorizations/${authorizationId}/consent`,
+  const { data: code, error: codeError } = await authedClient(accessToken).rpc(
+    "mcp_issue_code",
     {
-      method: "POST",
-      headers: { ...asAccount, "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "approve" }),
+      p_client_id: clientId,
+      p_redirect_uri: REDIRECT_URI,
+      p_code_challenge: createHash("sha256")
+        .update(verifier)
+        .digest("base64url"),
     },
   );
-  const { redirect_url } = (await consent.json()) as { redirect_url: string };
+  if (codeError || !code) {
+    throw codeError ?? new Error("no code");
+  }
 
-  const exchanged = await fetch(`${auth}/oauth/token`, {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
-      grant_type: "authorization_code",
-      code: new URL(redirect_url).searchParams.get("code") ?? "",
-      redirect_uri: REDIRECT_URI,
-      client_id: clientId,
-      code_verifier: verifier,
-    }),
+  const { data, error } = await anonClient().rpc("mcp_exchange_code", {
+    p_code: code,
+    p_verifier: verifier,
+    p_client_id: clientId,
+    p_redirect_uri: REDIRECT_URI,
   });
-  const { access_token } = (await exchanged.json()) as { access_token: string };
+  if (error || !data?.[0]) {
+    throw error ?? new Error("no tokens");
+  }
 
-  return { token: access_token, clientId };
+  return { token: data[0].access_token, clientId };
 }

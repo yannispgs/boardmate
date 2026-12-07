@@ -1,13 +1,14 @@
 import type { AuthInfo } from "@modelcontextprotocol/server";
 
 import { mayUseConnector } from "@/lib/mcp/access";
+import { signInternalToken } from "@/lib/mcp/internal-token";
 import { userClient } from "@/lib/mcp/user-client";
 
 /**
- * The token check `/api/mcp` runs before any tool: a Supabase access token
- * whose signature and expiry hold, for an account that holds `mcp.use`.
- * Anything else is `undefined`, which the route answers with a 401 and the
- * pointer to where the client may sign in.
+ * The token check `/api/mcp` runs before any tool: a Boardmate access token
+ * (`bm_at_…`) still valid, for an account that holds `mcp.use`. Anything else
+ * — a Supabase session of the app included — is `undefined`, which the route
+ * answers with a 401 and the pointer to where the client may sign in.
  */
 export async function verifyToken(
   _req: Request,
@@ -17,26 +18,31 @@ export async function verifyToken(
     return undefined;
   }
 
-  const supabase = userClient(bearerToken);
-  const { data, error } = await supabase.auth.getClaims(bearerToken);
+  const { data: userId, error } = await userClient().rpc("mcp_resolve_token", {
+    p_access_token: bearerToken,
+  });
 
-  if (error || !data) {
+  if (error || !userId) {
     return undefined;
   }
 
-  if (!(await mayUseConnector(supabase))) {
+  const internal = signInternalToken(userId);
+
+  if (!(await mayUseConnector(userClient(internal)))) {
     return undefined;
   }
 
-  const { claims } = data;
+  const { exp } = JSON.parse(
+    Buffer.from(internal.split(".")[1], "base64url").toString(),
+  ) as { exp: number };
 
   return {
-    token: bearerToken,
-    // Set on tokens the OAuth server issued; a token from the app's own sign-in
-    // has none, and reads as the account itself.
-    clientId: typeof claims.client_id === "string" ? claims.client_id : "app",
+    // The internal token, not the Boardmate one: `reposFor` reads the database
+    // as the account with it, and the database keeps it to reads (`mcp`).
+    token: internal,
+    clientId: "boardmate",
     scopes: [],
-    expiresAt: claims.exp,
-    extra: { userId: claims.sub },
+    expiresAt: exp,
+    extra: { userId },
   };
 }

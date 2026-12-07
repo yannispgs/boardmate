@@ -1,0 +1,14 @@
+[
+  {
+    "kty": "EC",
+    "kid": "boardmate-local-dev",
+    "use": "sig",
+    "key_ops": ["sign", "verify"],
+    "alg": "ES256",
+    "ext": true,
+    "d": "7YBFvOJWSKdY_2It1-R80IYzHn1uGjkLs_L6Hk6pGAQ",
+    "crv": "P-256",
+    "x": "GFBI7YMIFg6rx1PosQ7MGiX7sp6AKkLwFwfqbjJGMBg",
+    "y": "IPdFELPpbVR7kTWuuP5oVfAXBBLToXkgExEVNUiGtnI"
+  }
+]
