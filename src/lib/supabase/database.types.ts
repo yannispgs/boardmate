@@ -873,6 +873,106 @@ export type Database = {
           },
         ]
       }
+      mcp_clients: {
+        Row: {
+          created_at: string
+          id: string
+          name: string
+          redirect_uris: string[]
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          name: string
+          redirect_uris: string[]
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          name?: string
+          redirect_uris?: string[]
+        }
+        Relationships: []
+      }
+      mcp_codes: {
+        Row: {
+          client_id: string
+          code_challenge: string
+          expires_at: string
+          hash: string
+          redirect_uri: string
+          used_at: string | null
+          user_id: string
+        }
+        Insert: {
+          client_id: string
+          code_challenge: string
+          expires_at: string
+          hash: string
+          redirect_uri: string
+          used_at?: string | null
+          user_id: string
+        }
+        Update: {
+          client_id?: string
+          code_challenge?: string
+          expires_at?: string
+          hash?: string
+          redirect_uri?: string
+          used_at?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mcp_codes_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "mcp_clients"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      mcp_tokens: {
+        Row: {
+          client_id: string
+          expires_at: string
+          family: string
+          hash: string
+          kind: string
+          revoked_at: string | null
+          used_at: string | null
+          user_id: string
+        }
+        Insert: {
+          client_id: string
+          expires_at: string
+          family: string
+          hash: string
+          kind: string
+          revoked_at?: string | null
+          used_at?: string | null
+          user_id: string
+        }
+        Update: {
+          client_id?: string
+          expires_at?: string
+          family?: string
+          hash?: string
+          kind?: string
+          revoked_at?: string | null
+          used_at?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mcp_tokens_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "mcp_clients"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       permission_simulations: {
         Row: {
           expires_at: string
@@ -1156,6 +1256,56 @@ export type Database = {
       has_real_permission: { Args: { p_key: string }; Returns: boolean }
       is_admin_role: { Args: { p_role_id: string }; Returns: boolean }
       is_connector_call: { Args: never; Returns: boolean }
+      mcp_client: {
+        Args: { p_client_id: string; p_redirect_uri: string }
+        Returns: {
+          name: string
+        }[]
+      }
+      mcp_exchange_code: {
+        Args: {
+          p_client_id: string
+          p_code: string
+          p_redirect_uri: string
+          p_verifier: string
+        }
+        Returns: {
+          access_token: string
+          expires_in: number
+          refresh_token: string
+        }[]
+      }
+      mcp_hash: { Args: { p_value: string }; Returns: string }
+      mcp_issue_code: {
+        Args: {
+          p_client_id: string
+          p_code_challenge: string
+          p_redirect_uri: string
+        }
+        Returns: string
+      }
+      mcp_new_secret: { Args: { p_prefix: string }; Returns: string }
+      mcp_new_tokens: {
+        Args: { p_client_id: string; p_family: string; p_user_id: string }
+        Returns: {
+          access_token: string
+          expires_in: number
+          refresh_token: string
+        }[]
+      }
+      mcp_refresh: {
+        Args: { p_client_id: string; p_refresh_token: string }
+        Returns: {
+          access_token: string
+          expires_in: number
+          refresh_token: string
+        }[]
+      }
+      mcp_register_client: {
+        Args: { p_name: string; p_redirect_uris: string[] }
+        Returns: string
+      }
+      mcp_resolve_token: { Args: { p_access_token: string }; Returns: string }
       my_permissions: { Args: never; Returns: string[] }
       record_closing_turn: {
         Args: {
