@@ -87,8 +87,8 @@ jobs:
         run: supabase start
       - name: Run integration & RLS tests
         # The suite reads connection details from `supabase status` (see
-        # tests/integration/env.ts), so no secrets are needed — local Supabase
-        # ships fixed default keys.
+        # tests/integration/env.ts), so no secrets are needed — the local
+        # signing key is generated on the runner by `yarn supabase:key` above.
         run: yarn test:integration
 
   e2e:

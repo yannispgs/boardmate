@@ -7,4 +7,5 @@
 -- whether the account may plug Claude in at all; an `is_admin` role holds it
 -- without a row, as it holds everything (see `has_permission`).
 insert into public.permissions (key, section, action, label, sort_order) values
-  ('mcp.use', 'Administration', 'read', 'Consulter Boardmate depuis Claude (connecteur)', 86);
+  ('mcp.use', 'Administration', 'read', 'Consulter Boardmate depuis Claude (connecteur)', 86)
+on conflict (key) do nothing;

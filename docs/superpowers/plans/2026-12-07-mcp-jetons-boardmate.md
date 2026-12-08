@@ -332,7 +332,7 @@
 
   Ordre de la page :
   1. Client ou adresse invalide, via `mcp_client` : carte « Cette demande n'est pas valide. Relance la connexion depuis Claude. », **sans redirection**.
-  2. `response_type` différent de `code`, ou méthode différente de `S256` : redirection vers `clientRedirect(uri, {error:"invalid_request", state})`.
+  2. `response_type` différent de `code`, méthode différente de `S256` ou challenge invalide : la même carte, **sans redirection** (revue finale : l'inscription est ouverte, une redirection sans clic serait une redirection ouverte, RFC 9700 §4.11.2). Seule l'action du formulaire, après un clic, renvoie vers le client.
   3. Pas de `mcp.use` : le message actuel.
   4. Sinon, la carte actuelle avec `client.name`, l'e-mail du compte (`supabase.auth.getUser`) et `hostOf(redirect_uri)`. Elle est **toujours affichée**, et ses champs cachés reprennent tous les paramètres.
 
