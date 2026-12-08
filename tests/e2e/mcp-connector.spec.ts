@@ -10,21 +10,17 @@ import {
 } from "@playwright/test";
 
 import { loginViaOtp, uniqueEmail } from "./utils/auth";
-import { localStack } from "./utils/local-env";
 import { waitForLoginCode } from "./utils/mailpit";
 import { adminClient, createAdminAccount } from "./utils/supabase";
 
 /**
- * The Claude connector, driven the way Claude drives it: with a client the
- * admin created, it sends the account to the consent page, trades the code for
- * a token and calls `/api/mcp` with it.
+ * The Claude connector, driven the way Claude drives it, against Boardmate's
+ * own OAuth server: it registers itself, sends the account to
+ * `/oauth/authorize`, trades the code for a token and calls `/api/mcp` with it.
  */
 
-const REDIRECT_URI = "http://127.0.0.1:3000/e2e-mcp-callback";
-
-function base64url(bytes: Buffer): string {
-  return bytes.toString("base64url");
-}
+const ORIGIN = "http://127.0.0.1:3000";
+const REDIRECT_URI = `${ORIGIN}/e2e-mcp-callback`;
 
 /** What each test minted, dropped once it is over. */
 const clients: string[] = [];
@@ -34,36 +30,37 @@ const roles: string[] = [];
 test.afterEach(async () => {
   const admin = adminClient();
 
-  await Promise.all([
-    ...clients.splice(0).map(id => admin.auth.admin.oauth.deleteClient(id)),
-    ...accounts.splice(0).map(id => admin.auth.admin.deleteUser(id)),
-  ]);
+  // Codes and tokens go with their client (`on delete cascade`).
+  if (clients.length > 0) {
+    await admin.from("mcp_clients").delete().in("id", clients.splice(0));
+  }
+  await Promise.all(
+    accounts.splice(0).map(id => admin.auth.admin.deleteUser(id)),
+  );
   // After the accounts: a role still held cannot go.
   await Promise.all(
     roles.splice(0).map(id => admin.from("roles").delete().eq("id", id)),
   );
 });
 
-/**
- * Creates a throwaway public client through the admin API — the only way in,
- * since the projects take no dynamic registration.
- */
-async function registerClient(name: string): Promise<string> {
-  const { data, error } = await adminClient().auth.admin.oauth.createClient({
-    client_name: name,
-    redirect_uris: [REDIRECT_URI],
-    token_endpoint_auth_method: "none",
+/** Registers a throwaway public client, the way Claude does (RFC 7591). */
+async function registerClient(
+  request: APIRequestContext,
+  name: string,
+): Promise<string> {
+  const response = await request.post("/api/oauth/register", {
+    data: { client_name: name, redirect_uris: [REDIRECT_URI] },
   });
-  expect(error).toBeNull();
+  expect(response.status(), await response.text()).toBe(201);
 
-  const clientId = data?.client_id as string;
+  const clientId = ((await response.json()) as { client_id: string }).client_id;
   clients.push(clientId);
 
   return clientId;
 }
 
 /**
- * A signed-in page for a fresh account holding only the roles `keys` names,
+ * A signed-in page for a fresh account holding only the rights `keys` names,
  * through a throwaway role — or none at all. Returns the account's id.
  */
 async function accountWith(
@@ -115,11 +112,10 @@ async function decide(page: Page, button: "Autoriser" | "Refuser") {
   return new URL((await callback).url());
 }
 
-/** The authorize URL a client opens, with its PKCE pair. */
+/** The authorize path a client opens, with its PKCE pair (S256). */
 function authorizeUrl(clientId: string) {
-  const { url } = localStack();
-  const verifier = base64url(randomBytes(32));
-  const challenge = base64url(createHash("sha256").update(verifier).digest());
+  const verifier = randomBytes(32).toString("base64url");
+  const challenge = createHash("sha256").update(verifier).digest("base64url");
   const query = new URLSearchParams({
     response_type: "code",
     client_id: clientId,
@@ -129,23 +125,26 @@ function authorizeUrl(clientId: string) {
     state: "e2e-state",
   });
 
-  return { href: `${url}/auth/v1/oauth/authorize?${query}`, verifier };
+  return { href: `/oauth/authorize?${query}`, verifier, challenge };
 }
 
-async function exchange(clientId: string, code: string, verifier: string) {
-  const { url } = localStack();
-  const response = await fetch(`${url}/auth/v1/oauth/token`, {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
+/** Trades the code for an access token at Boardmate's token endpoint. */
+async function exchange(
+  request: APIRequestContext,
+  clientId: string,
+  code: string,
+  verifier: string,
+): Promise<string> {
+  const response = await request.post("/api/oauth/token", {
+    form: {
       grant_type: "authorization_code",
       code,
       redirect_uri: REDIRECT_URI,
       client_id: clientId,
       code_verifier: verifier,
-    }),
+    },
   });
-  expect(response.ok, await response.clone().text()).toBe(true);
+  expect(response.ok(), await response.text()).toBe(true);
 
   return ((await response.json()) as { access_token: string }).access_token;
 }
@@ -191,24 +190,26 @@ test.describe("Claude connector", () => {
       "/.well-known/oauth-protected-resource",
     );
 
+    const server = await request.get("/.well-known/oauth-authorization-server");
+    expect(server.status()).toBe(200);
+    const { issuer } = (await server.json()) as { issuer: string };
+    // The app's own origin, as the server names it: `next start` answers
+    // `localhost` whatever host the call came in on, so only the port is fixed.
+    expect(new URL(issuer).port).toBe("3000");
+
     const metadata = await request.get("/.well-known/oauth-protected-resource");
     expect(metadata.ok()).toBe(true);
-    expect((await metadata.json()).authorization_servers).toEqual([
-      `${localStack().url}/auth/v1`,
-    ]);
+    expect((await metadata.json()).authorization_servers).toEqual([issuer]);
   });
 
   test("lets an allowed account authorise Claude, then reads as that account", {
     tag: "@critical",
   }, async ({ page, request }) => {
-    const clientId = await registerClient("Claude E2E");
+    const clientId = await registerClient(request, "Claude E2E");
     const { href, verifier } = authorizeUrl(clientId);
 
     await page.goto(href);
-    await expect(page).toHaveURL(/\/oauth\/consent\?authorization_id=/);
-    await expect(
-      page.getByText("Claude E2E demande à consulter Boardmate en ton nom"),
-    ).toBeVisible();
+    await expect(page.getByText("Claude E2E", { exact: true })).toBeVisible();
     // The address the code goes to, which no client can dress up.
     await expect(
       page.getByText("127.0.0.1:3000", { exact: true }),
@@ -218,6 +219,7 @@ test.describe("Claude connector", () => {
 
     expect(redirected.searchParams.get("state")).toBe("e2e-state");
     const token = await exchange(
+      request,
       clientId,
       redirected.searchParams.get("code") ?? "",
       verifier,
@@ -246,10 +248,26 @@ test.describe("Claude connector", () => {
     expect(JSON.parse(content.text).boardgame).toBe("Catan");
   });
 
+  test("asks again on a second authorisation", async ({ page, request }) => {
+    const clientId = await registerClient(request, "Claude E2E encore");
+
+    await page.goto(authorizeUrl(clientId).href);
+    const first = await decide(page, "Autoriser");
+    expect(first.searchParams.get("code")).not.toBeNull();
+
+    // Same client, already approved once: the question is put again.
+    const { href } = authorizeUrl(clientId);
+    await page.goto(href);
+
+    await expect(page.getByRole("button", { name: "Autoriser" })).toBeVisible();
+    await expect(page).toHaveURL(href);
+  });
+
   test("hands the client a refusal, and no code, on « Refuser »", async ({
     page,
+    request,
   }) => {
-    const clientId = await registerClient("Claude E2E refus");
+    const clientId = await registerClient(request, "Claude E2E refus");
     await page.goto(authorizeUrl(clientId).href);
 
     const redirected = await decide(page, "Refuser");
@@ -260,12 +278,14 @@ test.describe("Claude connector", () => {
 
   test("tells an account without the right that it has no access", async ({
     browser,
+    request,
   }) => {
     const { page } = await accountWith(browser, []);
-    const clientId = await registerClient("Claude E2E sans droit");
-    await page.goto(authorizeUrl(clientId).href);
+    const clientId = await registerClient(request, "Claude E2E sans droit");
+    const { href } = authorizeUrl(clientId);
+    await page.goto(href);
 
-    await expect(page).toHaveURL(/\/oauth\/consent\?authorization_id=/);
+    await expect(page).toHaveURL(href);
     await expect(
       page.getByText("Ton compte n'a pas accès au connecteur Claude."),
     ).toBeVisible();
@@ -276,9 +296,10 @@ test.describe("Claude connector", () => {
 
   test("turns « Autoriser » into a refusal once the right is gone", async ({
     browser,
+    request,
   }) => {
     const { page, userId } = await accountWith(browser, ["mcp.use"]);
-    const clientId = await registerClient("Claude E2E retiré");
+    const clientId = await registerClient(request, "Claude E2E retiré");
     await page.goto(authorizeUrl(clientId).href);
     await expect(page.getByRole("button", { name: "Autoriser" })).toBeVisible();
 
@@ -291,8 +312,9 @@ test.describe("Claude connector", () => {
     expect(redirected.searchParams.get("code")).toBeNull();
   });
 
-  test("brings a signed-out account back to the consent page after login", async ({
+  test("brings a signed-out account back to the same authorization page", async ({
     browser,
+    request,
   }) => {
     const email = uniqueEmail("e2e-mcp-out");
     accounts.push(await createAdminAccount(email));
@@ -301,10 +323,11 @@ test.describe("Claude connector", () => {
       storageState: { cookies: [], origins: [] },
     });
     const page = await context.newPage();
-    const clientId = await registerClient("Claude E2E déconnecté");
+    const clientId = await registerClient(request, "Claude E2E déconnecté");
+    const { href, challenge } = authorizeUrl(clientId);
 
-    await page.goto(authorizeUrl(clientId).href);
-    await expect(page).toHaveURL(/\/login\?next=%2Foauth%2Fconsent/);
+    await page.goto(href);
+    await expect(page).toHaveURL(`/login?next=${encodeURIComponent(href)}`);
 
     await page.getByLabel("Adresse e-mail").fill(email);
     await page.getByRole("button", { name: "Recevoir un code" }).click();
@@ -314,9 +337,21 @@ test.describe("Claude connector", () => {
       .fill(await waitForLoginCode(email));
     await page.getByRole("button", { name: "Se connecter" }).click();
 
-    await expect(page).toHaveURL(/\/oauth\/consent\?authorization_id=/);
+    await expect(page).toHaveURL(href);
+    expect(new URL(page.url()).searchParams.get("code_challenge")).toBe(
+      challenge,
+    );
     await expect(page.getByRole("button", { name: "Autoriser" })).toBeVisible();
 
     await context.close();
+  });
+
+  test("shows a hostile client name as text", async ({ page, request }) => {
+    const name = "<b>x</b>".repeat(13).slice(0, 100);
+    const clientId = await registerClient(request, name);
+
+    await page.goto(authorizeUrl(clientId).href);
+
+    await expect(page.getByText(name, { exact: true })).toBeVisible();
   });
 });

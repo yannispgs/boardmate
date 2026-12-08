@@ -276,4 +276,65 @@ describe("MCP — the decision", () => {
       expect(url).not.toContain("error=");
     }
   });
+
+  /**
+   * The account's client, with the code request taken in hand: `before` runs
+   * just before `mcp_issue_code` goes out, and may throw to lose it.
+   */
+  function issuingClient(before: () => Promise<void>) {
+    return authedClient(admin.accessToken, async (input, init) => {
+      if (String(input).includes("/rpc/mcp_issue_code")) {
+        await before();
+      }
+
+      return fetch(input, init);
+    });
+  }
+
+  it("sends the base's own refusal back to the client: the client went meanwhile", async () => {
+    const { data, error } = await serviceClient()
+      .from("mcp_clients")
+      .insert({ name: "Claude éphémère", redirect_uris: [CALLBACK] })
+      .select("id")
+      .single();
+    if (error) {
+      throw error;
+    }
+    const goneClient = async () => {
+      await serviceClient().from("mcp_clients").delete().eq("id", data.id);
+    };
+
+    try {
+      const url = await decideAuthorization(
+        issuingClient(goneClient),
+        request({ clientId: data.id }),
+        true,
+      );
+
+      expect(url.startsWith("https://claude.ai/")).toBe(true);
+      expect(queryOf(url)).toEqual({
+        a: "1",
+        error: "access_denied",
+        state: STATE,
+      });
+    } finally {
+      await goneClient();
+    }
+  });
+
+  it("brings the account back to the page when the code request is lost", async () => {
+    const url = await decideAuthorization(
+      issuingClient(async () => {
+        throw new TypeError("fetch failed");
+      }),
+      request(),
+      true,
+    );
+
+    expect(url.startsWith("/oauth/authorize?")).toBe(true);
+    expect(queryOf(url)).toMatchObject({
+      client_id: clientId,
+      error: "decision",
+    });
+  });
 });

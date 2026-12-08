@@ -79,4 +79,11 @@ describe("hostOf", () => {
     expect(hostOf("https://claude.ai/api/mcp/auth_callback")).toBe("claude.ai");
     expect(hostOf("http://localhost:8765/callback")).toBe("localhost:8765");
   });
+
+  it("is the address itself when it has no host, or is no address", () => {
+    expect(hostOf("urn:ietf:wg:oauth:2.0:oob")).toBe(
+      "urn:ietf:wg:oauth:2.0:oob",
+    );
+    expect(hostOf("not a url")).toBe("not a url");
+  });
 });

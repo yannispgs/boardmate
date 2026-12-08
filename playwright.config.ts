@@ -1,6 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
 import { localStack } from "./tests/e2e/utils/local-env";
+import { signingKey } from "./tests/integration/env";
 
 /**
  * E2E configuration. Runs a handful of real browser journeys against a locally
@@ -74,6 +75,9 @@ export default defineConfig({
     env: {
       NEXT_PUBLIC_SUPABASE_URL: url,
       NEXT_PUBLIC_SUPABASE_ANON_KEY: anonKey,
+      // What `/api/mcp` signs its internal token with: `MCP_SIGNING_KEY` when
+      // set, else the local stack's own key (`supabase/signing_keys.json`).
+      MCP_SIGNING_KEY: signingKey,
     },
   },
 });

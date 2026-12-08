@@ -1,5 +1,8 @@
 import { execSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+
+// A static import rather than a file read: Playwright loads this file too (its
+// config passes the key to the server), and loads it as CommonJS.
+import localSigningKeys from "../../supabase/signing_keys.json";
 
 export interface LocalSupabaseEnv {
   url: string;
@@ -62,15 +65,5 @@ export function localSupabaseEnv(): LocalSupabaseEnv {
  * absent, so `verifyToken` signs in the tests as it does on Vercel.
  */
 export const signingKey: string =
-  process.env.MCP_SIGNING_KEY ??
-  JSON.stringify(
-    (
-      JSON.parse(
-        readFileSync(
-          new URL("../../supabase/signing_keys.json", import.meta.url),
-          "utf8",
-        ),
-      ) as object[]
-    )[0],
-  );
+  process.env.MCP_SIGNING_KEY ?? JSON.stringify(localSigningKeys[0]);
 process.env.MCP_SIGNING_KEY ??= signingKey;
