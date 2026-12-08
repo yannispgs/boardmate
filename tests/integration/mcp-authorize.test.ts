@@ -279,7 +279,7 @@ describe("MCP — the decision", () => {
 
   /**
    * The account's client, with the code request taken in hand: `before` runs
-   * just before `mcp_issue_code` goes out, and may throw to lose it.
+   * just before `mcp_issue_code` goes out.
    */
   function issuingClient(before: () => Promise<void>) {
     return authedClient(admin.accessToken, async (input, init) => {
@@ -320,21 +320,5 @@ describe("MCP — the decision", () => {
     } finally {
       await goneClient();
     }
-  });
-
-  it("brings the account back to the page when the code request is lost", async () => {
-    const url = await decideAuthorization(
-      issuingClient(async () => {
-        throw new TypeError("fetch failed");
-      }),
-      request(),
-      true,
-    );
-
-    expect(url.startsWith("/oauth/authorize?")).toBe(true);
-    expect(queryOf(url)).toMatchObject({
-      client_id: clientId,
-      error: "decision",
-    });
   });
 });

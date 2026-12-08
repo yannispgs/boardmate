@@ -25,7 +25,7 @@ export function serviceClient(): SupabaseClient<Database> {
 /**
  * Client carrying a user's access token (Postgres role `authenticated`). Pass
  * `fetch` to stand between it and the real base — to make something happen
- * just before a given call goes out, or to lose that call on the way.
+ * just before a given call goes out.
  */
 export function authedClient(
   accessToken: string,

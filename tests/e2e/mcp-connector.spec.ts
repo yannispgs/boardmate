@@ -31,16 +31,23 @@ test.afterEach(async () => {
   const admin = adminClient();
 
   // Codes and tokens go with their client (`on delete cascade`).
+  // Each step's error is checked: a cleanup that fails must fail the test.
   if (clients.length > 0) {
-    await admin.from("mcp_clients").delete().in("id", clients.splice(0));
+    const { error } = await admin
+      .from("mcp_clients")
+      .delete()
+      .in("id", clients.splice(0));
+    expect(error).toBeNull();
   }
-  await Promise.all(
+  const deleted = await Promise.all(
     accounts.splice(0).map(id => admin.auth.admin.deleteUser(id)),
   );
+  expect(deleted.map(({ error }) => error)).toEqual(deleted.map(() => null));
   // After the accounts: a role still held cannot go.
-  await Promise.all(
+  const dropped = await Promise.all(
     roles.splice(0).map(id => admin.from("roles").delete().eq("id", id)),
   );
+  expect(dropped.map(({ error }) => error)).toEqual(dropped.map(() => null));
 });
 
 /** Registers a throwaway public client, the way Claude does (RFC 7591). */

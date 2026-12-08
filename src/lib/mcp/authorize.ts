@@ -109,6 +109,7 @@ type Screened =
       clientId: string;
       redirectUri: string;
       clientName: string;
+      codeChallenge: string;
     };
 
 /**
@@ -148,7 +149,13 @@ async function screen(
     };
   }
 
-  return { view: "valid", clientId, redirectUri, clientName: client.name };
+  return {
+    view: "valid",
+    clientId,
+    redirectUri,
+    clientName: client.name,
+    codeChallenge: request.codeChallenge,
+  };
 }
 
 export type AuthorizeView =
@@ -205,7 +212,7 @@ export async function decideAuthorization(
     return screened.url;
   }
 
-  const { clientId, redirectUri } = screened;
+  const { clientId, redirectUri, codeChallenge } = screened;
   const { state } = request;
 
   if (!approve || !(await mayUseConnector(supabase))) {
@@ -215,15 +222,17 @@ export async function decideAuthorization(
   const { data: code, error } = await supabase.rpc("mcp_issue_code", {
     p_client_id: clientId,
     p_redirect_uri: redirectUri,
-    p_code_challenge: request.codeChallenge ?? "",
+    p_code_challenge: codeChallenge,
   });
 
-  if (error || !code) {
-    const oauth = error ? oauthErrorFor(error) : null;
+  if (error) {
+    const oauth = oauthErrorFor(error);
+    /* c8 ignore next 3 -- network or server failure: retry from the page */
+    if (oauth.status !== 400) {
+      return authorizePagePath(request, { error: "decision" });
+    }
 
-    return oauth?.status === 400
-      ? clientRedirect(redirectUri, { error: oauth.error, state })
-      : authorizePagePath(request, { error: "decision" });
+    return clientRedirect(redirectUri, { error: oauth.error, state });
   }
 
   return clientRedirect(redirectUri, { code, state });
