@@ -76,7 +76,8 @@ export default defineConfig({
       NEXT_PUBLIC_SUPABASE_URL: url,
       NEXT_PUBLIC_SUPABASE_ANON_KEY: anonKey,
       // What `/api/mcp` signs its internal token with: `MCP_SIGNING_KEY` when
-      // set, else the local stack's own key (`supabase/signing_keys.json`).
+      // set, else the local stack's own key (`supabase/signing_keys.json`,
+      // created by `yarn supabase:key`).
       MCP_SIGNING_KEY: signingKey,
     },
   },

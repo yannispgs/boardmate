@@ -195,6 +195,15 @@ otherwise. **Updated on every remark from the project owner.**
 
 ## 11. Testing
 
+**Local Supabase stack — setup.** Run **`yarn supabase:key`** before
+`supabase start`. The stack signs its JWTs (sessions, and the MCP connector's
+internal token) with an ES256 key that is **never committed**: the script
+generates it once per machine in `~/.config/boardmate/signing_keys.json`
+(override with `BOARDMATE_SIGNING_KEYS`) and symlinks
+`supabase/signing_keys.json` to it, so every worktree shares the key the one
+running stack uses. Idempotent; it refuses to overwrite a differing key. CI
+runs it before each `supabase start` and gets a fresh key per run.
+
 Test at the layer where the risk lives, not "everything". Two suites, kept
 separate so the fast one never needs a database:
 

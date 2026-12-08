@@ -166,8 +166,10 @@ jwt_expiry = 3600
 # JWT issuer URL. If not set, defaults to auth.external_url.
 # jwt_issuer = ""
 # ES256 key that signs the app's sessions and, from `/api/mcp`, the Claude
-# connector's 5-minute internal token (MCP_SIGNING_KEY). This one is committed:
-# it is for the local stack and CI only, never a hosted project.
+# connector's 5-minute internal token (MCP_SIGNING_KEY). For the local stack and
+# CI only, never a hosted project. Never committed: `yarn supabase:key` generates
+# it once per machine (~/.config/boardmate/signing_keys.json) and symlinks it
+# here; run it before `supabase start`.
 signing_keys_path = "./signing_keys.json"
 # If disabled, the refresh token will never expire.
 enable_refresh_token_rotation = true

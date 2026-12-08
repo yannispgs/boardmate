@@ -19,6 +19,7 @@
     "test:e2e": "playwright test --project=chromium",
     "test:e2e:full": "playwright test",
     "test:e2e:ui": "playwright test --ui",
+    "supabase:key": "bash scripts/supabase-signing-key.sh",
     "pwa:assets": "node scripts/generate-pwa-assets.mjs"
   },
   "dependencies": {

@@ -9,7 +9,7 @@ import {
   type TestUser,
 } from "./client";
 import { connectorToken } from "./connector";
-import { localSupabaseEnv } from "./env";
+import { localSupabaseEnv, signingKey } from "./env";
 
 // The Claude connector's door. `verifyToken` runs before every tool: a
 // Boardmate access token (`bm_at_…`) names the account, and what it lets
@@ -99,7 +99,7 @@ describe("MCP — who the connector lets in", () => {
 
     expect(auth?.clientId).toBe("boardmate");
     expect(auth?.extra).toEqual({ userId: allowed.id });
-    expect(header.kid).toBe("boardmate-local-dev");
+    expect(header.kid).toBe(JSON.parse(signingKey).kid);
     expect(payload).toMatchObject({ sub: allowed.id, mcp: true });
     expect(auth?.expiresAt).toBe(payload.exp);
     expect(auth?.expiresAt).toBeGreaterThan(Date.now() / 1000);
