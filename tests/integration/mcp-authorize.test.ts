@@ -105,6 +105,13 @@ describe("MCP — the authorization page", () => {
     ["a response type other than code", { responseType: "token" }],
     ["no PKCE method", { codeChallengeMethod: undefined }],
     ["the plain PKCE method", { codeChallengeMethod: "plain" }],
+    ["no code challenge", { codeChallenge: undefined }],
+    ["a code challenge too short", { codeChallenge: "abc" }],
+    ["a code challenge too long", { codeChallenge: "a".repeat(44) }],
+    [
+      "a code challenge with a character base64url has not",
+      { codeChallenge: `${"a".repeat(42)}=` },
+    ],
   ])("sends %s back as invalid_request", async (_, overrides) => {
     const view = await checkAuthorizeRequest(
       authedClient(admin.accessToken),
@@ -231,19 +238,25 @@ describe("MCP — the decision", () => {
     },
   );
 
-  it("sends a wrong response type back as invalid_request, even on approval", async () => {
-    const url = await decideAuthorization(
-      authedClient(admin.accessToken),
-      request({ codeChallengeMethod: "plain" }),
-      true,
-    );
+  it.each([
+    ["the plain PKCE method", { codeChallengeMethod: "plain" }],
+    ["a response type other than code", { responseType: "token" }],
+  ])(
+    "sends %s back as invalid_request, even on approval",
+    async (_, overrides) => {
+      const url = await decideAuthorization(
+        authedClient(admin.accessToken),
+        request(overrides),
+        true,
+      );
 
-    expect(queryOf(url)).toEqual({
-      a: "1",
-      error: "invalid_request",
-      state: STATE,
-    });
-  });
+      expect(queryOf(url)).toEqual({
+        a: "1",
+        error: "invalid_request",
+        state: STATE,
+      });
+    },
+  );
 
   it.each([
     ["an unknown client", { clientId: UNKNOWN_CLIENT }],

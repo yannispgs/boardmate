@@ -31,8 +31,9 @@ function isPublicPath(pathname: string): boolean {
 
 /**
  * The login page, remembering the page that was asked for so that signing in
- * leads back to it — the consent page of the Claude connector, mostly, which
- * is reached signed out and must be come back to with its `authorization_id`.
+ * leads back to it — the authorization page of the Claude connector
+ * (`/oauth/authorize`), mostly, which is reached signed out and must be come
+ * back to with its whole query: client, redirect URI, PKCE challenge, state.
  * The home page needs no reminder: it is where a sign-in lands anyway.
  */
 function loginUrl(request: NextRequest): URL {

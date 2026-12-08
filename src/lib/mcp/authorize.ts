@@ -39,6 +39,13 @@ const PARAMS = {
 const AUTHORIZE_PATH = "/oauth/authorize";
 
 /**
+ * A PKCE S256 challenge: 32 bytes of SHA-256 in base64url, unpadded (RFC 7636
+ * §4.2). Checked here so a bad one is answered before the account is asked
+ * (§4.4.1); the authority is `mcp_issue_code`, which applies the same pattern.
+ */
+export const CODE_CHALLENGE = /^[A-Za-z0-9_-]{43}$/;
+
+/**
  * The request read from the page's query or from the consent form. A repeated
  * parameter (RFC 6749 §3.1) or an empty one reads as absent.
  */
@@ -107,7 +114,7 @@ type Screened =
 /**
  * The checks that come before the account's answer, in order: the client and
  * its redirect URI (an error stays on the page), then the response type and
- * PKCE method (an error goes back to the client).
+ * PKCE method and challenge (an error goes back to the client).
  */
 async function screen(
   supabase: SupabaseClient<Database>,
@@ -131,7 +138,9 @@ async function screen(
 
   if (
     request.responseType !== "code" ||
-    request.codeChallengeMethod !== "S256"
+    request.codeChallengeMethod !== "S256" ||
+    !request.codeChallenge ||
+    !CODE_CHALLENGE.test(request.codeChallenge)
   ) {
     return {
       view: "redirect",
@@ -177,9 +186,10 @@ export async function checkAuthorizeRequest(
  * request is checked again from the start, and the right too: an account that
  * lost `mcp.use` while the page sat open is answered `access_denied`.
  *
- * An OAuth error from `mcp_issue_code` (a malformed code challenge:
- * `invalid_request`) goes back to the client — retrying cannot fix it; any
- * other failure goes back to the page, to try again.
+ * An OAuth error from `mcp_issue_code` (`invalid_request`, should its check of
+ * the challenge ever differ from {@link CODE_CHALLENGE}) goes back to the
+ * client — retrying cannot fix it; any other failure goes back to the page, to
+ * try again.
  */
 export async function decideAuthorization(
   supabase: SupabaseClient<Database>,
