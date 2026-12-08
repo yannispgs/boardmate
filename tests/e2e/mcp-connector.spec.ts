@@ -283,6 +283,38 @@ test.describe("Claude connector", () => {
     expect(redirected.searchParams.get("code")).toBeNull();
   });
 
+  test("shows a bad response type or challenge as invalid, never redirecting", async ({
+    browser,
+    request,
+  }) => {
+    // Registration is open: the redirect URI may be an attacker's. Without a
+    // click, the account must stay on Boardmate — with or without the right.
+    const { page } = await accountWith(browser, []);
+    const clientId = await registerClient(request, "Claude E2E invalide");
+    const bounced: string[] = [];
+    page.on("request", req => {
+      if (req.url().startsWith(REDIRECT_URI)) {
+        bounced.push(req.url());
+      }
+    });
+
+    for (const [name, value] of [
+      ["response_type", "x"],
+      ["code_challenge", "abc"],
+    ]) {
+      const url = new URL(authorizeUrl(clientId).href, ORIGIN);
+      url.searchParams.set(name, value);
+      const href = `${url.pathname}${url.search}`;
+      await page.goto(href);
+
+      await expect(page).toHaveURL(href);
+      await expect(
+        page.getByText("Cette demande n'est pas valide."),
+      ).toBeVisible();
+    }
+    expect(bounced).toEqual([]);
+  });
+
   test("tells an account without the right that it has no access", async ({
     browser,
     request,

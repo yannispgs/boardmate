@@ -17,9 +17,9 @@ import {
 } from "./client";
 
 // The authorization page and its decision, on the real base: which requests
-// are shown the consent card, which are sent back to the client and how, and
-// which never leave Boardmate — a redirect URI the client did not register is
-// never redirected to.
+// are shown the consent card, and which never leave Boardmate. Only a click on
+// the consent card sends the account to the client — registration is open, so
+// a registered redirect URI may be anybody's (RFC 9700 §4.11.2).
 
 const CALLBACK = "https://claude.ai/api/mcp/auth_callback?a=1";
 const OTHER_CALLBACK = "https://evil.example/cb";
@@ -103,6 +103,7 @@ describe("MCP — the authorization page", () => {
   it.each([
     ["no response type", { responseType: undefined }],
     ["a response type other than code", { responseType: "token" }],
+    ["a made-up response type", { responseType: "x" }],
     ["no PKCE method", { codeChallengeMethod: undefined }],
     ["the plain PKCE method", { codeChallengeMethod: "plain" }],
     ["no code challenge", { codeChallenge: undefined }],
@@ -112,23 +113,46 @@ describe("MCP — the authorization page", () => {
       "a code challenge with a character base64url has not",
       { codeChallenge: `${"a".repeat(42)}=` },
     ],
-  ])("sends %s back as invalid_request", async (_, overrides) => {
-    const view = await checkAuthorizeRequest(
-      authedClient(admin.accessToken),
-      request(overrides),
-    );
+  ])(
+    "shows %s as invalid, without redirecting to the registered URI",
+    async (_, overrides) => {
+      for (const user of [admin, stranger]) {
+        const view = await checkAuthorizeRequest(
+          authedClient(user.accessToken),
+          request(overrides),
+        );
 
-    expect(view).toEqual({
-      view: "redirect",
-      url: expect.stringMatching(
-        /^https:\/\/claude\.ai\/api\/mcp\/auth_callback\?/,
-      ),
-    });
-    expect(queryOf((view as { url: string }).url)).toEqual({
-      a: "1",
-      error: "invalid_request",
-      state: STATE,
-    });
+        expect(view).toEqual({ view: "invalid" });
+      }
+    },
+  );
+
+  it("never bounces to an attacker's registered URI: a bad response type shows the invalid card", async () => {
+    const phishing = "https://phishing.example/";
+    const { data, error } = await serviceClient()
+      .from("mcp_clients")
+      .insert({ name: "Claude", redirect_uris: [phishing] })
+      .select("id")
+      .single();
+    if (error) {
+      throw error;
+    }
+
+    try {
+      for (const overrides of [
+        { responseType: "x" },
+        { codeChallenge: "abc" },
+      ]) {
+        const view = await checkAuthorizeRequest(
+          authedClient(stranger.accessToken),
+          request({ clientId: data.id, redirectUri: phishing, ...overrides }),
+        );
+
+        expect(view).toEqual({ view: "invalid" });
+      }
+    } finally {
+      await serviceClient().from("mcp_clients").delete().eq("id", data.id);
+    }
   });
 
   it("tells an account without mcp.use so", async () => {
@@ -217,44 +241,27 @@ describe("MCP — the decision", () => {
   });
 
   it.each([
-    ["missing", undefined],
-    ["too short", "abc"],
-    ["with a character base64url has not", `${"a".repeat(42)}=`],
-  ])(
-    "sends a %s code challenge back as invalid_request",
-    async (_, codeChallenge) => {
-      const url = await decideAuthorization(
-        authedClient(admin.accessToken),
-        request({ codeChallenge }),
-        true,
-      );
-
-      expect(url.startsWith("https://claude.ai/")).toBe(true);
-      expect(queryOf(url)).toEqual({
-        a: "1",
-        error: "invalid_request",
-        state: STATE,
-      });
-    },
-  );
-
-  it.each([
+    ["a missing code challenge", { codeChallenge: undefined }],
+    ["a code challenge too short", { codeChallenge: "abc" }],
+    [
+      "a code challenge with a character base64url has not",
+      { codeChallenge: `${"a".repeat(42)}=` },
+    ],
     ["the plain PKCE method", { codeChallengeMethod: "plain" }],
     ["a response type other than code", { responseType: "token" }],
   ])(
-    "sends %s back as invalid_request, even on approval",
+    "never redirects %s, even on a click: back to the page instead",
     async (_, overrides) => {
-      const url = await decideAuthorization(
-        authedClient(admin.accessToken),
-        request(overrides),
-        true,
-      );
+      for (const approve of [true, false]) {
+        const url = await decideAuthorization(
+          authedClient(admin.accessToken),
+          request(overrides),
+          approve,
+        );
 
-      expect(queryOf(url)).toEqual({
-        a: "1",
-        error: "invalid_request",
-        state: STATE,
-      });
+        expect(url.startsWith("/oauth/authorize?")).toBe(true);
+        expect(url).not.toContain("error=");
+      }
     },
   );
 

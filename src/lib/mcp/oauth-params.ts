@@ -111,9 +111,11 @@ const OAUTH_ERRORS = new Set([
 
 /**
  * The OAuth answer to a database error. The functions raise the OAuth code as
- * their message; anything else is never shown to the client.
+ * their message; anything else is never shown to the client, only logged — by
+ * its Postgres code and message alone, never the request's parameters, codes
+ * or tokens.
  */
-export function oauthErrorFor(error: { message: string }): {
+export function oauthErrorFor(error: { code?: string; message: string }): {
   error: string;
   status: number;
 } {
@@ -123,6 +125,11 @@ export function oauthErrorFor(error: { message: string }): {
   if (error.message === "too_many_clients") {
     return { error: "temporarily_unavailable", status: 503 };
   }
+
+  console.error("mcp: server_error", {
+    code: error.code,
+    message: error.message,
+  });
 
   return { error: "server_error", status: 500 };
 }

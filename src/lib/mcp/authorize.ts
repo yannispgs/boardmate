@@ -12,9 +12,11 @@ import type { Database } from "@/lib/supabase/database.types";
  * (`mcp_client`, `mcp_issue_code`); this decides between the page and the
  * client.
  *
- * Nothing goes back to a redirect URI before `mcp_client` has found it among
- * the client's registered ones: until then an error stays on the page — an
- * open redirect otherwise.
+ * Nothing goes back to a redirect URI without the account's click on the
+ * consent card: any error found before it stays on the page. Registration is
+ * open, so a registered URI proves nothing about who owns it — a redirect on
+ * a bad request alone would make any Boardmate link a zero-click bounce to
+ * any site (RFC 9700 §4.11.2).
  */
 
 export interface AuthorizeRequest {
@@ -103,7 +105,6 @@ export function hostOf(uri: string): string {
 
 type Screened =
   | { view: "invalid" }
-  | { view: "redirect"; url: string }
   | {
       view: "valid";
       clientId: string;
@@ -114,14 +115,14 @@ type Screened =
 
 /**
  * The checks that come before the account's answer, in order: the client and
- * its redirect URI (an error stays on the page), then the response type and
- * PKCE method and challenge (an error goes back to the client).
+ * its redirect URI, then the response type and PKCE method and challenge. Any
+ * error stays on the page — never sent to the client unasked (see above).
  */
 async function screen(
   supabase: SupabaseClient<Database>,
   request: AuthorizeRequest,
 ): Promise<Screened> {
-  const { clientId, redirectUri, state } = request;
+  const { clientId, redirectUri } = request;
 
   if (!clientId || !isClientId(clientId) || !redirectUri) {
     return { view: "invalid" };
@@ -143,10 +144,7 @@ async function screen(
     !request.codeChallenge ||
     !CODE_CHALLENGE.test(request.codeChallenge)
   ) {
-    return {
-      view: "redirect",
-      url: clientRedirect(redirectUri, { error: "invalid_request", state }),
-    };
+    return { view: "invalid" };
   }
 
   return {
@@ -160,7 +158,6 @@ async function screen(
 
 export type AuthorizeView =
   | { view: "invalid" }
-  | { view: "redirect"; url: string }
   | { view: "forbidden" }
   | { view: "consent"; clientName: string; host: string };
 
@@ -191,7 +188,8 @@ export async function checkAuthorizeRequest(
 /**
  * Where the account's answer sends it. The form is anybody's to post, so the
  * request is checked again from the start, and the right too: an account that
- * lost `mcp.use` while the page sat open is answered `access_denied`.
+ * lost `mcp.use` while the page sat open is answered `access_denied`. A
+ * request the page would not have offered goes back to the page.
  *
  * An OAuth error from `mcp_issue_code` (`invalid_request`, should its check of
  * the challenge ever differ from {@link CODE_CHALLENGE}) goes back to the
@@ -207,9 +205,6 @@ export async function decideAuthorization(
 
   if (screened.view === "invalid") {
     return authorizePagePath(request);
-  }
-  if (screened.view === "redirect") {
-    return screened.url;
   }
 
   const { clientId, redirectUri, codeChallenge } = screened;

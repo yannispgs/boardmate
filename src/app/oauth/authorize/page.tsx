@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
 
 import { CenteredCard } from "@/components/CenteredCard";
 import {
@@ -22,9 +21,9 @@ export const metadata: Metadata = {
  * same query — PKCE challenge and state included.
  *
  * Only an account holding `mcp.use` is offered the choice, and it is offered
- * it every time; the others are told why. A request naming an unknown client,
- * or a redirect URI the client did not register, is refused here and sent
- * nowhere.
+ * it every time; the others are told why. An invalid request — unknown client,
+ * unregistered redirect URI, bad response type or PKCE challenge — is refused
+ * here and sent nowhere: the client is redirected to only after a click.
  */
 export default async function AuthorizePage({
   searchParams,
@@ -35,10 +34,6 @@ export default async function AuthorizePage({
   const request = readAuthorizeRequest(name => query[name]);
   const supabase = await createClient();
   const view = await checkAuthorizeRequest(supabase, request);
-
-  if (view.view === "redirect") {
-    redirect(view.url);
-  }
 
   if (view.view === "invalid") {
     return (

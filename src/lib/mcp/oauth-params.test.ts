@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   authorizationServerMetadata,
@@ -144,6 +144,27 @@ describe("oauthErrorFor", () => {
     ["too_many_clients", "temporarily_unavailable", 503],
     ['relation "x" does not exist', "server_error", 500],
   ])("maps %s to %s", (message, error, status) => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
     expect(oauthErrorFor({ message })).toEqual({ error, status });
+    expect(log).toHaveBeenCalledTimes(status === 500 ? 1 : 0);
+    log.mockRestore();
+  });
+
+  it("logs a server error by its Postgres code and message only", () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    oauthErrorFor({
+      code: "42P01",
+      message: 'relation "x" does not exist',
+      details: "bm_code_secret",
+      hint: "p_verifier",
+    } as { code: string; message: string });
+
+    expect(log).toHaveBeenCalledExactlyOnceWith("mcp: server_error", {
+      code: "42P01",
+      message: 'relation "x" does not exist',
+    });
+    log.mockRestore();
   });
 });
