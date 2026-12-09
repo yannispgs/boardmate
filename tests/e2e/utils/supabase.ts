@@ -37,7 +37,7 @@ export function adminClient(): SupabaseClient {
  * already exists is the same round-trip as for a new one, so the OTP coverage
  * is untouched.
  */
-export async function createAdminAccount(email: string): Promise<void> {
+export async function createAdminAccount(email: string): Promise<string> {
   const admin = adminClient();
 
   const { data: created, error: createErr } = await admin.auth.admin.createUser(
@@ -64,6 +64,8 @@ export async function createAdminAccount(email: string): Promise<void> {
   if (error) {
     throw new Error(`Failed to grant the admin role: ${error.message}`);
   }
+
+  return created.user.id;
 }
 
 /** Nothing local ever holds this many accounts; the cap is a stop, not a limit. */

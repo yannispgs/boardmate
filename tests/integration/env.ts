@@ -1,4 +1,6 @@
 import { execSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 
 export interface LocalSupabaseEnv {
   url: string;
@@ -53,3 +55,42 @@ export function localSupabaseEnv(): LocalSupabaseEnv {
   cached = parsed as LocalSupabaseEnv;
   return cached;
 }
+
+/**
+ * The local stack's own key, `supabase/signing_keys.json` — the one Supabase
+ * Auth trusts locally and in CI. Generated per machine by `yarn supabase:key`
+ * and never committed, so read at runtime rather than imported: a static
+ * import would break type-check and build wherever the file is absent.
+ * Playwright loads this file too (as CommonJS); both it and Vitest provide
+ * `__dirname`.
+ */
+function readLocalSigningKey(): string {
+  const path = resolve(__dirname, "../../supabase/signing_keys.json");
+  let raw: string;
+  try {
+    raw = readFileSync(path, "utf8");
+  } catch (error) {
+    throw new Error(
+      `No local Supabase signing key at ${path}. Run \`yarn supabase:key\` ` +
+        "(before `supabase start`) to create it.",
+      { cause: error },
+    );
+  }
+  const [key] = JSON.parse(raw) as unknown[];
+  if (!key) {
+    throw new Error(
+      `${path} holds no key. Run \`yarn supabase:key\` to set it up.`,
+    );
+  }
+  return JSON.stringify(key);
+}
+
+/**
+ * The private JWK `/api/mcp` signs its internal token with — `MCP_SIGNING_KEY`
+ * when set, else the local stack's own key (`supabase/signing_keys.json`). Set
+ * into `MCP_SIGNING_KEY` when absent, so `verifyToken` signs in the tests as it
+ * does on Vercel.
+ */
+export const signingKey: string =
+  process.env.MCP_SIGNING_KEY ?? readLocalSigningKey();
+process.env.MCP_SIGNING_KEY ??= signingKey;

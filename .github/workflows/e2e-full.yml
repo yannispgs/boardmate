@@ -39,6 +39,9 @@ jobs:
         # for lifecycle scripts to be disabled; this is Playwright downloading
         # browsers, and no package is installed at all.
         run: yarn playwright install --with-deps chromium webkit # NOSONAR
+      - name: Provide the local Supabase signing key
+        # Never committed: generated fresh on the runner (scripts/supabase-signing-key.sh).
+        run: yarn supabase:key
       - name: Start local Supabase (Docker)
         # Same local stack as the integration/critical suites; the mail catcher
         # receives the login OTP that the auth journey reads back.

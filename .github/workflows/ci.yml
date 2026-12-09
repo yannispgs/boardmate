@@ -78,14 +78,17 @@ jobs:
           version: 2.105.0
       - name: Set up Node & dependencies
         uses: ./.github/actions/setup
+      - name: Provide the local Supabase signing key
+        # Never committed: generated fresh on the runner (scripts/supabase-signing-key.sh).
+        run: yarn supabase:key
       - name: Start local Supabase (Docker)
         # Boots the full stack and applies supabase/migrations. Docker is
         # preinstalled on GitHub runners.
         run: supabase start
       - name: Run integration & RLS tests
         # The suite reads connection details from `supabase status` (see
-        # tests/integration/env.ts), so no secrets are needed — local Supabase
-        # ships fixed default keys.
+        # tests/integration/env.ts), so no secrets are needed — the local
+        # signing key is generated on the runner by `yarn supabase:key` above.
         run: yarn test:integration
 
   e2e:
@@ -114,6 +117,9 @@ jobs:
         # so it must be present even in the webkit cell. --with-deps pulls the OS
         # libraries and fonts. (chromium chromium dedupes in the chromium cell.)
         run: yarn playwright install --with-deps chromium ${{ matrix.browser }}
+      - name: Provide the local Supabase signing key
+        # Never committed: generated fresh on the runner (scripts/supabase-signing-key.sh).
+        run: yarn supabase:key
       - name: Start local Supabase (Docker)
         # Same local stack as the integration suite; the mail catcher receives
         # the login OTP that the auth journey reads back.
@@ -169,6 +175,9 @@ jobs:
           version: 2.105.0
       - name: Set up Node & dependencies
         uses: ./.github/actions/setup
+      - name: Provide the local Supabase signing key
+        # Never committed: generated fresh on the runner (scripts/supabase-signing-key.sh).
+        run: yarn supabase:key
       - name: Start local Supabase (Docker)
         run: supabase start
       - name: Run tests with coverage (unit + integration)

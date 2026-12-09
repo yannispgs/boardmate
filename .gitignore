@@ -45,3 +45,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# local Supabase signing key: generated per machine by `yarn supabase:key`, never committed
+/supabase/signing_keys.json

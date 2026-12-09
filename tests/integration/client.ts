@@ -22,12 +22,22 @@ export function serviceClient(): SupabaseClient<Database> {
   return createClient<Database>(url, serviceRoleKey, noPersist);
 }
 
-/** Client carrying a user's access token (Postgres role `authenticated`). */
-export function authedClient(accessToken: string): SupabaseClient<Database> {
+/**
+ * Client carrying a user's access token (Postgres role `authenticated`). Pass
+ * `fetch` to stand between it and the real base — to make something happen
+ * just before a given call goes out.
+ */
+export function authedClient(
+  accessToken: string,
+  fetch?: typeof globalThis.fetch,
+): SupabaseClient<Database> {
   const { url, anonKey } = localSupabaseEnv();
   return createClient<Database>(url, anonKey, {
     ...noPersist,
-    global: { headers: { Authorization: `Bearer ${accessToken}` } },
+    global: {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      ...(fetch ? { fetch } : {}),
+    },
   });
 }
 

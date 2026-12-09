@@ -14,9 +14,15 @@ const inputClass =
 const buttonClass =
   "rounded-lg bg-indigo-600 px-3 py-2 font-medium text-white transition hover:bg-indigo-500 disabled:opacity-60";
 
+/**
+ * `next` is the page the visitor was turned away from, carried through to the
+ * code check so that signing in leads back there. It is only a wish: the
+ * server action keeps it only if it is a page of this site.
+ */
 export function LoginForm({
   initialError,
-}: Readonly<{ initialError?: string }>) {
+  next,
+}: Readonly<{ initialError?: string; next?: string }>) {
   const [sendState, sendAction, sending] = useActionState<
     SignInState,
     FormData
@@ -25,7 +31,13 @@ export function LoginForm({
   const [restart, setRestart] = useState(false);
 
   if (sendState.sent && sendState.email && !restart) {
-    return <CodeForm email={sendState.email} onBack={() => setRestart(true)} />;
+    return (
+      <CodeForm
+        email={sendState.email}
+        next={next}
+        onBack={() => setRestart(true)}
+      />
+    );
   }
 
   const error = sendState.error ?? initialError;
@@ -74,8 +86,9 @@ function resendLabel(resending: boolean, cooldown: number): string {
 
 function CodeForm({
   email,
+  next,
   onBack,
-}: Readonly<{ email: string; onBack: () => void }>) {
+}: Readonly<{ email: string; next?: string; onBack: () => void }>) {
   const [verifyState, verifyAction, verifying] = useActionState(verifyCode, {});
   const [resendState, resendAction, resending] = useActionState<
     SignInState,
@@ -106,6 +119,7 @@ function CodeForm({
 
       <form action={verifyAction} className="flex flex-col gap-3">
         <input type="hidden" name="email" value={email} />
+        {next && <input type="hidden" name="next" value={next} />}
         <label className="flex flex-col gap-1 text-sm font-medium">
           <span>Code de connexion</span>
           <input
