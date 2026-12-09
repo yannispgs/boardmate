@@ -875,6 +875,19 @@ export function createGameRepository(
   /** The session's token, for the release sent as the page goes away. */
   let exitToken: string | null = null;
   /**
+   * The screens following who holds a score form, told each time this phone's
+   * own claim or release lands (see {@link watchScoringLock}).
+   */
+  const lockWatchers = new Set<(id: GameId) => void>();
+
+  /** This phone's own claim or release on `id` has landed. */
+  function lockWritten(id: GameId) {
+    for (const told of lockWatchers) {
+      told(id);
+    }
+  }
+
+  /**
    * Writes each player's final total, and the detail behind it (`null` clears
    * one). The rows are independent — one per player — so they go out together.
    */
@@ -1833,6 +1846,8 @@ export function createGameRepository(
         throw new Error(`Comptage des points: ${error.message}`);
       }
 
+      lockWritten(id);
+
       const row = data.at(0);
 
       if (row === undefined || row.status === "ended") {
@@ -1854,6 +1869,8 @@ export function createGameRepository(
       if (error) {
         throw new Error(`Comptage des points: ${error.message}`);
       }
+
+      lockWritten(id);
     },
 
     /* c8 ignore start -- fires as the page unloads, exercised manually */
@@ -1949,35 +1966,58 @@ export function createGameRepository(
     /* c8 ignore stop */
 
     watchScoringLock(id, onChange) {
-      // Who holds it now, for a phone opening the party mid-count — then every
-      // change from there on.
+      // Who holds the form is always read off the row, never taken from a
+      // change: a change may land long after the row moved again — the stop
+      // that came just before this phone's claim arrives after the claim's
+      // answer, and would hand the form back to nobody.
+      //
+      // So is a reading: one that set out before this phone's own claim or
+      // release landed may predate it, and one older than a reading already
+      // shown is behind it. Both are dropped; a fresh one goes out as this
+      // phone's own write lands.
       let live = true;
+      let asked = 0;
+      let shown = 0;
+      let writes = 0;
 
-      void games()
-        .select("scoring_lock, scoring_locked_at")
-        .eq("id", id)
-        .single()
-        .then(({ data }) => {
-          if (live && data) {
+      const read = () => {
+        asked += 1;
+        const ticket = asked;
+        const since = writes;
+
+        void games()
+          .select("scoring_lock, scoring_locked_at")
+          .eq("id", id)
+          .single()
+          .then(({ data }) => {
+            if (!live || !data || ticket < shown || since !== writes) {
+              return;
+            }
+
+            shown = ticket;
             onChange(lockOf(data));
-          }
-        });
+          });
+      };
+
+      const written = (game: GameId) => {
+        if (game === id) {
+          writes += 1;
+          read();
+        }
+      };
+
+      // Who holds it now, for a phone opening the party mid-count — then on
+      // every change from there on, and each time the channel (re)joins.
+      lockWatchers.add(written);
+      read();
 
       /* c8 ignore start -- fires on a Realtime change, exercised via e2e */
-      const stop = watchRow(supabase, "games", id, row =>
-        onChange(
-          lockOf(
-            row as {
-              scoring_lock: string | null;
-              scoring_locked_at: string | null;
-            },
-          ),
-        ),
-      );
+      const stop = watchRow(supabase, "games", id, read, read);
       /* c8 ignore stop */
 
       return () => {
         live = false;
+        lockWatchers.delete(written);
         stop();
       };
     },

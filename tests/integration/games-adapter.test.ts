@@ -2355,6 +2355,48 @@ describe("games adapter — the score form, held by one phone", () => {
     expect(heard).toEqual([]);
   });
 
+  it("never lets a reading older than this phone's claim hand the form back to nobody", async () => {
+    const game = await freshGame();
+    // The screen's first reading set out before the claim, and is answered
+    // only once the claim has landed — a slow response on a busy phone.
+    let answerLate!: () => void;
+    const claimLanded = new Promise<void>(resolve => {
+      answerLate = resolve;
+    });
+    let held = 0;
+    const slow: typeof fetch = async (input, init) => {
+      const response = await fetch(input, init);
+
+      if (held === 0 && String(input).includes("select=scoring_lock")) {
+        held += 1;
+        await claimLanded;
+      }
+
+      return response;
+    };
+    const holder = createGameRepository(
+      authedClient(user.accessToken, slow),
+      crypto.randomUUID(),
+    );
+    const heard: ScoringLock[] = [];
+    const stop = holder.watchScoringLock(game.id, lock => heard.push(lock));
+
+    try {
+      // The first reading is on its way: the phone opens the form meanwhile.
+      await vi.waitFor(() => expect(held).toBe(1));
+      expect((await holder.claimScoring(game.id)).holder).toBe("me");
+
+      answerLate();
+      // The reading taken as the claim landed, and a beat for the late one.
+      await vi.waitFor(() => expect(heard.at(-1)?.holder).toBe("me"));
+      await new Promise(resolve => setTimeout(resolve, 300));
+
+      expect(heard.at(-1)?.holder).toBe("me");
+    } finally {
+      stop();
+    }
+  });
+
   it("refuses a winner who is not at the table", async () => {
     const game = await freshGame();
 
