@@ -2415,7 +2415,7 @@ describe("games adapter — following a party from another phone", () => {
     );
   }
 
-  it("hears a launch made while its watch was still joining", async () => {
+  it("hears a launch made before its channel joined", async () => {
     const game = await repo().create({
       boardgameId: CATAN_ID,
       configId: null,
@@ -2423,20 +2423,18 @@ describe("games adapter — following a party from another phone", () => {
     });
     gameIds.push(game.id);
 
-    // Launched on another phone before this one's channel is up: no change
-    // will ever reach it — only the reading taken once it has joined can.
-    const follower = phone();
+    // Launched on another phone before this one's channel is up: that change
+    // is never delivered to it — only the reading taken once the channel has
+    // joined can tell it. Launching first makes that the only way to hear it.
+    await phone().launch(game.id);
+
     let heard = 0;
-    const stop = follower.watchLaunch(game.id, () => {
+    const stop = phone().watchLaunch(game.id, () => {
       heard += 1;
     });
 
     try {
-      await phone().launch(game.id);
-
-      await vi.waitFor(() => expect(heard).toBeGreaterThan(0), {
-        timeout: 10_000,
-      });
+      await vi.waitFor(() => expect(heard).toBe(1), { timeout: 10_000 });
     } finally {
       stop();
     }
