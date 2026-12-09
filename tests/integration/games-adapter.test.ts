@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type {
   BoardgameId,
@@ -2361,6 +2361,43 @@ describe("games adapter — the score form, held by one phone", () => {
     await expect(
       repo().end(game.id, [crypto.randomUUID() as PlayerId]),
     ).rejects.toThrow(/winners reached 0 of 1 players/);
+  });
+});
+
+describe("games adapter — following a party from another phone", () => {
+  /** A phone's screen: its own client, and its own device. */
+  function phone() {
+    return createGameRepository(
+      authedClient(user.accessToken),
+      crypto.randomUUID(),
+    );
+  }
+
+  it("hears a launch made while its watch was still joining", async () => {
+    const game = await repo().create({
+      boardgameId: CATAN_ID,
+      configId: null,
+      playerIds,
+    });
+    gameIds.push(game.id);
+
+    // Launched on another phone before this one's channel is up: no change
+    // will ever reach it — only the reading taken once it has joined can.
+    const follower = phone();
+    let heard = 0;
+    const stop = follower.watchLaunch(game.id, () => {
+      heard += 1;
+    });
+
+    try {
+      await phone().launch(game.id);
+
+      await vi.waitFor(() => expect(heard).toBeGreaterThan(0), {
+        timeout: 10_000,
+      });
+    } finally {
+      stop();
+    }
   });
 });
 

@@ -874,7 +874,6 @@ export function createGameRepository(
   const games = () => supabase.from("games");
   /** The session's token, for the release sent as the page goes away. */
   let exitToken: string | null = null;
-
   /**
    * Writes each player's final total, and the detail behind it (`null` clears
    * one). The rows are independent — one per player — so they go out together.
@@ -1880,11 +1879,33 @@ export function createGameRepository(
 
     /* c8 ignore start -- fires on a Realtime change, exercised via e2e */
     watchLaunch(id, onLaunched) {
-      return watchRow(supabase, "games", id, row => {
-        if (row.play_started_at !== null) {
+      let live = true;
+      const launched = (row: { play_started_at: unknown } | null) => {
+        if (live && row && row.play_started_at !== null) {
           onLaunched();
         }
-      });
+      };
+
+      const stop = watchRow(
+        supabase,
+        "games",
+        id,
+        row => launched(row as { play_started_at: unknown }),
+        // A launch made while the channel was still joining is never told:
+        // the row is read again once it has.
+        () => {
+          void games()
+            .select("play_started_at")
+            .eq("id", id)
+            .single()
+            .then(({ data }) => launched(data));
+        },
+      );
+
+      return () => {
+        live = false;
+        stop();
+      };
     },
     /* c8 ignore stop */
 
@@ -1894,20 +1915,31 @@ export function createGameRepository(
       // long gone by the time it lands — a turn played before a stop can
       // arrive after the party is over. What is called back is the status
       // read now; the one carried only if that read fails, which beats
-      // following nothing.
+      // following nothing. The row is read once the channel has joined too:
+      // a stop made while it was joining is never told.
       let live = true;
 
-      const stop = watchRow(supabase, "games", id, row => {
+      const read = (carried?: GameStatus) => {
         void games()
           .select("status")
           .eq("id", id)
           .single()
           .then(({ data }) => {
-            if (live) {
-              onChange((data?.status ?? row.status) as GameStatus);
+            const status = (data?.status as GameStatus | undefined) ?? carried;
+
+            if (live && status !== undefined) {
+              onChange(status);
             }
           });
-      });
+      };
+
+      const stop = watchRow(
+        supabase,
+        "games",
+        id,
+        row => read(row.status as GameStatus),
+        () => read(),
+      );
 
       return () => {
         live = false;
