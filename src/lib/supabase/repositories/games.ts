@@ -1245,6 +1245,13 @@ export function createGameRepository(
           stage: m.stage,
         }));
 
+      // In play order. Postgres hands nested rows back in whatever order they
+      // lie on disk, and a slot freed by an old delete is reused by a later
+      // turn — so the log came back shuffled now and then.
+      const turns = [...row.game_turns]
+        .sort((a, b) => a.turn_no - b.turn_no)
+        .map(toGameTurn);
+
       const populated: PopulatedGame = {
         ...toGame(row),
         boardgame,
@@ -1263,7 +1270,7 @@ export function createGameRepository(
         currentPlayer:
           players.find(p => p.playerId === row.current_player_id)?.player ??
           null,
-        turns: row.game_turns.map(toGameTurn),
+        turns,
         stagePasses,
         stages,
         stageScores,

@@ -298,6 +298,7 @@ export interface PopulatedGame extends Game {
   extensions: Array<Extension & { scenarioId: ExtensionScenarioId | null }>;
   players: Array<GamePlayer & { player: Player }>;
   currentPlayer: Player | null;
+  /** The turns played, in play order (by turn number). */
   turns: GameTurn[];
   /**
    * Every pass recorded this game, oldest generation first (empty for a
