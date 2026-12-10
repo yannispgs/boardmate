@@ -61,6 +61,7 @@ import type { Database, Json } from "@/lib/supabase/database.types";
 import { toBoardgame } from "@/lib/supabase/repositories/boardgames";
 import { toConfig } from "@/lib/supabase/repositories/configs";
 import { toExtension } from "@/lib/supabase/repositories/extensions";
+import { createFreshReadings } from "@/lib/supabase/repositories/fresh-readings";
 import { UNIQUE_VIOLATION } from "@/lib/supabase/repositories/pg-error-codes";
 import { toPlayer } from "@/lib/supabase/repositories/players";
 import { watchRow, watchTable } from "@/lib/supabase/repositories/watch-table";
@@ -1983,32 +1984,27 @@ export function createGameRepository(
       // shown is behind it. Both are dropped; a fresh one goes out as this
       // phone's own write lands.
       let live = true;
-      let asked = 0;
-      let shown = 0;
-      let writes = 0;
+      const readings = createFreshReadings();
 
       const read = () => {
-        asked += 1;
-        const ticket = asked;
-        const since = writes;
+        const fresh = readings.ask();
 
         void games()
           .select("scoring_lock, scoring_locked_at")
           .eq("id", id)
           .single()
           .then(({ data }) => {
-            if (!live || !data || ticket < shown || since !== writes) {
+            if (!live || !data || !fresh()) {
               return;
             }
 
-            shown = ticket;
             onChange(lockOf(data));
           });
       };
 
       const written = (game: GameId) => {
         if (game === id) {
-          writes += 1;
+          readings.wrote();
           read();
         }
       };

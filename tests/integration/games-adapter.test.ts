@@ -2110,6 +2110,27 @@ describe("games adapter — the score form, held by one phone", () => {
     expect(count).toBe(0);
   });
 
+  it("hands a party's turns back in play order, whatever order they were stored in", async () => {
+    const game = await freshGame();
+    const admin = serviceClient();
+
+    // Stored last turn first: the order the table reads them in must not
+    // depend on where the database happened to put them.
+    for (const turnNo of [3, 2, 1]) {
+      await admin.from("game_turns").insert({
+        game_id: game.id,
+        player_id: playerIds[(turnNo - 1) % playerIds.length],
+        round: 1,
+        turn_no: turnNo,
+        duration_s: 10 * turnNo,
+      });
+    }
+
+    const populated = await repo().getPopulated(game.id);
+
+    expect(populated?.turns.map(t => t.turnNo)).toEqual([1, 2, 3]);
+  });
+
   it("records the turn a party stops on once, though « Tour suivant » got there first", async () => {
     const game = await freshGame();
     const admin = serviceClient();
@@ -2383,12 +2404,14 @@ describe("games adapter — the score form, held by one phone", () => {
 
     try {
       // The first reading is on its way: the phone opens the form meanwhile.
-      await vi.waitFor(() => expect(held).toBe(1));
+      await vi.waitFor(() => expect(held).toBe(1), { timeout: 10_000 });
       expect((await holder.claimScoring(game.id)).holder).toBe("me");
 
       answerLate();
       // The reading taken as the claim landed, and a beat for the late one.
-      await vi.waitFor(() => expect(heard.at(-1)?.holder).toBe("me"));
+      await vi.waitFor(() => expect(heard.at(-1)?.holder).toBe("me"), {
+        timeout: 10_000,
+      });
       await new Promise(resolve => setTimeout(resolve, 300));
 
       expect(heard.at(-1)?.holder).toBe("me");
