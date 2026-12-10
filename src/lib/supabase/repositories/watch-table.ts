@@ -43,6 +43,12 @@ export function watchTable(
  * Follows one row of a table and hands over each new version of it, until the
  * returned function is called. For a screen that has to hear one field change
  * on another phone without reloading everything it shows.
+ *
+ * A change is only heard once the channel has joined, which takes a moment
+ * after the screen has read the row — longer on a slow phone, and again each
+ * time the connection comes back. A change landing in between is never told:
+ * `onJoined` is called each time the channel (re)joins, for the caller to read
+ * the row again and catch up.
  */
 /* c8 ignore start -- Realtime channel glue, exercised via e2e/manual */
 export function watchRow(
@@ -50,6 +56,7 @@ export function watchRow(
   table: TableName,
   id: string,
   onChange: (row: Record<string, unknown>) => void,
+  onJoined?: () => void,
 ): Unsubscribe {
   opened += 1;
   const channel = supabase
@@ -61,7 +68,11 @@ export function watchRow(
         onChange(payload.new);
       },
     )
-    .subscribe();
+    .subscribe(status => {
+      if (status === "SUBSCRIBED") {
+        onJoined?.();
+      }
+    });
 
   return () => {
     supabase.removeChannel(channel);

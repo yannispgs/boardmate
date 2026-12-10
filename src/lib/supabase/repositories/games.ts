@@ -61,6 +61,7 @@ import type { Database, Json } from "@/lib/supabase/database.types";
 import { toBoardgame } from "@/lib/supabase/repositories/boardgames";
 import { toConfig } from "@/lib/supabase/repositories/configs";
 import { toExtension } from "@/lib/supabase/repositories/extensions";
+import { createFreshReadings } from "@/lib/supabase/repositories/fresh-readings";
 import { UNIQUE_VIOLATION } from "@/lib/supabase/repositories/pg-error-codes";
 import { toPlayer } from "@/lib/supabase/repositories/players";
 import { watchRow, watchTable } from "@/lib/supabase/repositories/watch-table";
@@ -874,6 +875,18 @@ export function createGameRepository(
   const games = () => supabase.from("games");
   /** The session's token, for the release sent as the page goes away. */
   let exitToken: string | null = null;
+  /**
+   * The screens following who holds a score form, told each time this phone's
+   * own claim or release lands (see {@link watchScoringLock}).
+   */
+  const lockWatchers = new Set<(id: GameId) => void>();
+
+  /** This phone's own claim or release on `id` has landed. */
+  function lockWritten(id: GameId) {
+    for (const told of lockWatchers) {
+      told(id);
+    }
+  }
 
   /**
    * Writes each player's final total, and the detail behind it (`null` clears
@@ -1233,6 +1246,13 @@ export function createGameRepository(
           stage: m.stage,
         }));
 
+      // In play order. Postgres hands nested rows back in whatever order they
+      // lie on disk, and a slot freed by an old delete is reused by a later
+      // turn — so the log came back shuffled now and then.
+      const turns = [...row.game_turns]
+        .sort((a, b) => a.turn_no - b.turn_no)
+        .map(toGameTurn);
+
       const populated: PopulatedGame = {
         ...toGame(row),
         boardgame,
@@ -1251,7 +1271,7 @@ export function createGameRepository(
         currentPlayer:
           players.find(p => p.playerId === row.current_player_id)?.player ??
           null,
-        turns: row.game_turns.map(toGameTurn),
+        turns,
         stagePasses,
         stages,
         stageScores,
@@ -1834,6 +1854,8 @@ export function createGameRepository(
         throw new Error(`Comptage des points: ${error.message}`);
       }
 
+      lockWritten(id);
+
       const row = data.at(0);
 
       if (row === undefined || row.status === "ended") {
@@ -1855,6 +1877,8 @@ export function createGameRepository(
       if (error) {
         throw new Error(`Comptage des points: ${error.message}`);
       }
+
+      lockWritten(id);
     },
 
     /* c8 ignore start -- fires as the page unloads, exercised manually */
@@ -1880,11 +1904,33 @@ export function createGameRepository(
 
     /* c8 ignore start -- fires on a Realtime change, exercised via e2e */
     watchLaunch(id, onLaunched) {
-      return watchRow(supabase, "games", id, row => {
-        if (row.play_started_at !== null) {
+      let live = true;
+      const launched = (row: { play_started_at: unknown } | null) => {
+        if (live && row && row.play_started_at !== null) {
           onLaunched();
         }
-      });
+      };
+
+      const stop = watchRow(
+        supabase,
+        "games",
+        id,
+        row => launched(row as { play_started_at: unknown }),
+        // A launch made while the channel was still joining is never told:
+        // the row is read again once it has.
+        () => {
+          void games()
+            .select("play_started_at")
+            .eq("id", id)
+            .single()
+            .then(({ data }) => launched(data));
+        },
+      );
+
+      return () => {
+        live = false;
+        stop();
+      };
     },
     /* c8 ignore stop */
 
@@ -1894,20 +1940,31 @@ export function createGameRepository(
       // long gone by the time it lands — a turn played before a stop can
       // arrive after the party is over. What is called back is the status
       // read now; the one carried only if that read fails, which beats
-      // following nothing.
+      // following nothing. The row is read once the channel has joined too:
+      // a stop made while it was joining is never told.
       let live = true;
 
-      const stop = watchRow(supabase, "games", id, row => {
+      const read = (carried?: GameStatus) => {
         void games()
           .select("status")
           .eq("id", id)
           .single()
           .then(({ data }) => {
-            if (live) {
-              onChange((data?.status ?? row.status) as GameStatus);
+            const status = (data?.status as GameStatus | undefined) ?? carried;
+
+            if (live && status !== undefined) {
+              onChange(status);
             }
           });
-      });
+      };
+
+      const stop = watchRow(
+        supabase,
+        "games",
+        id,
+        row => read(row.status as GameStatus),
+        () => read(),
+      );
 
       return () => {
         live = false;
@@ -1917,35 +1974,53 @@ export function createGameRepository(
     /* c8 ignore stop */
 
     watchScoringLock(id, onChange) {
-      // Who holds it now, for a phone opening the party mid-count — then every
-      // change from there on.
+      // Who holds the form is always read off the row, never taken from a
+      // change: a change may land long after the row moved again — the stop
+      // that came just before this phone's claim arrives after the claim's
+      // answer, and would hand the form back to nobody.
+      //
+      // So is a reading: one that set out before this phone's own claim or
+      // release landed may predate it, and one older than a reading already
+      // shown is behind it. Both are dropped; a fresh one goes out as this
+      // phone's own write lands.
       let live = true;
+      const readings = createFreshReadings();
 
-      void games()
-        .select("scoring_lock, scoring_locked_at")
-        .eq("id", id)
-        .single()
-        .then(({ data }) => {
-          if (live && data) {
+      const read = () => {
+        const fresh = readings.ask();
+
+        void games()
+          .select("scoring_lock, scoring_locked_at")
+          .eq("id", id)
+          .single()
+          .then(({ data }) => {
+            if (!live || !data || !fresh()) {
+              return;
+            }
+
             onChange(lockOf(data));
-          }
-        });
+          });
+      };
+
+      const written = (game: GameId) => {
+        if (game === id) {
+          readings.wrote();
+          read();
+        }
+      };
+
+      // Who holds it now, for a phone opening the party mid-count — then on
+      // every change from there on, and each time the channel (re)joins.
+      lockWatchers.add(written);
+      read();
 
       /* c8 ignore start -- fires on a Realtime change, exercised via e2e */
-      const stop = watchRow(supabase, "games", id, row =>
-        onChange(
-          lockOf(
-            row as {
-              scoring_lock: string | null;
-              scoring_locked_at: string | null;
-            },
-          ),
-        ),
-      );
+      const stop = watchRow(supabase, "games", id, read, read);
       /* c8 ignore stop */
 
       return () => {
         live = false;
+        lockWatchers.delete(written);
         stop();
       };
     },

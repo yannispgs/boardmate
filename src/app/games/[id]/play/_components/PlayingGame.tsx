@@ -435,10 +435,11 @@ export function PlayingGame({
     });
   }
 
-  // The phone counting the points asks before any link takes it away.
+  // The phone counting the points asks before any link takes it away — from
+  // the moment it opens the sheet, not once the database has answered.
   const leaveGuard = (
     <LeaveGuard
-      active={flow.scoring.holder === "me"}
+      active={flow.scoring.holder === "me" || flow.scoring.asking}
       onLeave={flow.scoring.release}
     />
   );

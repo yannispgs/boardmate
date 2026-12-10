@@ -56,6 +56,17 @@ if (jwk?.kty !== "EC" || jwk.alg !== "ES256" || !jwk.d) {
   console.error(`Not a private ES256 JWK:\n${raw}`);
   process.exit(1);
 }
+// GoTrue refuses a P-256 key whose coordinates are not exactly 32 bytes, but the
+// generator drops leading zero bytes (about one key in 256 per coordinate), so
+// pad them back: the encoded number is the same.
+for (const field of ["d", "x", "y"]) {
+  const bytes = Buffer.from(jwk[field] ?? "", "base64url");
+  if (bytes.length > 32 || bytes.length === 0) {
+    console.error(`Unexpected ${bytes.length}-byte "${field}" in the generated key.`);
+    process.exit(1);
+  }
+  jwk[field] = Buffer.concat([Buffer.alloc(32 - bytes.length), bytes]).toString("base64url");
+}
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 if (!uuid.test(jwk.kid ?? "")) jwk.kid = randomUUID();
 fs.writeFileSync(dest, `${JSON.stringify([jwk], null, 2)}\n`, { mode: 0o600 });

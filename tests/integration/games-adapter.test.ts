@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type {
   BoardgameId,
@@ -2110,6 +2110,27 @@ describe("games adapter — the score form, held by one phone", () => {
     expect(count).toBe(0);
   });
 
+  it("hands a party's turns back in play order, whatever order they were stored in", async () => {
+    const game = await freshGame();
+    const admin = serviceClient();
+
+    // Stored last turn first: the order the table reads them in must not
+    // depend on where the database happened to put them.
+    for (const turnNo of [3, 2, 1]) {
+      await admin.from("game_turns").insert({
+        game_id: game.id,
+        player_id: playerIds[(turnNo - 1) % playerIds.length],
+        round: 1,
+        turn_no: turnNo,
+        duration_s: 10 * turnNo,
+      });
+    }
+
+    const populated = await repo().getPopulated(game.id);
+
+    expect(populated?.turns.map(t => t.turnNo)).toEqual([1, 2, 3]);
+  });
+
   it("records the turn a party stops on once, though « Tour suivant » got there first", async () => {
     const game = await freshGame();
     const admin = serviceClient();
@@ -2355,12 +2376,91 @@ describe("games adapter — the score form, held by one phone", () => {
     expect(heard).toEqual([]);
   });
 
+  it("never lets a reading older than this phone's claim hand the form back to nobody", async () => {
+    const game = await freshGame();
+    // The screen's first reading set out before the claim, and is answered
+    // only once the claim has landed — a slow response on a busy phone.
+    let answerLate!: () => void;
+    const claimLanded = new Promise<void>(resolve => {
+      answerLate = resolve;
+    });
+    let held = 0;
+    const slow: typeof fetch = async (input, init) => {
+      const response = await fetch(input, init);
+
+      if (held === 0 && String(input).includes("select=scoring_lock")) {
+        held += 1;
+        await claimLanded;
+      }
+
+      return response;
+    };
+    const holder = createGameRepository(
+      authedClient(user.accessToken, slow),
+      crypto.randomUUID(),
+    );
+    const heard: ScoringLock[] = [];
+    const stop = holder.watchScoringLock(game.id, lock => heard.push(lock));
+
+    try {
+      // The first reading is on its way: the phone opens the form meanwhile.
+      await vi.waitFor(() => expect(held).toBe(1), { timeout: 10_000 });
+      expect((await holder.claimScoring(game.id)).holder).toBe("me");
+
+      answerLate();
+      // The reading taken as the claim landed, and a beat for the late one.
+      await vi.waitFor(() => expect(heard.at(-1)?.holder).toBe("me"), {
+        timeout: 10_000,
+      });
+      await new Promise(resolve => setTimeout(resolve, 300));
+
+      expect(heard.at(-1)?.holder).toBe("me");
+    } finally {
+      stop();
+    }
+  });
+
   it("refuses a winner who is not at the table", async () => {
     const game = await freshGame();
 
     await expect(
       repo().end(game.id, [crypto.randomUUID() as PlayerId]),
     ).rejects.toThrow(/winners reached 0 of 1 players/);
+  });
+});
+
+describe("games adapter — following a party from another phone", () => {
+  /** A phone's screen: its own client, and its own device. */
+  function phone() {
+    return createGameRepository(
+      authedClient(user.accessToken),
+      crypto.randomUUID(),
+    );
+  }
+
+  it("hears a launch made before its channel joined", async () => {
+    const game = await repo().create({
+      boardgameId: CATAN_ID,
+      configId: null,
+      playerIds,
+    });
+    gameIds.push(game.id);
+
+    // Launched on another phone before this one's channel is up: that change
+    // is never delivered to it — only the reading taken once the channel has
+    // joined can tell it. Launching first makes that the only way to hear it.
+    await phone().launch(game.id);
+
+    let heard = 0;
+    const stop = phone().watchLaunch(game.id, () => {
+      heard += 1;
+    });
+
+    try {
+      await vi.waitFor(() => expect(heard).toBe(1), { timeout: 10_000 });
+    } finally {
+      stop();
+    }
   });
 });
 

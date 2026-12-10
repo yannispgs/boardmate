@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { GameId } from "@/lib/domain";
+import { createScoringClaims, NOBODY } from "@/lib/game/scoring-claims";
 import { scoringTakeOverAt } from "@/lib/game/scoring-lock";
 import { getGameRepository } from "@/lib/repositories";
 import type { ScoringLock } from "@/lib/repositories/types";
@@ -9,15 +10,18 @@ import type { ScoringLock } from "@/lib/repositories/types";
 export interface ScoringLockState {
   /** Who holds the score form: nobody, this phone, or another one. */
   holder: ScoringLock["holder"];
+  /**
+   * This phone has opened the sheet and is waiting for the form: the sheet is
+   * already under the player's thumb.
+   */
+  asking: boolean;
   /** Another phone holds the form, and has for long enough to be relieved. */
   canTakeOver: boolean;
   /** Asks for the form; resolves to whether this phone now holds it. */
   claim: (options?: { takeOver?: boolean }) => Promise<boolean>;
-  /** Gives the form back, if this phone holds it. */
+  /** Gives the form back, if this phone holds it or a claim brings it back. */
   release: () => Promise<void>;
 }
-
-const NOBODY: ScoringLock = { holder: null, lockedAt: null };
 
 /**
  * Who is counting the points of a party, followed live across the phones at
@@ -25,36 +29,44 @@ const NOBODY: ScoringLock = { holder: null, lockedAt: null };
  * it happens, not on their next reload.
  *
  * The phone holding the form gives it back however it leaves: unmounting the
- * screen (another page of the app) or the page going away altogether.
+ * screen (another page of the app) or the page going away altogether — and so
+ * does a phone that leaves while its claim is still on its way: the form it is
+ * given then goes straight back, instead of staying held by nobody at the
+ * table for ten minutes.
  */
 export function useScoringLock(gameId: GameId): ScoringLockState {
   const repo = getGameRepository();
   const [lock, setLock] = useState<ScoringLock>(NOBODY);
   const [now, setNow] = useState(() => Date.now());
-  // Read by the leave handlers, which must not re-subscribe on every change.
-  const held = useRef(false);
+  const [asking, setAsking] = useState(false);
 
-  held.current = lock.holder === "me";
+  const claims = useMemo(
+    () =>
+      createScoringClaims(
+        {
+          claim: options => repo.claimScoring(gameId, options),
+          release: () => repo.releaseScoring(gameId),
+          releaseOnExit: () => repo.releaseScoringOnExit(gameId),
+        },
+        setLock,
+        setAsking,
+      ),
+    [repo, gameId],
+  );
 
-  useEffect(() => repo.watchScoringLock(gameId, setLock), [repo, gameId]);
+  useEffect(
+    () => repo.watchScoringLock(gameId, claims.show),
+    [repo, gameId, claims],
+  );
 
   useEffect(() => {
-    const leave = () => {
-      if (held.current) {
-        repo.releaseScoringOnExit(gameId);
-      }
-    };
-
-    window.addEventListener("pagehide", leave);
+    window.addEventListener("pagehide", claims.leavePage);
 
     return () => {
-      window.removeEventListener("pagehide", leave);
-
-      if (held.current) {
-        void repo.releaseScoring(gameId);
-      }
+      window.removeEventListener("pagehide", claims.leavePage);
+      claims.leaveScreen();
     };
-  }, [repo, gameId]);
+  }, [claims]);
 
   // The take-over is offered at a moment nothing else re-renders the screen
   // for: the clock is woken up then, once.
@@ -77,30 +89,11 @@ export function useScoringLock(gameId: GameId): ScoringLockState {
     return () => window.clearTimeout(timer);
   }, [takeOverAt, now]);
 
-  const claim = useCallback(
-    async (options?: { takeOver?: boolean }) => {
-      const claimed = await repo.claimScoring(gameId, options);
-
-      setLock(claimed);
-
-      return claimed.holder === "me";
-    },
-    [repo, gameId],
-  );
-
-  const release = useCallback(async () => {
-    if (!held.current) {
-      return;
-    }
-
-    await repo.releaseScoring(gameId);
-    setLock(NOBODY);
-  }, [repo, gameId]);
-
   return {
     holder: lock.holder,
+    asking,
     canTakeOver: takeOverAt !== null && takeOverAt <= now,
-    claim,
-    release,
+    claim: claims.claim,
+    release: claims.release,
   };
 }
