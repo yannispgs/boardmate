@@ -1,5 +1,28 @@
 # Changelog
 
+## [1.12.0](https://github.com/yannispgs/boardmate/compare/v1.11.1...v1.12.0) (2026-12-10)
+
+
+### Features
+
+* **boardgames:** a tour count per number of players ([#225](https://github.com/yannispgs/boardmate/issues/225)) ([af18784](https://github.com/yannispgs/boardmate/commit/af18784de9fd97ea4185c8bbd4a94c850d77afec))
+* **mcp:** read Boardmate from Claude through an MCP connector ([#236](https://github.com/yannispgs/boardmate/issues/236)) ([bf55c26](https://github.com/yannispgs/boardmate/commit/bf55c26128065a1de0dcc2dcbb37ee5efe3ddcde))
+* **play:** « Terminer la partie » stops the party, the points are counted after ([#230](https://github.com/yannispgs/boardmate/issues/230)) ([dd7f914](https://github.com/yannispgs/boardmate/commit/dd7f914664fb74d22c92a3dc4f52bb5ca6609dd4))
+* **play:** a preparation phase, with the setup steps from the FAQ ([#226](https://github.com/yannispgs/boardmate/issues/226)) ([c1b0e7e](https://github.com/yannispgs/boardmate/commit/c1b0e7e2a11ed6a2113c09502f3e75ac72d92bf1))
+* **players:** rename a player in place ([#218](https://github.com/yannispgs/boardmate/issues/218)) ([51be283](https://github.com/yannispgs/boardmate/commit/51be283158bdca570bb3070aa56c1310fe30b2fa))
+* **play:** hand a mistaken turn back with a held « Tour précédent » ([#217](https://github.com/yannispgs/boardmate/issues/217)) ([4c80fb6](https://github.com/yannispgs/boardmate/commit/4c80fb6870a9589089ba9a70594a3ce23ee58392))
+* **play:** offer the party's timer settings to its configuration ([#219](https://github.com/yannispgs/boardmate/issues/219)) ([32cc3b7](https://github.com/yannispgs/boardmate/commit/32cc3b740f4f892f0a9dc1af30bfddbc46f59f71))
+* **recap:** place each player among every player's past parties ([#233](https://github.com/yannispgs/boardmate/issues/233)) ([43e5505](https://github.com/yannispgs/boardmate/commit/43e5505e9f75f2866c4e050f682d050214dfc733))
+
+
+### Bug Fixes
+
+* **auth:** the sign-in link only sends back to a page of the site ([#229](https://github.com/yannispgs/boardmate/issues/229)) ([20959fe](https://github.com/yannispgs/boardmate/commit/20959fe02c32edae4712ca7ee0dded9a6e23e629))
+* **play:** catch up on missed live changes and keep the score sheet with its phone ([#237](https://github.com/yannispgs/boardmate/issues/237)) ([ba7da8b](https://github.com/yannispgs/boardmate/commit/ba7da8bef60aae266fc42a669c35a9188117e84b))
+* **play:** follow a party by the status stored, not the one a change carried ([#232](https://github.com/yannispgs/boardmate/issues/232)) ([bc02f61](https://github.com/yannispgs/boardmate/commit/bc02f617495ac04d0639bd7762d2a23633598a8f))
+* **recap:** a run of identical figures is « comme ses N autres », not « 1ʳᵉ » ([#235](https://github.com/yannispgs/boardmate/issues/235)) ([9a03184](https://github.com/yannispgs/boardmate/commit/9a03184cab2489c782765e8436ea10c83aa3003c))
+* **recap:** a taller, outlined cursor that stands out of the amber dots ([#234](https://github.com/yannispgs/boardmate/issues/234)) ([b580c3a](https://github.com/yannispgs/boardmate/commit/b580c3a699defbcd7e44cbf01c921f3959ac7767))
+
 ## [1.11.1](https://github.com/yannispgs/boardmate/compare/v1.11.0...v1.11.1) (2026-12-02)
 
 
