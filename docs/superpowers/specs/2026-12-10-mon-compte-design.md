@@ -126,7 +126,7 @@ Aujourd'hui, rien de tout cela n'est visible pour l'utilisateur : seul l'écran 
 - **Intégration** :
   - chaque RPC limitée à son compte, avec le compte A face aux sessions et familles du compte B ;
   - refus de révoquer la session courante ;
-  - refus des révocations par un jeton MCP ;
+  - refus des quatre RPC à un jeton MCP ;
   - une famille révoquée ne résout plus.
 - **Unitaire** : lecture du `user_agent` en libellé lisible, avec les cas courants iPhone, Android, Mac, Windows et inconnu.
 - **e2e** : la page s'ouvre depuis « Plus », montre l'e-mail, « Cet appareil » et les rôles ; on révoque une connexion Claude créée pour le test. Le changement d'e-mail passe par Mailpit en local.
