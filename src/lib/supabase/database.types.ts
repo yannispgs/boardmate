@@ -1307,6 +1307,24 @@ export type Database = {
       }
       mcp_resolve_token: { Args: { p_access_token: string }; Returns: string }
       my_permissions: { Args: never; Returns: string[] }
+      my_roles: {
+        Args: never
+        Returns: {
+          description: string
+          id: string
+          label: string
+        }[]
+      }
+      my_sessions: {
+        Args: never
+        Returns: {
+          created_at: string
+          current: boolean
+          id: string
+          last_active_at: string
+          user_agent: string
+        }[]
+      }
       record_closing_turn: {
         Args: {
           p_closing_turn: Json
@@ -1323,17 +1341,18 @@ export type Database = {
         Returns: undefined
       }
       resume_game: { Args: { p_device: string; p_game: string }; Returns: number }
+      revoke_my_session: { Args: { p_session: string }; Returns: undefined }
       set_game_seat_order: {
         Args: { p_game: string; p_players: string[] }
         Returns: undefined
       }
       simulated_role_ids: { Args: never; Returns: string[] }
       start_role_simulation: { Args: { p_role_ids: string[] }; Returns: string }
-      stop_role_simulation: { Args: never; Returns: undefined }
       stop_game: {
         Args: { p_closing_turn?: Json; p_game: string }
         Returns: undefined
       }
+      stop_role_simulation: { Args: never; Returns: undefined }
       undo_turn: {
         Args: { p_from_turn: number; p_game: string }
         Returns: number
