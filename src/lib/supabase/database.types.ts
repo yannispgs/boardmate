@@ -935,6 +935,7 @@ export type Database = {
       mcp_tokens: {
         Row: {
           client_id: string
+          created_at: string
           expires_at: string
           family: string
           hash: string
@@ -945,6 +946,7 @@ export type Database = {
         }
         Insert: {
           client_id: string
+          created_at?: string
           expires_at: string
           family: string
           hash: string
@@ -955,6 +957,7 @@ export type Database = {
         }
         Update: {
           client_id?: string
+          created_at?: string
           expires_at?: string
           family?: string
           hash?: string
@@ -1306,6 +1309,15 @@ export type Database = {
         Returns: string
       }
       mcp_resolve_token: { Args: { p_access_token: string }; Returns: string }
+      my_mcp_connections: {
+        Args: never
+        Returns: {
+          client_name: string
+          family: string
+          granted_at: string
+          last_used_at: string
+        }[]
+      }
       my_permissions: { Args: never; Returns: string[] }
       my_roles: {
         Args: never
@@ -1341,6 +1353,10 @@ export type Database = {
         Returns: undefined
       }
       resume_game: { Args: { p_device: string; p_game: string }; Returns: number }
+      revoke_my_mcp_connection: {
+        Args: { p_family: string }
+        Returns: undefined
+      }
       revoke_my_session: { Args: { p_session: string }; Returns: undefined }
       set_game_seat_order: {
         Args: { p_game: string; p_players: string[] }
