@@ -161,8 +161,8 @@ describe("my_roles", () => {
       expect(started.error).toBeNull();
       const real = await db.rpc("my_roles");
       expect(real.data?.map(row => row.label)).toEqual(["Administrateur"]);
-      await db.rpc("stop_role_simulation");
     } finally {
+      await authedClient(admin.accessToken).rpc("stop_role_simulation");
       if (roleId) {
         await service.from("roles").delete().eq("id", roleId);
       }

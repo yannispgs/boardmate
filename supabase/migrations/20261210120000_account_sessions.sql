@@ -14,7 +14,7 @@ returns table (id uuid, label text, description text)
 language plpgsql
 stable
 security definer
-set search_path to 'public', 'pg_temp'
+set search_path to ''
 as $$
 begin
   if public.is_connector_call() then
@@ -43,7 +43,7 @@ returns table (
 language plpgsql
 stable
 security definer
-set search_path to 'public', 'auth', 'pg_temp'
+set search_path to ''
 as $$
 declare
   v_current uuid := nullif((select auth.jwt()) ->> 'session_id', '')::uuid;
@@ -71,7 +71,7 @@ create or replace function public.revoke_my_session(p_session uuid)
 returns void
 language plpgsql
 security definer
-set search_path to 'public', 'auth', 'pg_temp'
+set search_path to ''
 as $$
 begin
   if public.is_connector_call() then
