@@ -50,9 +50,43 @@ export async function waitForLoginCode(
   throw new Error(`No login code for ${email} within ${timeoutMs}ms`);
 }
 
+/**
+ * Like {@link waitForLoginCode} but for any mail to `email` received at or
+ * after `sinceMs` (epoch), whatever its template — the email-change mails show
+ * the code alone in a block (`>123456<`) rather than after "enter the code:".
+ * `sinceMs` keeps an earlier login code to the same address from being read.
+ */
+export async function waitForCodeTo(
+  email: string,
+  sinceMs: number,
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+): Promise<string> {
+  const { inbucketUrl } = localStack();
+  const deadline = Date.now() + timeoutMs;
+
+  while (Date.now() < deadline) {
+    const id = await latestMessageId(inbucketUrl, email, sinceMs);
+    if (id) {
+      const code = await extractCode(
+        inbucketUrl,
+        id,
+        /(?:>|code:\s*)(\d{6,10})</i,
+      );
+      if (code) {
+        return code;
+      }
+    }
+
+    await sleep(POLL_INTERVAL_MS);
+  }
+
+  throw new Error(`No code for ${email} within ${timeoutMs}ms`);
+}
+
 async function latestMessageId(
   base: string,
   email: string,
+  sinceMs = 0,
 ): Promise<string | null> {
   const query = encodeURIComponent(`to:${email}`);
   const res = await fetch(`${base}/api/v1/search?query=${query}`);
@@ -61,14 +95,18 @@ async function latestMessageId(
   }
 
   const body = (await res.json()) as MailpitSearch;
-  const sorted = [...body.messages].sort((a, b) =>
-    b.Created.localeCompare(a.Created),
-  );
+  const sorted = body.messages
+    .filter(message => Date.parse(message.Created) >= sinceMs)
+    .sort((a, b) => b.Created.localeCompare(a.Created));
 
   return sorted[0]?.ID ?? null;
 }
 
-async function extractCode(base: string, id: string): Promise<string | null> {
+async function extractCode(
+  base: string,
+  id: string,
+  pattern = /enter the code:\s*(\d{6,10})/i,
+): Promise<string | null> {
   const res = await fetch(`${base}/api/v1/message/${id}`);
   if (!res.ok) {
     return null;
@@ -76,7 +114,7 @@ async function extractCode(base: string, id: string): Promise<string | null> {
 
   const message = (await res.json()) as MailpitMessage;
   const source = `${message.Text}\n${message.HTML}`;
-  const match = /enter the code:\s*(\d{6,10})/i.exec(source);
+  const match = pattern.exec(source);
 
   return match?.[1] ?? null;
 }

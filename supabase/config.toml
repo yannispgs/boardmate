@@ -252,6 +252,12 @@ otp_expiry = 3600
 # admin_email = "admin@email.com"
 # sender_name = "Admin"
 
+# Sent to BOTH addresses on an email change (double_confirm_changes): a 6-digit
+# code each, entered in « Mon compte ». Hosted projects set theirs in the dashboard.
+[auth.email.template.email_change]
+subject = "Confirme ton changement d'adresse Boardmate"
+content_path = "./supabase/templates/email-change.html"
+
 # Uncomment to customize email template
 # [auth.email.template.invite]
 # subject = "You have been invited"
