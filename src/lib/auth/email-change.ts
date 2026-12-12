@@ -169,7 +169,13 @@ export async function confirmOldEmail(
 
   await revokeReplacedSession(supabase, oldSessionId, data.session);
 
-  return requestNewAddress(supabase, newEmail, data.session?.access_token);
+  // confirmOldEmail already counted this attempt against the rate limit.
+  return requestNewAddress(
+    supabase,
+    newEmail,
+    data.session?.access_token,
+    false,
+  );
 }
 
 /**
@@ -180,6 +186,7 @@ async function requestNewAddress(
   supabase: Supabase,
   newEmail: string,
   verifiedAccessToken?: string,
+  checkRateLimit = true,
 ): Promise<EmailChangeState> {
   const {
     data: { user },
@@ -195,7 +202,7 @@ async function requestNewAddress(
     return { step: "idle", error: "Confirme d'abord ton adresse actuelle." };
   }
 
-  const rateLimited = await authRateLimitError();
+  const rateLimited = checkRateLimit ? await authRateLimitError() : null;
   if (rateLimited) {
     return { step: "new", newEmail, error: rateLimited };
   }

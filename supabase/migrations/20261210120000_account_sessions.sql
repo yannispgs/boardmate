@@ -57,10 +57,10 @@ begin
            s.created_at,
            coalesce(s.refreshed_at, s.updated_at, s.created_at),
            s.user_agent,
-           s.id = v_current
+           coalesce(s.id = v_current, false)
     from auth.sessions s
     where s.user_id = (select auth.uid())
-    order by (s.id = v_current) desc,
+    order by coalesce(s.id = v_current, false) desc,
              coalesce(s.refreshed_at, s.updated_at, s.created_at) desc;
 end;
 $$;

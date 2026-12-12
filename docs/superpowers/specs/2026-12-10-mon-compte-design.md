@@ -76,7 +76,7 @@ Aujourd'hui, rien de tout cela n'est visible pour l'utilisateur : seul l'écran 
   3. Le serveur vérifie que la session vient d'une connexion par code récente (revendication `amr` du JWT, méthode `otp`, moins de 10 minutes), puis appelle `updateUser({ email })`.
   4. « Code reçu sur la nouvelle adresse » : `verifyOtp({ type: "email_change" })`. L'écran affiche alors la nouvelle adresse.
 - **Pourquoi ce parcours** : Supabase Auth (GoTrue v2.189, vérifié en local) termine le changement dès le **premier** code `email_change` valide, quel que soit l'ordre, même avec la double confirmation activée. Le code de la nouvelle adresse suffirait donc à détourner le compte depuis un téléphone déverrouillé. La preuve de l'ancienne adresse est donc exigée par l'appli, avant le changement.
-- **Limite connue** : le contrôle est fait par l'appli, pas par Supabase Auth. Quelqu'un qui tient la session et appelle directement l'API d'authentification pourrait le contourner.
+- **Limite connue** : le contrôle est fait par l'appli, pas par Supabase Auth. Quelqu'un qui tient la session et appelle directement l'API d'authentification pourrait le contourner. Le contrôle de fraîcheur laisse aussi passer quelqu'un qui s'est connecté par code depuis moins de 10 minutes.
 - **Erreurs** : code faux ou expiré, adresse déjà utilisée, trop de tentatives (réutiliser `authRateLimitError`). Les messages suivent le ton de l'écran de connexion.
 - **Annulation** : abandonner en cours de route laisse l'ancienne adresse active.
 - **Changement à moitié validé** (*choix de conception*) : pas d'écran de reprise.

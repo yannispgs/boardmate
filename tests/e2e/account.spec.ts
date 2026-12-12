@@ -29,6 +29,11 @@ test("opens from « Plus » and shows the account", async ({ page }) => {
   await expect(cardsOf(page, "Appareils").first()).toContainText(
     "Cet appareil",
   );
+  // GoTrue must have recorded a real browser, not the server runtime (« node »).
+  // The session comes from the shared setup login, whatever project runs here.
+  await expect(cardsOf(page, "Appareils").first()).toContainText(
+    /(Chrome|Safari|Firefox|Edge)/,
+  );
   await expect(cardsOf(page, "Rôles").first()).toContainText("Administrateur");
 });
 
@@ -42,29 +47,47 @@ test("signs out another device", async ({ page, browser }) => {
   const other = await browser.newContext({
     storageState: { cookies: [], origins: [] },
   });
-  await loginViaOtp(await other.newPage(), email, { asAdmin: false });
+  try {
+    await loginViaOtp(await other.newPage(), email, { asAdmin: false });
 
-  await page.reload();
-  const devices = cardsOf(page, "Appareils");
-  await expect(devices).toHaveCount(2);
-  await expect(page.getByText("Cet appareil", { exact: true })).toHaveCount(1);
+    await page.reload();
+    const devices = cardsOf(page, "Appareils");
+    await expect(devices).toHaveCount(2);
+    await expect(page.getByText("Cet appareil", { exact: true })).toHaveCount(
+      1,
+    );
 
-  await devices
-    .filter({ hasNotText: "Cet appareil" })
-    .getByRole("button", { name: "Déconnecter" })
-    .click();
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: "Déconnecter" })
-    .click();
+    await devices
+      .filter({ hasNotText: "Cet appareil" })
+      .getByRole("button", { name: "Déconnecter" })
+      .click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Déconnecter" })
+      .click();
 
-  await expect(devices).toHaveCount(1);
-  await expect(devices.first()).toContainText("Cet appareil");
-  await expect(
-    page.getByText("L'appareil peut garder l'accès jusqu'à une heure."),
-  ).toBeVisible();
-
-  await other.close();
+    await expect(devices).toHaveCount(1);
+    await expect(devices.first()).toContainText("Cet appareil");
+    await expect(
+      page.getByText("L'appareil peut garder l'accès jusqu'à une heure."),
+    ).toBeVisible();
+  } finally {
+    // A retry must start from one device: drop whatever the other context left.
+    await other.close();
+    await page.reload();
+    await expect(cardsOf(page, "Appareils").first()).toBeVisible();
+    const others = page.getByRole("button", {
+      name: "Déconnecter tous les autres appareils",
+    });
+    if (await others.isVisible()) {
+      await others.click();
+      await page
+        .getByRole("dialog")
+        .getByRole("button", { name: "Déconnecter" })
+        .click();
+      await expect(cardsOf(page, "Appareils")).toHaveCount(1);
+    }
+  }
 });
 
 test("revokes a Claude connection", async ({ page, request }) => {

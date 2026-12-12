@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { createAccountRepository } from "@/lib/supabase/repositories/account";
 import { serviceClient } from "./client";
@@ -9,13 +9,15 @@ import { localSupabaseEnv } from "./env";
 const jar = new Map<string, string>();
 let pending = new Map<string, string>();
 vi.mock("next/headers", () => ({
+  headers: async () => new Headers({ "user-agent": "Mozilla/5.0 Test" }),
   cookies: async () => ({
     getAll: () => [...jar].map(([name, value]) => ({ name, value })),
     set: (name: string, value: string) => pending.set(name, value),
   }),
 }));
+const rateLimitCheck = vi.hoisted(() => vi.fn(async () => null));
 vi.mock("@/lib/auth/rate-limit", () => ({
-  authRateLimitError: async () => null,
+  authRateLimitError: rateLimitCheck,
 }));
 
 function endRequest() {
@@ -62,10 +64,13 @@ async function waitForMail(to: string, pattern: RegExp): Promise<string> {
 }
 
 describe("email change server actions", () => {
-  it("proves the old address, then the new one, leaving one session", async () => {
+  beforeAll(() => {
     const { url, anonKey } = localSupabaseEnv();
     process.env.NEXT_PUBLIC_SUPABASE_URL = url;
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = anonKey;
+  });
+
+  it("proves the old address, then the new one, leaving one session", async () => {
     const { createClient } = await import("@/lib/supabase/server");
     const actions = await import("@/lib/auth/email-change");
     const admin = serviceClient();
@@ -100,8 +105,11 @@ describe("email change server actions", () => {
         oldEmail,
         /enter the code:\s*(\d{6,10})/i,
       );
+      rateLimitCheck.mockClear();
       state = await actions.confirmOldEmail(state, form({ code: oldCode }));
       endRequest();
+      // One attempt, one count: the inner step does not count it again.
+      expect(rateLimitCheck).toHaveBeenCalledTimes(1);
       expect(state).toEqual({ step: "new", newEmail });
       // The password session was replaced by the code session and revoked.
       expect(await sessionCount()).toBe(1);
@@ -115,7 +123,9 @@ describe("email change server actions", () => {
         (await admin.auth.admin.getUserById(userId)).data.user?.email,
       ).toBe(newEmail);
     } finally {
-      await admin.auth.admin.deleteUser(userId);
+      if (userId) {
+        await admin.auth.admin.deleteUser(userId);
+      }
     }
   });
 
@@ -149,7 +159,9 @@ describe("email change server actions", () => {
         error: "Confirme d'abord ton adresse actuelle.",
       });
     } finally {
-      await admin.auth.admin.deleteUser(data.user?.id ?? "");
+      if (data.user?.id) {
+        await admin.auth.admin.deleteUser(data.user.id);
+      }
     }
   });
 });

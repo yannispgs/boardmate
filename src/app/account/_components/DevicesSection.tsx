@@ -46,7 +46,11 @@ export function DevicesSection() {
       }
       setSignedOut(true);
     } catch {
-      setError("Impossible de déconnecter cet appareil.");
+      setError(
+        action?.kind === "others"
+          ? "Impossible de déconnecter les autres appareils."
+          : "Impossible de déconnecter cet appareil.",
+      );
     }
     await load();
   }
