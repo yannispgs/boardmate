@@ -27,9 +27,11 @@ function firstMatch(
 export function deviceLabel(userAgent: string | null): string {
   const device = firstMatch(DEVICES, userAgent);
   const browser = firstMatch(BROWSERS, userAgent);
-  if (!device || !browser) {
-    return "Appareil inconnu";
+
+  // A home-screen PWA or an in-app webview names its device but no browser.
+  if (device && browser) {
+    return `${device} · ${browser}`;
   }
 
-  return `${device} · ${browser}`;
+  return device ?? browser ?? "Appareil inconnu";
 }

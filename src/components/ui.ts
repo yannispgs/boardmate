@@ -23,6 +23,14 @@ export const dangerIconButtonClass =
 export const sectionHeadingClass =
   "text-xs font-semibold uppercase tracking-wide text-zinc-400";
 
+/** A card of « Mon compte »: a bordered column. */
+export const cardClass =
+  "flex flex-col gap-2 rounded-xl border border-black/10 bg-white p-4 dark:border-white/10 dark:bg-zinc-900";
+
+/** A small outlined text button in the danger tone (revoke, disconnect). */
+export const roseOutlineButtonClass =
+  "self-start rounded-lg border border-black/15 text-sm font-medium text-rose-700 transition hover:bg-black/5 dark:border-white/15 dark:text-rose-400 dark:hover:bg-white/5";
+
 /** A score cell of a sheet: a small number box, its figure right-aligned. */
 export const scoreInputClass =
   "no-spinners w-11 rounded-md border border-black/15 bg-white px-1 py-1 text-right tabular-nums outline-none focus:border-indigo-500 dark:border-white/15 dark:bg-zinc-900";

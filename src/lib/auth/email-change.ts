@@ -62,9 +62,16 @@ async function requestCodes(
     return null;
   }
 
-  return error.code === "email_exists"
-    ? "Cette adresse est déjà utilisée."
-    : "Envoi impossible pour le moment. Réessaie dans un instant.";
+  if (error.code === "email_exists") {
+    return "Cette adresse est déjà utilisée.";
+  }
+
+  // GoTrue's own per-user pause between two mails (`smtp_max_frequency`).
+  if (error.code === "over_email_send_rate_limit") {
+    return "Patiente une minute avant de redemander des codes.";
+  }
+
+  return "Envoi impossible pour le moment. Réessaie dans un instant.";
 }
 
 /** « Envoyer les codes »: one code to the current address, one to the new. */

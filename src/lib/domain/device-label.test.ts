@@ -57,6 +57,28 @@ describe("deviceLabel", () => {
     ).toBe("iPad · Safari");
   });
 
+  it("names the device alone when the browser is not recognised (iOS home-screen PWA)", () => {
+    expect(
+      deviceLabel(
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148",
+      ),
+    ).toBe("iPhone");
+  });
+
+  it("names the device alone for an Android webview without a browser token", () => {
+    expect(
+      deviceLabel(
+        "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36",
+      ),
+    ).toBe("Android");
+  });
+
+  it("names the browser alone when the device is not recognised", () => {
+    expect(deviceLabel("Mozilla/5.0 (X11; CrOS) Chrome/120.0.0.0")).toBe(
+      "Chrome",
+    );
+  });
+
   it.each([null, "", "curl/8.0"])("falls back for %j", ua => {
     expect(deviceLabel(ua)).toBe("Appareil inconnu");
   });

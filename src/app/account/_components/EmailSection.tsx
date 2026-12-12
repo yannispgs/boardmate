@@ -3,7 +3,7 @@
 import { useActionState, useState } from "react";
 
 import { ErrorText } from "@/components/ErrorText";
-import { fieldClass } from "@/components/ui";
+import { cardClass, fieldClass } from "@/components/ui";
 import {
   confirmEmailCode,
   type EmailChangeState,
@@ -18,8 +18,6 @@ const primaryClass =
   "rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-indigo-500 disabled:opacity-60";
 const secondaryClass =
   "rounded-lg border border-black/15 px-4 py-2 text-sm transition hover:bg-black/5 disabled:opacity-60 dark:border-white/15 dark:hover:bg-white/5";
-const cardClass =
-  "flex flex-col gap-3 rounded-xl border border-black/10 bg-white p-4 dark:border-white/10 dark:bg-zinc-900";
 
 type Which = keyof typeof NO_CODES;
 type Action = (formData: FormData) => void;

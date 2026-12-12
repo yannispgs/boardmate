@@ -6,10 +6,10 @@ import { useCallback, useEffect, useState } from "react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ErrorText } from "@/components/ErrorText";
 import { ListState } from "@/components/ListState";
+import { cardClass, roseOutlineButtonClass } from "@/components/ui";
 import type { ClaudeConnection } from "@/lib/domain";
 import { getAccountRepository, getFaqRepository } from "@/lib/repositories";
 import { relativeAgo } from "@/lib/ui/relative-time";
-import { cardClass } from "./RolesSection";
 
 /** The Claude connections the account consented to, each one revocable. */
 export function ClaudeSection() {
@@ -94,7 +94,7 @@ export function ClaudeSection() {
               <button
                 type="button"
                 onClick={() => setPending(connection)}
-                className="self-start rounded-lg border border-black/15 px-3 py-1.5 text-sm font-medium text-rose-700 transition hover:bg-black/5 dark:border-white/15 dark:text-rose-400 dark:hover:bg-white/5"
+                className={`${roseOutlineButtonClass} px-3 py-1.5`}
               >
                 Révoquer
               </button>

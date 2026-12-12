@@ -4,11 +4,9 @@ import { useEffect, useState } from "react";
 
 import { ErrorText } from "@/components/ErrorText";
 import { ListState } from "@/components/ListState";
+import { cardClass } from "@/components/ui";
 import type { HeldRole } from "@/lib/domain";
 import { getAccountRepository } from "@/lib/repositories";
-
-export const cardClass =
-  "flex flex-col gap-2 rounded-xl border border-black/10 bg-white p-4 dark:border-white/10 dark:bg-zinc-900";
 
 /** The roles the account really holds (never the one an admin simulates). */
 export function RolesSection() {

@@ -5,11 +5,11 @@ import { useCallback, useEffect, useState } from "react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ErrorText } from "@/components/ErrorText";
 import { ListState } from "@/components/ListState";
+import { cardClass, roseOutlineButtonClass } from "@/components/ui";
 import type { DeviceSession } from "@/lib/domain";
 import { deviceLabel } from "@/lib/domain/device-label";
 import { getAccountRepository } from "@/lib/repositories";
 import { relativeAgo } from "@/lib/ui/relative-time";
-import { cardClass } from "./RolesSection";
 
 type Pending = { kind: "one"; session: DeviceSession } | { kind: "others" };
 
@@ -86,7 +86,7 @@ export function DevicesSection() {
                 <button
                   type="button"
                   onClick={() => setPending({ kind: "one", session })}
-                  className="self-start rounded-lg border border-black/15 px-3 py-1.5 text-sm font-medium text-rose-700 transition hover:bg-black/5 dark:border-white/15 dark:text-rose-400 dark:hover:bg-white/5"
+                  className={`${roseOutlineButtonClass} px-3 py-1.5`}
                 >
                   Déconnecter
                 </button>
@@ -100,7 +100,7 @@ export function DevicesSection() {
         <button
           type="button"
           onClick={() => setPending({ kind: "others" })}
-          className="self-start rounded-lg border border-black/15 px-3 py-2 text-sm font-medium text-rose-700 transition hover:bg-black/5 dark:border-white/15 dark:text-rose-400 dark:hover:bg-white/5"
+          className={`${roseOutlineButtonClass} px-3 py-2`}
         >
           Déconnecter tous les autres appareils
         </button>
