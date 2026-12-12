@@ -1,9 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 
-import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ErrorText } from "@/components/ErrorText";
 import { ListState } from "@/components/ListState";
 import { cardClass, roseOutlineButtonClass } from "@/components/ui";
@@ -11,27 +10,18 @@ import type { ClaudeConnection } from "@/lib/domain";
 import { getAccountRepository, getFaqRepository } from "@/lib/repositories";
 import { relativeAgo } from "@/lib/ui/relative-time";
 
+import { useListSection } from "./use-list-section";
+
+const readConnections = () => getAccountRepository().claudeConnections();
+
 /** The Claude connections the account consented to, each one revocable. */
 export function ClaudeSection() {
-  const [connections, setConnections] = useState<ClaudeConnection[] | null>(
-    null,
-  );
-  const [error, setError] = useState<string | null>(null);
-  const [pending, setPending] = useState<ClaudeConnection | null>(null);
+  const { items, error, loading, empty, confirmThen, confirmDialog } =
+    useListSection(
+      readConnections,
+      "Impossible de lire tes connexions Claude.",
+    );
   const [hasFaq, setHasFaq] = useState(false);
-
-  const load = useCallback(async () => {
-    try {
-      setConnections(await getAccountRepository().claudeConnections());
-    } catch {
-      setConnections([]);
-      setError("Impossible de lire tes connexions Claude.");
-    }
-  }, []);
-
-  useEffect(() => {
-    load();
-  }, [load]);
 
   // The explanation is only worth a link when someone wrote it: a FAQ question
   // that mentions Claude. Any failure just leaves the link out.
@@ -44,18 +34,15 @@ export function ClaudeSection() {
       .catch(() => setHasFaq(false));
   }, []);
 
-  async function confirm() {
-    const connection = pending;
-    setPending(null);
-    setError(null);
-    try {
-      if (connection) {
-        await getAccountRepository().revokeClaudeConnection(connection.family);
-      }
-    } catch {
-      setError("Impossible de révoquer cette connexion.");
-    }
-    await load();
+  function revoke(connection: ClaudeConnection) {
+    confirmThen(
+      {
+        message: `Révoquer la connexion de ${connection.clientName} ?`,
+        confirmLabel: "Révoquer",
+      },
+      () => getAccountRepository().revokeClaudeConnection(connection.family),
+      "Impossible de révoquer cette connexion.",
+    );
   }
 
   const now = new Date();
@@ -64,8 +51,8 @@ export function ClaudeSection() {
     <>
       <ErrorText message={error} />
       <ListState
-        loading={connections === null}
-        empty={connections?.length === 0 && error === null}
+        loading={loading}
+        empty={empty}
         emptyLabel={
           <>
             Aucune connexion Claude
@@ -82,7 +69,7 @@ export function ClaudeSection() {
         }
       >
         <ul className="flex flex-col gap-2">
-          {connections?.map(connection => (
+          {items?.map(connection => (
             <li key={connection.family} className={cardClass}>
               <span className="truncate font-medium">
                 {connection.clientName}
@@ -93,7 +80,7 @@ export function ClaudeSection() {
               </span>
               <button
                 type="button"
-                onClick={() => setPending(connection)}
+                onClick={() => revoke(connection)}
                 className={`${roseOutlineButtonClass} px-3 py-1.5`}
               >
                 Révoquer
@@ -103,14 +90,7 @@ export function ClaudeSection() {
         </ul>
       </ListState>
 
-      {pending ? (
-        <ConfirmDialog
-          message={`Révoquer la connexion de ${pending.clientName} ?`}
-          confirmLabel="Révoquer"
-          onConfirm={confirm}
-          onCancel={() => setPending(null)}
-        />
-      ) : null}
+      {confirmDialog}
     </>
   );
 }
