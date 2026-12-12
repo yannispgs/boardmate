@@ -5,52 +5,97 @@ import { useActionState, useState } from "react";
 import { ErrorText } from "@/components/ErrorText";
 import { fieldClass } from "@/components/ui";
 import {
-  confirmNewEmail,
-  confirmOldEmail,
+  confirmEmailCode,
   type EmailChangeState,
-  resendNewCode,
+  resendCodes,
   startEmailChange,
 } from "@/lib/auth/email-change";
 
 const IDLE: EmailChangeState = { step: "idle" };
+const NO_CODES = { old: "", new: "" };
 
 const primaryClass =
   "rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-indigo-500 disabled:opacity-60";
 const secondaryClass =
-  "rounded-lg border border-black/15 px-4 py-2 text-sm transition hover:bg-black/5 dark:border-white/15 dark:hover:bg-white/5";
+  "rounded-lg border border-black/15 px-4 py-2 text-sm transition hover:bg-black/5 disabled:opacity-60 dark:border-white/15 dark:hover:bg-white/5";
+const cardClass =
+  "flex flex-col gap-3 rounded-xl border border-black/10 bg-white p-4 dark:border-white/10 dark:bg-zinc-900";
+
+type Which = keyof typeof NO_CODES;
+type Action = (formData: FormData) => void;
 
 /**
- * One form, one reducer: the button pressed says what is asked (`intent`),
- * the step the state is at says which server action answers it.
+ * Which server action answers a submission: the button pressed (`intent`),
+ * else the code form it came from (`which`), else the new address.
  */
-async function reduce(
+function reduce(
   prev: EmailChangeState,
   formData: FormData,
-): Promise<EmailChangeState> {
+): Promise<EmailChangeState> | EmailChangeState {
   const intent = formData.get("intent");
 
   if (intent === "cancel") {
     return IDLE;
   }
-
-  if (prev.step === "old") {
-    if (intent === "resend") {
-      const again = new FormData();
-      again.set("email", prev.newEmail ?? "");
-
-      return startEmailChange(prev, again);
-    }
-
-    return confirmOldEmail(prev, formData);
+  if (intent === "resend") {
+    return resendCodes(prev);
   }
-
-  if (prev.step === "new") {
-    return intent === "resend"
-      ? resendNewCode(prev)
-      : confirmNewEmail(prev, formData);
+  if (formData.has("which")) {
+    return confirmEmailCode(prev, formData);
   }
 
   return startEmailChange(prev, formData);
+}
+
+/** One of the two code fields, or « ✓ Confirmé » once its code went through. */
+function CodeForm({
+  which,
+  label,
+  confirmed,
+  value,
+  onChange,
+  action,
+  pending,
+}: Readonly<{
+  which: Which;
+  label: string;
+  confirmed: boolean | undefined;
+  value: string;
+  onChange: (value: string) => void;
+  action: Action;
+  pending: boolean;
+}>) {
+  if (confirmed) {
+    return (
+      <div className="flex flex-col gap-1 text-sm">
+        <span>{label}</span>
+        <span className="font-medium text-emerald-700 dark:text-emerald-400">
+          ✓ Confirmé
+        </span>
+      </div>
+    );
+  }
+
+  return (
+    <form action={action} className="flex flex-wrap items-end gap-2">
+      <input type="hidden" name="which" value={which} />
+      <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm">
+        <span>{label}</span>
+        <input
+          name="code"
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          required
+          value={value}
+          onChange={event => onChange(event.target.value)}
+          className={fieldClass}
+        />
+      </label>
+      <button type="submit" disabled={pending} className={primaryClass}>
+        Valider
+      </button>
+    </form>
+  );
 }
 
 /** The address, and the two-code dance that changes it. */
@@ -59,11 +104,23 @@ export function EmailSection({
   onChanged,
 }: Readonly<{ email: string; onChanged: () => void }>) {
   const [editing, setEditing] = useState(false);
+  const [address, setAddress] = useState("");
+  const [codes, setCodes] = useState(NO_CODES);
   const [state, formAction, pending] = useActionState(
     async (prev: EmailChangeState, formData: FormData) => {
+      const intent = formData.get("intent");
+      // Codes typed before a resend are dead; so is everything on cancel.
+      if (intent === "resend" || intent === "cancel") {
+        setCodes(NO_CODES);
+      }
+      if (intent === "cancel") {
+        setAddress("");
+      }
+
       const next = await reduce(prev, formData);
       setEditing(false);
       if (next.step === "done") {
+        setAddress("");
         onChanged();
       }
 
@@ -73,92 +130,99 @@ export function EmailSection({
   );
 
   const shown = state.step === "done" ? (state.newEmail ?? email) : email;
-  const asking = state.step === "old" || state.step === "new";
-
-  return (
-    <form
-      action={formAction}
-      className="flex flex-col gap-3 rounded-xl border border-black/10 bg-white p-4 dark:border-white/10 dark:bg-zinc-900"
+  const cancelButton = (
+    <button
+      type="submit"
+      name="intent"
+      value="cancel"
+      formNoValidate
+      disabled={pending}
+      className={secondaryClass}
     >
-      <span className="break-all font-medium">{shown}</span>
+      Annuler
+    </button>
+  );
 
-      {asking ? (
+  function body() {
+    if (state.step === "codes") {
+      return (
         <>
-          <label className="flex flex-col gap-1 text-sm">
-            {state.step === "old"
-              ? "Code reçu sur ton adresse actuelle"
-              : `Code reçu sur ${state.newEmail}`}
-            <input
-              name="code"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              required
-              className={fieldClass}
-            />
-          </label>
+          <CodeForm
+            which="old"
+            label="Code reçu sur ton adresse actuelle"
+            confirmed={state.confirmedOld}
+            value={codes.old}
+            onChange={old => setCodes(current => ({ ...current, old }))}
+            action={formAction}
+            pending={pending}
+          />
+          <CodeForm
+            which="new"
+            label={`Code reçu sur ${state.newEmail}`}
+            confirmed={state.confirmedNew}
+            value={codes.new}
+            onChange={code => setCodes(current => ({ ...current, new: code }))}
+            action={formAction}
+            pending={pending}
+          />
           <ErrorText message={state.error} />
-          <div className="flex flex-wrap gap-2">
-            <button type="submit" disabled={pending} className={primaryClass}>
-              Valider
-            </button>
+          <form action={formAction} className="flex flex-wrap gap-2">
             <button
               type="submit"
               name="intent"
               value="resend"
-              formNoValidate
               disabled={pending}
               className={secondaryClass}
             >
-              Renvoyer le code
+              Renvoyer les codes
             </button>
-            <button
-              type="submit"
-              name="intent"
-              value="cancel"
-              formNoValidate
-              className={secondaryClass}
-            >
-              Annuler
-            </button>
-          </div>
+            {cancelButton}
+          </form>
         </>
-      ) : editing || state.error ? (
-        <>
+      );
+    }
+
+    if (editing || state.error) {
+      return (
+        <form action={formAction} className="flex flex-col gap-3">
           <label className="flex flex-col gap-1 text-sm">
-            Nouvelle adresse
+            <span>Nouvelle adresse</span>
             <input
               name="email"
               type="email"
               autoComplete="email"
               required
+              value={address}
+              onChange={event => setAddress(event.target.value)}
               className={fieldClass}
             />
           </label>
           <ErrorText message={state.error} />
           <div className="flex flex-wrap gap-2">
             <button type="submit" disabled={pending} className={primaryClass}>
-              Envoyer un code
+              Envoyer les codes
             </button>
-            <button
-              type="submit"
-              name="intent"
-              value="cancel"
-              formNoValidate
-              className={secondaryClass}
-            >
-              Annuler
-            </button>
+            {cancelButton}
           </div>
-        </>
-      ) : (
-        <button
-          type="button"
-          onClick={() => setEditing(true)}
-          className={`${secondaryClass} self-start`}
-        >
-          Changer
-        </button>
-      )}
-    </form>
+        </form>
+      );
+    }
+
+    return (
+      <button
+        type="button"
+        onClick={() => setEditing(true)}
+        className={`${secondaryClass} self-start`}
+      >
+        Changer
+      </button>
+    );
+  }
+
+  return (
+    <div className={cardClass}>
+      <span className="break-all font-medium">{shown}</span>
+      {body()}
+    </div>
   );
 }

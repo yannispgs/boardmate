@@ -42,7 +42,9 @@ function form(fields: Record<string, string>): FormData {
   return data;
 }
 
-async function waitForMail(to: string, pattern: RegExp): Promise<string> {
+/** The code of the latest mail to `to` (both use the email_change template). */
+async function waitForCode(to: string): Promise<string> {
+  const pattern = />\s*(\d{6,10})\s*</;
   for (let i = 0; i < 40; i++) {
     const search = await (
       await fetch(`${MAILPIT}/api/v1/search?query=to:${to}`)
@@ -63,6 +65,60 @@ async function waitForMail(to: string, pattern: RegExp): Promise<string> {
   throw new Error(`No mail for ${to}`);
 }
 
+const PASSWORD = "Passw0rd!xyz";
+
+/**
+ * A confirmed account signed in by password, its change to a new address
+ * started: both codes are on their way. `cleanup` deletes every account made.
+ */
+async function startedChange(prefix: string) {
+  const { createClient } = await import("@/lib/supabase/server");
+  const actions = await import("@/lib/auth/email-change");
+  const admin = serviceClient();
+  const stamp = `${Date.now()}${Math.random().toString(36).slice(2, 6)}`; // NOSONAR
+  const oldEmail = `${prefix}-old${stamp}@example.com`;
+  const newEmail = `${prefix}-new${stamp}@example.com`;
+  const { data } = await admin.auth.admin.createUser({
+    email: oldEmail,
+    password: PASSWORD,
+    email_confirm: true,
+  });
+  const userId = data.user?.id ?? "";
+  const extra: string[] = [];
+
+  jar.clear();
+  await (await createClient()).auth.signInWithPassword({
+    email: oldEmail,
+    password: PASSWORD,
+  });
+  endRequest();
+
+  const state = await actions.startEmailChange(
+    { step: "idle" },
+    form({ email: newEmail }),
+  );
+  endRequest();
+  expect(state).toEqual({ step: "codes", newEmail });
+
+  return {
+    actions,
+    admin,
+    oldEmail,
+    newEmail,
+    state,
+    extra,
+    emailNow: async () =>
+      (await admin.auth.admin.getUserById(userId)).data.user?.email,
+    sessionCount: async () =>
+      (await createAccountRepository(await createClient()).sessions()).length,
+    cleanup: async () => {
+      for (const id of [userId, ...extra].filter(Boolean)) {
+        await admin.auth.admin.deleteUser(id); // NOSONAR: a few deletions, in order.
+      }
+    },
+  };
+}
+
 describe("email change server actions", () => {
   beforeAll(() => {
     const { url, anonKey } = localSupabaseEnv();
@@ -70,98 +126,166 @@ describe("email change server actions", () => {
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = anonKey;
   });
 
-  it("proves the old address, then the new one, leaving one session", async () => {
-    const { createClient } = await import("@/lib/supabase/server");
-    const actions = await import("@/lib/auth/email-change");
-    const admin = serviceClient();
-    const stamp = Date.now();
-    const oldEmail = `old${stamp}@example.com`;
-    const newEmail = `new${stamp}@example.com`;
-    const { data } = await admin.auth.admin.createUser({
-      email: oldEmail,
-      password: "Passw0rd!xyz",
-      email_confirm: true,
-    });
-    const userId = data.user?.id ?? "";
-    const sessionCount = async () =>
-      (await createAccountRepository(await createClient()).sessions()).length;
+  it("changes nothing on the old code alone, then finishes on the new one", async () => {
+    const c = await startedChange("both");
 
     try {
-      // A password login: no fresh e-mail-code proof yet.
-      await (await createClient()).auth.signInWithPassword({
-        email: oldEmail,
-        password: "Passw0rd!xyz",
-      });
-      endRequest();
-
-      let state = await actions.startEmailChange(
-        { step: "idle" },
-        form({ email: newEmail }),
-      );
-      endRequest();
-      expect(state.step).toBe("old");
-
-      const oldCode = await waitForMail(
-        oldEmail,
-        /enter the code:\s*(\d{6,10})/i,
-      );
       rateLimitCheck.mockClear();
-      state = await actions.confirmOldEmail(state, form({ code: oldCode }));
+      let state = await c.actions.confirmEmailCode(
+        c.state,
+        form({ which: "old", code: await waitForCode(c.oldEmail) }),
+      );
       endRequest();
-      // One attempt, one count: the inner step does not count it again.
       expect(rateLimitCheck).toHaveBeenCalledTimes(1);
-      expect(state).toEqual({ step: "new", newEmail });
-      // The password session was replaced by the code session and revoked.
-      expect(await sessionCount()).toBe(1);
+      expect(state).toEqual({
+        step: "codes",
+        newEmail: c.newEmail,
+        confirmedOld: true,
+        confirmedNew: false,
+      });
+      expect(await c.emailNow()).toBe(c.oldEmail);
 
-      const newCode = await waitForMail(newEmail, />(\d{6,10})</);
-      state = await actions.confirmNewEmail(state, form({ code: newCode }));
+      state = await c.actions.confirmEmailCode(
+        state,
+        form({ which: "new", code: await waitForCode(c.newEmail) }),
+      );
       endRequest();
-      expect(state).toEqual({ step: "done", newEmail });
-      expect(await sessionCount()).toBe(1);
-      expect(
-        (await admin.auth.admin.getUserById(userId)).data.user?.email,
-      ).toBe(newEmail);
+      expect(state).toEqual({ step: "done", newEmail: c.newEmail });
+      expect(await c.emailNow()).toBe(c.newEmail);
+      // The second code opened a session; the password one it replaced is gone.
+      expect(await c.sessionCount()).toBe(1);
     } finally {
-      if (userId) {
-        await admin.auth.admin.deleteUser(userId);
-      }
+      await c.cleanup();
     }
   });
 
-  it("refuses the new address without a fresh e-mail-code login", async () => {
-    const { createClient } = await import("@/lib/supabase/server");
-    const actions = await import("@/lib/auth/email-change");
-    const admin = serviceClient();
-    const stamp = Date.now();
-    const oldEmail = `pw${stamp}@example.com`;
-    const { data } = await admin.auth.admin.createUser({
-      email: oldEmail,
-      password: "Passw0rd!xyz",
-      email_confirm: true,
-    });
-    jar.clear();
+  it("changes nothing on the new code alone", async () => {
+    const c = await startedChange("newonly");
 
     try {
-      await (await createClient()).auth.signInWithPassword({
-        email: oldEmail,
-        password: "Passw0rd!xyz",
-      });
+      const state = await c.actions.confirmEmailCode(
+        c.state,
+        form({ which: "new", code: await waitForCode(c.newEmail) }),
+      );
       endRequest();
 
-      const state = await actions.resendNewCode({
-        step: "new",
-        newEmail: `x${stamp}@example.com`,
+      expect(state).toEqual({
+        step: "codes",
+        newEmail: c.newEmail,
+        confirmedOld: false,
+        confirmedNew: true,
+      });
+      expect(await c.emailNow()).toBe(c.oldEmail);
+      expect(await c.sessionCount()).toBe(1);
+    } finally {
+      await c.cleanup();
+    }
+  });
+
+  it("refuses a wrong code and keeps the flags", async () => {
+    const c = await startedChange("wrong");
+
+    try {
+      let state = await c.actions.confirmEmailCode(
+        c.state,
+        form({ which: "old", code: await waitForCode(c.oldEmail) }),
+      );
+      endRequest();
+      const realNewCode = await waitForCode(c.newEmail);
+      const wrongCode = realNewCode === "000000" ? "111111" : "000000";
+
+      state = await c.actions.confirmEmailCode(
+        state,
+        form({ which: "new", code: wrongCode }),
+      );
+      expect(state).toEqual({
+        step: "codes",
+        newEmail: c.newEmail,
+        confirmedOld: true,
+        confirmedNew: false,
+        error: "Code invalide ou expiré. Vérifie l'e-mail reçu.",
       });
 
-      expect(state).toEqual({
-        step: "idle",
-        error: "Confirme d'abord ton adresse actuelle.",
+      // Not a code at all: refused before asking the auth server.
+      state = await c.actions.confirmEmailCode(
+        state,
+        form({ which: "new", code: "12" }),
+      );
+      expect(state.error).toBe(
+        "Code invalide ou expiré. Vérifie l'e-mail reçu.",
+      );
+      expect(state.confirmedOld).toBe(true);
+      expect(await c.emailNow()).toBe(c.oldEmail);
+    } finally {
+      await c.cleanup();
+    }
+  });
+
+  it("stays at the codes when a resend fails, and resets both flags", async () => {
+    const c = await startedChange("resend");
+
+    try {
+      const state = await c.actions.confirmEmailCode(
+        c.state,
+        form({ which: "old", code: await waitForCode(c.oldEmail) }),
+      );
+      endRequest();
+      expect(state.confirmedOld).toBe(true);
+
+      // Someone else takes the new address in the meantime.
+      const { data } = await c.admin.auth.admin.createUser({
+        email: c.newEmail,
+        email_confirm: true,
+      });
+      c.extra.push(data.user?.id ?? "");
+
+      expect(await c.actions.resendCodes(state)).toEqual({
+        step: "codes",
+        newEmail: c.newEmail,
+        confirmedOld: false,
+        confirmedNew: false,
+        error: "Cette adresse est déjà utilisée.",
+      });
+
+      rateLimitCheck.mockResolvedValueOnce("Trop de tentatives." as never);
+      expect(await c.actions.resendCodes(state)).toMatchObject({
+        step: "codes",
+        error: "Trop de tentatives.",
       });
     } finally {
-      if (data.user?.id) {
-        await admin.auth.admin.deleteUser(data.user.id);
-      }
+      await c.cleanup();
+    }
+  });
+
+  it("refuses an invalid address, the current one, and a signed-out caller", async () => {
+    const c = await startedChange("start");
+
+    try {
+      expect(
+        await c.actions.startEmailChange(
+          { step: "idle" },
+          form({ email: "nope" }),
+        ),
+      ).toEqual({ step: "idle", error: "Adresse e-mail invalide." });
+      expect(
+        await c.actions.startEmailChange(
+          { step: "idle" },
+          form({ email: c.oldEmail.toUpperCase() }),
+        ),
+      ).toEqual({ step: "idle", error: "C'est déjà ton adresse." });
+
+      jar.clear();
+      expect(
+        await c.actions.startEmailChange(
+          { step: "idle" },
+          form({ email: `x${c.newEmail}` }),
+        ),
+      ).toEqual({
+        step: "idle",
+        error: "Envoi impossible pour le moment. Réessaie dans un instant.",
+      });
+    } finally {
+      await c.cleanup();
     }
   });
 });
