@@ -58,6 +58,12 @@ export function MoreSheet({
               onNavigate={onClose}
             />
           ) : null}
+          <MoreSheetLink
+            href="/account"
+            label="Mon compte"
+            icon={<UsersIcon className={ICON} />}
+            onNavigate={onClose}
+          />
         </nav>
 
         <div className="flex items-center gap-3 px-1">
