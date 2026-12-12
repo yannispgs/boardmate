@@ -1,5 +1,3 @@
-import { createHash, randomBytes } from "node:crypto";
-
 import {
   type APIRequestContext,
   type APIResponse,
@@ -11,6 +9,14 @@ import {
 
 import { loginViaOtp, uniqueEmail } from "./utils/auth";
 import { waitForLoginCode } from "./utils/mailpit";
+import {
+  authorizeUrl,
+  decide,
+  exchange,
+  ORIGIN,
+  REDIRECT_URI,
+  registerClient as registerOAuthClient,
+} from "./utils/mcp";
 import { adminClient, createAdminAccount } from "./utils/supabase";
 
 /**
@@ -18,9 +24,6 @@ import { adminClient, createAdminAccount } from "./utils/supabase";
  * own OAuth server: it registers itself, sends the account to
  * `/oauth/authorize`, trades the code for a token and calls `/api/mcp` with it.
  */
-
-const ORIGIN = "http://127.0.0.1:3000";
-const REDIRECT_URI = `${ORIGIN}/e2e-mcp-callback`;
 
 /** What each test minted, dropped once it is over. */
 const clients: string[] = [];
@@ -50,17 +53,12 @@ test.afterEach(async () => {
   expect(dropped.map(({ error }) => error)).toEqual(dropped.map(() => null));
 });
 
-/** Registers a throwaway public client, the way Claude does (RFC 7591). */
+/** Registers a throwaway client and remembers it for the cleanup. */
 async function registerClient(
   request: APIRequestContext,
   name: string,
 ): Promise<string> {
-  const response = await request.post("/api/oauth/register", {
-    data: { client_name: name, redirect_uris: [REDIRECT_URI] },
-  });
-  expect(response.status(), await response.text()).toBe(201);
-
-  const clientId = ((await response.json()) as { client_id: string }).client_id;
+  const clientId = await registerOAuthClient(request, name);
   clients.push(clientId);
 
   return clientId;
@@ -107,53 +105,6 @@ async function accountWith(
   await loginViaOtp(page, email, { asAdmin: false });
 
   return { page, userId };
-}
-
-/** Clicks one of the consent buttons and returns where the client is sent. */
-async function decide(page: Page, button: "Autoriser" | "Refuser") {
-  const callback = page.waitForRequest(req =>
-    req.url().startsWith(REDIRECT_URI),
-  );
-  await page.getByRole("button", { name: button }).click();
-
-  return new URL((await callback).url());
-}
-
-/** The authorize path a client opens, with its PKCE pair (S256). */
-function authorizeUrl(clientId: string) {
-  const verifier = randomBytes(32).toString("base64url");
-  const challenge = createHash("sha256").update(verifier).digest("base64url");
-  const query = new URLSearchParams({
-    response_type: "code",
-    client_id: clientId,
-    redirect_uri: REDIRECT_URI,
-    code_challenge: challenge,
-    code_challenge_method: "S256",
-    state: "e2e-state",
-  });
-
-  return { href: `/oauth/authorize?${query}`, verifier, challenge };
-}
-
-/** Trades the code for an access token at Boardmate's token endpoint. */
-async function exchange(
-  request: APIRequestContext,
-  clientId: string,
-  code: string,
-  verifier: string,
-): Promise<string> {
-  const response = await request.post("/api/oauth/token", {
-    form: {
-      grant_type: "authorization_code",
-      code,
-      redirect_uri: REDIRECT_URI,
-      client_id: clientId,
-      code_verifier: verifier,
-    },
-  });
-  expect(response.ok(), await response.text()).toBe(true);
-
-  return ((await response.json()) as { access_token: string }).access_token;
 }
 
 /** One JSON-RPC call to the connector, as an MCP client sends it. */

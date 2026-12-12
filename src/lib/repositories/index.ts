@@ -2,6 +2,7 @@ export * from "./types";
 
 import { createClient } from "@/lib/supabase/client";
 import { createAccessRepository } from "@/lib/supabase/repositories/access";
+import { createAccountRepository } from "@/lib/supabase/repositories/account";
 import { createAuditRepository } from "@/lib/supabase/repositories/audit";
 import { createBoardgameRepository } from "@/lib/supabase/repositories/boardgames";
 import { createConfigRepository } from "@/lib/supabase/repositories/configs";
@@ -12,6 +13,7 @@ import { createGameRepository } from "@/lib/supabase/repositories/games";
 import { createPlayerRepository } from "@/lib/supabase/repositories/players";
 import type {
   AccessRepository,
+  AccountRepository,
   AuditRepository,
   BoardgameRepository,
   ConfigRepository,
@@ -34,6 +36,14 @@ export function getAccessRepository(): AccessRepository {
   accessRepository ??= createAccessRepository(createClient());
 
   return accessRepository;
+}
+
+let accountRepository: AccountRepository | null = null;
+
+export function getAccountRepository(): AccountRepository {
+  accountRepository ??= createAccountRepository(createClient());
+
+  return accountRepository;
 }
 
 let playerRepository: PlayerRepository | null = null;

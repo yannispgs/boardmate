@@ -6,3 +6,11 @@ export const UNIQUE_VIOLATION = "23505";
 
 /** Foreign-key violation (e.g. on-delete-restrict). */
 export const FK_VIOLATION = "23503";
+
+// Application codes raised by the « Mon compte » SQL functions.
+
+/** Revoking the session that makes the call. */
+export const CURRENT_SESSION = "BMCUR";
+
+/** Unknown id, or one that belongs to someone else. */
+export const ACCOUNT_ITEM_NOT_FOUND = "BMNOF";

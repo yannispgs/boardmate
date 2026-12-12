@@ -3,7 +3,13 @@
 import { signOut } from "@/lib/auth/actions";
 
 import { Drawer } from "./Drawer";
-import { HelpIcon, MessageIcon, ShieldIcon, UsersIcon } from "./icons";
+import {
+  HelpIcon,
+  MessageIcon,
+  ShieldIcon,
+  UserIcon,
+  UsersIcon,
+} from "./icons";
 import { MoreSheetLink } from "./MoreSheetLink";
 
 const ICON = "h-5 w-5 text-zinc-600 dark:text-zinc-300";
@@ -58,6 +64,12 @@ export function MoreSheet({
               onNavigate={onClose}
             />
           ) : null}
+          <MoreSheetLink
+            href="/account"
+            label="Mon compte"
+            icon={<UserIcon className={ICON} />}
+            onNavigate={onClose}
+          />
         </nav>
 
         <div className="flex items-center gap-3 px-1">

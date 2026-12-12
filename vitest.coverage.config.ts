@@ -29,6 +29,7 @@ export default defineConfig({
         // wrapper) stays e2e-covered; the pure retry-delay formatter is
         // unit-tested and measured.
         "src/lib/auth/actions.ts",
+        "src/lib/auth/email-change.ts",
         "src/lib/auth/session.ts",
         "src/lib/auth/permissions.ts",
         "src/lib/auth/rate-limit.ts",

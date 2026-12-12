@@ -11,10 +11,12 @@ import type {
   Boardgame,
   BoardgameId,
   BoardgameUpdate,
+  ClaudeConnection,
   Config,
   ConfigId,
   ConfigTemplate,
   ConfigValues,
+  DeviceSession,
   Extension,
   ExtensionScenario,
   ExtensionScenarioId,
@@ -30,6 +32,7 @@ import type {
   GameSessionId,
   GameStatsRecord,
   GameStatus,
+  HeldRole,
   NewBoardgame,
   NewConfig,
   NewExtensionScenario,
@@ -607,9 +610,29 @@ export interface AuditRepository {
   list(options?: { limit?: number; before?: number }): Promise<AuditEntry[]>;
 }
 
+/**
+ * « Mon compte »: what the signed-in account holds and where it is signed in.
+ * Everything is scoped to the caller by the SQL functions themselves.
+ */
+export interface AccountRepository {
+  heldRoles(): Promise<HeldRole[]>;
+  sessions(): Promise<DeviceSession[]>;
+  /**
+   * @throws CurrentSessionError the session is the one making the call.
+   * @throws AccountItemNotFoundError unknown id, or not the caller's.
+   */
+  revokeSession(id: string): Promise<void>;
+  /** Signs out every device but the current one. */
+  signOutOthers(): Promise<void>;
+  claudeConnections(): Promise<ClaudeConnection[]>;
+  /** @throws AccountItemNotFoundError unknown family, or not the caller's. */
+  revokeClaudeConnection(family: string): Promise<void>;
+}
+
 /** Aggregate of all repositories, resolved by the active adapter. */
 export interface Repositories {
   access: AccessRepository;
+  account: AccountRepository;
   players: PlayerRepository;
   boardgames: BoardgameRepository;
   configs: ConfigRepository;

@@ -22,6 +22,7 @@ describe("activeTab", () => {
     expect(activeTab("/faq")).toBe("more");
     expect(activeTab("/feedback")).toBe("more");
     expect(activeTab("/admin/history")).toBe("more");
+    expect(activeTab("/account")).toBe("more");
   });
 
   it("lights nothing elsewhere, nor on a look-alike path", () => {

@@ -1,3 +1,5 @@
+import { expect } from "@playwright/test";
+
 import { localStack } from "./local-env";
 
 /**
@@ -32,27 +34,63 @@ export async function waitForLoginCode(
   email: string,
   timeoutMs = DEFAULT_TIMEOUT_MS,
 ): Promise<string> {
+  return pollForCode(email, 0, LOGIN_CODE, timeoutMs, "login code");
+}
+
+/**
+ * Like {@link waitForLoginCode} but for any mail to `email` received at or
+ * after `sinceMs` (epoch), whatever its template — the email-change mails show
+ * the code alone in a block (`>123456<`) rather than after "enter the code:".
+ * `sinceMs` keeps an earlier login code to the same address from being read.
+ */
+export async function waitForCodeTo(
+  email: string,
+  sinceMs: number,
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+): Promise<string> {
+  return pollForCode(email, sinceMs, ANY_CODE, timeoutMs, "code");
+}
+
+const LOGIN_CODE = /enter the code:\s*(\d{6,10})/i;
+const ANY_CODE = /(?:>|code:\s*)(\d{6,10})</i;
+
+/**
+ * Playwright's own poller (`expect.poll`) retries the lookup until a matching
+ * mail holds a code, so the wait has no hand-rolled sleep loop.
+ */
+async function pollForCode(
+  email: string,
+  sinceMs: number,
+  pattern: RegExp,
+  timeoutMs: number,
+  what: string,
+): Promise<string> {
   const { inbucketUrl } = localStack();
-  const deadline = Date.now() + timeoutMs;
+  let code = "";
 
-  while (Date.now() < deadline) {
-    const id = await latestMessageId(inbucketUrl, email);
-    if (id) {
-      const code = await extractCode(inbucketUrl, id);
-      if (code) {
+  await expect
+    .poll(
+      async () => {
+        const id = await latestMessageId(inbucketUrl, email, sinceMs);
+        code = (id && (await extractCode(inbucketUrl, id, pattern))) ?? "";
+
         return code;
-      }
-    }
+      },
+      {
+        message: `No ${what} for ${email} within ${timeoutMs}ms`,
+        timeout: timeoutMs,
+        intervals: [POLL_INTERVAL_MS],
+      },
+    )
+    .not.toBe("");
 
-    await sleep(POLL_INTERVAL_MS);
-  }
-
-  throw new Error(`No login code for ${email} within ${timeoutMs}ms`);
+  return code;
 }
 
 async function latestMessageId(
   base: string,
   email: string,
+  sinceMs = 0,
 ): Promise<string | null> {
   const query = encodeURIComponent(`to:${email}`);
   const res = await fetch(`${base}/api/v1/search?query=${query}`);
@@ -61,14 +99,18 @@ async function latestMessageId(
   }
 
   const body = (await res.json()) as MailpitSearch;
-  const sorted = [...body.messages].sort((a, b) =>
-    b.Created.localeCompare(a.Created),
-  );
+  const sorted = body.messages
+    .filter(message => Date.parse(message.Created) >= sinceMs)
+    .sort((a, b) => b.Created.localeCompare(a.Created));
 
   return sorted[0]?.ID ?? null;
 }
 
-async function extractCode(base: string, id: string): Promise<string | null> {
+async function extractCode(
+  base: string,
+  id: string,
+  pattern: RegExp,
+): Promise<string | null> {
   const res = await fetch(`${base}/api/v1/message/${id}`);
   if (!res.ok) {
     return null;
@@ -76,7 +118,7 @@ async function extractCode(base: string, id: string): Promise<string | null> {
 
   const message = (await res.json()) as MailpitMessage;
   const source = `${message.Text}\n${message.HTML}`;
-  const match = /enter the code:\s*(\d{6,10})/i.exec(source);
+  const match = pattern.exec(source);
 
   return match?.[1] ?? null;
 }
@@ -96,8 +138,4 @@ export async function hasMailFor(email: string): Promise<boolean> {
 export async function clearMailbox(): Promise<void> {
   const { inbucketUrl } = localStack();
   await fetch(`${inbucketUrl}/api/v1/messages`, { method: "DELETE" });
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise(resolve => setTimeout(resolve, ms));
 }

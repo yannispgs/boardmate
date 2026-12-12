@@ -12,7 +12,13 @@
 export type BottomTab = "home" | "games" | "boardgames" | "stats" | "more";
 
 /** The screens behind « Plus », each a section of its own. */
-export const MORE_PATHS = ["/players", "/faq", "/feedback", "/admin"] as const;
+export const MORE_PATHS = [
+  "/players",
+  "/faq",
+  "/feedback",
+  "/admin",
+  "/account",
+] as const;
 
 function within(pathname: string, section: string): boolean {
   return pathname === section || pathname.startsWith(`${section}/`);

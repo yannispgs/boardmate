@@ -61,9 +61,12 @@ export async function updateSession(
 ): Promise<NextResponse> {
   let response = NextResponse.next({ request });
   const { supabaseUrl, supabaseAnonKey } = requirePublicEnv();
+  const userAgent = request.headers.get("user-agent");
 
   const supabase = createServerClient<Database>(supabaseUrl, supabaseAnonKey, {
     cookieOptions: authCookieOptions,
+    // See server.ts: GoTrue must record the browser, not the server runtime.
+    ...(userAgent ? { global: { headers: { "User-Agent": userAgent } } } : {}),
     cookies: {
       getAll() {
         return request.cookies.getAll();

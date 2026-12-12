@@ -1,5 +1,5 @@
 import { createServerClient } from "@supabase/ssr";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 
 import { requirePublicEnv } from "@/lib/env";
 import { authCookieOptions } from "@/lib/supabase/cookie-options";
@@ -12,10 +12,14 @@ import type { Database } from "@/lib/supabase/database.types";
  */
 export async function createClient() {
   const cookieStore = await cookies();
+  const userAgent = (await headers()).get("user-agent");
   const { supabaseUrl, supabaseAnonKey } = requirePublicEnv();
 
   return createServerClient<Database>(supabaseUrl, supabaseAnonKey, {
     cookieOptions: authCookieOptions,
+    // The auth calls run on the server: without this GoTrue records « node »
+    // as the device of every session instead of the visitor's browser.
+    ...(userAgent ? { global: { headers: { "User-Agent": userAgent } } } : {}),
     cookies: {
       getAll() {
         return cookieStore.getAll();

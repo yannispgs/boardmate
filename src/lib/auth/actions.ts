@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 
+import { EMAIL_RE } from "@/lib/auth/email";
 import { safeNextPath } from "@/lib/auth/next-path";
 import { isUnknownAddress } from "@/lib/auth/otp-error";
 import { authRateLimitError } from "@/lib/auth/rate-limit";
@@ -26,8 +27,6 @@ export interface VerifyState {
  * matters is that `next` resolves to the same one, i.e. names no other site.
  */
 const SITE = "https://boardmate.invalid";
-
-const EMAIL_RE = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
 
 /**
  * The text value of a form field. `FormData.get` can also return a `File` (any
