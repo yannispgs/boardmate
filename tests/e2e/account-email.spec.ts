@@ -108,3 +108,51 @@ test("refuses a wrong code and keeps the address", async ({ page }) => {
     await deleteAccount(account);
   }
 });
+
+/** The address GoTrue holds for the account, read through the admin API. */
+async function storedEmail(userId: string) {
+  const { data } = await adminClient().auth.admin.getUserById(userId);
+  return data.user?.email;
+}
+
+test("cancels the change after the codes were sent", async ({ page }) => {
+  const main = page.getByRole("main");
+  const email = uniqueEmail("e2e-cancel");
+  const account = { userId: "" };
+
+  try {
+    await signIn(page, account, email);
+    await startChange(page, uniqueEmail("e2e-cancelled"));
+
+    await page.getByRole("button", { name: "Annuler" }).click();
+
+    await expect(page.getByLabel(OLD_CODE)).toHaveCount(0);
+    await expect(main.getByText(email, { exact: true })).toBeVisible();
+    await expect(main.getByRole("button", { name: "Changer" })).toBeVisible();
+    expect(await storedEmail(account.userId)).toBe(email);
+  } finally {
+    await deleteAccount(account);
+  }
+});
+
+test("cancels the change before sending the codes", async ({ page }) => {
+  const main = page.getByRole("main");
+  const email = uniqueEmail("e2e-cancel-early");
+  const account = { userId: "" };
+
+  try {
+    await signIn(page, account, email);
+    await page.goto("/account");
+    await main.getByRole("button", { name: "Changer" }).click();
+    await main.getByLabel("Nouvelle adresse").fill(uniqueEmail("e2e-unsent"));
+
+    await main.getByRole("button", { name: "Annuler" }).click();
+
+    await expect(main.getByLabel("Nouvelle adresse")).toHaveCount(0);
+    await expect(main.getByText(email, { exact: true })).toBeVisible();
+    await expect(main.getByRole("button", { name: "Changer" })).toBeVisible();
+    expect(await storedEmail(account.userId)).toBe(email);
+  } finally {
+    await deleteAccount(account);
+  }
+});
