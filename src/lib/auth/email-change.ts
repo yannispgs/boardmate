@@ -1,19 +1,22 @@
 "use server";
 
 import { EMAIL_RE } from "@/lib/auth/email";
+import { accessTokenClaims, hasFreshOtpProof } from "@/lib/auth/otp-proof";
 import { authRateLimitError } from "@/lib/auth/rate-limit";
+import { getAccountRepository } from "@/lib/repositories";
 import { createClient } from "@/lib/supabase/server";
 
-/** State of the « change my address » form on « Mon compte ». */
+/**
+ * State of the « change my address » form on « Mon compte ». `old`: a code was
+ * sent to the current address; `new`: one was sent to the new address.
+ */
 export interface EmailChangeState {
-  step: "idle" | "codes" | "done";
+  step: "idle" | "old" | "new" | "done";
   newEmail?: string;
   error?: string;
-  /** The code received on the old address was accepted. */
-  confirmedOld?: boolean;
-  /** The code received on the new address was accepted. */
-  confirmedNew?: boolean;
 }
+
+const INVALID_CODE = "Code invalide ou expiré. Vérifie l'e-mail reçu.";
 
 function textField(formData: FormData, name: string): string {
   const value = formData.get(name);
@@ -21,36 +24,151 @@ function textField(formData: FormData, name: string): string {
   return typeof value === "string" ? value : "";
 }
 
+/** A code of 6–10 digits (6 locally, 8 hosted), or "" when it is not one. */
+function codeField(formData: FormData): string {
+  const code = textField(formData, "code").replace(/\D/g, "");
+
+  return code.length >= 6 && code.length <= 10 ? code : "";
+}
+
 /**
- * Asks Supabase to change the account address. With `double_confirm_changes`
- * it mails a code to each address; the change only happens once both are
- * entered. Also serves « Renvoyer les codes ».
+ * Step 1: proves control of the CURRENT address. The auth server finishes an
+ * email change on the first valid code it gets, so the new-address code alone
+ * must never be enough — a code to the current address comes first. Also
+ * serves « Renvoyer le code » at step `old`.
  */
-export async function requestEmailChange(
-  prev: EmailChangeState,
+export async function startEmailChange(
+  _prev: EmailChangeState,
   formData: FormData,
 ): Promise<EmailChangeState> {
   const email = textField(formData, "email").trim().toLowerCase();
 
   if (!EMAIL_RE.test(email)) {
-    return { ...prev, step: "idle", error: "Adresse e-mail invalide." };
+    return { step: "idle", error: "Adresse e-mail invalide." };
   }
 
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
+  const currentEmail = user?.email;
 
-  if (user?.email?.toLowerCase() === email) {
+  if (!currentEmail) {
+    return { step: "idle", error: "Confirme d'abord ton adresse actuelle." };
+  }
+  if (currentEmail.toLowerCase() === email) {
     return { step: "idle", error: "C'est déjà ton adresse." };
   }
 
   const rateLimited = await authRateLimitError();
   if (rateLimited) {
-    return { ...prev, error: rateLimited };
+    return { step: "idle", error: rateLimited };
   }
 
-  const { error } = await supabase.auth.updateUser({ email });
+  const { error } = await supabase.auth.signInWithOtp({
+    email: currentEmail,
+    options: { shouldCreateUser: false },
+  });
+
+  if (error) {
+    return {
+      step: "idle",
+      error: "Envoi impossible pour le moment. Réessaie dans un instant.",
+    };
+  }
+
+  return { step: "old", newEmail: email };
+}
+
+/**
+ * Step 2: the code received on the current address opens a fresh session
+ * (the proof), the replaced one is revoked, then the new address is mailed.
+ */
+export async function confirmOldEmail(
+  prev: EmailChangeState,
+  formData: FormData,
+): Promise<EmailChangeState> {
+  const token = codeField(formData);
+  const newEmail = prev.newEmail;
+
+  if (!token || !newEmail) {
+    return { ...prev, step: "old", error: INVALID_CODE };
+  }
+
+  const rateLimited = await authRateLimitError();
+  if (rateLimited) {
+    return { ...prev, step: "old", error: rateLimited };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+  const oldSessionId = session
+    ? accessTokenClaims(session.access_token).session_id
+    : undefined;
+
+  if (!user?.email) {
+    return { ...prev, step: "old", error: INVALID_CODE };
+  }
+
+  const { data, error } = await supabase.auth.verifyOtp({
+    email: user.email,
+    token,
+    type: "email",
+  });
+
+  // A code for another account must not move this one's address.
+  if (error || data.user?.id !== user.id) {
+    return { ...prev, step: "old", error: INVALID_CODE };
+  }
+
+  // Best effort: the verification above replaced the session, the old one
+  // would otherwise linger until its token expires.
+  if (
+    oldSessionId &&
+    oldSessionId !==
+      (data.session
+        ? accessTokenClaims(data.session.access_token).session_id
+        : undefined)
+  ) {
+    try {
+      await getAccountRepository().revokeSession(oldSessionId);
+    } catch {
+      // Not worth blocking the change over.
+    }
+  }
+
+  return requestNewAddress(newEmail);
+}
+
+/**
+ * Mails a code to the new address, only on proof of a fresh e-mail-code login
+ * (`amr`) — the gate that keeps a borrowed session from changing the address.
+ */
+async function requestNewAddress(newEmail: string): Promise<EmailChangeState> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+  const claims = session ? accessTokenClaims(session.access_token) : {};
+
+  if (!user || !hasFreshOtpProof(claims, Date.now())) {
+    return { step: "idle", error: "Confirme d'abord ton adresse actuelle." };
+  }
+
+  const rateLimited = await authRateLimitError();
+  if (rateLimited) {
+    return { step: "new", newEmail, error: rateLimited };
+  }
+
+  const { error } = await supabase.auth.updateUser({ email: newEmail });
 
   if (error) {
     return {
@@ -62,66 +180,53 @@ export async function requestEmailChange(
     };
   }
 
-  return { step: "codes", newEmail: email };
+  return { step: "new", newEmail };
 }
 
-/**
- * Checks one of the two codes, then reads the address back: `done` only if the
- * account really carries the new one.
- */
-export async function confirmEmailCode(
+/** « Renvoyer le code » at step `new`. */
+export async function resendNewCode(
+  prev: EmailChangeState,
+): Promise<EmailChangeState> {
+  if (!prev.newEmail) {
+    return { step: "idle", error: "Adresse e-mail invalide." };
+  }
+
+  return requestNewAddress(prev.newEmail);
+}
+
+/** Step 3: the code received on the new address finishes the change. */
+export async function confirmNewEmail(
   prev: EmailChangeState,
   formData: FormData,
 ): Promise<EmailChangeState> {
-  const which = textField(formData, "which") === "old" ? "old" : "new";
-  // Codes have no fixed length (6 locally, 8 hosted): range-check only.
-  const token = textField(formData, "code").replace(/\D/g, "");
-  const invalid = "Code invalide ou expiré. Vérifie l'e-mail reçu.";
+  const token = codeField(formData);
+  const newEmail = prev.newEmail;
 
-  if (!prev.newEmail || token.length < 6 || token.length > 10) {
-    return { ...prev, error: invalid };
+  if (!token || !newEmail) {
+    return { ...prev, step: "new", error: INVALID_CODE };
   }
 
   const rateLimited = await authRateLimitError();
   if (rateLimited) {
-    return { ...prev, error: rateLimited };
+    return { ...prev, step: "new", error: rateLimited };
   }
 
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  const currentEmail = user?.email;
-
-  if (!currentEmail) {
-    return { ...prev, error: invalid };
-  }
-
   const { error } = await supabase.auth.verifyOtp({
-    email: which === "old" ? currentEmail : prev.newEmail,
+    email: newEmail,
     token,
     type: "email_change",
   });
 
   if (error) {
-    return { ...prev, error: invalid };
+    return { ...prev, step: "new", error: INVALID_CODE };
   }
 
-  // Ask the server rather than count codes: whether one code or both finish the
-  // change is the auth server's setting (the local stack completes it on the
-  // first code), and a lone code must never report success by itself.
   const {
-    data: { user: updated },
+    data: { user },
   } = await supabase.auth.getUser();
 
-  if (updated?.email === prev.newEmail) {
-    return { step: "done" };
-  }
-
-  return {
-    step: "codes",
-    newEmail: prev.newEmail,
-    confirmedOld: prev.confirmedOld || which === "old",
-    confirmedNew: prev.confirmedNew || which === "new",
-  };
+  return user?.email === newEmail
+    ? { step: "done", newEmail }
+    : { ...prev, step: "new", error: INVALID_CODE };
 }
