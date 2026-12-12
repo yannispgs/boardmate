@@ -80,11 +80,61 @@ test("signs out another device", async ({ page, browser }) => {
       name: "Déconnecter tous les autres appareils",
     });
     if (await others.isVisible()) {
-      await others.click();
-      await page
-        .getByRole("dialog")
-        .getByRole("button", { name: "Déconnecter" })
-        .click();
+      await signOutAllOthers(page);
+      await expect(cardsOf(page, "Appareils")).toHaveCount(1);
+    }
+  }
+});
+
+async function signOutAllOthers(page: Page) {
+  await page
+    .getByRole("button", { name: "Déconnecter tous les autres appareils" })
+    .click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Déconnecter" })
+    .click();
+}
+
+test("signs out all the other devices at once", async ({ page, browser }) => {
+  await page.goto("/account");
+  const email = (await page
+    .getByRole("main")
+    .getByText(E2E_EMAIL)
+    .textContent()) as string;
+
+  const others = [
+    await browser.newContext({ storageState: { cookies: [], origins: [] } }),
+    await browser.newContext({ storageState: { cookies: [], origins: [] } }),
+  ];
+  const signOutOthers = page.getByRole("button", {
+    name: "Déconnecter tous les autres appareils",
+  });
+
+  try {
+    for (const context of others) {
+      await loginViaOtp(await context.newPage(), email, { asAdmin: false });
+    }
+
+    await page.reload();
+    const devices = cardsOf(page, "Appareils");
+    await expect(devices).toHaveCount(3);
+
+    await signOutAllOthers(page);
+
+    await expect(devices).toHaveCount(1);
+    await expect(devices.first()).toContainText("Cet appareil");
+    await expect(
+      page.getByText("L'appareil peut garder l'accès jusqu'à une heure."),
+    ).toBeVisible();
+    await expect(signOutOthers).toHaveCount(0);
+  } finally {
+    // A retry must start from one device: drop whatever the contexts left.
+    await Promise.all(others.map(context => context.close()));
+    await page.reload();
+    await expect(cardsOf(page, "Appareils").first()).toBeVisible();
+    if (await signOutOthers.isVisible()) {
+      await signOutAllOthers(page);
       await expect(cardsOf(page, "Appareils")).toHaveCount(1);
     }
   }

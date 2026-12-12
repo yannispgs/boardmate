@@ -1,0 +1,60 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+
+import { useConfirm } from "@/components/use-confirm";
+
+/**
+ * What the devices and the Claude connections lists share: load the list (an
+ * unreadable one shows as empty with its error), ask for a confirmation, run
+ * the confirmed action (its own error on failure), then load again.
+ *
+ * `read` must be a stable function (declared outside the component).
+ */
+export function useListSection<T>(read: () => Promise<T[]>, readError: string) {
+  const [items, setItems] = useState<T[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const { requestConfirm, confirmDialog } = useConfirm();
+
+  const load = useCallback(async () => {
+    try {
+      setItems(await read());
+    } catch {
+      setItems([]);
+      setError(readError);
+    }
+  }, [read, readError]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  /** Asks first; once confirmed, runs `action`, reporting `failure` if it throws. */
+  function confirmThen(
+    request: { message: string; confirmLabel: string },
+    action: () => Promise<void>,
+    failure: string,
+  ) {
+    requestConfirm({
+      ...request,
+      onConfirm: async () => {
+        setError(null);
+        try {
+          await action();
+        } catch {
+          setError(failure);
+        }
+        await load();
+      },
+    });
+  }
+
+  return {
+    items,
+    error,
+    loading: items === null,
+    empty: items?.length === 0 && error === null,
+    confirmThen,
+    confirmDialog,
+  };
+}

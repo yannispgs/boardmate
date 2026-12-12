@@ -1,8 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 
-import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ErrorText } from "@/components/ErrorText";
 import { ListState } from "@/components/ListState";
 import { cardClass, roseOutlineButtonClass } from "@/components/ui";
@@ -11,48 +10,42 @@ import { deviceLabel } from "@/lib/domain/device-label";
 import { getAccountRepository } from "@/lib/repositories";
 import { relativeAgo } from "@/lib/ui/relative-time";
 
-type Pending = { kind: "one"; session: DeviceSession } | { kind: "others" };
+import { useListSection } from "./use-list-section";
+
+const readSessions = () => getAccountRepository().sessions();
 
 /** The signed-in devices, with the means to sign any other one out. */
 export function DevicesSection() {
-  const [sessions, setSessions] = useState<DeviceSession[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [pending, setPending] = useState<Pending | null>(null);
+  const { items, error, loading, empty, confirmThen, confirmDialog } =
+    useListSection(readSessions, "Impossible de lire tes appareils.");
   const [signedOut, setSignedOut] = useState(false);
 
-  const load = useCallback(async () => {
-    try {
-      setSessions(await getAccountRepository().sessions());
-    } catch {
-      setSessions([]);
-      setError("Impossible de lire tes appareils.");
-    }
-  }, []);
+  function signOut(session: DeviceSession) {
+    confirmThen(
+      {
+        message: `Déconnecter ${deviceLabel(session.userAgent)} ?`,
+        confirmLabel: "Déconnecter",
+      },
+      async () => {
+        await getAccountRepository().revokeSession(session.id);
+        setSignedOut(true);
+      },
+      "Impossible de déconnecter cet appareil.",
+    );
+  }
 
-  useEffect(() => {
-    load();
-  }, [load]);
-
-  async function confirm() {
-    const action = pending;
-    setPending(null);
-    setError(null);
-    try {
-      const repository = getAccountRepository();
-      if (action?.kind === "one") {
-        await repository.revokeSession(action.session.id);
-      } else {
-        await repository.signOutOthers();
-      }
-      setSignedOut(true);
-    } catch {
-      setError(
-        action?.kind === "others"
-          ? "Impossible de déconnecter les autres appareils."
-          : "Impossible de déconnecter cet appareil.",
-      );
-    }
-    await load();
+  function signOutOthers() {
+    confirmThen(
+      {
+        message: "Déconnecter tous les autres appareils ?",
+        confirmLabel: "Déconnecter",
+      },
+      async () => {
+        await getAccountRepository().signOutOthers();
+        setSignedOut(true);
+      },
+      "Impossible de déconnecter les autres appareils.",
+    );
   }
 
   const now = new Date();
@@ -60,13 +53,9 @@ export function DevicesSection() {
   return (
     <>
       <ErrorText message={error} />
-      <ListState
-        loading={sessions === null}
-        empty={sessions?.length === 0 && error === null}
-        emptyLabel="Aucun appareil"
-      >
+      <ListState loading={loading} empty={empty} emptyLabel="Aucun appareil">
         <ul className="flex flex-col gap-2">
-          {sessions?.map(session => (
+          {items?.map(session => (
             <li key={session.id} className={cardClass}>
               <div className="flex items-center gap-2">
                 <span className="min-w-0 flex-1 truncate font-medium">
@@ -85,7 +74,7 @@ export function DevicesSection() {
               {session.current ? null : (
                 <button
                   type="button"
-                  onClick={() => setPending({ kind: "one", session })}
+                  onClick={() => signOut(session)}
                   className={`${roseOutlineButtonClass} px-3 py-1.5`}
                 >
                   Déconnecter
@@ -96,10 +85,10 @@ export function DevicesSection() {
         </ul>
       </ListState>
 
-      {sessions && sessions.length >= 2 ? (
+      {items && items.length >= 2 ? (
         <button
           type="button"
-          onClick={() => setPending({ kind: "others" })}
+          onClick={() => signOutOthers()}
           className={`${roseOutlineButtonClass} px-3 py-2`}
         >
           Déconnecter tous les autres appareils
@@ -112,18 +101,7 @@ export function DevicesSection() {
         </p>
       ) : null}
 
-      {pending ? (
-        <ConfirmDialog
-          message={
-            pending.kind === "one"
-              ? `Déconnecter ${deviceLabel(pending.session.userAgent)} ?`
-              : "Déconnecter tous les autres appareils ?"
-          }
-          confirmLabel="Déconnecter"
-          onConfirm={confirm}
-          onCancel={() => setPending(null)}
-        />
-      ) : null}
+      {confirmDialog}
     </>
   );
 }
