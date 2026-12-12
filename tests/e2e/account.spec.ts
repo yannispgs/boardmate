@@ -80,15 +80,21 @@ test("signs out another device", async ({ page, browser }) => {
       name: "Déconnecter tous les autres appareils",
     });
     if (await others.isVisible()) {
-      await others.click();
-      await page
-        .getByRole("dialog")
-        .getByRole("button", { name: "Déconnecter" })
-        .click();
+      await signOutAllOthers(page);
       await expect(cardsOf(page, "Appareils")).toHaveCount(1);
     }
   }
 });
+
+async function signOutAllOthers(page: Page) {
+  await page
+    .getByRole("button", { name: "Déconnecter tous les autres appareils" })
+    .click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Déconnecter" })
+    .click();
+}
 
 test("signs out all the other devices at once", async ({ page, browser }) => {
   await page.goto("/account");
@@ -104,13 +110,6 @@ test("signs out all the other devices at once", async ({ page, browser }) => {
   const signOutOthers = page.getByRole("button", {
     name: "Déconnecter tous les autres appareils",
   });
-  const confirmSignOut = async () => {
-    await signOutOthers.click();
-    await page
-      .getByRole("dialog")
-      .getByRole("button", { name: "Déconnecter" })
-      .click();
-  };
 
   try {
     for (const context of others) {
@@ -121,7 +120,7 @@ test("signs out all the other devices at once", async ({ page, browser }) => {
     const devices = cardsOf(page, "Appareils");
     await expect(devices).toHaveCount(3);
 
-    await confirmSignOut();
+    await signOutAllOthers(page);
 
     await expect(devices).toHaveCount(1);
     await expect(devices.first()).toContainText("Cet appareil");
@@ -135,7 +134,7 @@ test("signs out all the other devices at once", async ({ page, browser }) => {
     await page.reload();
     await expect(cardsOf(page, "Appareils").first()).toBeVisible();
     if (await signOutOthers.isVisible()) {
-      await confirmSignOut();
+      await signOutAllOthers(page);
       await expect(cardsOf(page, "Appareils")).toHaveCount(1);
     }
   }

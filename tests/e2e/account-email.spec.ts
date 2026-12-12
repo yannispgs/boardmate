@@ -129,6 +129,8 @@ test("cancels the change after the codes were sent", async ({ page }) => {
     await expect(page.getByLabel(OLD_CODE)).toHaveCount(0);
     await expect(main.getByText(email, { exact: true })).toBeVisible();
     await expect(main.getByRole("button", { name: "Changer" })).toBeVisible();
+    // The spec's guarantee (the old address stays active), not the button: GoTrue
+    // only switches after both codes, so this holds whatever « Annuler » does.
     expect(await storedEmail(account.userId)).toBe(email);
   } finally {
     await deleteAccount(account);
@@ -151,6 +153,8 @@ test("cancels the change before sending the codes", async ({ page }) => {
     await expect(main.getByLabel("Nouvelle adresse")).toHaveCount(0);
     await expect(main.getByText(email, { exact: true })).toBeVisible();
     await expect(main.getByRole("button", { name: "Changer" })).toBeVisible();
+    // The spec's guarantee (the old address stays active), not the button: GoTrue
+    // only switches after both codes, so this holds whatever « Annuler » does.
     expect(await storedEmail(account.userId)).toBe(email);
   } finally {
     await deleteAccount(account);
