@@ -16,11 +16,17 @@ const BROWSERS: ReadonlyArray<readonly [RegExp, string]> = [
   [/Safari\//, "Safari"],
 ];
 
+function firstMatch(
+  patterns: ReadonlyArray<readonly [RegExp, string]>,
+  userAgent: string | null,
+): string | undefined {
+  return patterns.find(([re]) => re.test(userAgent ?? ""))?.[1];
+}
+
 /** Short human label of a device from its user agent, e.g. « iPhone · Safari ». */
 export function deviceLabel(userAgent: string | null): string {
-  const ua = userAgent ?? "";
-  const device = DEVICES.find(([re]) => re.test(ua))?.[1];
-  const browser = BROWSERS.find(([re]) => re.test(ua))?.[1];
+  const device = firstMatch(DEVICES, userAgent);
+  const browser = firstMatch(BROWSERS, userAgent);
   if (!device || !browser) {
     return "Appareil inconnu";
   }

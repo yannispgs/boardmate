@@ -1,3 +1,5 @@
+import { expect } from "@playwright/test";
+
 import { localStack } from "./local-env";
 
 /**
@@ -32,22 +34,7 @@ export async function waitForLoginCode(
   email: string,
   timeoutMs = DEFAULT_TIMEOUT_MS,
 ): Promise<string> {
-  const { inbucketUrl } = localStack();
-  const deadline = Date.now() + timeoutMs;
-
-  while (Date.now() < deadline) {
-    const id = await latestMessageId(inbucketUrl, email);
-    if (id) {
-      const code = await extractCode(inbucketUrl, id);
-      if (code) {
-        return code;
-      }
-    }
-
-    await sleep(POLL_INTERVAL_MS);
-  }
-
-  throw new Error(`No login code for ${email} within ${timeoutMs}ms`);
+  return pollForCode(email, 0, LOGIN_CODE, timeoutMs, "login code");
 }
 
 /**
@@ -61,26 +48,43 @@ export async function waitForCodeTo(
   sinceMs: number,
   timeoutMs = DEFAULT_TIMEOUT_MS,
 ): Promise<string> {
+  return pollForCode(email, sinceMs, ANY_CODE, timeoutMs, "code");
+}
+
+const LOGIN_CODE = /enter the code:\s*(\d{6,10})/i;
+const ANY_CODE = /(?:>|code:\s*)(\d{6,10})</i;
+
+/**
+ * Playwright's own poller (`expect.poll`) retries the lookup until a matching
+ * mail holds a code, so the wait has no hand-rolled sleep loop.
+ */
+async function pollForCode(
+  email: string,
+  sinceMs: number,
+  pattern: RegExp,
+  timeoutMs: number,
+  what: string,
+): Promise<string> {
   const { inbucketUrl } = localStack();
-  const deadline = Date.now() + timeoutMs;
+  let code = "";
 
-  while (Date.now() < deadline) {
-    const id = await latestMessageId(inbucketUrl, email, sinceMs);
-    if (id) {
-      const code = await extractCode(
-        inbucketUrl,
-        id,
-        /(?:>|code:\s*)(\d{6,10})</i,
-      );
-      if (code) {
+  await expect
+    .poll(
+      async () => {
+        const id = await latestMessageId(inbucketUrl, email, sinceMs);
+        code = (id && (await extractCode(inbucketUrl, id, pattern))) ?? "";
+
         return code;
-      }
-    }
+      },
+      {
+        message: `No ${what} for ${email} within ${timeoutMs}ms`,
+        timeout: timeoutMs,
+        intervals: [POLL_INTERVAL_MS],
+      },
+    )
+    .not.toBe("");
 
-    await sleep(POLL_INTERVAL_MS);
-  }
-
-  throw new Error(`No code for ${email} within ${timeoutMs}ms`);
+  return code;
 }
 
 async function latestMessageId(
@@ -105,7 +109,7 @@ async function latestMessageId(
 async function extractCode(
   base: string,
   id: string,
-  pattern = /enter the code:\s*(\d{6,10})/i,
+  pattern: RegExp,
 ): Promise<string | null> {
   const res = await fetch(`${base}/api/v1/message/${id}`);
   if (!res.ok) {
@@ -134,8 +138,4 @@ export async function hasMailFor(email: string): Promise<boolean> {
 export async function clearMailbox(): Promise<void> {
   const { inbucketUrl } = localStack();
   await fetch(`${inbucketUrl}/api/v1/messages`, { method: "DELETE" });
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise(resolve => setTimeout(resolve, ms));
 }

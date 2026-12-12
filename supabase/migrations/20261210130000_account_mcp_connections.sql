@@ -7,9 +7,23 @@
 -- Claude must not read, nor cut, its own access.
 
 -- When each token was minted, to say when a consent was granted and last used
--- (a refresh mints a new pair). Existing rows take the migration time.
+-- (a refresh mints a new pair). Rows minted before this column existed get
+-- their real mint time back: `mcp_new_tokens` has always set `expires_at` to
+-- the mint time plus a fixed lifetime (3600 seconds for an access token, 30
+-- days for a refresh token, see 20261207130000_mcp_oauth_store).
 alter table public.mcp_tokens
-  add column if not exists created_at timestamptz not null default now();
+  add column if not exists created_at timestamptz;
+
+update public.mcp_tokens
+set created_at = expires_at - case kind
+  when 'access' then interval '3600 seconds'
+  else interval '30 days'
+end
+where created_at is null;
+
+alter table public.mcp_tokens
+  alter column created_at set default now(),
+  alter column created_at set not null;
 
 -- One row per live consent: its family still holds a refresh token that is
 -- neither revoked, spent nor expired. A rotated family keeps one (the new one).
