@@ -1,0 +1,98 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+import {
+  AccountItemNotFoundError,
+  CurrentSessionError,
+  type RoleId,
+} from "@/lib/domain";
+import type { AccountRepository } from "@/lib/repositories/types";
+import type { Database } from "@/lib/supabase/database.types";
+import { ACCOUNT_ITEM_NOT_FOUND, CURRENT_SESSION } from "./pg-error-codes";
+
+/**
+ * Supabase-backed `AccountRepository`. The SQL functions only ever see the
+ * caller's own rows, so nothing here filters by user. Under the connector
+ * token they raise `BMMCP`; the page never runs that way, so it surfaces as a
+ * plain `Error` like any other failure.
+ */
+export function createAccountRepository(
+  supabase: SupabaseClient<Database>,
+): AccountRepository {
+  return {
+    async heldRoles() {
+      const { data, error } = await supabase.rpc("my_roles");
+      if (error) {
+        throw new Error(`Lecture de vos rôles: ${error.message}`);
+      }
+
+      return data.map(row => ({
+        id: row.id as RoleId,
+        label: row.label,
+        description: row.description,
+      }));
+    },
+
+    async sessions() {
+      const { data, error } = await supabase.rpc("my_sessions");
+      if (error) {
+        throw new Error(`Lecture de vos sessions: ${error.message}`);
+      }
+
+      return data.map(row => ({
+        id: row.id,
+        createdAt: new Date(row.created_at),
+        lastActiveAt: new Date(row.last_active_at),
+        userAgent: row.user_agent,
+        current: row.current,
+      }));
+    },
+
+    async revokeSession(id) {
+      const { error } = await supabase.rpc("revoke_my_session", {
+        p_session: id,
+      });
+      if (error?.code === CURRENT_SESSION) {
+        throw new CurrentSessionError();
+      }
+      if (error?.code === ACCOUNT_ITEM_NOT_FOUND) {
+        throw new AccountItemNotFoundError();
+      }
+      if (error) {
+        throw new Error(`Révocation de la session: ${error.message}`);
+      }
+    },
+
+    async signOutOthers() {
+      const { error } = await supabase.auth.signOut({ scope: "others" });
+      if (error) {
+        throw new Error(`Déconnexion des autres appareils: ${error.message}`);
+      }
+    },
+
+    async claudeConnections() {
+      const { data, error } = await supabase.rpc("my_mcp_connections");
+      if (error) {
+        throw new Error(`Lecture de vos connexions Claude: ${error.message}`);
+      }
+
+      return data.map(row => ({
+        family: row.family,
+        clientName: row.client_name,
+        grantedAt: new Date(row.granted_at),
+        lastUsedAt: new Date(row.last_used_at),
+      }));
+    },
+
+    async revokeClaudeConnection(family) {
+      const { error } = await supabase.rpc("revoke_my_mcp_connection", {
+        p_family: family,
+      });
+      if (error?.code === ACCOUNT_ITEM_NOT_FOUND) {
+        throw new AccountItemNotFoundError();
+      }
+      if (error) {
+        throw new Error(`Révocation de la connexion: ${error.message}`);
+      }
+    },
+  };
+}

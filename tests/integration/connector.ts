@@ -8,11 +8,11 @@ const REDIRECT_URI = "http://127.0.0.1:3000/integration-mcp-callback";
  * A real Boardmate access token (`bm_at_…`) for `accessToken`'s account,
  * minted the way Claude gets one: the client registers itself, the account
  * approves (a code), the code is traded with its PKCE verifier. Returns the
- * token and the client to delete afterwards (`mcp_clients`).
+ * tokens and the client to delete afterwards (`mcp_clients`).
  */
 export async function connectorToken(
   accessToken: string,
-): Promise<{ token: string; clientId: string }> {
+): Promise<{ token: string; refreshToken: string; clientId: string }> {
   const { data: clientId, error: registerError } = await anonClient().rpc(
     "mcp_register_client",
     { p_name: "Claude intégration", p_redirect_uris: [REDIRECT_URI] },
@@ -46,5 +46,9 @@ export async function connectorToken(
     throw error ?? new Error("no tokens");
   }
 
-  return { token: data[0].access_token, clientId };
+  return {
+    token: data[0].access_token,
+    refreshToken: data[0].refresh_token,
+    clientId,
+  };
 }
