@@ -3,7 +3,11 @@
 import { EMAIL_RE } from "@/lib/auth/email";
 import { accessTokenClaims, hasFreshOtpProof } from "@/lib/auth/otp-proof";
 import { authRateLimitError } from "@/lib/auth/rate-limit";
-import { getAccountRepository } from "@/lib/repositories";
+import {
+  AccountItemNotFoundError,
+  CurrentSessionError,
+} from "@/lib/domain/account";
+import { createAccountRepository } from "@/lib/supabase/repositories/account";
 import { createClient } from "@/lib/supabase/server";
 
 /**
@@ -15,6 +19,8 @@ export interface EmailChangeState {
   newEmail?: string;
   error?: string;
 }
+
+type Supabase = Awaited<ReturnType<typeof createClient>>;
 
 const INVALID_CODE = "Code invalide ou expiré. Vérifie l'e-mail reçu.";
 
@@ -81,6 +87,41 @@ export async function startEmailChange(
 }
 
 /**
+ * Best effort: a verified code opens a new session, so the one it replaced
+ * would otherwise linger until its token expires. Uses the SAME client that
+ * verified the code, which carries the new session (the browser singleton of
+ * `getAccountRepository` has none here).
+ */
+async function revokeReplacedSession(
+  supabase: Supabase,
+  oldSessionId: string | undefined,
+  newSession: { access_token: string } | null,
+): Promise<void> {
+  const newSessionId = newSession
+    ? accessTokenClaims(newSession.access_token).session_id
+    : undefined;
+
+  if (!oldSessionId || oldSessionId === newSessionId) {
+    return;
+  }
+
+  try {
+    await createAccountRepository(supabase).revokeSession(oldSessionId);
+  } catch (error) {
+    // Expected outcomes are not worth blocking the change over; anything else
+    // (an RPC that failed outright) is logged, not swallowed.
+    if (
+      !(
+        error instanceof CurrentSessionError ||
+        error instanceof AccountItemNotFoundError
+      )
+    ) {
+      console.error("account: revoke replaced session failed", error);
+    }
+  }
+}
+
+/**
  * Step 2: the code received on the current address opens a fresh session
  * (the proof), the replaced one is revoked, then the new address is mailed.
  */
@@ -126,38 +167,29 @@ export async function confirmOldEmail(
     return { ...prev, step: "old", error: INVALID_CODE };
   }
 
-  // Best effort: the verification above replaced the session, the old one
-  // would otherwise linger until its token expires.
-  if (
-    oldSessionId &&
-    oldSessionId !==
-      (data.session
-        ? accessTokenClaims(data.session.access_token).session_id
-        : undefined)
-  ) {
-    try {
-      await getAccountRepository().revokeSession(oldSessionId);
-    } catch {
-      // Not worth blocking the change over.
-    }
-  }
+  await revokeReplacedSession(supabase, oldSessionId, data.session);
 
-  return requestNewAddress(newEmail);
+  return requestNewAddress(supabase, newEmail, data.session?.access_token);
 }
 
 /**
  * Mails a code to the new address, only on proof of a fresh e-mail-code login
  * (`amr`) — the gate that keeps a borrowed session from changing the address.
  */
-async function requestNewAddress(newEmail: string): Promise<EmailChangeState> {
-  const supabase = await createClient();
+async function requestNewAddress(
+  supabase: Supabase,
+  newEmail: string,
+  verifiedAccessToken?: string,
+): Promise<EmailChangeState> {
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  const {
-    data: { session },
-  } = await supabase.auth.getSession();
-  const claims = session ? accessTokenClaims(session.access_token) : {};
+  // Right after `verifyOtp` the token comes straight from its result rather
+  // than from the cookie store, which this request may not mirror yet.
+  const accessToken =
+    verifiedAccessToken ??
+    (await supabase.auth.getSession()).data.session?.access_token;
+  const claims = accessToken ? accessTokenClaims(accessToken) : {};
 
   if (!user || !hasFreshOtpProof(claims, Date.now())) {
     return { step: "idle", error: "Confirme d'abord ton adresse actuelle." };
@@ -191,7 +223,7 @@ export async function resendNewCode(
     return { step: "idle", error: "Adresse e-mail invalide." };
   }
 
-  return requestNewAddress(prev.newEmail);
+  return requestNewAddress(await createClient(), prev.newEmail);
 }
 
 /** Step 3: the code received on the new address finishes the change. */
@@ -212,7 +244,13 @@ export async function confirmNewEmail(
   }
 
   const supabase = await createClient();
-  const { error } = await supabase.auth.verifyOtp({
+  const {
+    data: { session: before },
+  } = await supabase.auth.getSession();
+  const oldSessionId = before
+    ? accessTokenClaims(before.access_token).session_id
+    : undefined;
+  const { data, error } = await supabase.auth.verifyOtp({
     email: newEmail,
     token,
     type: "email_change",
@@ -221,6 +259,8 @@ export async function confirmNewEmail(
   if (error) {
     return { ...prev, step: "new", error: INVALID_CODE };
   }
+
+  await revokeReplacedSession(supabase, oldSessionId, data.session);
 
   const {
     data: { user },
