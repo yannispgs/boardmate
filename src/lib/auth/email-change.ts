@@ -95,7 +95,8 @@ export async function startEmailChange(
 
 /**
  * « Renvoyer les codes »: new codes for both addresses, so neither earlier
- * confirmation counts any more. A failure stays at `codes` with its error.
+ * confirmation counts any more. A failure stays at `codes` with its error and
+ * keeps the flags, since no new code was issued.
  */
 export async function resendCodes(
   prev: EmailChangeState,
@@ -105,13 +106,18 @@ export async function resendCodes(
     (await authRateLimitError()) ??
     (await requestCodes(await createClient(), newEmail));
 
-  return {
-    step: "codes",
-    newEmail,
-    confirmedOld: false,
-    confirmedNew: false,
-    ...(error ? { error } : {}),
-  };
+  if (error) {
+    // Nothing was sent: the earlier codes, and their confirmations, still hold.
+    return {
+      step: "codes",
+      newEmail,
+      confirmedOld: prev.confirmedOld ?? false,
+      confirmedNew: prev.confirmedNew ?? false,
+      error,
+    };
+  }
+
+  return { step: "codes", newEmail, confirmedOld: false, confirmedNew: false };
 }
 
 /**
@@ -202,7 +208,9 @@ export async function confirmEmailCode(
     data: { user: after },
   } = await supabase.auth.getUser();
 
-  if (after?.email === newEmail) {
+  // Judged against the address before this verification, not only against
+  // the client-supplied `newEmail`: the address must really have moved.
+  if (after?.email !== user?.email && after?.email === newEmail) {
     return { step: "done", newEmail };
   }
 

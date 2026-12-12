@@ -42,27 +42,39 @@ function form(fields: Record<string, string>): FormData {
   return data;
 }
 
-/** The code of the latest mail to `to` (both use the email_change template). */
-async function waitForCode(to: string): Promise<string> {
-  const pattern = />\s*(\d{6,10})\s*</;
-  for (let i = 0; i < 40; i++) {
-    const search = await (
-      await fetch(`${MAILPIT}/api/v1/search?query=to:${to}`)
-    ).json();
-    const id = search.messages?.[0]?.ID;
-    if (id) {
-      const mail = await (
-        await fetch(`${MAILPIT}/api/v1/message/${id}`)
-      ).json();
-      const match = pattern.exec(`${mail.Text}\n${mail.HTML}`);
-      if (match) {
-        return match[1];
-      }
-    }
-    await new Promise(resolve => setTimeout(resolve, 250));
+/** The code of the latest mail to `to`, or "" while none has arrived. */
+async function latestCode(to: string): Promise<string> {
+  const search = await (
+    await fetch(`${MAILPIT}/api/v1/search?query=to:${to}`)
+  ).json();
+  const id = search.messages?.[0]?.ID;
+  if (!id) {
+    return "";
   }
 
-  throw new Error(`No mail for ${to}`);
+  const mail = await (await fetch(`${MAILPIT}/api/v1/message/${id}`)).json();
+
+  return />\s*(\d{6,10})\s*</.exec(`${mail.Text}\n${mail.HTML}`)?.[1] ?? "";
+}
+
+/**
+ * Waits for the code mailed to `to` (both mails use the email_change
+ * template), through Vitest's own poller rather than a hand-rolled loop.
+ */
+async function waitForCode(to: string): Promise<string> {
+  let code = "";
+  await expect
+    .poll(
+      async () => {
+        code = await latestCode(to);
+
+        return code;
+      },
+      { timeout: 10_000, interval: 250, message: `No mail for ${to}` },
+    )
+    .not.toBe("");
+
+  return code;
 }
 
 const PASSWORD = "Passw0rd!xyz";
@@ -221,7 +233,7 @@ describe("email change server actions", () => {
     }
   });
 
-  it("stays at the codes when a resend fails, and resets both flags", async () => {
+  it("stays at the codes and keeps the flags when a resend fails", async () => {
     const c = await startedChange("resend");
 
     try {
@@ -239,19 +251,39 @@ describe("email change server actions", () => {
       });
       c.extra.push(data.user?.id ?? "");
 
+      // No new code went out: the confirmation of the old address holds.
       expect(await c.actions.resendCodes(state)).toEqual({
         step: "codes",
         newEmail: c.newEmail,
-        confirmedOld: false,
+        confirmedOld: true,
         confirmedNew: false,
         error: "Cette adresse est déjà utilisée.",
       });
 
       rateLimitCheck.mockResolvedValueOnce("Trop de tentatives." as never);
-      expect(await c.actions.resendCodes(state)).toMatchObject({
+      expect(await c.actions.resendCodes(state)).toEqual({
         step: "codes",
+        newEmail: c.newEmail,
+        confirmedOld: true,
+        confirmedNew: false,
         error: "Trop de tentatives.",
       });
+
+      // Once the address is free again, a resend issues new codes for both:
+      // the earlier confirmation no longer counts. Polled: the auth server
+      // refuses a second send to the same user within `max_frequency` (1 s).
+      await c.admin.auth.admin.deleteUser(c.extra.pop() ?? "");
+      await expect
+        .poll(() => c.actions.resendCodes(state), {
+          timeout: 10_000,
+          interval: 500,
+        })
+        .toEqual({
+          step: "codes",
+          newEmail: c.newEmail,
+          confirmedOld: false,
+          confirmedNew: false,
+        });
     } finally {
       await c.cleanup();
     }

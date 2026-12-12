@@ -10,13 +10,20 @@ test.use({ storageState: { cookies: [], origins: [] } });
 
 const OLD_CODE = "Code reçu sur ton adresse actuelle";
 
-/** A fresh account, signed in by code. Delete it with `deleteUser` after. */
-async function signedIn(page: Page, prefix: string) {
-  const email = uniqueEmail(prefix);
-  const userId = await createAdminAccount(email);
+/**
+ * A fresh account, signed in by code. `account.userId` is set as soon as the
+ * account exists, so a `finally` can delete it even if the login fails.
+ */
+async function signIn(page: Page, account: { userId: string }, email: string) {
+  account.userId = await createAdminAccount(email);
   await loginViaOtp(page, email, { asAdmin: false });
+}
 
-  return { email, userId };
+/** Deletes the account made by {@link signIn}, if it got that far. */
+async function deleteAccount(account: { userId: string }) {
+  if (account.userId) {
+    await adminClient().auth.admin.deleteUser(account.userId);
+  }
 }
 
 /** Asks for the change; both code fields show up. */
@@ -38,10 +45,12 @@ async function enterCode(page: Page, label: string, code: string) {
 
 test("changes the address once both codes are confirmed", async ({ page }) => {
   const main = page.getByRole("main");
-  const { email, userId } = await signedIn(page, "e2e-change");
+  const email = uniqueEmail("e2e-change");
   const newEmail = uniqueEmail("e2e-changed");
+  const account = { userId: "" };
 
   try {
+    await signIn(page, account, email);
     const since = Date.now();
     await startChange(page, newEmail);
 
@@ -75,15 +84,17 @@ test("changes the address once both codes are confirmed", async ({ page }) => {
 
     await loginViaOtp(page, newEmail, { asAdmin: false });
   } finally {
-    await adminClient().auth.admin.deleteUser(userId);
+    await deleteAccount(account);
   }
 });
 
 test("refuses a wrong code and keeps the address", async ({ page }) => {
   const main = page.getByRole("main");
-  const { email, userId } = await signedIn(page, "e2e-wrongcode");
+  const email = uniqueEmail("e2e-wrongcode");
+  const account = { userId: "" };
 
   try {
+    await signIn(page, account, email);
     await startChange(page, uniqueEmail("e2e-notchanged"));
     await enterCode(page, OLD_CODE, "000000");
 
@@ -94,6 +105,6 @@ test("refuses a wrong code and keeps the address", async ({ page }) => {
     await expect(page.getByLabel(OLD_CODE)).toHaveValue("000000");
     await expect(main.getByText(email, { exact: true })).toBeVisible();
   } finally {
-    await adminClient().auth.admin.deleteUser(userId);
+    await deleteAccount(account);
   }
 });

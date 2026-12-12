@@ -121,6 +121,7 @@ export function EmailSection({
       setEditing(false);
       if (next.step === "done") {
         setAddress("");
+        setCodes(NO_CODES);
         onChanged();
       }
 
