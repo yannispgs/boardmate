@@ -2,6 +2,8 @@ import { randomInt } from "node:crypto";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { signInternalToken } from "@/lib/mcp/internal-token";
+
 import {
   anonClient,
   authedClient,
@@ -51,12 +53,25 @@ async function passesOf(userId: string) {
   return data;
 }
 
+async function refusalsOf(userId: string) {
+  const { data, error } = await serviceClient()
+    .from("app_refusals")
+    .select("id")
+    .eq("user_id", userId);
+  if (error) {
+    throw error;
+  }
+
+  return data;
+}
+
 beforeAll(async () => {
   user = await createTestUser({ admin: false });
 });
 
 afterAll(async () => {
   await serviceClient().from("login_passes").delete().eq("user_id", user.id);
+  await serviceClient().from("app_refusals").delete().eq("user_id", user.id);
   await serviceClient().from("blocked_ips").delete().eq("ip", blockedIp);
   await deleteTestUser(user.id);
 });
@@ -114,6 +129,55 @@ describe("issue_login_pass", () => {
   });
 });
 
+describe("report_app_refusal", () => {
+  it("refuses a wrong secret", async () => {
+    const { error } = await anonClient().rpc("report_app_refusal", {
+      p_secret: "wrong-secret",
+      p_email: user.email,
+      p_auth_code: null as unknown as string,
+    });
+
+    expect(error?.code).toBe("42501");
+    expect(await refusalsOf(user.id)).toHaveLength(0);
+  });
+
+  it("records a refusal for the account", async () => {
+    const { error } = await anonClient().rpc("report_app_refusal", {
+      p_secret: SECRET,
+      p_email: user.email,
+      p_auth_code: null as unknown as string,
+    });
+
+    expect(error).toBeNull();
+    expect(await refusalsOf(user.id)).toHaveLength(1);
+  });
+});
+
+describe("is_ip_blocked_for_server", () => {
+  it("refuses a wrong secret", async () => {
+    const { error } = await anonClient().rpc("is_ip_blocked_for_server", {
+      p_secret: "wrong-secret",
+      p_ip: blockedIp,
+    });
+
+    expect(error?.code).toBe("42501");
+  });
+
+  it("tells a blocked IP from a free one", async () => {
+    await serviceClient()
+      .from("blocked_ips")
+      .upsert({ ip: blockedIp, reason: "test" });
+    const ask = (ip: string) =>
+      anonClient().rpc("is_ip_blocked_for_server", {
+        p_secret: SECRET,
+        p_ip: ip,
+      });
+
+    expect(await ask(blockedIp)).toMatchObject({ data: true, error: null });
+    expect(await ask("192.0.2.1")).toMatchObject({ data: false, error: null });
+  });
+});
+
 describe("owner and private tables", () => {
   it("is_owner is false for a fresh account", async () => {
     const { data, error } = await authedClient(user.accessToken).rpc(
@@ -127,17 +191,44 @@ describe("owner and private tables", () => {
   it.each(["login_passes", "security_incidents", "blocked_ips"] as const)(
     "authenticated cannot read %s",
     async table => {
-      // Seed a row so an empty answer means "refused", not "nothing there".
-      await issue();
-      const { data, error } = await authedClient(user.accessToken)
+      // A row exists, so an empty answer could hide a leak: demand the refusal.
+      expect(await issue()).toMatchObject({ data: "ok", error: null });
+      const { error } = await authedClient(user.accessToken)
         .from(table)
         .select("*");
 
-      if (error) {
-        expect(error.code).toBe("42501");
-      } else {
-        expect(data).toHaveLength(0);
-      }
+      expect(error?.code).toBe("42501");
     },
   );
+});
+
+describe("connector token", () => {
+  it("refuses the connector token", async () => {
+    const db = authedClient(signInternalToken(user.id));
+
+    for (const result of [
+      await db.rpc("is_owner"),
+      await db.rpc("issue_login_pass", {
+        p_secret: SECRET,
+        p_via: "test",
+        p_email: user.email,
+        p_auth_code: null as unknown as string,
+        p_ip: "127.0.0.1",
+        p_country: "FR",
+        p_city: "Paris",
+        p_user_agent: "vitest",
+      }),
+      await db.rpc("report_app_refusal", {
+        p_secret: SECRET,
+        p_email: user.email,
+        p_auth_code: null as unknown as string,
+      }),
+      await db.rpc("is_ip_blocked_for_server", {
+        p_secret: SECRET,
+        p_ip: "127.0.0.1",
+      }),
+    ]) {
+      expect(result.error?.code).toBe("BMMCP");
+    }
+  });
 });

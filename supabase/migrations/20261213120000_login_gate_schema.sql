@@ -41,7 +41,7 @@ create table public.app_owner (
 create table public.login_passes (
   id bigserial primary key,
   user_id uuid not null,
-  via text check (via in ('otp', 'link', 'email_change', 'test')),
+  via text not null check (via in ('otp', 'link', 'email_change', 'test')),
   ip inet,
   country text,
   city text,
@@ -61,7 +61,8 @@ create index login_passes_user_open_idx
 create table public.approved_sessions (
   session_id uuid primary key,
   user_id uuid not null,
-  pass_id bigint references public.login_passes,
+  -- Set null when the pass is purged (one year on): the session stays approved.
+  pass_id bigint references public.login_passes on delete set null,
   approved_at timestamptz default now()
 );
 
@@ -180,16 +181,24 @@ from anon, authenticated;
 -- Functions
 -- ---------------------------------------------------------------------------
 
+-- Refuses the connector's token like every RPC of « Mon compte »: Claude only
+-- reads the app, never its security surface.
 create or replace function public.is_owner()
 returns boolean
-language sql
+language plpgsql
 stable
 security definer
 set search_path to ''
 as $$
-  select exists (
+begin
+  if public.is_connector_call() then
+    raise exception 'connector' using errcode = 'BMMCP';
+  end if;
+
+  return exists (
     select 1 from public.app_owner where user_id = (select auth.uid())
   );
+end;
 $$;
 
 -- Where sessions opened by the app come from: Supabase records the IP of the
@@ -250,7 +259,9 @@ end;
 $$;
 
 -- The account a sign-in is for: by the PKCE code of an e-mail link when the
--- server has one (the address is not known then), else by the address.
+-- server has one (the address is not known then), else by the address. SSO
+-- accounts may share an address with a regular one and never sign in by code,
+-- so they are left out; a code older than GoTrue's flow lifetime is dead.
 create or replace function public.login_account_of(
   p_email text,
   p_auth_code text
@@ -263,10 +274,18 @@ set search_path to ''
 as $$
   select case
     when p_auth_code is not null then (
-      select f.user_id from auth.flow_state f where f.auth_code = p_auth_code
+      select f.user_id
+      from auth.flow_state f
+      where f.auth_code = p_auth_code
+        and f.created_at > now() - interval '10 minutes'
+      limit 1
     )
     else (
-      select u.id from auth.users u where lower(u.email) = lower(p_email)
+      select u.id
+      from auth.users u
+      where lower(u.email) = lower(p_email)
+        and u.is_sso_user = false
+      limit 1
     )
   end;
 $$;
@@ -292,6 +311,10 @@ as $$
 declare
   v_user uuid;
 begin
+  if public.is_connector_call() then
+    raise exception 'connector' using errcode = 'BMMCP';
+  end if;
+
   perform public.check_server_secret(p_secret);
 
   if p_ip is not null and public.is_ip_blocked(p_ip) then
@@ -330,6 +353,10 @@ as $$
 declare
   v_user uuid;
 begin
+  if public.is_connector_call() then
+    raise exception 'connector' using errcode = 'BMMCP';
+  end if;
+
   perform public.check_server_secret(p_secret);
 
   v_user := public.login_account_of(p_email, p_auth_code);
@@ -351,11 +378,21 @@ security definer
 set search_path to ''
 as $$
 begin
+  if public.is_connector_call() then
+    raise exception 'connector' using errcode = 'BMMCP';
+  end if;
+
   perform public.check_server_secret(p_secret);
 
   return public.is_ip_blocked(p_ip);
 end;
 $$;
+
+-- dblink's functions stay executable by PUBLIC: that grant is
+-- `supabase_admin`'s, and `postgres` (which runs migrations) cannot take it
+-- back. It is harmless: dblink lets no role but a superuser connect without a
+-- password, and the only password it will ever use (the incident writer's)
+-- sits in Vault, out of reach of `anon` and `authenticated`.
 
 -- Internal helpers: callable only from the functions above (and the hook).
 revoke execute on function public.server_ips() from public, anon, authenticated;
