@@ -37,6 +37,19 @@ test("opens from « Plus » and shows the account", async ({ page }) => {
   await expect(cardsOf(page, "Rôles").first()).toContainText("Administrateur");
 });
 
+test("journal lists the current sign-in", async ({ page }) => {
+  await page.goto("/account");
+
+  await expect(
+    page.getByRole("heading", { name: "Journal", exact: true }),
+  ).toBeVisible();
+  // Every sign-in of the shared e2e account goes through the gate, so the
+  // most recent event is a sign-in, whichever one.
+  await expect(
+    cardsOf(page, "Journal").first().getByText("Connexion", { exact: true }),
+  ).toBeVisible();
+});
+
 test("signs out another device", async ({ page, browser }) => {
   await page.goto("/account");
   const email = (await page

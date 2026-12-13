@@ -7,6 +7,7 @@ import { sectionHeadingClass } from "@/components/ui";
 import { ClaudeSection } from "./ClaudeSection";
 import { DevicesSection } from "./DevicesSection";
 import { EmailSection } from "./EmailSection";
+import { JournalSection } from "./JournalSection";
 import { RolesSection } from "./RolesSection";
 
 /** « Mon compte »: the sections, top to bottom. */
@@ -35,6 +36,10 @@ export function AccountScreen({ email }: Readonly<{ email: string }>) {
       </Section>
       <Section title="Connexions Claude">
         <ClaudeSection />
+      </Section>
+      <Section title="Journal">
+        {/* An address change writes to the journal: read it again too. */}
+        <JournalSection key={emailChanges} />
       </Section>
     </div>
   );

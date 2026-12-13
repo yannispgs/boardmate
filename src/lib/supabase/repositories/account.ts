@@ -1,10 +1,12 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import {
+  type AccountEventKind,
   AccountItemNotFoundError,
   CurrentSessionError,
   type RoleId,
 } from "@/lib/domain";
+import { deviceLabel } from "@/lib/domain/device-label";
 import type { AccountRepository } from "@/lib/repositories/types";
 import type { Database } from "@/lib/supabase/database.types";
 import { ACCOUNT_ITEM_NOT_FOUND, CURRENT_SESSION } from "./pg-error-codes";
@@ -93,6 +95,23 @@ export function createAccountRepository(
       if (error) {
         throw new Error(`Révocation de la connexion: ${error.message}`);
       }
+    },
+
+    async listMyEvents() {
+      const { data, error } = await supabase.rpc("my_account_events");
+      if (error) {
+        throw new Error(`Lecture de votre journal: ${error.message}`);
+      }
+
+      return data.map(row => ({
+        id: row.id,
+        at: new Date(row.occurred_at),
+        kind: row.kind as AccountEventKind,
+        country: row.country,
+        city: row.city,
+        device: deviceLabel(row.user_agent),
+        detail: row.detail as Record<string, unknown>,
+      }));
     },
   };
 }

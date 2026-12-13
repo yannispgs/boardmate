@@ -12,6 +12,101 @@
 -- and `incident_writer_password` (remove them by hand from the dashboard if
 -- wanted).
 
+-- Task 6: the account journal
+drop function if exists public.my_account_events(integer);
+drop trigger if exists on_auth_user_email_changed on auth.users;
+drop function if exists public.log_email_changed();
+-- The lot-1 functions it recreated, back to their previous definitions (no
+-- journal insert). Grants are kept by `create or replace`. The events already
+-- written stay in `account_events` (dropped with Task 1's objects).
+create or replace function public.revoke_my_session(p_session uuid)
+returns void
+language plpgsql
+security definer
+set search_path to ''
+as $$
+begin
+  if public.is_connector_call() then
+    raise exception 'connector' using errcode = 'BMMCP';
+  end if;
+
+  -- Signing out the session in use is the sign-out button's job, not this.
+  if p_session = nullif((select auth.jwt()) ->> 'session_id', '')::uuid then
+    raise exception 'current session' using errcode = 'BMCUR';
+  end if;
+
+  delete from auth.sessions
+  where id = p_session and user_id = (select auth.uid());
+
+  if not found then
+    raise exception 'session not found' using errcode = 'BMNOF';
+  end if;
+end;
+$$;
+
+create or replace function public.revoke_my_mcp_connection(p_family uuid)
+returns void
+language plpgsql
+security definer
+set search_path to ''
+as $$
+begin
+  if public.is_connector_call() then
+    raise exception 'connector' using errcode = 'BMMCP';
+  end if;
+
+  if not exists (
+    select 1
+    from public.mcp_tokens
+    where family = p_family and user_id = (select auth.uid())
+  ) then
+    raise exception 'connection not found' using errcode = 'BMNOF';
+  end if;
+
+  update public.mcp_tokens
+  set revoked_at = now()
+  where family = p_family
+    and user_id = (select auth.uid())
+    and revoked_at is null;
+end;
+$$;
+
+create or replace function public.mcp_exchange_code(
+  p_code text,
+  p_verifier text,
+  p_client_id uuid,
+  p_redirect_uri text
+)
+returns table (access_token text, refresh_token text, expires_in int)
+language plpgsql
+volatile
+security definer
+set search_path to 'public', 'extensions', 'pg_temp'
+as $$
+declare
+  v_code public.mcp_codes;
+begin
+  update public.mcp_codes
+  set used_at = now()
+  where hash = public.mcp_hash(p_code)
+    and used_at is null
+    and expires_at > now()
+  returning * into v_code;
+
+  if v_code.hash is null
+    or v_code.client_id is distinct from p_client_id
+    or v_code.redirect_uri is distinct from p_redirect_uri
+    or translate(rtrim(encode(extensions.digest(p_verifier, 'sha256'), 'base64'), '='), '+/', '-_')
+      is distinct from v_code.code_challenge
+  then
+    raise exception 'invalid_grant';
+  end if;
+
+  return query
+  select * from public.mcp_new_tokens(gen_random_uuid(), v_code.client_id, v_code.user_id);
+end;
+$$;
+
 -- Task 5: what the alert e-mail reads of an incident
 drop function if exists public.incident_for_notification(text, bigint);
 

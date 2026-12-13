@@ -48,6 +48,11 @@ beforeAll(async () => {
 
 afterAll(async () => {
   if (user) {
+    // No foreign key to `auth.users`: the journal outlives the account.
+    await serviceClient()
+      .from("account_events")
+      .delete()
+      .eq("user_id", user.id);
     await deleteTestUser(user.id);
   }
 });
@@ -155,6 +160,35 @@ describe("account adapter", () => {
   });
 });
 
+describe("account adapter — journal", () => {
+  it("maps the journal, most recent first, with a device label", async () => {
+    const { client, sessionId } = await signIn(user.email);
+    await serviceClient()
+      .from("account_events")
+      .update({
+        city: "Lyon",
+        country: "FR",
+        user_agent:
+          "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
+      })
+      .eq("session_id", sessionId);
+
+    const events = await createAccountRepository(client).listMyEvents();
+
+    expect(events[0]).toEqual({
+      id: expect.any(Number),
+      at: expect.any(Date),
+      kind: "login",
+      country: "FR",
+      city: "Lyon",
+      device: "iPhone · Safari",
+      detail: {},
+    });
+    const times = events.map(e => e.at.getTime());
+    expect(times).toEqual([...times].sort((x, y) => y - x));
+  });
+});
+
 describe("account adapter — error mapping", () => {
   it("rethrows a generic Error on an unmapped RPC failure", async () => {
     const repo = createAccountRepository(authedClient(user.accessToken));
@@ -174,5 +208,6 @@ describe("account adapter — error mapping", () => {
     await expect(repo.heldRoles()).rejects.toThrow(Error);
     await expect(repo.claudeConnections()).rejects.toThrow(Error);
     await expect(repo.revokeClaudeConnection("x")).rejects.toThrow(Error);
+    await expect(repo.listMyEvents()).rejects.toThrow(Error);
   });
 });

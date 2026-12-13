@@ -7,6 +7,7 @@
  */
 import type {
   Account,
+  AccountEvent,
   AuditEntry,
   Boardgame,
   BoardgameId,
@@ -627,6 +628,8 @@ export interface AccountRepository {
   claudeConnections(): Promise<ClaudeConnection[]>;
   /** @throws AccountItemNotFoundError unknown family, or not the caller's. */
   revokeClaudeConnection(family: string): Promise<void>;
+  /** The account's journal, most recent first. Never carries the IP. */
+  listMyEvents(): Promise<AccountEvent[]>;
 }
 
 /** Aggregate of all repositories, resolved by the active adapter. */

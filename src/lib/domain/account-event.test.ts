@@ -1,0 +1,49 @@
+import { describe, expect, it } from "vitest";
+
+import { accountEventLabel, accountEventPlace } from "./account";
+
+describe("accountEventLabel", () => {
+  it.each([
+    ["login", "Connexion"],
+    ["email_changed", "Adresse modifiée"],
+    ["session_revoked", "Appareil déconnecté"],
+    ["mcp_connected", "Claude connecté"],
+    ["mcp_revoked", "Connexion Claude révoquée"],
+    ["account_blocked", "Compte bloqué"],
+    ["account_unblocked", "Compte débloqué"],
+  ] as const)("%s → %s", (kind, label) => {
+    expect(accountEventLabel({ kind, detail: {} })).toBe(label);
+  });
+
+  it("says when the owner signed the device out", () => {
+    expect(
+      accountEventLabel({ kind: "session_revoked", detail: { by: "owner" } }),
+    ).toBe("Appareil déconnecté par l'administrateur");
+    expect(
+      accountEventLabel({ kind: "session_revoked", detail: { by: "self" } }),
+    ).toBe("Appareil déconnecté");
+  });
+});
+
+describe("accountEventPlace", () => {
+  it("names the city and the country", () => {
+    expect(accountEventPlace({ city: "Lyon", country: "FR" })).toBe(
+      "Lyon, France",
+    );
+  });
+
+  it("falls back to what is known", () => {
+    expect(accountEventPlace({ city: null, country: "BE" })).toBe("Belgique");
+    expect(accountEventPlace({ city: "Lyon", country: null })).toBe("Lyon");
+  });
+
+  it("says when nothing is known", () => {
+    expect(accountEventPlace({ city: null, country: null })).toBe(
+      "Lieu inconnu",
+    );
+  });
+
+  it("keeps a country code it cannot name", () => {
+    expect(accountEventPlace({ city: null, country: "??" })).toBe("??");
+  });
+});

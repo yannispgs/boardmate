@@ -1575,6 +1575,18 @@ export type Database = {
         Returns: string
       }
       mcp_resolve_token: { Args: { p_access_token: string }; Returns: string }
+      my_account_events: {
+        Args: { p_limit?: number }
+        Returns: {
+          city: string
+          country: string
+          detail: Json
+          id: number
+          kind: string
+          occurred_at: string
+          user_agent: string
+        }[]
+      }
       my_mcp_connections: {
         Args: never
         Returns: {
