@@ -1,0 +1,413 @@
+import { afterAll, describe, expect, it } from "vitest";
+
+import {
+  anonClient,
+  authedClient,
+  createTestUser,
+  deleteTestUser,
+  depositLoginPass,
+  serviceClient,
+  type TestUser,
+} from "./client";
+import { localSql } from "./db";
+import { localSupabaseEnv } from "./env";
+
+// The deferred reaction to incidents (`process_security_incidents`, run every
+// minute by pg_cron) and the yearly purge (`purge_security_history`). The tests
+// insert incidents already 2 minutes old — past the 45 s grace the processor
+// leaves the app to report its own refusals — and run the processor at once.
+// Every IP is a documentation address (RFC 5737).
+
+const PASSWORD = "test-password-123456";
+const NOTIFY_URL = "http://203.0.113.99/api/security/notify";
+const NOTIFY_SECRET = "test-notify-secret";
+const IPS = {
+  outOfApp: "203.0.113.31",
+  refusal: "203.0.113.32",
+  owner: "203.0.113.33",
+  server: "203.0.113.34",
+  purge: "203.0.113.35",
+};
+
+const users: TestUser[] = [];
+
+async function freshUser(): Promise<TestUser> {
+  const user = await createTestUser({ admin: false });
+  users.push(user);
+
+  return user;
+}
+
+afterAll(async () => {
+  const db = serviceClient();
+  await db.from("blocked_ips").delete().in("ip", Object.values(IPS));
+  for (const user of users) {
+    await db.from("security_incidents").delete().eq("user_id", user.id);
+    await db.from("account_events").delete().eq("user_id", user.id);
+    await db.from("app_refusals").delete().eq("user_id", user.id);
+    await db.from("approved_sessions").delete().eq("user_id", user.id);
+    await db.from("login_passes").delete().eq("user_id", user.id);
+    await deleteTestUser(user.id);
+  }
+});
+
+const ago = (seconds: number) =>
+  new Date(Date.now() - seconds * 1000).toISOString();
+
+async function insertIncident(row: {
+  user_id?: string;
+  ip: string;
+  kind?: string;
+}): Promise<number> {
+  const { data, error } = await serviceClient()
+    .from("security_incidents")
+    .insert({ kind: "out_of_app_login", occurred_at: ago(120), ...row })
+    .select("id")
+    .single();
+  if (error) {
+    throw error;
+  }
+
+  return data.id;
+}
+
+async function processIncidents(): Promise<void> {
+  const { error } = await serviceClient().rpc("process_security_incidents");
+  expect(error).toBeNull();
+}
+
+async function incident(id: number) {
+  const { data, error } = await serviceClient()
+    .from("security_incidents")
+    .select("*")
+    .eq("id", id)
+    .single();
+  if (error) {
+    throw error;
+  }
+
+  return data;
+}
+
+async function blockOf(ip: string) {
+  const { data } = await serviceClient()
+    .from("blocked_ips")
+    .select("reason, incident_id")
+    .eq("ip", ip);
+
+  return data;
+}
+
+function isBanned(userId: string): boolean {
+  return (
+    localSql(
+      `select coalesce(banned_until > now(), false) from auth.users where id = '${userId}'`,
+    ) === "t"
+  );
+}
+
+function sessionCount(userId: string): number {
+  return Number(
+    localSql(`select count(*) from auth.sessions where user_id = '${userId}'`),
+  );
+}
+
+/** pg_net requests still waiting (unreachable URL: they stay ~5 s). */
+function queuedFor(incidentId: number): string {
+  return localSql(
+    `select url || ' ' || (headers->>'Authorization')
+     from net.http_request_queue
+     where convert_from(body, 'utf8')::jsonb->>'incident_id' = '${incidentId}'`,
+  );
+}
+
+describe("out_of_app_login", () => {
+  it("out-of-app incident bans the account, closes its sessions and blocks the IP", async () => {
+    const user = await freshUser();
+    expect(sessionCount(user.id)).toBe(1);
+    const id = await insertIncident({ user_id: user.id, ip: IPS.outOfApp });
+
+    await processIncidents();
+
+    const row = await incident(id);
+    expect(row.processed_at).not.toBeNull();
+    expect(row.kind).toBe("out_of_app_login");
+    expect(row.actions_taken).toEqual([
+      "account_blocked",
+      "sessions_closed",
+      "ip_blocked",
+    ]);
+    expect(isBanned(user.id)).toBe(true);
+    expect(sessionCount(user.id)).toBe(0);
+    expect(await blockOf(IPS.outOfApp)).toEqual([
+      { reason: "auto", incident_id: id },
+    ]);
+    const { data: events } = await serviceClient()
+      .from("account_events")
+      .select("kind, detail")
+      .eq("user_id", user.id)
+      .eq("kind", "account_blocked");
+    expect(events).toEqual([
+      { kind: "account_blocked", detail: { by: "auto", incident_id: id } },
+    ]);
+
+    // GoTrue still reads the account, and refuses it as banned.
+    const { url, anonKey } = localSupabaseEnv();
+    const res = await fetch(`${url}/auth/v1/token?grant_type=password`, {
+      method: "POST",
+      headers: { apikey: anonKey, "Content-Type": "application/json" },
+      body: JSON.stringify({ email: user.email, password: PASSWORD }),
+    });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error_code).toBe("user_banned");
+  });
+
+  it("a matching app refusal turns it into internal_refusal with no action", async () => {
+    const user = await freshUser();
+    const { error } = await serviceClient()
+      .from("app_refusals")
+      .insert({ user_id: user.id, occurred_at: ago(150) });
+    expect(error).toBeNull();
+    const id = await insertIncident({ user_id: user.id, ip: IPS.refusal });
+
+    await processIncidents();
+
+    const row = await incident(id);
+    expect(row.kind).toBe("internal_refusal");
+    expect(row.actions_taken).toEqual([]);
+    expect(row.processed_at).not.toBeNull();
+    expect(isBanned(user.id)).toBe(false);
+    expect(sessionCount(user.id)).toBe(1);
+    expect(await blockOf(IPS.refusal)).toEqual([]);
+  });
+
+  it("an app refusal more than 60 s away does not match", async () => {
+    const user = await freshUser();
+    await serviceClient()
+      .from("app_refusals")
+      .insert({ user_id: user.id, occurred_at: ago(200) });
+    const id = await insertIncident({ user_id: user.id, ip: IPS.refusal });
+
+    await processIncidents();
+
+    expect((await incident(id)).kind).toBe("out_of_app_login");
+    expect(isBanned(user.id)).toBe(true);
+    await serviceClient().from("blocked_ips").delete().eq("ip", IPS.refusal);
+  });
+
+  it("the owner is never banned and keeps sessions; the IP is still blocked", async () => {
+    const user = await freshUser();
+    const db = serviceClient();
+    const { error } = await db.from("app_owner").insert({ user_id: user.id });
+    expect(error).toBeNull();
+    try {
+      const id = await insertIncident({ user_id: user.id, ip: IPS.owner });
+
+      await processIncidents();
+
+      const row = await incident(id);
+      expect(row.actions_taken).toEqual(["ip_blocked"]);
+      expect(isBanned(user.id)).toBe(false);
+      expect(sessionCount(user.id)).toBe(1);
+      expect(await blockOf(IPS.owner)).toEqual([
+        { reason: "auto", incident_id: id },
+      ]);
+    } finally {
+      await db.from("app_owner").delete().eq("user_id", user.id);
+    }
+  });
+
+  it("an IP seen on a pass-approved session is never blocked", async () => {
+    // A session the gate approved, opened from IPS.server: the app's server.
+    const server = await freshUser();
+    await depositLoginPass(server.email);
+    const { url, anonKey } = localSupabaseEnv();
+    const res = await fetch(`${url}/auth/v1/token?grant_type=password`, {
+      method: "POST",
+      headers: {
+        apikey: anonKey,
+        "Content-Type": "application/json",
+        "X-Forwarded-For": IPS.server,
+      },
+      body: JSON.stringify({ email: server.email, password: PASSWORD }),
+    });
+    expect(res.status).toBe(200);
+
+    const user = await freshUser();
+    const id = await insertIncident({ user_id: user.id, ip: IPS.server });
+
+    await processIncidents();
+
+    const row = await incident(id);
+    expect(row.actions_taken).toEqual(["account_blocked", "sessions_closed"]);
+    expect(isBanned(user.id)).toBe(true);
+    expect(await blockOf(IPS.server)).toEqual([]);
+  });
+});
+
+describe("notification", () => {
+  it("without notify secrets no pg_net request is queued", async () => {
+    const user = await freshUser();
+    const id = await insertIncident({
+      user_id: user.id,
+      ip: IPS.server,
+      kind: "foreign_login",
+    });
+
+    await processIncidents();
+
+    const row = await incident(id);
+    expect(row.processed_at).not.toBeNull();
+    expect(row.notified_at).toBeNull();
+    expect(row.actions_taken).toEqual([]);
+    expect(queuedFor(id)).toBe("");
+  });
+
+  it("with notify secrets a request is queued to the URL", async () => {
+    const user = await freshUser();
+    localSql(`
+      select vault.create_secret('${NOTIFY_URL}', 'security_notify_url');
+      select vault.create_secret('${NOTIFY_SECRET}', 'security_notify_secret');
+    `);
+    try {
+      const id = await insertIncident({
+        user_id: user.id,
+        ip: IPS.server,
+        kind: "foreign_login",
+      });
+
+      await processIncidents();
+
+      const row = await incident(id);
+      expect(row.notified_at).not.toBeNull();
+      expect(queuedFor(id)).toBe(`${NOTIFY_URL} Bearer ${NOTIFY_SECRET}`);
+    } finally {
+      localSql(`
+        delete from vault.secrets
+        where name in ('security_notify_url', 'security_notify_secret');
+      `);
+    }
+  });
+});
+
+describe("purge", () => {
+  it("purge removes rows older than a year and keeps blocked IPs", async () => {
+    const user = await freshUser();
+    const db = serviceClient();
+    const old = ago(400 * 24 * 3600);
+    const recent = ago(10 * 24 * 3600);
+    const orphanSession = crypto.randomUUID();
+
+    const insert = async (table: string, rows: object[]) => {
+      // biome-ignore lint/suspicious/noExplicitAny: one helper for four tables
+      const { error } = await (db.from as any)(table).insert(rows);
+      expect(error).toBeNull();
+    };
+    await insert("account_events", [
+      { user_id: user.id, kind: "login", occurred_at: old },
+      { user_id: user.id, kind: "login", occurred_at: recent },
+    ]);
+    await insert("security_incidents", [
+      // Already processed: the processor must leave them alone.
+      {
+        user_id: user.id,
+        kind: "foreign_login",
+        occurred_at: old,
+        processed_at: old,
+      },
+      {
+        user_id: user.id,
+        kind: "foreign_login",
+        occurred_at: recent,
+        processed_at: recent,
+      },
+    ]);
+    await insert("login_passes", [
+      { user_id: user.id, via: "test", created_at: old, expires_at: old },
+      { user_id: user.id, via: "test", created_at: recent, expires_at: recent },
+    ]);
+    await insert("app_refusals", [
+      { user_id: user.id, occurred_at: old },
+      { user_id: user.id, occurred_at: recent },
+    ]);
+    await insert("approved_sessions", [
+      { session_id: orphanSession, user_id: user.id },
+    ]);
+    const { data: oldIncident } = await db
+      .from("security_incidents")
+      .select("id")
+      .eq("user_id", user.id)
+      .eq("occurred_at", old)
+      .single();
+    await insert("blocked_ips", [
+      {
+        ip: IPS.purge,
+        reason: "test",
+        blocked_at: old,
+        incident_id: oldIncident?.id,
+      },
+    ]);
+
+    const { error } = await db.rpc("purge_security_history");
+    expect(error).toBeNull();
+
+    for (const [table, column] of [
+      ["account_events", "occurred_at"],
+      ["security_incidents", "occurred_at"],
+      ["login_passes", "created_at"],
+      ["app_refusals", "occurred_at"],
+    ] as const) {
+      const { data } = await db.from(table).select("*").eq("user_id", user.id);
+      // Only the recent row is left (plus, for passes and events, those of
+      // the sign-in `createTestUser` made just now).
+      const dates = (data ?? []).map(r =>
+        new Date((r as unknown as Record<string, string>)[column]).getTime(),
+      );
+      expect(dates, table).toContain(new Date(recent).getTime());
+      expect(dates, table).not.toContain(new Date(old).getTime());
+    }
+    expect(await blockOf(IPS.purge)).toEqual([
+      { reason: "test", incident_id: null },
+    ]);
+    const { data: approved } = await db
+      .from("approved_sessions")
+      .select("session_id")
+      .eq("user_id", user.id);
+    // The orphan went; the live session `createTestUser` opened stayed.
+    expect(approved?.map(a => a.session_id)).not.toContain(orphanSession);
+    expect(approved).toHaveLength(1);
+  });
+});
+
+describe("privileges", () => {
+  it.each(["process_security_incidents", "purge_security_history"] as const)(
+    "%s is refused to anon and authenticated",
+    async fn => {
+      const user = await freshUser();
+      for (const client of [anonClient(), authedClient(user.accessToken)]) {
+        const { error } = await client.rpc(fn);
+        expect(error?.code).toBe("42501");
+      }
+    },
+  );
+
+  it("close_user_sessions is internal", async () => {
+    const user = await freshUser();
+    const { error } = await serviceClient().rpc("close_user_sessions", {
+      p_user_id: user.id,
+    });
+    expect(error).not.toBeNull();
+    expect(sessionCount(user.id)).toBe(1);
+  });
+});
+
+describe("scheduling", () => {
+  it("both jobs are scheduled once, with their schedules", () => {
+    expect(
+      localSql(
+        `select jobname || ' ' || schedule from cron.job
+         where jobname like 'security-%' order by jobname`,
+      ),
+    ).toBe("security-incidents * * * * *\nsecurity-purge 17 3 * * *");
+  });
+});

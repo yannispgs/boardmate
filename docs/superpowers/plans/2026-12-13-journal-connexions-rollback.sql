@@ -12,6 +12,27 @@
 -- and `incident_writer_password` (remove them by hand from the dashboard if
 -- wanted).
 
+-- Task 3: deferred reaction, notification, purge
+-- The jobs first: a job left behind calls a dropped function every minute.
+do $$
+begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+    if exists (select 1 from cron.job where jobname = 'security-incidents') then
+      perform cron.unschedule('security-incidents');
+    end if;
+    if exists (select 1 from cron.job where jobname = 'security-purge') then
+      perform cron.unschedule('security-purge');
+    end if;
+  end if;
+end;
+$$;
+drop function if exists public.purge_security_history();
+drop function if exists public.process_security_incidents();
+drop function if exists public.close_user_sessions(uuid);
+-- Accounts banned by the reaction stay banned (`auth.users.banned_until`):
+-- review and lift them by hand if wanted. The Vault secrets
+-- `security_notify_url` and `security_notify_secret` are left too.
+
 -- Task 2: the login_gate hook
 -- The hook MUST be disabled (see the top) before this drop: with the hook
 -- still on and its function gone, every sign-in and refresh fails.

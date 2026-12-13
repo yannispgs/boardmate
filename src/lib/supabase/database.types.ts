@@ -1470,6 +1470,7 @@ export type Database = {
           status: string
         }[]
       }
+      close_user_sessions: { Args: { p_user_id: string }; Returns: number }
       current_role_simulation: {
         Args: never
         Returns: {
@@ -1598,6 +1599,8 @@ export type Database = {
           user_agent: string
         }[]
       }
+      process_security_incidents: { Args: never; Returns: number }
+      purge_security_history: { Args: never; Returns: undefined }
       record_closing_turn: {
         Args: {
           p_closing_turn: Json
