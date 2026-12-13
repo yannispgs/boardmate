@@ -128,15 +128,6 @@ function sessionCount(userId: string): number {
   );
 }
 
-/** pg_net requests still waiting (unreachable URL: they stay ~5 s). */
-function queuedFor(incidentId: number): string {
-  return localSql(
-    `select url || ' ' || (headers->>'Authorization')
-     from net.http_request_queue
-     where convert_from(body, 'utf8')::jsonb->>'incident_id' = '${incidentId}'`,
-  );
-}
-
 describe("out_of_app_login", () => {
   it("out-of-app incident bans the account, closes its sessions and blocks the IP", async () => {
     const user = await freshUser();
@@ -286,17 +277,21 @@ describe("edge cases", () => {
       .from("blocked_ips")
       .insert({ ip: IPS.live, reason: "test" });
     expect(error).toBeNull();
-    const id = await insertIncident({ user_id: user.id, ip: IPS.live });
+    try {
+      const id = await insertIncident({ user_id: user.id, ip: IPS.live });
 
-    await processIncidents(id);
+      await processIncidents(id);
 
-    expect((await incident(id)).actions_taken).toEqual([
-      "account_blocked",
-      "sessions_closed",
-    ]);
-    expect(await blockOf(IPS.live)).toEqual([
-      { reason: "test", incident_id: null },
-    ]);
+      expect((await incident(id)).actions_taken).toEqual([
+        "account_blocked",
+        "sessions_closed",
+      ]);
+      expect(await blockOf(IPS.live)).toEqual([
+        { reason: "test", incident_id: null },
+      ]);
+    } finally {
+      await serviceClient().from("blocked_ips").delete().eq("ip", IPS.live);
+    }
   });
 
   it("a shorter ban is extended once; a ban for good is not renewed", async () => {
@@ -337,47 +332,48 @@ describe("edge cases", () => {
 });
 
 describe("notification", () => {
-  it("without notify secrets no pg_net request is queued", async () => {
-    const user = await freshUser();
-    const id = await insertIncident({
-      user_id: user.id,
-      ip: IPS.server,
-      kind: "foreign_login",
-    });
+  // Run inside one transaction that is rolled back: the incident, the Vault
+  // secrets and the pg_net request are never committed. So the cron job cannot
+  // take the incident, nobody else ever sees the secrets, and pg_net's worker
+  // (which only reads committed rows, then deletes them) cannot drain the
+  // queue before the assertion reads it. Answers `notified_at is set` and the
+  // queued requests for the incident, as `url auth` lines.
+  function notifyRun(withSecrets: boolean): string {
+    return localSql(`
+      begin;
+      ${
+        withSecrets
+          ? `select from vault.create_secret('${NOTIFY_URL}', 'security_notify_url');
+             select from vault.create_secret('${NOTIFY_SECRET}', 'security_notify_secret');`
+          : ""
+      }
+      create temporary table t on commit drop as
+        with i as (
+          insert into public.security_incidents (kind, occurred_at, ip)
+          values ('foreign_login', now() - interval '2 minutes', '${IPS.server}')
+          returning id
+        )
+        select id from i;
+      select public.process_security_incidents() >= 1;
+      select (notified_at is not null)::text from public.security_incidents
+        where id = (select id from t);
+      select url || ' ' || (headers->>'Authorization')
+        from net.http_request_queue
+        where convert_from(body, 'utf8')::jsonb->>'incident_id'
+          = (select id::text from t);
+      rollback;
+    `);
+  }
 
-    await processIncidents(id);
-
-    const row = await incident(id);
-    expect(row.processed_at).not.toBeNull();
-    expect(row.notified_at).toBeNull();
-    expect(row.actions_taken).toEqual([]);
-    expect(queuedFor(id)).toBe("");
+  it("without notify secrets no pg_net request is queued", () => {
+    // The local stack holds no notify secret (the suite never commits one).
+    expect(notifyRun(false)).toBe("t\nfalse");
   });
 
-  it("with notify secrets a request is queued to the URL", async () => {
-    const user = await freshUser();
-    localSql(`
-      select vault.create_secret('${NOTIFY_URL}', 'security_notify_url');
-      select vault.create_secret('${NOTIFY_SECRET}', 'security_notify_secret');
-    `);
-    try {
-      const id = await insertIncident({
-        user_id: user.id,
-        ip: IPS.server,
-        kind: "foreign_login",
-      });
-
-      await processIncidents(id);
-
-      const row = await incident(id);
-      expect(row.notified_at).not.toBeNull();
-      expect(queuedFor(id)).toBe(`${NOTIFY_URL} Bearer ${NOTIFY_SECRET}`);
-    } finally {
-      localSql(`
-        delete from vault.secrets
-        where name in ('security_notify_url', 'security_notify_secret');
-      `);
-    }
+  it("with notify secrets a request is queued to the URL", () => {
+    expect(notifyRun(true)).toBe(
+      `t\ntrue\n${NOTIFY_URL} Bearer ${NOTIFY_SECRET}`,
+    );
   });
 });
 
@@ -496,7 +492,8 @@ describe("connector refusal", () => {
   it("runs without a request context, as pg_cron does", () => {
     expect(
       localSql(
-        "select public.process_security_incidents() >= 0; select public.purge_security_history();",
+        // Rolled back: this must not process other suites' incidents for real.
+        "begin; select public.process_security_incidents() >= 0; select public.purge_security_history(); rollback;",
       ),
     ).toMatch(/^t/);
   });
