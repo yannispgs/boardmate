@@ -7,6 +7,7 @@ import {
   type IncidentDetail,
   type OwnerAccount,
   OwnerAccountBlockError,
+  OwnIpBlockError,
   type SecurityIncident,
   ServerIpBlockError,
 } from "@/lib/domain";
@@ -16,6 +17,7 @@ import { type AccountEventRow, toAccountEvents } from "./account";
 import { toAuditEntry } from "./audit";
 import {
   ACCOUNT_ITEM_NOT_FOUND,
+  OWN_IP_BLOCK,
   OWNER_ACCOUNT_BLOCK,
   SERVER_IP_BLOCK,
 } from "./pg-error-codes";
@@ -58,6 +60,7 @@ interface IncidentDetailRow {
   audit: AuditRow[];
   account: { email: string; banned_until: string | null } | null;
   ip_blocked: boolean;
+  ip_blocked_until: string | null;
 }
 
 function toIncident(row: IncidentRow): SecurityIncident {
@@ -92,6 +95,9 @@ function toIncidentDetail(row: IncidentDetailRow): IncidentDetail {
         }
       : null,
     ipBlocked: row.ip_blocked,
+    ipBlockedUntil: row.ip_blocked_until
+      ? new Date(row.ip_blocked_until)
+      : null,
   };
 }
 
@@ -125,6 +131,9 @@ export function createOwnerRepository(
     }
     if (error.code === SERVER_IP_BLOCK) {
       throw new ServerIpBlockError();
+    }
+    if (error.code === OWN_IP_BLOCK) {
+      throw new OwnIpBlockError();
     }
     throw new Error(`${what}: ${error.message}`);
   }

@@ -4,7 +4,9 @@ import {
   incidentActionsLabel,
   incidentKindLabel,
   incidentStateLabel,
+  ipBlockedLabel,
   ipBlockFailureMessage,
+  OwnIpBlockError,
   ServerIpBlockError,
 } from "./incident";
 
@@ -61,9 +63,27 @@ describe("ipBlockFailureMessage", () => {
     );
   });
 
+  it("says the owner's own IP cannot be blocked", () => {
+    expect(ipBlockFailureMessage(new OwnIpBlockError())).toBe(
+      "Tu ne peux pas bloquer ta propre adresse IP.",
+    );
+  });
+
   it("says it plainly otherwise", () => {
     expect(ipBlockFailureMessage(new Error("x"))).toBe(
       "Impossible de bloquer cette IP.",
+    );
+  });
+});
+
+describe("ipBlockedLabel", () => {
+  it("says « jusqu'au déblocage » for a block with no end", () => {
+    expect(ipBlockedLabel(null)).toBe("Bloquée jusqu'au déblocage");
+  });
+
+  it("gives the end, Paris time", () => {
+    expect(ipBlockedLabel(new Date("2026-12-13T11:00:00Z"))).toBe(
+      "Bloquée jusqu'au 13 déc. 2026, 12:00",
     );
   });
 });

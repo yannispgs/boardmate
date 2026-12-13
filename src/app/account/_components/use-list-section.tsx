@@ -44,12 +44,18 @@ export function useListSection<T>(read: () => Promise<T[]>, readError: string) {
       ...request,
       onConfirm: async () => {
         setError(null);
+        let failed: string | null = null;
         try {
           await action();
         } catch (caught) {
-          setError(typeof failure === "string" ? failure : failure(caught));
+          failed = typeof failure === "string" ? failure : failure(caught);
         }
         await load();
+        // Set after the reload: a reload failing too must not hide what the
+        // action itself said.
+        if (failed !== null) {
+          setError(failed);
+        }
       },
     });
   }

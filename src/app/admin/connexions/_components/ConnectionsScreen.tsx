@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 import { useListSection } from "@/app/account/_components/use-list-section";
 import { ErrorText } from "@/components/ErrorText";
@@ -34,10 +34,16 @@ export function ConnectionsScreen({
     useListSection(readAccounts, "Impossible de lire les connexions.");
 
   // `#<user id>` (from an incident) names a card that exists only once the
-  // list is read: the browser's own jump to the anchor came too early.
+  // list is read: the browser's own jump to the anchor came too early. Once,
+  // on the first read: a reload after an action must not jump back.
+  const scrolled = useRef(false);
   useEffect(() => {
+    if (!items || scrolled.current) {
+      return;
+    }
+    scrolled.current = true;
     const anchor = decodeURIComponent(globalThis.location.hash.slice(1));
-    if (items && anchor) {
+    if (anchor) {
       document.getElementById(anchor)?.scrollIntoView({ block: "start" });
     }
   }, [items]);

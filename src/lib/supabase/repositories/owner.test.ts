@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   AccountItemNotFoundError,
   OwnerAccountBlockError,
+  OwnIpBlockError,
   ServerIpBlockError,
 } from "@/lib/domain";
 import type { Database } from "@/lib/supabase/database.types";
@@ -280,6 +281,7 @@ describe("owner adapter — incidents", () => {
           banned_until: "2126-12-13T08:00:00Z",
         },
         ip_blocked: true,
+        ip_blocked_until: "2026-12-14T08:00:00Z",
       },
       error: null,
     });
@@ -299,6 +301,7 @@ describe("owner adapter — incidents", () => {
       bannedUntil: new Date("2126-12-13T08:00:00Z"),
     });
     expect(detail.ipBlocked).toBe(true);
+    expect(detail.ipBlockedUntil).toEqual(new Date("2026-12-14T08:00:00Z"));
   });
 
   it("reads an incident with no account", async () => {
@@ -313,6 +316,7 @@ describe("owner adapter — incidents", () => {
         audit: [],
         account: null,
         ip_blocked: false,
+        ip_blocked_until: null,
       },
       error: null,
     });
@@ -322,6 +326,7 @@ describe("owner adapter — incidents", () => {
     expect(detail.incident.userId).toBeNull();
     expect(detail.incident.handledAt).toEqual(new Date("2026-12-13T09:00:00Z"));
     expect(detail.account).toBeNull();
+    expect(detail.ipBlockedUntil).toBeNull();
   });
 
   it("maps BMNOF on an incident to AccountItemNotFoundError", async () => {
@@ -371,6 +376,14 @@ describe("owner adapter — incidents", () => {
     await expect(
       createOwnerRepository(client).blockIp("172.18.0.1", "1h", 7),
     ).rejects.toBeInstanceOf(ServerIpBlockError);
+  });
+
+  it("maps BMOWI to OwnIpBlockError", async () => {
+    const { client } = fakeClient({ data: null, error: { code: "BMOWI" } });
+
+    await expect(
+      createOwnerRepository(client).blockIp("203.0.113.9", "1h", 7),
+    ).rejects.toBeInstanceOf(OwnIpBlockError);
   });
 
   it("unblocks an IP", async () => {

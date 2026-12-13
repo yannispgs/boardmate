@@ -1385,6 +1385,21 @@ export type Database = {
         }
         Relationships: []
       }
+      server_ips_seen: {
+        Row: {
+          ip: unknown
+          last_seen_at: string
+        }
+        Insert: {
+          ip: unknown
+          last_seen_at?: string
+        }
+        Update: {
+          ip?: unknown
+          last_seen_at?: string
+        }
+        Relationships: []
+      }
       user_roles: {
         Row: {
           created_at: string

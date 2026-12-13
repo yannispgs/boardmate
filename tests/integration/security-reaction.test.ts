@@ -50,6 +50,8 @@ async function freshUser(): Promise<TestUser> {
 afterAll(async () => {
   const db = serviceClient();
   await db.from("blocked_ips").delete().in("ip", Object.values(IPS));
+  // The gate remembers the IP of each session it approves with a pass.
+  await db.from("server_ips_seen").delete().in("ip", Object.values(IPS));
   for (const user of users) {
     await db.from("security_incidents").delete().eq("user_id", user.id);
     await db.from("account_events").delete().eq("user_id", user.id);
@@ -463,6 +465,30 @@ describe("purge", () => {
     // The orphan went; the live session `createTestUser` opened stayed.
     expect(approved?.map(a => a.session_id)).not.toContain(orphanSession);
     expect(approved).toHaveLength(1);
+  });
+
+  it("purge forgets a server IP not seen for a year, keeps a recent one", async () => {
+    const db = serviceClient();
+    const stale = "192.0.2.91";
+    const fresh = "192.0.2.92";
+    const { error: insertError } = await db.from("server_ips_seen").insert([
+      { ip: stale, last_seen_at: ago(400 * 24 * 3600) },
+      { ip: fresh, last_seen_at: ago(10 * 24 * 3600) },
+    ]);
+    expect(insertError).toBeNull();
+
+    try {
+      const { error } = await db.rpc("purge_security_history");
+      expect(error).toBeNull();
+
+      const { data } = await db
+        .from("server_ips_seen")
+        .select("ip")
+        .in("ip", [stale, fresh]);
+      expect(data?.map(r => r.ip)).toEqual([fresh]);
+    } finally {
+      await db.from("server_ips_seen").delete().in("ip", [stale, fresh]);
+    }
   });
 });
 

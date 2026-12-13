@@ -23,3 +23,6 @@ export const OWNER_ACCOUNT_BLOCK = "BMOWB";
 
 /** Blocking an IP one of Boardmate's servers uses (Administration › Incidents). */
 export const SERVER_IP_BLOCK = "BMSRV";
+
+/** Blocking an IP the owner is signed in from (Administration › Incidents). */
+export const OWN_IP_BLOCK = "BMOWI";

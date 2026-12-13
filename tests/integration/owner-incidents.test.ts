@@ -112,6 +112,8 @@ afterAll(async () => {
   const service = serviceClient();
   await service.from("app_owner").delete().eq("user_id", owner.id);
   await service.from("blocked_ips").delete().in("ip", BLOCKED_IPS);
+  // Whatever the owner blocked, even through a refusal that did not hold.
+  await service.from("blocked_ips").delete().in("blocked_by", users);
   await service.from("security_incidents").delete().in("id", incidents);
   // No foreign key to `auth.users`: the journal outlives the account.
   await service.from("account_events").delete().in("user_id", users);
@@ -239,6 +241,11 @@ describe("owner_incident", () => {
         { user_id: friend.id, kind: "login", occurred_at: iso(23 * HOUR) },
         { user_id: friend.id, kind: "login", occurred_at: iso(-25 * HOUR) },
         { user_id: friend.id, kind: "login", occurred_at: iso(25 * HOUR) },
+        // The bounds themselves are in; a millisecond past them is out.
+        { user_id: friend.id, kind: "login", occurred_at: iso(-24 * HOUR) },
+        { user_id: friend.id, kind: "login", occurred_at: iso(24 * HOUR) },
+        { user_id: friend.id, kind: "login", occurred_at: iso(-24 * HOUR - 1) },
+        { user_id: friend.id, kind: "login", occurred_at: iso(24 * HOUR + 1) },
         // Someone else's, inside the window.
         { user_id: admin.id, kind: "login", occurred_at: iso(HOUR) },
       ]);
@@ -249,6 +256,10 @@ describe("owner_incident", () => {
       ["inside-before", -23 * HOUR, friend.id],
       ["inside-after", 23 * HOUR, friend.id],
       ["outside", 25 * HOUR, friend.id],
+      ["bound-before", -24 * HOUR, friend.id],
+      ["bound-after", 24 * HOUR, friend.id],
+      ["past-bound-before", -24 * HOUR - 1, friend.id],
+      ["past-bound-after", 24 * HOUR + 1, friend.id],
       ["someone-else", HOUR, admin.id],
     ] as const) {
       localSql(
@@ -269,21 +280,27 @@ describe("owner_incident", () => {
       audit: Array<{ record_id: string }>;
       account: { email: string; banned_until: string | null } | null;
       ip_blocked: boolean;
+      ip_blocked_until: string | null;
     };
     expect(detail.incident).toMatchObject({ id, ip: IP });
     expect(detail.events.map(e => new Date(e.occurred_at).getTime())).toEqual([
+      at + 24 * HOUR,
       at + 23 * HOUR,
       at - 23 * HOUR,
+      at - 24 * HOUR,
     ]);
     expect(detail.audit.map(a => a.record_id)).toEqual([
+      "bound-after",
       "inside-after",
       "inside-before",
+      "bound-before",
     ]);
     expect(detail.account).toEqual({
       email: friend.email,
       banned_until: null,
     });
     expect(detail.ip_blocked).toBe(false);
+    expect(detail.ip_blocked_until).toBeNull();
   });
 
   it("opens an incident with no account", async () => {
@@ -386,6 +403,11 @@ describe("owner_block_ip / owner_unblock_ip", () => {
       p_id: id,
     });
     expect(detail).toMatchObject({ ip_blocked: true });
+    const blockedUntil = (detail as { ip_blocked_until: string })
+      .ip_blocked_until;
+    expect(
+      Math.abs(new Date(blockedUntil).getTime() - until.getTime()),
+    ).toBeLessThan(1000);
 
     const { error: unblockError } = await ownerRpc().rpc("owner_unblock_ip", {
       p_ip: IP,
@@ -414,8 +436,64 @@ describe("owner_block_ip / owner_unblock_ip", () => {
       incidentId: null,
     });
 
+    const id = await insertIncident({ user_id: friend.id, ip: OTHER_IP });
+    const { data: detail } = await ownerRpc().rpc("owner_incident", {
+      p_id: id,
+    });
+    // Blocked, with no end: « jusqu'au déblocage ».
+    expect(detail).toMatchObject({ ip_blocked: true, ip_blocked_until: null });
+
     await ownerRpc().rpc("owner_unblock_ip", { p_ip: OTHER_IP });
     expect(blockedIpRow(OTHER_IP)).toBeNull();
+  });
+
+  it("refuses the owner's own IP (BMOWI)", async () => {
+    // The IP of the owner's open session, from its pass.
+    const ownIp = localSql(
+      `select host(p.ip) from public.approved_sessions a join public.login_passes p on p.id = a.pass_id where a.user_id = '${owner.id}' and p.ip is not null limit 1`,
+    );
+    expect(ownIp).not.toBe("");
+
+    const { error } = await ownerRpc().rpc("owner_block_ip", {
+      p_ip: ownIp,
+      p_until: "infinity",
+    });
+
+    expect(error?.code).toBe("BMOWI");
+    expect(blockedIpRow(ownIp)).toBeNull();
+  });
+
+  it.each([
+    ["owner_block_ip", "198.51.100.0/24"],
+    ["owner_block_ip", "2001:db8::/64"],
+    ["owner_unblock_ip", "198.51.100.0/24"],
+  ])("%s refuses a range, %s (22023)", async (name, range) => {
+    const { error } =
+      name === "owner_block_ip"
+        ? await ownerRpc().rpc("owner_block_ip", {
+            p_ip: range,
+            p_until: "infinity",
+          })
+        : await ownerRpc().rpc("owner_unblock_ip", { p_ip: range });
+
+    expect(error?.code).toBe("22023");
+    expect(
+      localSql(
+        "select count(*) from public.blocked_ips where masklen(ip) < 32",
+      ),
+    ).toBe("0");
+  });
+
+  it("accepts a single IP written as /32", async () => {
+    const { error } = await ownerRpc().rpc("owner_block_ip", {
+      p_ip: `${IP}/32`,
+      p_until: "infinity",
+    });
+
+    expect(error).toBeNull();
+    expect(blockedIpRow(IP)).not.toBeNull();
+    await ownerRpc().rpc("owner_unblock_ip", { p_ip: IP });
+    expect(blockedIpRow(IP)).toBeNull();
   });
 
   it.each([
@@ -443,5 +521,67 @@ describe("owner_block_ip / owner_unblock_ip", () => {
 
     await ownerRpc().rpc("owner_unblock_ip", { p_ip: IP });
     expect(blockedIpRow(IP)).toBeNull();
+  });
+});
+
+describe("server IPs, remembered once seen", () => {
+  // GoTrue records the caller's IP, the stack's gateway for every test: a
+  // session from another IP is made by hand, then the gate is called on it
+  // as GoTrue would.
+  const SERVER = "192.0.2.77";
+  const sessionId = "6f1d8a52-0b6e-4c55-9a51-3a1c2b9e0f11";
+
+  function gateSql(): string {
+    return `
+      insert into public.login_passes (user_id, via, ip, country, expires_at)
+      values ('${friend.id}', 'test', '127.0.0.1', 'FR', now() + interval '60 seconds');
+      insert into auth.sessions (id, user_id, ip, created_at, updated_at)
+      values ('${sessionId}', '${friend.id}', '${SERVER}', now(), now());
+      select public.login_gate(jsonb_build_object(
+        'user_id', '${friend.id}',
+        'authentication_method', 'password',
+        'claims', jsonb_build_object('session_id', '${sessionId}')
+      )) ? 'claims';`;
+  }
+
+  afterAll(() => {
+    localSql(`
+      delete from auth.sessions where id = '${sessionId}';
+      delete from public.approved_sessions where session_id = '${sessionId}';
+      delete from public.account_events where session_id = '${sessionId}';
+      delete from public.server_ips_seen where ip = '${SERVER}';`);
+  });
+
+  it("stay unblockable once their session is gone (BMSRV)", async () => {
+    expect(localSql(gateSql())).toBe("t");
+    localSql(`delete from auth.sessions where id = '${sessionId}'`);
+    expect(
+      localSql(
+        `select count(*) from auth.sessions s join public.approved_sessions a on a.session_id = s.id where s.ip = '${SERVER}'`,
+      ),
+    ).toBe("0");
+
+    const { error } = await authedClient(owner.accessToken).rpc(
+      "owner_block_ip",
+      { p_ip: SERVER, p_until: "infinity" },
+    );
+
+    expect(error?.code).toBe("BMSRV");
+    expect(blockedIpRow(SERVER)).toBeNull();
+  });
+
+  it("a failure to remember one never refuses the sign-in", () => {
+    // In a transaction rolled back: the table refuses every write for a while.
+    const out = localSql(`
+      begin;
+      delete from public.approved_sessions where session_id = '${sessionId}';
+      create function pg_temp.refuse() returns trigger language plpgsql
+        as 'begin raise exception ''refused''; end';
+      create trigger refuse before insert or update on public.server_ips_seen
+        for each row execute function pg_temp.refuse();
+      ${gateSql()}
+      rollback;`);
+
+    expect(out).toBe("t");
   });
 });

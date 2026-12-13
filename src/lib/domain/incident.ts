@@ -1,5 +1,6 @@
 import type { AccountEvent } from "./account";
 import type { AuditEntry } from "./audit";
+import { PARIS_DATE } from "./paris-date";
 
 /** What the login gate records (`security_incidents.kind`). */
 export type SecurityIncidentKind =
@@ -40,6 +41,8 @@ export interface IncidentDetail {
   account: { email: string; bannedUntil: Date | null } | null;
   /** The incident's IP is blocked right now. */
   ipBlocked: boolean;
+  /** While blocked, the block's end; null for « until unblocked ». */
+  ipBlockedUntil: Date | null;
 }
 
 const KIND_LABELS: Record<SecurityIncidentKind, string> = {
@@ -99,9 +102,29 @@ export class ServerIpBlockError extends Error {
   }
 }
 
+/** The IP is one the owner is signed in from right now (`BMOWI`). */
+export class OwnIpBlockError extends Error {
+  constructor() {
+    super("Le propriétaire ne peut pas bloquer sa propre IP");
+    this.name = "OwnIpBlockError";
+  }
+}
+
 /** What to tell the owner when blocking an IP fails. */
 export function ipBlockFailureMessage(error: unknown): string {
-  return error instanceof ServerIpBlockError
-    ? "C'est l'IP du serveur de Boardmate : elle ne peut pas être bloquée."
-    : "Impossible de bloquer cette IP.";
+  if (error instanceof ServerIpBlockError) {
+    return "C'est l'IP du serveur de Boardmate : elle ne peut pas être bloquée.";
+  }
+  if (error instanceof OwnIpBlockError) {
+    return "Tu ne peux pas bloquer ta propre adresse IP.";
+  }
+
+  return "Impossible de bloquer cette IP.";
+}
+
+/** « Bloquée jusqu'au déblocage » (no end), or until its end, Paris time. */
+export function ipBlockedLabel(until: Date | null): string {
+  return until === null
+    ? "Bloquée jusqu'au déblocage"
+    : `Bloquée jusqu'au ${PARIS_DATE.format(until)}`;
 }

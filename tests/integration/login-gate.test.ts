@@ -121,6 +121,11 @@ afterAll(async () => {
     .from("blocked_ips")
     .delete()
     .in("ip", [BLOCKED_IP, "203.0.113.10", "203.0.113.20"]);
+  // The gate remembers the IP of each session it approves with a pass.
+  await db
+    .from("server_ips_seen")
+    .delete()
+    .in("ip", [BLOCKED_IP, "203.0.113.10", "203.0.113.20"]);
   for (const user of users) {
     await db.from("security_incidents").delete().eq("user_id", user.id);
     await db.from("account_events").delete().eq("user_id", user.id);

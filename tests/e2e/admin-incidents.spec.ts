@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 
-import { loginViaOtp, uniqueEmail } from "./utils/auth";
+import { uniqueEmail } from "./utils/auth";
+import { clearMailbox, waitForLoginCode } from "./utils/mailpit";
 import { adminClient, createAdminAccount } from "./utils/supabase";
 
 /**
@@ -75,25 +76,26 @@ test("the owner opens an incident from the e-mail's link and handles it", async 
 
   try {
     const page = await context.newPage();
-    await loginViaOtp(page, ownerEmail, { asAdmin: false });
 
-    await page.goto("/admin");
-    await page.getByRole("link", { name: "Incidents" }).click();
-    await expect(page).toHaveURL(/\/admin\/incidents$/);
-
-    const line = page.getByRole("link", {
-      name: `Connexion hors de l'appli · ${friendEmail}`,
-    });
-    await expect(line).toContainText("À traiter");
-    await expect(line).toContainText(IP);
-    await expect(line).toContainText("Sessions fermées");
-
-    // The alert e-mail links to `${SITE_URL}/admin/incidents/<id>`.
+    // The alert e-mail links to `${SITE_URL}/admin/incidents/<id>`, opened
+    // signed out on the phone: the sign-in leads back to the fiche.
+    await clearMailbox();
     await page.goto(`/admin/incidents/${incidentId}`);
+    await expect(page).toHaveURL(/\/login\?next=/);
+    await page.getByLabel("Adresse e-mail").fill(ownerEmail);
+    await page.getByRole("button", { name: "Recevoir un code" }).click();
+    await expect(page.getByText("Entre ton code")).toBeVisible();
+    await page
+      .getByLabel("Code de connexion")
+      .fill(await waitForLoginCode(ownerEmail));
+    await page.getByRole("button", { name: "Se connecter" }).click();
+    await expect(page).toHaveURL(`/admin/incidents/${incidentId}`);
+
     const card = page.getByRole("region", { name: "Incident" });
     await expect(card).toContainText("Connexion hors de l'appli");
     await expect(card).toContainText(friendEmail);
     await expect(card).toContainText("À traiter");
+    await expect(card).toContainText(IP);
     await expect(
       page.getByRole("link", { name: "Voir ses sessions" }),
     ).toHaveAttribute("href", `/admin/connexions#${friendId}`);
@@ -103,6 +105,20 @@ test("the owner opens an incident from the e-mail's link and handles it", async 
     await expect(
       page.getByRole("heading", { name: "Modifications" }),
     ).toBeVisible();
+
+    // The list, from Administration, shows it « À traiter »; its line opens
+    // the same fiche.
+    await page.goto("/admin");
+    await page.getByRole("link", { name: "Incidents" }).click();
+    await expect(page).toHaveURL(/\/admin\/incidents$/);
+    const line = page.getByRole("link", {
+      name: `Connexion hors de l'appli · ${friendEmail}`,
+    });
+    await expect(line).toContainText("À traiter");
+    await expect(line).toContainText(IP);
+    await expect(line).toContainText("Sessions fermées");
+    await line.click();
+    await expect(page).toHaveURL(`/admin/incidents/${incidentId}`);
 
     await page.getByRole("button", { name: "Marquer traité" }).click();
     await expect(card).toContainText("Traité");
@@ -117,14 +133,14 @@ test("the owner opens an incident from the e-mail's link and handles it", async 
     const dialog = page.getByRole("dialog");
     await expect(dialog).toContainText(`Bloquer l'IP ${IP} pendant 1 h ?`);
     await dialog.getByRole("button", { name: "Bloquer", exact: true }).click();
-    await expect(card.getByText("Bloquée", { exact: true })).toBeVisible();
+    await expect(card.getByText(/^Bloquée jusqu'au \d/)).toBeVisible();
 
     await page.getByRole("button", { name: "Débloquer l'IP" }).click();
     await page
       .getByRole("dialog")
       .getByRole("button", { name: "Débloquer", exact: true })
       .click();
-    await expect(card.getByText("Bloquée", { exact: true })).toHaveCount(0);
+    await expect(card.getByText(/^Bloquée/)).toHaveCount(0);
     await expect(
       page.getByRole("button", { name: "Bloquer l'IP…" }),
     ).toBeVisible();
@@ -134,6 +150,23 @@ test("the owner opens an incident from the e-mail's link and handles it", async 
       .select("ip")
       .eq("ip", IP);
     expect(blocked).toEqual([]);
+
+    // Block the account for an hour: its card then stays in Connexions,
+    // where « Voir ses sessions » lands on it.
+    await page.getByRole("button", { name: "Bloquer le compte…" }).click();
+    await page.getByRole("button", { name: "1 h", exact: true }).click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Bloquer", exact: true })
+      .click();
+    await expect(
+      page.getByRole("button", { name: "Débloquer le compte" }),
+    ).toBeVisible();
+    await page.getByRole("link", { name: "Voir ses sessions" }).click();
+    await expect(page).toHaveURL(`/admin/connexions#${friendId}`);
+    const friendCard = page.locator(`[id="${friendId}"]`);
+    await expect(friendCard).toHaveAttribute("aria-label", friendEmail);
+    await expect(friendCard).toBeInViewport();
 
     // Back on the list: handled.
     await page.goto("/admin/incidents");

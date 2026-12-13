@@ -43,8 +43,8 @@ $$;
 -- it targets and the account's own changes in `audit_log`, both from 24 h
 -- before to 24 h after — was it this account alone, would a narrower block
 -- do? Plus the account as it is now (`null` when the incident names no
--- account, e.g. an address nobody has) and whether the incident's IP is
--- blocked right now.
+-- account, e.g. an address nobody has), whether the incident's IP is blocked
+-- right now, and until when.
 --
 -- The journal comes without its IP column: the owner reads the place and the
 -- device there, as the friend does in « Mon compte »; the incident itself
@@ -110,7 +110,14 @@ begin
       from auth.users u
       where u.id = v_inc.user_id
     ),
-    'ip_blocked', v_inc.ip is not null and public.is_ip_blocked(v_inc.ip)
+    'ip_blocked', v_inc.ip is not null and public.is_ip_blocked(v_inc.ip),
+    -- Its end while blocked: null then means « until unblocked ».
+    'ip_blocked_until', (
+      select b.until
+      from public.blocked_ips b
+      where b.ip = v_inc.ip
+        and (b.until is null or b.until > now())
+    )
   );
 end;
 $$;
@@ -160,7 +167,8 @@ $$;
 -- A block already there is replaced: the owner's latest choice wins.
 --
 -- A server's IP — one a pass-approved session came from, i.e. Vercel — is
--- never blocked (BMSRV): every friend's sign-in would be refused.
+-- never blocked (BMSRV): every friend's sign-in would be refused. Nor is the
+-- owner's own (BMOWI), nor a range.
 create or replace function public.owner_block_ip(
   p_ip inet,
   p_until timestamptz,
@@ -183,12 +191,28 @@ begin
     raise exception 'owner' using errcode = 'BMOWN';
   end if;
 
-  if p_ip is null then
-    raise exception 'no IP' using errcode = '22023';
+  -- One address, never a range: `10.0.0.0/8` would block a whole network.
+  if p_ip is null
+     or masklen(p_ip) <> (case family(p_ip) when 4 then 32 else 128 end) then
+    raise exception 'not a single IP' using errcode = '22023';
   end if;
 
   if exists (select 1 from public.server_ips() s where s = p_ip) then
     raise exception 'server IP' using errcode = 'BMSRV';
+  end if;
+
+  -- The owner's own address — that of any session the owner has open: the
+  -- friend's IP from the pass when there is one, else Supabase's — would shut
+  -- the owner out of the app, with no screen left to undo it (BMOWI).
+  if exists (
+    select 1
+    from auth.sessions s
+    join public.app_owner o on o.user_id = s.user_id
+    left join public.approved_sessions a on a.session_id = s.id
+    left join public.login_passes p on p.id = a.pass_id
+    where coalesce(p.ip, s.ip) = p_ip
+  ) then
+    raise exception 'owner IP' using errcode = 'BMOWI';
   end if;
 
   if p_until = 'infinity'::timestamptz then
@@ -234,6 +258,11 @@ begin
 
   if not public.is_owner() then
     raise exception 'owner' using errcode = 'BMOWN';
+  end if;
+
+  if p_ip is null
+     or masklen(p_ip) <> (case family(p_ip) when 4 then 32 else 128 end) then
+    raise exception 'not a single IP' using errcode = '22023';
   end if;
 
   delete from public.blocked_ips where ip = p_ip;

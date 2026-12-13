@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
+import { AccountEventLine } from "@/app/account/_components/AccountEventLine";
 import { AuditEntryCardList } from "@/app/admin/history/_components/AuditEntryCardList";
 import type { ConfirmRequest } from "@/components/ConfirmDialog";
 import { ErrorText } from "@/components/ErrorText";
@@ -13,9 +14,7 @@ import {
 } from "@/components/ui";
 import { useConfirm } from "@/components/use-confirm";
 import {
-  type AccountEvent,
   AccountItemNotFoundError,
-  accountEventLabel,
   accountEventPlace,
   type BlockDuration,
   blockedUntilLabel,
@@ -24,6 +23,7 @@ import {
   type IncidentDetail,
   incidentActionsLabel,
   incidentKindLabel,
+  ipBlockedLabel,
   ipBlockFailureMessage,
   isBlocked,
   PARIS_DATE,
@@ -75,12 +75,18 @@ function useIncident(id: number) {
     failure: string | ((error: unknown) => string),
   ) {
     setError(null);
+    let failed: string | null = null;
     try {
       await action();
     } catch (caught) {
-      setError(typeof failure === "string" ? failure : failure(caught));
+      failed = typeof failure === "string" ? failure : failure(caught);
     }
     await load();
+    // Set after the reload: a reload failing too must not hide what the
+    // action itself said.
+    if (failed !== null) {
+      setError(failed);
+    }
   }
 
   function confirmThen(
@@ -216,7 +222,9 @@ export function IncidentDetailScreen({
           <dd className="flex flex-wrap items-center gap-2">
             {ip ?? "Inconnue"}
             {detail.ipBlocked ? (
-              <span className={blockedBadgeClass}>Bloquée</span>
+              <span className={blockedBadgeClass}>
+                {ipBlockedLabel(detail.ipBlockedUntil)}
+              </span>
             ) : null}
           </dd>
           <dt className="text-zinc-500">Lieu</dt>
@@ -299,7 +307,7 @@ export function IncidentDetailScreen({
             ) : (
               <ul className="flex flex-col gap-2">
                 {detail.events.map(event => (
-                  <JournalLine key={event.id} event={event} />
+                  <AccountEventLine key={event.id} event={event} />
                 ))}
               </ul>
             )}
@@ -320,21 +328,5 @@ export function IncidentDetailScreen({
 
       {confirmDialog}
     </div>
-  );
-}
-
-/** A journal line as « Mon compte » shows it, with place and device always. */
-function JournalLine({ event }: Readonly<{ event: AccountEvent }>) {
-  return (
-    <li className={cardClass}>
-      <span className="font-medium">{accountEventLabel(event)}</span>
-      <span className="text-xs text-zinc-500 dark:text-zinc-400">
-        {[
-          PARIS_DATE.format(event.at),
-          ...(event.kind === "login" ? [accountEventPlace(event)] : []),
-          event.device,
-        ].join(" · ")}
-      </span>
-    </li>
   );
 }

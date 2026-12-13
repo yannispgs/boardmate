@@ -656,7 +656,10 @@ export interface OwnerRepository {
   incident(id: number): Promise<IncidentDetail>;
   /** @throws AccountItemNotFoundError no such incident. */
   markIncidentHandled(id: number): Promise<void>;
-  /** @throws ServerIpBlockError the IP is one of Boardmate's servers'. */
+  /**
+   * @throws ServerIpBlockError the IP is one of Boardmate's servers'.
+   * @throws OwnIpBlockError the owner is signed in from it.
+   */
   blockIp(
     ip: string,
     duration: BlockDuration,
