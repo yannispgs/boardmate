@@ -98,6 +98,9 @@ jobs:
           # The local stack's seeded test value for the login gate's RPCs —
           # not a real secret (the hosted ones live in Vercel's env).
           LOGIN_PASS_SECRET: local-login-pass-secret
+          # Test value the security alert route checks (not a secret). The
+          # suite pins SMTP to the local Mailpit itself: no SMTP_* here.
+          SECURITY_NOTIFY_SECRET: local-security-notify-secret
 
   e2e:
     name: E2E critical (${{ matrix.browser }})
@@ -197,6 +200,9 @@ jobs:
         env:
           # Seeded local test value for the login gate's RPCs (not a secret).
           LOGIN_PASS_SECRET: local-login-pass-secret
+          # Test value the security alert route checks (not a secret). The
+          # suite pins SMTP to the local Mailpit itself: no SMTP_* here.
+          SECURITY_NOTIFY_SECRET: local-security-notify-secret
       - name: Upload coverage to Codecov
         # Codecov computes the project (total) + patch (changed-lines) coverage,
         # decorates the PR, and gates per codecov.yml. Token avoids the

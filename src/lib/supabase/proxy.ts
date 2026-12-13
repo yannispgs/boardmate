@@ -16,7 +16,9 @@ import type { Database } from "@/lib/supabase/database.types";
  * itself refuses a request without a valid one (401) — a redirect to the login
  * page would only hide that answer from the client that needs it to sign in.
  * Boardmate's OAuth endpoints (metadata, registration, token) are called by
- * that same client, without a cookie either.
+ * that same client, without a cookie either. `/api/security/notify` is called
+ * by the database (pg_net), which has no session; the route checks its own
+ * bearer secret (401 without it).
  */
 const PUBLIC_PATHS = [
   "/login",
@@ -27,6 +29,7 @@ const PUBLIC_PATHS = [
   "/.well-known/oauth-authorization-server",
   "/api/oauth/register",
   "/api/oauth/token",
+  "/api/security/notify",
 ];
 
 function isPublicPath(pathname: string): boolean {

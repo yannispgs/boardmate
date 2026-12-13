@@ -12,6 +12,9 @@
 -- and `incident_writer_password` (remove them by hand from the dashboard if
 -- wanted).
 
+-- Task 5: what the alert e-mail reads of an incident
+drop function if exists public.incident_for_notification(text, bigint);
+
 -- Task 3: deferred reaction, notification, purge
 -- The jobs first: a job left behind calls a dropped function every minute.
 do $$

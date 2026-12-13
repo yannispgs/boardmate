@@ -1495,6 +1495,10 @@ export type Database = {
       game_is_ongoing: { Args: { p_game_id: string }; Returns: boolean }
       has_permission: { Args: { p_key: string }; Returns: boolean }
       has_real_permission: { Args: { p_key: string }; Returns: boolean }
+      incident_for_notification: {
+        Args: { p_incident_id: number; p_secret: string }
+        Returns: Json
+      }
       is_admin_role: { Args: { p_role_id: string }; Returns: boolean }
       is_connector_call: { Args: never; Returns: boolean }
       is_ip_blocked: { Args: { p_ip: unknown }; Returns: boolean }

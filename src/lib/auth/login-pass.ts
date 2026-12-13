@@ -32,7 +32,7 @@ export interface LoginTarget {
  * Server-side only, never `NEXT_PUBLIC_`. Missing is a setup fault, said as
  * such: without it every sign-in would be refused by the gate.
  */
-function loginPassSecret(): string {
+export function loginPassSecret(): string {
   const secret = process.env.LOGIN_PASS_SECRET;
   if (!secret) {
     throw new Error(
@@ -49,7 +49,7 @@ function loginPassSecret(): string {
  * to `anon` and locked by the secret, and must not depend on (or refresh) a
  * session cookie.
  */
-function gateClient() {
+export function gateClient() {
   const { supabaseUrl, supabaseAnonKey } = requirePublicEnv();
 
   return createClient<Database>(supabaseUrl, supabaseAnonKey, {
