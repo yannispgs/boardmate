@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import {
   anonClient,
@@ -94,9 +94,33 @@ async function freshUser(): Promise<TestUser> {
   return user;
 }
 
+// The `security-incidents` cron job reacts to unprocessed incidents older than
+// 45 s (ban, blocked IP). Each test's incidents are marked processed as soon as
+// it ends, so the job never acts on them, however long the run takes.
+afterEach(async () => {
+  if (users.length === 0) {
+    return;
+  }
+  const { error } = await serviceClient()
+    .from("security_incidents")
+    .update({ processed_at: new Date().toISOString() })
+    .in(
+      "user_id",
+      users.map(user => user.id),
+    )
+    .is("processed_at", null);
+  if (error) {
+    throw error;
+  }
+});
+
 afterAll(async () => {
   const db = serviceClient();
-  await db.from("blocked_ips").delete().eq("ip", BLOCKED_IP);
+  // Every IP this suite signs in from, in case a block was left on one.
+  await db
+    .from("blocked_ips")
+    .delete()
+    .in("ip", [BLOCKED_IP, "203.0.113.10", "203.0.113.20"]);
   for (const user of users) {
     await db.from("security_incidents").delete().eq("user_id", user.id);
     await db.from("account_events").delete().eq("user_id", user.id);

@@ -47,7 +47,8 @@ $$;
 -- servers, or every friend would be locked out).
 --
 -- Every incident is then notified, when the route's address and secret are in
--- Vault; without them nothing is sent, and `notified_at` stays null.
+-- Vault; without them nothing is sent, and `notified_at` stays null. Set, it
+-- means « queued to pg_net », not « delivered ».
 --
 -- One incident at a time, each in its own subtransaction: a failing one is
 -- left for the next run instead of holding the others back. `skip locked`
@@ -70,6 +71,10 @@ declare
   v_secret text;
   v_notified timestamptz;
 begin
+  if public.is_connector_call() then
+    raise exception 'connector' using errcode = 'BMMCP';
+  end if;
+
   select ds.decrypted_secret into v_url
   from vault.decrypted_secrets ds
   where ds.name = 'security_notify_url';
@@ -115,9 +120,17 @@ begin
             -- touching the account (even the admin's unban) then fails with a
             -- 500. A hundred years is GoTrue's own idea of « for good »
             -- (`ban_duration: 876000h`).
+            --
+            -- An account already banned for good is left as it is: no second
+            -- `account_blocked` event for the same state. A shorter ban (the
+            -- owner's, by hand) is extended: this is a new intrusion. « For
+            -- good » is read as « more than 50 years left », half the span set
+            -- here, so a ban set by an earlier run always counts.
             update auth.users
             set banned_until = now() + interval '100 years'
-            where id = v_inc.user_id;
+            where id = v_inc.user_id
+              and (banned_until is null
+                   or banned_until < now() + interval '50 years');
             get diagnostics v_rows = row_count;
 
             if v_rows > 0 then
@@ -166,6 +179,8 @@ begin
             'Authorization', 'Bearer ' || v_secret
           )
         );
+        -- Queued, not delivered: pg_net sends it after this transaction
+        -- commits, and a failure only shows in `net._http_response`.
         v_notified := now();
       end if;
 
@@ -202,6 +217,10 @@ security definer
 set search_path to ''
 as $$
 begin
+  if public.is_connector_call() then
+    raise exception 'connector' using errcode = 'BMMCP';
+  end if;
+
   delete from public.account_events
   where occurred_at < now() - interval '1 year';
 

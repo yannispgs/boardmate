@@ -8,6 +8,12 @@ import { join } from "node:path";
  * assertions only. Returns psql's unaligned, tuples-only output, trimmed.
  *
  * The SQL goes through stdin, so no shell quoting is involved.
+ *
+ * Cron caution: `security-incidents` runs every minute on the local stack and
+ * acts on any unprocessed incident older than 45 s (bans the account, blocks
+ * the IP). Suites mark the incidents they create as processed, and clean their
+ * blocked IPs. After a crashed run left rows behind: `supabase db reset` (then
+ * `docker restart supabase_kong_boardmate`).
  */
 export function localSql(sql: string): string {
   // `docker` is resolved through the developer's own PATH by design — this

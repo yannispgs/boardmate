@@ -17,6 +17,12 @@ import { localSupabaseEnv } from "./env";
 // insert incidents already 2 minutes old — past the 45 s grace the processor
 // leaves the app to report its own refusals — and run the processor at once.
 // Every IP is a documentation address (RFC 5737).
+//
+// The real cron job runs the same processor every minute and may take one of
+// these incidents first (`skip locked` then makes the test's own call pass it
+// by). Either way the same function handles it, so each test waits until its
+// incident is processed — by whichever caller — before asserting: the outcome
+// is the same, only who did it differs.
 
 const PASSWORD = "test-password-123456";
 const NOTIFY_URL = "http://203.0.113.99/api/security/notify";
@@ -27,6 +33,9 @@ const IPS = {
   owner: "203.0.113.33",
   server: "203.0.113.34",
   purge: "203.0.113.35",
+  noUser: "203.0.113.36",
+  live: "203.0.113.37",
+  reban: "203.0.113.38",
 };
 
 const users: TestUser[] = [];
@@ -71,9 +80,16 @@ async function insertIncident(row: {
   return data.id;
 }
 
-async function processIncidents(): Promise<void> {
+/** Runs the processor, then waits until incident `id` is processed. */
+async function processIncidents(id: number): Promise<void> {
   const { error } = await serviceClient().rpc("process_security_incidents");
   expect(error).toBeNull();
+  await expect
+    .poll(async () => (await incident(id)).processed_at, {
+      timeout: 5000,
+      interval: 100,
+    })
+    .not.toBeNull();
 }
 
 async function incident(id: number) {
@@ -127,7 +143,7 @@ describe("out_of_app_login", () => {
     expect(sessionCount(user.id)).toBe(1);
     const id = await insertIncident({ user_id: user.id, ip: IPS.outOfApp });
 
-    await processIncidents();
+    await processIncidents(id);
 
     const row = await incident(id);
     expect(row.processed_at).not.toBeNull();
@@ -170,7 +186,7 @@ describe("out_of_app_login", () => {
     expect(error).toBeNull();
     const id = await insertIncident({ user_id: user.id, ip: IPS.refusal });
 
-    await processIncidents();
+    await processIncidents(id);
 
     const row = await incident(id);
     expect(row.kind).toBe("internal_refusal");
@@ -186,13 +202,16 @@ describe("out_of_app_login", () => {
     await serviceClient()
       .from("app_refusals")
       .insert({ user_id: user.id, occurred_at: ago(200) });
-    const id = await insertIncident({ user_id: user.id, ip: IPS.refusal });
+    try {
+      const id = await insertIncident({ user_id: user.id, ip: IPS.refusal });
 
-    await processIncidents();
+      await processIncidents(id);
 
-    expect((await incident(id)).kind).toBe("out_of_app_login");
-    expect(isBanned(user.id)).toBe(true);
-    await serviceClient().from("blocked_ips").delete().eq("ip", IPS.refusal);
+      expect((await incident(id)).kind).toBe("out_of_app_login");
+      expect(isBanned(user.id)).toBe(true);
+    } finally {
+      await serviceClient().from("blocked_ips").delete().eq("ip", IPS.refusal);
+    }
   });
 
   it("the owner is never banned and keeps sessions; the IP is still blocked", async () => {
@@ -203,7 +222,7 @@ describe("out_of_app_login", () => {
     try {
       const id = await insertIncident({ user_id: user.id, ip: IPS.owner });
 
-      await processIncidents();
+      await processIncidents(id);
 
       const row = await incident(id);
       expect(row.actions_taken).toEqual(["ip_blocked"]);
@@ -236,12 +255,84 @@ describe("out_of_app_login", () => {
     const user = await freshUser();
     const id = await insertIncident({ user_id: user.id, ip: IPS.server });
 
-    await processIncidents();
+    await processIncidents(id);
 
     const row = await incident(id);
     expect(row.actions_taken).toEqual(["account_blocked", "sessions_closed"]);
     expect(isBanned(user.id)).toBe(true);
     expect(await blockOf(IPS.server)).toEqual([]);
+  });
+});
+
+describe("edge cases", () => {
+  it("an incident with no account only blocks the IP", async () => {
+    const id = await insertIncident({ ip: IPS.noUser });
+    try {
+      await processIncidents(id);
+
+      expect((await incident(id)).actions_taken).toEqual(["ip_blocked"]);
+      expect(await blockOf(IPS.noUser)).toEqual([
+        { reason: "auto", incident_id: id },
+      ]);
+    } finally {
+      await serviceClient().from("blocked_ips").delete().eq("ip", IPS.noUser);
+      await serviceClient().from("security_incidents").delete().eq("id", id);
+    }
+  });
+
+  it("an IP already under a live block is left untouched", async () => {
+    const user = await freshUser();
+    const { error } = await serviceClient()
+      .from("blocked_ips")
+      .insert({ ip: IPS.live, reason: "test" });
+    expect(error).toBeNull();
+    const id = await insertIncident({ user_id: user.id, ip: IPS.live });
+
+    await processIncidents(id);
+
+    expect((await incident(id)).actions_taken).toEqual([
+      "account_blocked",
+      "sessions_closed",
+    ]);
+    expect(await blockOf(IPS.live)).toEqual([
+      { reason: "test", incident_id: null },
+    ]);
+  });
+
+  it("a shorter ban is extended once; a ban for good is not renewed", async () => {
+    const user = await freshUser();
+    localSql(
+      `update auth.users set banned_until = now() + interval '1 day' where id = '${user.id}'`,
+    );
+    const blockedEvents = async () =>
+      (
+        await serviceClient()
+          .from("account_events")
+          .select("id")
+          .eq("user_id", user.id)
+          .eq("kind", "account_blocked")
+      ).data;
+    const bannedForGood = () =>
+      localSql(
+        `select banned_until > now() + interval '99 years' from auth.users where id = '${user.id}'`,
+      ) === "t";
+
+    const first = await insertIncident({ user_id: user.id, ip: IPS.reban });
+    await processIncidents(first);
+
+    expect((await incident(first)).actions_taken).toEqual([
+      "account_blocked",
+      "sessions_closed",
+      "ip_blocked",
+    ]);
+    expect(bannedForGood()).toBe(true);
+    expect(await blockedEvents()).toHaveLength(1);
+
+    const second = await insertIncident({ user_id: user.id, ip: IPS.reban });
+    await processIncidents(second);
+
+    expect((await incident(second)).actions_taken).toEqual([]);
+    expect(await blockedEvents()).toHaveLength(1);
   });
 });
 
@@ -254,7 +345,7 @@ describe("notification", () => {
       kind: "foreign_login",
     });
 
-    await processIncidents();
+    await processIncidents(id);
 
     const row = await incident(id);
     expect(row.processed_at).not.toBeNull();
@@ -276,7 +367,7 @@ describe("notification", () => {
         kind: "foreign_login",
       });
 
-      await processIncidents();
+      await processIncidents(id);
 
       const row = await incident(id);
       expect(row.notified_at).not.toBeNull();
@@ -399,6 +490,30 @@ describe("privileges", () => {
     expect(error).not.toBeNull();
     expect(sessionCount(user.id)).toBe(1);
   });
+});
+
+describe("connector refusal", () => {
+  it("runs without a request context, as pg_cron does", () => {
+    expect(
+      localSql(
+        "select public.process_security_incidents() >= 0; select public.purge_security_history();",
+      ),
+    ).toMatch(/^t/);
+  });
+
+  it.each(["process_security_incidents", "purge_security_history"])(
+    "%s refuses the connector's claims",
+    fn => {
+      expect(() =>
+        localSql(`
+        begin;
+        set local request.jwt.claims = '{"mcp": true}';
+        select public.${fn}();
+        rollback;
+      `),
+      ).toThrow(/connector/);
+    },
+  );
 });
 
 describe("scheduling", () => {
