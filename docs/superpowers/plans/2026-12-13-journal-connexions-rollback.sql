@@ -14,6 +14,9 @@
 
 -- Task 6: the account journal
 drop function if exists public.my_account_events(integer);
+-- « Déconnecter tous les autres appareils » goes back to GoTrue only with the
+-- app version before Task 6 (its adapter calls this function).
+drop function if exists public.revoke_my_other_sessions();
 drop trigger if exists on_auth_user_email_changed on auth.users;
 drop function if exists public.log_email_changed();
 -- The lot-1 functions it recreated, back to their previous definitions (no

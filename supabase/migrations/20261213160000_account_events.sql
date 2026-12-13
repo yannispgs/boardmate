@@ -40,7 +40,7 @@ $$;
 
 revoke all on function public.log_email_changed() from public, anon, authenticated;
 
-create trigger on_auth_user_email_changed
+create or replace trigger on_auth_user_email_changed
   after update of email on auth.users
   for each row
   when (old.email is distinct from new.email)
@@ -92,6 +92,45 @@ $$;
 
 revoke all on function public.revoke_my_session(uuid) from public, anon;
 grant execute on function public.revoke_my_session(uuid) to authenticated;
+
+-- « Déconnecter tous les autres appareils »: signs out every session of the
+-- account but the one in use, and journals each device like
+-- `revoke_my_session`. Replaces GoTrue's `signOut({ scope: 'others' })`, which
+-- cannot write to the journal. Returns how many sessions were closed. Without
+-- a session id in the token there is no « current » to keep: nothing is closed.
+create or replace function public.revoke_my_other_sessions()
+returns integer
+language plpgsql
+security definer
+set search_path to ''
+as $$
+declare
+  v_current uuid := nullif((select auth.jwt()) ->> 'session_id', '')::uuid;
+  v_count integer;
+begin
+  if public.is_connector_call() then
+    raise exception 'connector' using errcode = 'BMMCP';
+  end if;
+
+  with closed as (
+    delete from auth.sessions
+    where user_id = (select auth.uid()) and id <> v_current
+    returning id, user_id, user_agent
+  )
+  insert into public.account_events (
+    user_id, kind, user_agent, session_id, detail
+  )
+  select c.user_id, 'session_revoked', c.user_agent, c.id,
+         jsonb_build_object('by', 'self')
+  from closed c;
+  get diagnostics v_count = row_count;
+
+  return v_count;
+end;
+$$;
+
+revoke all on function public.revoke_my_other_sessions() from public, anon;
+grant execute on function public.revoke_my_other_sessions() to authenticated;
 
 -- ---------------------------------------------------------------------------
 -- Claude connection cut off
@@ -195,9 +234,12 @@ grant execute on function public.mcp_exchange_code(text, text, uuid, text) to an
 -- The account reads its journal
 -- ---------------------------------------------------------------------------
 
+comment on column public.account_events.detail is
+  'Extra facts about the event (who acted, old and new address…). Never an IP: the account holder reads detail through my_account_events, which shows no address; IPs go in the ip column only (my_account_events also strips an ip key, as a safety net).';
+
 -- The caller's own events, most recent first, at most `p_limit` (capped at
 -- 500). Never the IP: country and city are enough for the account holder;
--- only the owner's pages show addresses. Refuses the connector token first —
+-- only the owner's pages show addresses — not even one slipped into `detail`. Refuses the connector token first —
 -- the account's security history is not data to hand Claude.
 create or replace function public.my_account_events(p_limit integer default 100)
 returns table (
@@ -221,7 +263,7 @@ begin
 
   return query
     select e.id, e.occurred_at, e.kind, e.country, e.city, e.user_agent,
-           e.detail
+           e.detail - 'ip'
     from public.account_events e
     where e.user_id = (select auth.uid())
     order by e.occurred_at desc, e.id desc

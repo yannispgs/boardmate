@@ -105,10 +105,12 @@ describe("events written", () => {
   it("a refused revocation writes nothing", async () => {
     const before = await eventsOf(a.id, "session_revoked");
 
-    await authedClient(a.accessToken).rpc("revoke_my_session", {
-      p_session: sessionIdOf(b.accessToken),
-    });
+    const { error } = await authedClient(a.accessToken).rpc(
+      "revoke_my_session",
+      { p_session: sessionIdOf(b.accessToken) },
+    );
 
+    expect(error?.code).toBe("BMNOF");
     expect(await eventsOf(a.id, "session_revoked")).toHaveLength(before.length);
   });
 
@@ -153,19 +155,64 @@ describe("events written", () => {
     expect(await eventsOf(a.id, "mcp_connected")).toHaveLength(1);
   });
 
-  it("revoke_my_mcp_connection writes mcp_revoked", async () => {
-    const { data: connections } = await authedClient(a.accessToken).rpc(
-      "my_mcp_connections",
-    );
-    const family = connections?.[0]?.family as string;
+  it("revoke_my_mcp_connection writes mcp_revoked, once per family", async () => {
+    // Its own account (admin: a connection needs `mcp.use`): counts start at 0.
+    const user = await createTestUser();
+    try {
+      const made = await connectorToken(user.accessToken);
+      clientIds.push(made.clientId);
+      const db = authedClient(user.accessToken);
+      const family = (await db.rpc("my_mcp_connections")).data?.[0]
+        ?.family as string;
 
-    const { error } = await authedClient(a.accessToken).rpc(
-      "revoke_my_mcp_connection",
-      { p_family: family },
-    );
+      const first = await db.rpc("revoke_my_mcp_connection", {
+        p_family: family,
+      });
+      expect(first.error).toBeNull();
+      expect(await eventsOf(user.id, "mcp_revoked")).toHaveLength(1);
 
-    expect(error).toBeNull();
-    expect(await eventsOf(a.id, "mcp_revoked")).toHaveLength(1);
+      // Already cut off: nothing left to revoke, nothing new to journal.
+      const again = await db.rpc("revoke_my_mcp_connection", {
+        p_family: family,
+      });
+      expect(again.error).toBeNull();
+      expect(await eventsOf(user.id, "mcp_revoked")).toHaveLength(1);
+    } finally {
+      await serviceClient()
+        .from("account_events")
+        .delete()
+        .eq("user_id", user.id);
+      await deleteTestUser(user.id);
+    }
+  });
+
+  it("revoke_my_other_sessions journals each device it signs out", async () => {
+    const user = await createTestUser({ admin: false });
+    try {
+      const current = sessionIdOf(user.accessToken);
+      const others = [await signIn(user.email), await signIn(user.email)];
+      const db = authedClient(user.accessToken);
+
+      const { error } = await db.rpc("revoke_my_other_sessions");
+
+      expect(error).toBeNull();
+      expect((await db.rpc("my_sessions")).data?.map(row => row.id)).toEqual([
+        current,
+      ]);
+      const revoked = await eventsOf(user.id, "session_revoked");
+      expect(revoked.map(e => e.session_id).sort()).toEqual(
+        others.map(o => o.sessionId).sort(),
+      );
+      for (const event of revoked) {
+        expect(event.detail).toEqual({ by: "self" });
+      }
+    } finally {
+      await serviceClient()
+        .from("account_events")
+        .delete()
+        .eq("user_id", user.id);
+      await deleteTestUser(user.id);
+    }
   });
 });
 
@@ -188,8 +235,27 @@ describe("my_account_events", () => {
     expect(data?.length).toBeGreaterThan(0);
     for (const row of data ?? []) {
       expect(row).not.toHaveProperty("ip");
+      expect(row.detail).not.toHaveProperty("ip");
       expect(row).not.toHaveProperty("user_id");
     }
+  });
+
+  it("never hands back an IP kept in detail", async () => {
+    const { data: inserted } = await serviceClient()
+      .from("account_events")
+      .insert({
+        user_id: a.id,
+        kind: "account_blocked",
+        detail: { by: "owner", ip: "203.0.113.9" },
+      })
+      .select("id")
+      .single();
+
+    const { data } = await authedClient(a.accessToken).rpc("my_account_events");
+
+    expect(data?.find(row => row.id === inserted?.id)?.detail).toEqual({
+      by: "owner",
+    });
   });
 
   it("caps the list at p_limit", async () => {
@@ -203,12 +269,18 @@ describe("my_account_events", () => {
   });
 
   it("refuses the connector token and the anonymous caller", async () => {
-    const connector = await authedClient(signInternalToken(a.id)).rpc(
-      "my_account_events",
+    const connector = authedClient(signInternalToken(a.id));
+    expect((await connector.rpc("my_account_events")).error?.code).toBe(
+      "BMMCP",
     );
-    expect(connector.error?.code).toBe("BMMCP");
+    expect((await connector.rpc("revoke_my_other_sessions")).error?.code).toBe(
+      "BMMCP",
+    );
 
     const anon = await anonClient().rpc("my_account_events");
     expect(anon.error).not.toBeNull();
+    expect(
+      (await anonClient().rpc("revoke_my_other_sessions")).error,
+    ).not.toBeNull();
   });
 });

@@ -1,9 +1,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import {
-  type AccountEventKind,
+  type AccountEvent,
   AccountItemNotFoundError,
   CurrentSessionError,
+  isAccountEventKind,
   type RoleId,
 } from "@/lib/domain";
 import { deviceLabel } from "@/lib/domain/device-label";
@@ -65,7 +66,9 @@ export function createAccountRepository(
     },
 
     async signOutOthers() {
-      const { error } = await supabase.auth.signOut({ scope: "others" });
+      // Not GoTrue's `signOut({ scope: "others" })`: the SQL function also
+      // writes each signed-out device to the journal.
+      const { error } = await supabase.rpc("revoke_my_other_sessions");
       if (error) {
         throw new Error(`Déconnexion des autres appareils: ${error.message}`);
       }
@@ -100,18 +103,25 @@ export function createAccountRepository(
     async listMyEvents() {
       const { data, error } = await supabase.rpc("my_account_events");
       if (error) {
-        throw new Error(`Lecture de votre journal: ${error.message}`);
+        throw new Error(`Lecture de ton journal: ${error.message}`);
       }
 
-      return data.map(row => ({
-        id: row.id,
-        at: new Date(row.occurred_at),
-        kind: row.kind as AccountEventKind,
-        country: row.country,
-        city: row.city,
-        device: deviceLabel(row.user_agent),
-        detail: row.detail as Record<string, unknown>,
-      }));
+      // A kind the app does not know (or none) has no label to show: skipped.
+      return data.flatMap((row): AccountEvent[] =>
+        isAccountEventKind(row.kind)
+          ? [
+              {
+                id: row.id,
+                at: new Date(row.occurred_at),
+                kind: row.kind,
+                country: row.country,
+                city: row.city,
+                device: deviceLabel(row.user_agent),
+                detail: row.detail as Record<string, unknown>,
+              },
+            ]
+          : [],
+      );
     },
   };
 }

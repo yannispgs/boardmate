@@ -1644,6 +1644,7 @@ export type Database = {
         Args: { p_family: string }
         Returns: undefined
       }
+      revoke_my_other_sessions: { Args: never; Returns: number }
       revoke_my_session: { Args: { p_session: string }; Returns: undefined }
       server_ips: { Args: never; Returns: unknown[] }
       set_game_seat_order: {

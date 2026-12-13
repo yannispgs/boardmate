@@ -58,6 +58,14 @@ const EVENT_LABELS: Record<AccountEventKind, string> = {
   account_unblocked: "Compte débloqué",
 };
 
+/**
+ * A kind this app knows how to show. The column has no NOT NULL and a later
+ * migration may add kinds before the app learns them: such rows are skipped.
+ */
+export function isAccountEventKind(kind: unknown): kind is AccountEventKind {
+  return typeof kind === "string" && Object.hasOwn(EVENT_LABELS, kind);
+}
+
 /** The journal line's title, e.g. « Appareil déconnecté par l'administrateur ». */
 export function accountEventLabel(
   event: Pick<AccountEvent, "kind" | "detail">,

@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { accountEventLabel, accountEventPlace } from "./account";
+import {
+  accountEventLabel,
+  accountEventPlace,
+  isAccountEventKind,
+} from "./account";
 
 describe("accountEventLabel", () => {
   it.each([
@@ -45,5 +49,18 @@ describe("accountEventPlace", () => {
 
   it("keeps a country code it cannot name", () => {
     expect(accountEventPlace({ city: null, country: "??" })).toBe("??");
+  });
+});
+
+describe("isAccountEventKind", () => {
+  it("knows the journal's kinds", () => {
+    expect(isAccountEventKind("login")).toBe(true);
+    expect(isAccountEventKind("account_unblocked")).toBe(true);
+  });
+
+  it("rejects anything else, null included", () => {
+    expect(isAccountEventKind(null)).toBe(false);
+    expect(isAccountEventKind("mystery")).toBe(false);
+    expect(isAccountEventKind("toString")).toBe(false);
   });
 });

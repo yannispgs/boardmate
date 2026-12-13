@@ -1,8 +1,6 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AccountItemNotFoundError, CurrentSessionError } from "@/lib/domain";
 import { signInternalToken } from "@/lib/mcp/internal-token";
-import type { Database } from "@/lib/supabase/database.types";
 import { createAccountRepository } from "@/lib/supabase/repositories/account";
 import {
   anonClient,
@@ -130,16 +128,6 @@ describe("account adapter", () => {
     expect((await repo.sessions()).map(s => s.id)).toEqual([sessionId]);
   });
 
-  it("signOutOthers throws when the auth API reports an error", async () => {
-    const failing = {
-      auth: { signOut: async () => ({ error: new Error("auth down") }) },
-    } as unknown as SupabaseClient<Database>;
-
-    await expect(
-      createAccountRepository(failing).signOutOthers(),
-    ).rejects.toThrow("auth down");
-  });
-
   it("maps connections and reports an unknown family as not found", async () => {
     const { client, accessToken } = await signIn(user.email);
     const { clientId } = await connectorToken(accessToken);
@@ -209,5 +197,6 @@ describe("account adapter — error mapping", () => {
     await expect(repo.claudeConnections()).rejects.toThrow(Error);
     await expect(repo.revokeClaudeConnection("x")).rejects.toThrow(Error);
     await expect(repo.listMyEvents()).rejects.toThrow(Error);
+    await expect(repo.signOutOthers()).rejects.toThrow(Error);
   });
 });
