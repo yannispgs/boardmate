@@ -13,8 +13,12 @@
 -- every function of this batch), so it reads and writes the private tables
 -- through its own fixed code, and RLS (on, with no policy) keeps them shut to
 -- everyone else. GoTrue's role, `supabase_auth_admin`, therefore gets only
--- `usage` on the schema and `execute` on `login_gate` — no table privilege,
--- which, without a policy and without BYPASSRLS, would grant it nothing anyway.
+-- `usage` on the schema and `execute` on `login_gate`. This deliberately
+-- departs from the plan's grant list (select/insert/update on the gate's
+-- tables): least privilege. Those grants would serve no code path — the hook
+-- runs as its owner — and, without a policy and without BYPASSRLS, they would
+-- grant nothing anyway; they would only widen what GoTrue's role could do the
+-- day someone adds a policy.
 --
 -- A refusal makes GoTrue roll its transaction back, the hook's writes with it.
 -- The incident of a refusal is therefore written on a separate connection, by
@@ -36,6 +40,17 @@ end;
 $$;
 
 grant usage on schema public to bm_incident_writer;
+-- Per-role trimming of what every role gets by default. `temporary` mostly
+-- comes through PUBLIC, which this revoke cannot take back (it would affect
+-- every role); it removes any direct grant. The connection limit and the
+-- statement timeout bound what a leaked password could do.
+revoke temporary on database postgres from bm_incident_writer;
+alter role bm_incident_writer connection limit 5;
+alter role bm_incident_writer set statement_timeout = '2s';
+-- Residual surface, accepted: like any role, the writer may execute the public
+-- functions still executable by PUBLIC (none of this batch's internal ones),
+-- and `connect` / `temporary` through PUBLIC. Its password lives only in Vault
+-- (and the seed, locally), out of reach of `anon` and `authenticated`.
 grant insert on table public.security_incidents to bm_incident_writer;
 grant usage on sequence public.security_incidents_id_seq to bm_incident_writer;
 
@@ -53,6 +68,7 @@ create policy security_incidents_writer_insert
 -- the loopback is `trust` in the local pg_hba, so it would fail there (2F003).
 -- The server's own address goes through scram, locally (GoTrue reaches the
 -- database over TCP) as on hosted Supabase; `localhost` only if it is unknown.
+-- `connect_timeout` bounds the wait: a hung connection must not stall sign-ins.
 create or replace function public.write_incident_autonomously(p_row jsonb)
 returns void
 language plpgsql
@@ -73,7 +89,7 @@ begin
 
   -- libpq conninfo quoting: single quotes, with `\` and `'` escaped.
   v_conn := format(
-    'host=%s dbname=postgres user=bm_incident_writer password=''%s''',
+    'host=%s dbname=postgres user=bm_incident_writer connect_timeout=2 password=''%s''',
     coalesce(host(inet_server_addr()), 'localhost'),
     replace(replace(v_password, '\', '\\'), '''', '\''')
   );
@@ -116,6 +132,7 @@ declare
     jsonb_build_object('http_code', 403, 'message', 'Connexion refusée')
   );
   v_sid uuid := (event->'claims'->>'session_id')::uuid;
+  v_incident jsonb;
   v_uid uuid := (event->>'user_id')::uuid;
   v_method text := event->>'authentication_method';
   v_sess auth.sessions%rowtype;
@@ -124,6 +141,28 @@ declare
 begin
   select * into v_sess from auth.sessions s where s.id = v_sid;
   select u.email into v_email from auth.users u where u.id = v_uid;
+
+  v_incident := jsonb_build_object(
+    'user_id', v_uid,
+    'email', v_email,
+    'ip', v_sess.ip,
+    'user_agent', v_sess.user_agent,
+    'auth_method', v_method,
+    'session_id', v_sid
+  );
+
+  -- 0. No session to approve: nothing the app could have asked for. Refused
+  -- like any other outsider (a 403, never an error further down).
+  if v_sid is null then
+    begin
+      perform public.write_incident_autonomously(
+        v_incident || jsonb_build_object('kind', 'out_of_app_login')
+      );
+    exception when others then
+      raise warning 'login_gate: incident not recorded: %', sqlerrm;
+    end;
+    return c_refusal;
+  end if;
 
   -- 1. A session approved before: a refresh.
   if exists (
@@ -137,15 +176,9 @@ begin
   if public.is_ip_blocked(v_sess.ip)
      and not exists (select 1 from public.server_ips() s where s = v_sess.ip) then
     begin
-      perform public.write_incident_autonomously(jsonb_build_object(
-        'kind', 'blocked_ip_login',
-        'user_id', v_uid,
-        'email', v_email,
-        'ip', v_sess.ip,
-        'user_agent', v_sess.user_agent,
-        'auth_method', v_method,
-        'session_id', v_sid
-      ));
+      perform public.write_incident_autonomously(
+        v_incident || jsonb_build_object('kind', 'blocked_ip_login')
+      );
     exception when others then
       -- The refusal matters more than its trace: still refuse.
       raise warning 'login_gate: incident not recorded: %', sqlerrm;
@@ -199,15 +232,9 @@ begin
 
   -- 4. Anything else came from outside the app.
   begin
-    perform public.write_incident_autonomously(jsonb_build_object(
-      'kind', 'out_of_app_login',
-      'user_id', v_uid,
-      'email', v_email,
-      'ip', v_sess.ip,
-      'user_agent', v_sess.user_agent,
-      'auth_method', v_method,
-      'session_id', v_sid
-    ));
+    perform public.write_incident_autonomously(
+      v_incident || jsonb_build_object('kind', 'out_of_app_login')
+    );
   exception when others then
     raise warning 'login_gate: incident not recorded: %', sqlerrm;
   end;
@@ -221,13 +248,19 @@ $$;
 -- test) approves nothing twice.
 create or replace function public.approve_existing_sessions()
 returns void
-language sql
+language plpgsql
 security definer
 set search_path to ''
 as $$
+begin
+  if public.is_connector_call() then
+    raise exception 'connector' using errcode = 'BMMCP';
+  end if;
+
   insert into public.approved_sessions (session_id, user_id)
   select s.id, s.user_id from auth.sessions s
   on conflict (session_id) do nothing;
+end;
 $$;
 
 -- ---------------------------------------------------------------------------
@@ -243,7 +276,9 @@ grant execute on function public.login_gate(jsonb) to supabase_auth_admin;
 revoke execute on function public.write_incident_autonomously(jsonb)
   from public, anon, authenticated, service_role;
 
--- `service_role` keeps it, for the tests' setup only.
+-- `service_role` keeps it: the tests call it, and the deploy procedure replays
+-- it right after enabling the hook, to approve sessions opened between this
+-- migration and the hook going live.
 revoke execute on function public.approve_existing_sessions()
   from public, anon, authenticated;
 
