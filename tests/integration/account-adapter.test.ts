@@ -9,6 +9,7 @@ import {
   authedClient,
   createTestUser,
   deleteTestUser,
+  depositLoginPass,
   serviceClient,
   type TestUser,
 } from "./client";
@@ -23,6 +24,7 @@ function sessionIdOf(jwt: string): string {
 
 async function signIn(email: string) {
   const client = anonClient();
+  await depositLoginPass(email);
   const { data, error } = await client.auth.signInWithPassword({
     email,
     password: PASSWORD,

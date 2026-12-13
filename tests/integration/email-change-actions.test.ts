@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { createAccountRepository } from "@/lib/supabase/repositories/account";
-import { serviceClient } from "./client";
+import { depositLoginPass, serviceClient } from "./client";
 import { localSupabaseEnv } from "./env";
 
 // A cookie store that does NOT mirror writes within a request: the worst case
@@ -99,6 +99,7 @@ async function startedChange(prefix: string) {
   const extra: string[] = [];
 
   jar.clear();
+  await depositLoginPass(oldEmail);
   await (await createClient()).auth.signInWithPassword({
     email: oldEmail,
     password: PASSWORD,
@@ -157,6 +158,10 @@ describe("email change server actions", () => {
       });
       expect(await c.emailNow()).toBe(c.oldEmail);
 
+      // The second code opens a session, which the login gate lets through
+      // only with a pass. The action does not deposit one yet (the app's side
+      // of the gate comes later), so the test does, as the server will.
+      await depositLoginPass(c.oldEmail);
       state = await c.actions.confirmEmailCode(
         state,
         form({ which: "new", code: await waitForCode(c.newEmail) }),

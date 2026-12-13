@@ -41,6 +41,28 @@ export function authedClient(
   });
 }
 
+/**
+ * Deposits a login pass for `email`, as Boardmate's server does just before
+ * each call that opens a session: without one, the `login_gate` hook refuses
+ * the session. Call it right before each sign-in (a pass is single-use and
+ * lives 60 s).
+ */
+export async function depositLoginPass(email: string): Promise<void> {
+  const { data, error } = await anonClient().rpc("issue_login_pass", {
+    p_secret: "local-login-pass-secret",
+    p_via: "test",
+    p_email: email,
+    p_auth_code: null as unknown as string,
+    p_ip: "127.0.0.1",
+    p_country: "FR",
+    p_city: null as unknown as string,
+    p_user_agent: null as unknown as string,
+  });
+  if (error || data !== "ok") {
+    throw error ?? new Error(`issue_login_pass answered ${data}`);
+  }
+}
+
 export interface TestUser {
   id: string;
   email: string;
@@ -92,6 +114,7 @@ export async function createTestUser({
     }
   }
 
+  await depositLoginPass(email);
   const { data: signIn, error: signInErr } =
     await anonClient().auth.signInWithPassword({ email, password });
   if (signInErr || !signIn.session) {

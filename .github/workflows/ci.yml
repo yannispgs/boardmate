@@ -85,6 +85,10 @@ jobs:
         # Boots the full stack and applies supabase/migrations. Docker is
         # preinstalled on GitHub runners.
         run: supabase start
+      - name: Check the login gate is wired
+        # config.toml must enable the custom_access_token hook on
+        # public/login_gate, and the function must exist once migrated.
+        run: scripts/check-login-gate.sh
       - name: Run integration & RLS tests
         # The suite reads connection details from `supabase status` (see
         # tests/integration/env.ts), so no secrets are needed — the local

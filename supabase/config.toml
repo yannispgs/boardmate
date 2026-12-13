@@ -300,9 +300,12 @@ max_frequency = "5s"
 # uri = "pg-functions://postgres/auth/before-user-created-hook"
 
 # This hook runs before a token is issued and allows you to add additional claims based on the authentication method used.
-# [auth.hook.custom_access_token]
-# enabled = true
-# uri = "pg-functions://<database>/<schema>/<hook_name>"
+# Boardmate's login gate: refuses any session the app's server did not
+# deposit a login pass for (supabase/migrations/*_login_gate_hook.sql).
+# Checked by scripts/check-login-gate.sh in CI.
+[auth.hook.custom_access_token]
+enabled = true
+uri = "pg-functions://postgres/public/login_gate"
 
 # Configure one of the supported SMS providers: `twilio`, `twilio_verify`, `messagebird`, `textlocal`, `vonage`.
 [auth.sms.twilio]

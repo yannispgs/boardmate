@@ -1425,6 +1425,7 @@ export type Database = {
           user_id: string
         }[]
       }
+      approve_existing_sessions: { Args: never; Returns: undefined }
       assert_activation_permission: {
         Args: { p_family: string; p_now: boolean; p_was: boolean }
         Returns: undefined
@@ -1518,6 +1519,7 @@ export type Database = {
         Args: { p_auth_code: string; p_email: string }
         Returns: string
       }
+      login_gate: { Args: { event: Json }; Returns: Json }
       mcp_client: {
         Args: { p_client_id: string; p_redirect_uri: string }
         Returns: {
@@ -1640,6 +1642,7 @@ export type Database = {
         Args: { p_from_turn: number; p_game: string }
         Returns: number
       }
+      write_incident_autonomously: { Args: { p_row: Json }; Returns: undefined }
     }
     Enums: {
       [_ in never]: never

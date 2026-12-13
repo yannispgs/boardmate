@@ -67,6 +67,8 @@ async function refusalsOf(userId: string) {
 
 beforeAll(async () => {
   user = await createTestUser({ admin: false });
+  // Signing in consumed a pass: start these tests from none.
+  await serviceClient().from("login_passes").delete().eq("user_id", user.id);
 });
 
 afterAll(async () => {

@@ -388,9 +388,9 @@ begin
 end;
 $$;
 
--- dblink's functions stay executable by PUBLIC: that grant is
--- `supabase_admin`'s, and `postgres` (which runs migrations) cannot take it
--- back. It is harmless: dblink lets no role but a superuser connect without a
+-- dblink's functions stay executable by PUBLIC (all but `dblink_connect_u`,
+-- which has no PUBLIC grant): that grant is `supabase_admin`'s, and `postgres`
+-- (which runs migrations) cannot take it back. It is harmless: dblink lets no role but a superuser connect without a
 -- password, and the only password it will ever use (the incident writer's)
 -- sits in Vault, out of reach of `anon` and `authenticated`.
 
@@ -421,8 +421,5 @@ insert into public.app_owner (user_id)
 select id from auth.users where email = 'ysinaynp34@gmail.com'
 on conflict do nothing;
 
--- Nobody is signed out when the gate goes live: every session already open is
--- approved, without a pass.
-insert into public.approved_sessions (session_id, user_id)
-select s.id, s.user_id from auth.sessions s
-on conflict do nothing;
+-- Sessions already open when the gate goes live are approved by the hook's
+-- migration (`public.approve_existing_sessions()`), next to the hook itself.

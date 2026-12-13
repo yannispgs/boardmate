@@ -8,8 +8,32 @@
 -- at the top, in reverse order of creation.
 --
 -- Not dropped: the extensions `dblink`, `pg_cron`, `pg_net` (harmless, and
--- `pg_net` predates this batch) and the Vault secret `login_pass_secret_sha256`
--- (remove it by hand from the dashboard if wanted).
+-- `pg_net` predates this batch) and the Vault secrets `login_pass_secret_sha256`
+-- and `incident_writer_password` (remove them by hand from the dashboard if
+-- wanted).
+
+-- Task 2: the login_gate hook
+-- The hook MUST be disabled (see the top) before this drop: with the hook
+-- still on and its function gone, every sign-in and refresh fails.
+drop function if exists public.approve_existing_sessions();
+drop function if exists public.login_gate(jsonb);
+drop function if exists public.write_incident_autonomously(jsonb);
+do $$
+begin
+  if exists (select 1 from pg_roles where rolname = 'bm_incident_writer') then
+    -- Explicit revokes: `drop owned` needs the role's own privileges.
+    if to_regclass('public.security_incidents') is not null then
+      execute 'drop policy if exists security_incidents_writer_insert on public.security_incidents';
+      execute 'revoke all on table public.security_incidents from bm_incident_writer';
+      execute 'revoke all on sequence public.security_incidents_id_seq from bm_incident_writer';
+    end if;
+    execute 'revoke all on schema public from bm_incident_writer';
+    execute 'drop role bm_incident_writer';
+  end if;
+end;
+$$;
+-- `usage` on schema public granted to supabase_auth_admin is left: harmless,
+-- and Supabase's own hooks documentation grants it too.
 
 -- Task 1: schema, owner, login pass
 drop function if exists public.is_ip_blocked_for_server(text, inet);
