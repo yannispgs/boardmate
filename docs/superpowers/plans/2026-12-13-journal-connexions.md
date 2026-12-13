@@ -43,7 +43,9 @@ Sur le chemin direct, l'IP vue par GoTrue peut venir de `X-Forwarded-For` et don
 
 ---
 
-### Task 0 : vérifier `dblink` sur le projet hébergé de dev (accord du propriétaire requis)
+### Task 0 : vérifier `dblink` sur le projet hébergé de dev — FAIT le 2026-12-13
+
+Résultat : l'écriture `dblink` survit à l'annulation en hébergé avec `host=host(inet_server_addr())` (IPv6 du serveur) ; `host=localhost` échoue (`2F003`, `localhost` en `trust`). Le rôle d'écriture a besoin d'une **politique RLS d'insertion** sur sa table (sinon `42501`). Dev nettoyé et vérifié. Aucun secret Vault `incident_writer_dsn_host` n'est nécessaire.
 
 Bloquant pour la suite : si `dblink` vers la base elle-même échoue en hébergé, la trace des refus doit changer de design.
 
@@ -112,8 +114,8 @@ Bloquant pour la suite : si `dblink` vers la base elle-même échoue en héberg�
 - Consumes : tâche 1 (tables, `is_ip_blocked`, `server_ips`).
 - Produces :
   - `public.login_gate(event jsonb) returns jsonb` — grant `execute` à `supabase_auth_admin` seulement ; `supabase_auth_admin` reçoit `select/insert/update` sur `login_passes`, `approved_sessions`, `account_events`, `security_incidents`, et `select` sur `blocked_ips`, `app_owner`.
-  - Rôle `bm_incident_writer` (`login`, mot de passe posé **hors migration** : seed en local, à la main en dev/prod) avec `insert` sur `security_incidents` et `usage` sur sa séquence, rien d'autre.
-  - `public.write_incident_autonomously(p_row jsonb) returns void` (interne) — `extensions.dblink_exec` avec la DSN `host=<incident_writer_dsn_host Vault, sinon host(inet_server_addr()), sinon localhost> dbname=postgres user=bm_incident_writer password=<Vault incident_writer_password>`.
+  - Rôle `bm_incident_writer` (`login`, mot de passe posé **hors migration** : seed en local, à la main en dev/prod) avec `usage` sur le schéma `public`, `insert` sur `security_incidents`, `usage` sur sa séquence, et une politique `for insert to bm_incident_writer with check (true)` sur `security_incidents` ; rien d'autre.
+  - `public.write_incident_autonomously(p_row jsonb) returns void` (interne) — `extensions.dblink_exec` avec la DSN `host=<host(inet_server_addr()), sinon localhost> dbname=postgres user=bm_incident_writer password=<Vault incident_writer_password>`.
   - Helper de test : `depositLoginPass(email: string): Promise<void>` dans `tests/integration/client.ts` (appelle `issue_login_pass` avec `"local-login-pass-secret"`, `via: "test"`, IP `127.0.0.1`, pays `FR`). `createTestUser` l'appelle avant `signInWithPassword`.
 - Algorithme du crochet (ordre exact) :
   1. `v_sid := event->'claims'->>'session_id'`, `v_uid := event->>'user_id'`, `v_sess := ligne auth.sessions`.
@@ -293,4 +295,4 @@ Bloquant pour la suite : si `dblink` vers la base elle-même échoue en héberg�
 - [ ] **Step 1 :** compléter le script de retour (tous les objets des tâches 1–8, tâches `pg_cron` désinscrites) et l'essayer en local : `psql -f …-rollback.sql` puis `supabase db reset` vert.
 - [ ] **Step 2 :** couverture : `yarn test:coverage` à 100 % comme le reste du dépôt (exclure seulement ce que le lot 1 excluait pour les mêmes raisons, avec commentaire).
 - [ ] **Step 3 :** `yarn lint`, `yarn typecheck`, `yarn test`, `yarn test:integration`, `yarn test:e2e` → verts ; captures des trois écrans (Journal, Connexions, Incidents) avec `capture.sh --depot /tmp/wt15 --construire`.
-- [ ] **Step 4 :** PR selon `docs/CONVENTIONS.md` §8, drapeau CI/CD en première ligne, label `configuration`, section « Mise en prod » listant dans l'ordre les accords à demander : (1) secrets Vercel `LOGIN_PASS_SECRET`, `SECURITY_NOTIFY_SECRET`, `SMTP_*` ; (2) Vault dev puis prod : `login_pass_secret_sha256`, `incident_writer_password` (+ `alter role`), `incident_writer_dsn_host` si la tâche 0 l'exige, et en prod seulement `security_notify_url` / `security_notify_secret` ; (3) migrations dev ; (4) crochet branché en dev via l'API de gestion, essai complet ; (5) au merge : migrations prod puis crochet prod ; procédure de retour : désactiver le crochet (`PATCH /v1/projects/<ref>/config/auth` `hook_custom_access_token_enabled=false`).
+- [ ] **Step 4 :** PR selon `docs/CONVENTIONS.md` §8, drapeau CI/CD en première ligne, label `configuration`, section « Mise en prod » listant dans l'ordre les accords à demander : (1) secrets Vercel `LOGIN_PASS_SECRET`, `SECURITY_NOTIFY_SECRET`, `SMTP_*` ; (2) Vault dev puis prod : `login_pass_secret_sha256`, `incident_writer_password` (+ `alter role`), et en prod seulement `security_notify_url` / `security_notify_secret` ; (3) migrations dev ; (4) crochet branché en dev via l'API de gestion, essai complet ; (5) au merge : migrations prod puis crochet prod ; procédure de retour : désactiver le crochet (`PATCH /v1/projects/<ref>/config/auth` `hook_custom_access_token_enabled=false`).
