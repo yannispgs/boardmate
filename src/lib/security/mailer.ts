@@ -1,6 +1,7 @@
 import "server-only";
 
 import { createTransport } from "nodemailer";
+import type SMTPTransport from "nodemailer/lib/smtp-transport";
 
 import type { AlertEmail } from "@/lib/security/alert-email";
 
@@ -17,20 +18,40 @@ function required(name: string): string {
 }
 
 /**
- * Sends one e-mail through the SMTP relay of the environment: Brevo in prod
- * (send-only credentials), the local stack's Mailpit in tests (no login, so
- * `SMTP_USER` / `SMTP_PASS` are optional). Port 465 speaks TLS from the
- * start; any other port upgrades with STARTTLS when the server offers it.
+ * Gives up within pg_net's own wait (5 s by default), so that the route's
+ * answer — and its log — says whether the mail left, not that pg_net hung up.
  */
-export async function sendMail(to: string, mail: AlertEmail): Promise<void> {
+const CONNECTION_TIMEOUT_MS = 2000;
+const GREETING_TIMEOUT_MS = 2000;
+const SOCKET_TIMEOUT_MS = 3000;
+
+/**
+ * How to reach the SMTP relay of the environment: Brevo in prod (send-only
+ * credentials), the local stack's Mailpit in tests (no login, so `SMTP_USER`
+ * / `SMTP_PASS` are optional). Port 465 speaks TLS from the start; on any
+ * other port, credentials are only ever sent after STARTTLS (`requireTLS`):
+ * a relay or a man in the middle that does not offer it gets no password.
+ */
+export function transportOptions(): SMTPTransport.Options {
   const port = Number(required("SMTP_PORT"));
   const user = process.env.SMTP_USER;
-  const transport = createTransport({
+
+  return {
     host: required("SMTP_HOST"),
     port,
     secure: port === 465,
-    ...(user ? { auth: { user, pass: process.env.SMTP_PASS } } : {}),
-  });
+    connectionTimeout: CONNECTION_TIMEOUT_MS,
+    greetingTimeout: GREETING_TIMEOUT_MS,
+    socketTimeout: SOCKET_TIMEOUT_MS,
+    ...(user
+      ? { requireTLS: true, auth: { user, pass: process.env.SMTP_PASS } }
+      : {}),
+  };
+}
+
+/** Sends one e-mail through the environment's SMTP relay. */
+export async function sendMail(to: string, mail: AlertEmail): Promise<void> {
+  const transport = createTransport(transportOptions());
 
   await transport.sendMail({ from: required("SMTP_FROM"), to, ...mail });
 }

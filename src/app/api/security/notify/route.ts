@@ -45,11 +45,12 @@ function hasSecret(request: Request, secret: string): boolean {
 export async function POST(request: Request): Promise<Response> {
   const secret = process.env.SECURITY_NOTIFY_SECRET;
   if (!secret) {
-    // No secret, no way to tell pg_net from anyone else: refuse everything.
+    // No secret, no way to tell pg_net from anyone else: refuse everything,
+    // with the answer a wrong secret gets, so the setup is not given away.
     console.error(
       "security notify: missing SECURITY_NOTIFY_SECRET, every call is refused",
     );
-    return answer(500, { error: "not_configured" });
+    return answer(401, { error: "unauthorized" });
   }
 
   if (!hasSecret(request, secret)) {

@@ -68,7 +68,7 @@ beforeAll(async () => {
   const { url, anonKey } = localSupabaseEnv();
   process.env.NEXT_PUBLIC_SUPABASE_URL = url;
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = anonKey;
-  process.env.NEXT_PUBLIC_SITE_URL = SITE;
+  process.env.SITE_URL = SITE;
   process.env.LOGIN_PASS_SECRET = SERVER_SECRET;
   process.env.SECURITY_NOTIFY_SECRET = NOTIFY_SECRET;
   // Pinned to the local Mailpit, whatever the shell says: a test must never
@@ -180,25 +180,66 @@ describe("POST /api/security/notify", () => {
       await fetch(`${MAILPIT}/api/v1/message/${mails[0].ID}`)
     ).json();
     expect(mail.Text).toContain(`${SITE}/admin/incidents/${incidentId}`);
-    expect(mail.Text).toContain(target.email);
+    // Defanged (the address may be the intruder's choice).
+    expect(mail.Text).toContain(target.email.replaceAll(".", "[.]"));
     expect(mail.Text).toContain(IP);
     expect(mail.Text).toContain("Liège");
   });
 
-  it("refuses to run without SECURITY_NOTIFY_SECRET, whatever is sent", async () => {
+  it("refuses everything without SECURITY_NOTIFY_SECRET, as a bad secret", async () => {
     delete process.env.SECURITY_NOTIFY_SECRET;
     const spy = vi.spyOn(console, "error").mockImplementation(() => {});
 
     try {
-      expect(
-        (await notify({ incident_id: incidentId }, "Bearer ")).status,
-      ).toBe(500);
+      // Same answer as a wrong secret: the caller learns nothing of the setup.
+      const res = await notify({ incident_id: incidentId }, "Bearer ");
+      expect(res.status).toBe(401);
+      expect(await res.json()).toEqual({ error: "unauthorized" });
       expect(spy).toHaveBeenCalledWith(
         expect.stringMatching(/SECURITY_NOTIFY_SECRET/),
       );
     } finally {
       spy.mockRestore();
       process.env.SECURITY_NOTIFY_SECRET = NOTIFY_SECRET;
+    }
+  });
+});
+
+describe("POST /api/security/notify, when the alert cannot go out", () => {
+  it("answers 500 no_owner when no owner is set, and logs it", async () => {
+    const db = serviceClient();
+    await db.from("app_owner").delete().eq("user_id", owner.id);
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    try {
+      const res = await notify({ incident_id: incidentId });
+
+      expect(res.status).toBe(500);
+      expect(await res.json()).toEqual({ error: "no_owner" });
+      expect(spy).toHaveBeenCalledWith(expect.stringMatching(/app_owner/));
+    } finally {
+      spy.mockRestore();
+      await db.from("app_owner").insert({ user_id: owner.id });
+    }
+  });
+
+  it("answers 500 not_sent when the SMTP relay cannot be reached", async () => {
+    // Nothing listens there: the connection is refused at once.
+    process.env.SMTP_PORT = "1";
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    try {
+      const res = await notify({ incident_id: incidentId });
+
+      expect(res.status).toBe(500);
+      expect(await res.json()).toEqual({ error: "not_sent" });
+      expect(spy).toHaveBeenCalledWith(
+        "security notify: alert not sent",
+        expect.any(Error),
+      );
+    } finally {
+      spy.mockRestore();
+      process.env.SMTP_PORT = "54325";
     }
   });
 });

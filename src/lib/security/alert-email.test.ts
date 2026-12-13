@@ -21,18 +21,22 @@ function incident(overrides: Partial<AlertIncident> = {}): AlertIncident {
   };
 }
 
-let previousSite: string | undefined;
+const ENV_KEYS = ["SITE_URL", "VERCEL_PROJECT_PRODUCTION_URL"] as const;
+let previous: Record<string, string | undefined> = {};
 
 beforeEach(() => {
-  previousSite = process.env.NEXT_PUBLIC_SITE_URL;
-  process.env.NEXT_PUBLIC_SITE_URL = SITE;
+  previous = Object.fromEntries(ENV_KEYS.map(key => [key, process.env[key]]));
+  process.env.SITE_URL = SITE;
+  delete process.env.VERCEL_PROJECT_PRODUCTION_URL;
 });
 
 afterEach(() => {
-  if (previousSite === undefined) {
-    delete process.env.NEXT_PUBLIC_SITE_URL;
-  } else {
-    process.env.NEXT_PUBLIC_SITE_URL = previousSite;
+  for (const key of ENV_KEYS) {
+    if (previous[key] === undefined) {
+      delete process.env[key];
+    } else {
+      process.env[key] = previous[key];
+    }
   }
 });
 
@@ -55,7 +59,7 @@ describe("alertEmail", () => {
   });
 
   it("does not double the slash of a site URL that ends with one", () => {
-    process.env.NEXT_PUBLIC_SITE_URL = `${SITE}/`;
+    process.env.SITE_URL = `${SITE}/`;
 
     expect(alertEmail(incident()).text).toContain(`${SITE}/admin/incidents/42`);
   });
@@ -72,7 +76,7 @@ describe("alertEmail", () => {
 
     expect(text).toContain("13 décembre 2026");
     expect(text).toContain("15:05");
-    expect(text).toContain("ami@example.com");
+    expect(text).toContain("ami@example[.]com");
     expect(text).toContain("203.0.113.9");
     expect(text).toContain("FR");
     expect(text).toContain("Lyon");
@@ -110,9 +114,43 @@ describe("alertEmail", () => {
     expect(html).toContain("&lt;script&gt;");
   });
 
-  it("refuses to build a mail without NEXT_PUBLIC_SITE_URL, saying so", () => {
-    delete process.env.NEXT_PUBLIC_SITE_URL;
+  it("falls back on Vercel's production domain without SITE_URL", () => {
+    delete process.env.SITE_URL;
+    process.env.VERCEL_PROJECT_PRODUCTION_URL = "boardmate.vercel.app";
 
-    expect(() => alertEmail(incident())).toThrow(/NEXT_PUBLIC_SITE_URL/);
+    expect(alertEmail(incident()).text).toContain(
+      "https://boardmate.vercel.app/admin/incidents/42",
+    );
+  });
+
+  it("refuses to build a mail with neither, naming both", () => {
+    delete process.env.SITE_URL;
+
+    expect(() => alertEmail(incident())).toThrow(
+      /SITE_URL.*VERCEL_PROJECT_PRODUCTION_URL/,
+    );
+  });
+
+  it("defangs the address and browser the intruder chose, in both bodies", () => {
+    const mail = alertEmail(
+      incident({
+        email: "victime@evil.example",
+        userAgent: "Visit https://evil.example/login now",
+      }),
+    );
+
+    for (const body of [mail.text, mail.html]) {
+      expect(body).toContain("victime@evil[.]example");
+      expect(body).toContain("https[://]evil[.]example/login");
+      expect(body).not.toContain("evil.example");
+      expect(body).not.toContain("https://evil");
+    }
+  });
+
+  it("cuts a long user agent to 200 characters", () => {
+    const { text } = alertEmail(incident({ userAgent: "A".repeat(5000) }));
+
+    expect(text).toContain(`${"A".repeat(200)}…`);
+    expect(text).not.toContain("A".repeat(201));
   });
 });

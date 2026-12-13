@@ -50,20 +50,40 @@ const PARIS_DATE = new Intl.DateTimeFormat("fr-FR", {
 });
 
 /**
- * Where the incident pages live. Required: an alert is only worth sending
- * with the link that lets the owner act on it, so a missing setting fails the
- * notification (a 500, which pg_net records) rather than mailing a dead end.
+ * Where the incident pages live: `SITE_URL` (server-only), else the
+ * production domain Vercel sets on every deployment. Required: an alert is
+ * only worth sending with the link that lets the owner act on it, so a
+ * missing setting fails the notification (a 500, which pg_net records)
+ * rather than mailing a dead end.
  */
 function siteUrl(): string {
-  const url = process.env.NEXT_PUBLIC_SITE_URL;
+  const vercel = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+  const url = process.env.SITE_URL || (vercel ? `https://${vercel}` : "");
   if (!url) {
     throw new Error(
-      "Missing NEXT_PUBLIC_SITE_URL: the alert e-mail cannot link to the " +
-        "incident. Set it to the app's public address.",
+      "Missing SITE_URL (and no VERCEL_PROJECT_PRODUCTION_URL): the alert " +
+        "e-mail cannot link to the incident. Set SITE_URL to the app's " +
+        "public address.",
     );
   }
 
   return url.replace(/\/+$/, "");
+}
+
+const USER_AGENT_MAX = 200;
+
+/**
+ * Text the intruder chose (the address tried, the browser string), made inert
+ * for mail clients that turn addresses and URLs into links, the usual
+ * « defanging »: `evil.example` becomes `evil[.]example`, `https://` becomes
+ * `https[://]`. Still readable, never clickable.
+ */
+function defang(value: string): string {
+  return value.replaceAll("://", "[://]").replaceAll(".", "[.]");
+}
+
+function truncate(value: string, max: number): string {
+  return value.length > max ? `${value.slice(0, max)}…` : value;
 }
 
 function escapeHtml(value: string): string {
@@ -78,7 +98,8 @@ function escapeHtml(value: string): string {
 /**
  * The alert e-mail sent to the owner for one incident: what happened, to
  * which account, from where, and what was done — with a link to its page.
- * The address and browser are whatever the intruder sent: escaped in HTML.
+ * The address and browser are whatever the intruder sent: defanged in both
+ * bodies, the browser cut short, and everything escaped in HTML.
  */
 export function alertEmail(incident: AlertIncident): AlertEmail {
   const link = `${siteUrl()}/admin/incidents/${incident.id}`;
@@ -86,12 +107,14 @@ export function alertEmail(incident: AlertIncident): AlertEmail {
     action => ACTIONS[action] ?? action,
   );
   const device = incident.userAgent
-    ? `${deviceLabel(incident.userAgent)} (${incident.userAgent})`
+    ? `${deviceLabel(incident.userAgent)} (${defang(
+        truncate(incident.userAgent, USER_AGENT_MAX),
+      )})`
     : deviceLabel(null);
 
   const lines: Array<[string, string]> = [
     ["Date", PARIS_DATE.format(new Date(incident.occurredAt))],
-    ["Compte visé", incident.email ?? "inconnu"],
+    ["Compte visé", incident.email ? defang(incident.email) : "inconnu"],
     ["IP", incident.ip ?? "IP inconnue"],
     ...(incident.country
       ? [["Pays", incident.country] as [string, string]]
