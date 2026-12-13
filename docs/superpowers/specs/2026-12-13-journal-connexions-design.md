@@ -77,7 +77,7 @@ Pourquoi « hors de l'appli » existe : la clé publique de Supabase est dans le
   1. session déjà approuvée → accepte (cas du renouvellement) ;
   2. sinon, laissez-passer valide pour ce compte → le consomme, approuve la session, écrit l'événement « connexion » au journal du compte (avec les infos du laissez-passer) ; si le pays n'est pas FR → incident « connexion depuis l'étranger » (alerte) ;
   3. sinon → **refuse** et écrit l'incident « connexion hors de l'appli » via `dblink` (rôle dédié, droit d'insertion sur la seule table des incidents, mot de passe dans Vault).
-  - Avant tout : si l'IP de la session est bloquée → refuse et trace de la même façon (incident « IP bloquée »).
+  - Avant tout : si l'IP de la session est bloquée → refuse et trace de la même façon (incident « IP bloquée »). Ce contrôle vise le chemin direct ; pour le chemin de l'appli, le serveur vérifie l'IP réelle (en-tête Vercel) avant de déposer le laissez-passer. L'IP de Vercel ne doit jamais pouvoir être bloquée, même à la main.
 - Le message de refus renvoyé au client est neutre (« Connexion refusée »).
 - À la mise en prod, toutes les sessions déjà ouvertes sont marquées approuvées (personne n'est déconnecté).
 
@@ -101,6 +101,7 @@ Le blocage de compte utilise le blocage natif de Supabase (`auth.users.banned_un
 ### Administration › Connexions (propriétaire seul)
 
 - Toutes les sessions ouvertes de tous les comptes : compte, appareil, IP, pays/ville si connus, ouverture, dernière activité.
+  - L'IP affichée est celle de l'ami, notée dans le laissez-passer. Ce n'est pas celle que Supabase enregistre pour une session ouverte par l'appli, qui est l'IP de Vercel. Pour une session antérieure à la mise en prod, sans laissez-passer : IP Supabase, marquée « non vérifiée ».
 - Actions : déconnecter une session ; déconnecter toutes les sessions d'un compte ; bloquer le compte (1 h, 24 h, 7 jours, jusqu'au déblocage) ; débloquer.
 - L'entrée n'apparaît pas pour les autres comptes, administrateurs compris.
 
@@ -109,7 +110,7 @@ Le blocage de compte utilise le blocage natif de Supabase (`auth.users.banned_un
 - Liste : date, type, compte visé, IP, pays si connu, appareil, action automatique prise, état (à traiter / traité).
 - Fiche d'un incident : l'incident, le journal du compte visé autour de la période, et ses modifications tirées de `audit_log` sur la période — pour juger si c'est lié à ce compte seul et si un blocage plus ciblé suffit.
 - Actions : marquer traité ; bloquer / débloquer le compte (mêmes durées) ; bloquer / débloquer l'IP.
-- L'e-mail d'alerte contient un lien direct vers la fiche.
+- L'e-mail d'alerte contient un lien direct vers la fiche. Depuis la fiche, on accède aux sessions du compte concerné dans Connexions.
 
 ### IP bloquées
 
