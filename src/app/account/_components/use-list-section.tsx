@@ -31,11 +31,14 @@ export function useListSection<T>(read: () => Promise<T[]>, readError: string) {
     load();
   }, [load]);
 
-  /** Asks first; once confirmed, runs `action`, reporting `failure` if it throws. */
+  /**
+   * Asks first; once confirmed, runs `action`, reporting `failure` if it
+   * throws — a fixed text, or one chosen from the error.
+   */
   function confirmThen(
     request: Omit<ConfirmRequest, "onConfirm">,
     action: () => Promise<void>,
-    failure: string,
+    failure: string | ((error: unknown) => string),
   ) {
     requestConfirm({
       ...request,
@@ -43,8 +46,8 @@ export function useListSection<T>(read: () => Promise<T[]>, readError: string) {
         setError(null);
         try {
           await action();
-        } catch {
-          setError(failure);
+        } catch (caught) {
+          setError(typeof failure === "string" ? failure : failure(caught));
         }
         await load();
       },

@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { blockedUntilLabel, blockUntil, isBlocked } from "./owner";
+import {
+  blockedUntilLabel,
+  blockFailureMessage,
+  blockUntil,
+  isBlocked,
+  OwnerAccountBlockError,
+} from "./owner";
 
 const NOW = new Date("2026-12-13T10:00:00Z");
 const HOUR = 3_600_000;
@@ -41,5 +47,19 @@ describe("blockedUntilLabel", () => {
     const until = new Date("2026-12-13T11:00:00Z");
 
     expect(blockedUntilLabel(until, NOW)).toBe("Jusqu'au 13 déc. 2026, 12:00");
+  });
+});
+
+describe("blockFailureMessage", () => {
+  it("says the owner's own account cannot be blocked", () => {
+    expect(blockFailureMessage(new OwnerAccountBlockError())).toBe(
+      "Ton propre compte ne peut pas être bloqué.",
+    );
+  });
+
+  it("says it plainly otherwise", () => {
+    expect(blockFailureMessage(new Error("down"))).toBe(
+      "Impossible de bloquer ce compte.",
+    );
   });
 });

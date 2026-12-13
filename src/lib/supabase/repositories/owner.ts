@@ -10,8 +10,25 @@ import type { OwnerRepository } from "@/lib/repositories/types";
 import type { Database } from "@/lib/supabase/database.types";
 import { ACCOUNT_ITEM_NOT_FOUND, OWNER_ACCOUNT_BLOCK } from "./pg-error-codes";
 
-type SessionRow =
-  Database["public"]["Functions"]["owner_sessions"]["Returns"][number];
+/**
+ * One row of `owner_sessions`, as it really comes. The generated type calls
+ * every column non-null, which SQL functions cannot express: the session
+ * columns are null on the row of a blocked account with no session left, and
+ * a session without a pass has no country nor city.
+ */
+interface SessionRow {
+  session_id: string | null;
+  user_id: string;
+  email: string;
+  created_at: string | null;
+  last_active_at: string | null;
+  user_agent: string | null;
+  ip: string | null;
+  ip_verified: boolean | null;
+  country: string | null;
+  city: string | null;
+  banned_until: string | null;
+}
 
 /**
  * Supabase-backed `OwnerRepository` (Administration › Connexions). The SQL
@@ -38,7 +55,10 @@ export function createOwnerRepository(
 
   return {
     async accounts() {
-      const { data, error } = await supabase.rpc("owner_sessions");
+      // The real nullability, which the generated type cannot tell.
+      const { data, error } = await supabase
+        .rpc("owner_sessions")
+        .overrideTypes<SessionRow[], { merge: false }>();
       if (error) {
         fail(error, "Lecture des connexions");
       }
@@ -107,14 +127,14 @@ function groupByAccount(rows: SessionRow[]): OwnerAccount[] {
       accounts.set(row.user_id, account);
     }
 
-    if (row.session_id) {
+    if (row.session_id && row.created_at) {
       account.sessions.push({
         id: row.session_id,
         createdAt: new Date(row.created_at),
-        lastActiveAt: new Date(row.last_active_at),
+        lastActiveAt: new Date(row.last_active_at ?? row.created_at),
         userAgent: row.user_agent,
-        ip: (row.ip as string | null) ?? null,
-        ipVerified: row.ip_verified,
+        ip: row.ip,
+        ipVerified: row.ip_verified === true,
         country: row.country,
         city: row.city,
       });

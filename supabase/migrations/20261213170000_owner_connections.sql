@@ -12,30 +12,36 @@
 -- Journalled closing of an account's sessions
 -- ---------------------------------------------------------------------------
 
--- Signs every session of the account out (`close_user_sessions`, shared with
--- the incident reaction) and journals each one as `session_revoked` by the
--- owner, with its device. The sessions are locked before they are journalled
--- so that the delete that follows closes exactly those (a sign-in committing
--- in between could still add one; it is closed too, without an event — a
--- harmless gap for a race of milliseconds). Internal: the owner's functions
--- below only.
+-- Signs every session of the account out and journals each one as
+-- `session_revoked` by the owner, with its device — in one statement, so that
+-- every session closed gets exactly one event, whatever signs in meanwhile
+-- (as `revoke_my_other_sessions`). Refresh tokens go with their session
+-- (`refresh_tokens.session_id` is `on delete cascade`). The incident reaction
+-- keeps `close_user_sessions`, which journals nothing. Internal: the owner's
+-- functions below only.
 create or replace function public.owner_close_user_sessions(p_user_id uuid)
 returns integer
 language plpgsql
 security definer
 set search_path to ''
 as $$
+declare
+  v_count integer;
 begin
+  with closed as (
+    delete from auth.sessions s
+    where s.user_id = p_user_id
+    returning s.id, s.user_id, s.user_agent
+  )
   insert into public.account_events (
     user_id, kind, user_agent, session_id, detail
   )
-  select s.user_id, 'session_revoked', s.user_agent, s.id,
+  select c.user_id, 'session_revoked', c.user_agent, c.id,
          jsonb_build_object('by', 'owner')
-  from auth.sessions s
-  where s.user_id = p_user_id
-  for update of s;
+  from closed c;
+  get diagnostics v_count = row_count;
 
-  return public.close_user_sessions(p_user_id);
+  return v_count;
 end;
 $$;
 
@@ -179,9 +185,12 @@ $$;
 -- Blocks the account and signs it out. Only the durations the page offers are
 -- accepted — 1 h, 24 h, 7 days from now, give or take a minute for the trip
 -- from the browser, or `'infinity'` (until unblocked) — so the function cannot
--- be used to set an arbitrary date. `'infinity'` is stored as a hundred years:
--- GoTrue cannot read `infinity` back and then fails every request touching the
--- account with a 500, even the unban (same rule as the incident reaction).
+-- be used to set an arbitrary date. The spans are absolute hours, never
+-- calendar days: under a session in Europe/Paris, `+ 7 days` across a DST
+-- change is 167 or 169 hours, while the browser adds exactly 168.
+-- `'infinity'` is stored as a hundred years: GoTrue cannot read `infinity`
+-- back and then fails every request touching the account with a 500, even the
+-- unban (same rule as the incident reaction).
 --
 -- The owner's account is never blocked (BMOWB): the owner must always keep a
 -- way in.
@@ -214,7 +223,7 @@ begin
   elsif exists (
     select 1
     from unnest(array[
-      interval '1 hour', interval '24 hours', interval '7 days'
+      interval '1 hour', interval '24 hours', interval '168 hours'
     ]) as d(span)
     where p_until between now() + d.span - interval '1 minute'
                       and now() + d.span + interval '1 minute'

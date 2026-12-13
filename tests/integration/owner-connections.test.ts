@@ -93,8 +93,11 @@ beforeAll(async () => {
   const { error } = await serviceClient()
     .from("app_owner")
     .insert({ user_id: owner.id });
+  // `app_owner` holds one row at most. Files run one at a time
+  // (`fileParallelism: false`), so a row here was left behind or belongs to a
+  // run in progress elsewhere: fail loudly rather than take it over.
   if (error) {
-    throw error;
+    throw new Error(`app_owner already holds a row: ${error.message}`);
   }
 });
 
@@ -162,11 +165,15 @@ describe("only the owner", () => {
     },
   );
 
-  it("an anonymous caller cannot run them at all", async () => {
-    const { error } = await anonClient().rpc("owner_sessions");
+  it.each(calls)(
+    "%s is not even executable by an anonymous caller (42501)",
+    async (_name, call) => {
+      const { error } = await call(anonClient());
 
-    expect(error).not.toBeNull();
-  });
+      expect(error?.code).toBe("42501");
+      expect(sessionCount(friend.id)).toBeGreaterThan(0);
+    },
+  );
 });
 
 describe("owner_sessions", () => {
@@ -381,6 +388,39 @@ describe("blocking", () => {
       p_user_id: user.id,
     });
   });
+
+  // Seven days are 168 absolute hours, give or take a minute: never the 167
+  // or 169 that `+ 7 days` gives across a DST change in Europe/Paris.
+  it.each([
+    ["168 h − 50 s", 168 * HOUR - 50_000, true],
+    ["168 h + 50 s", 168 * HOUR + 50_000, true],
+    ["168 h + 2 min", 168 * HOUR + 120_000, false],
+    ["167 h", 167 * HOUR, false],
+    ["169 h", 169 * HOUR, false],
+  ])(
+    "the 7-day window is 168 h ± 1 min: %s",
+    async (_label, span, accepted) => {
+      const user = await freshUser();
+
+      const { error } = await authedClient(owner.accessToken).rpc(
+        "owner_block_account",
+        {
+          p_user_id: user.id,
+          p_until: new Date(Date.now() + span).toISOString(),
+        },
+      );
+
+      if (accepted) {
+        expect(error).toBeNull();
+        await authedClient(owner.accessToken).rpc("owner_unblock_account", {
+          p_user_id: user.id,
+        });
+      } else {
+        expect(error?.code).toBe("22023");
+      }
+      expect(bannedUntil(user.id)).toBeNull();
+    },
+  );
 
   it("'infinity' blocks for a hundred years (GoTrue cannot read infinity)", async () => {
     const user = await freshUser();

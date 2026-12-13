@@ -9,9 +9,11 @@ import { createOwnerRepository } from "./owner";
 function fakeClient(result: { data: unknown; error: unknown }) {
   const calls: Array<{ name: string; args: unknown }> = [];
   const client = {
-    rpc: async (name: string, args: unknown) => {
+    rpc: (name: string, args: unknown) => {
       calls.push({ name, args });
-      return result;
+      const answer = Promise.resolve(result);
+      // `owner_sessions` sets its row type: the builder hands itself back.
+      return Object.assign(answer, { overrideTypes: () => answer });
     },
   } as unknown as SupabaseClient<Database>;
 
@@ -78,6 +80,36 @@ describe("owner adapter — accounts", () => {
         bannedUntil: new Date("2126-12-13T08:00:00Z"),
         sessions: [],
       },
+    ]);
+  });
+
+  it("takes a session with no IP, place nor verification as it is", async () => {
+    const { client } = fakeClient({
+      data: [
+        {
+          ...session,
+          ip: null,
+          ip_verified: null,
+          country: null,
+          city: null,
+          user_agent: null,
+          last_active_at: null,
+        },
+      ],
+      error: null,
+    });
+
+    const [account] = await createOwnerRepository(client).accounts();
+
+    expect(account.sessions).toEqual([
+      expect.objectContaining({
+        ip: null,
+        ipVerified: false,
+        country: null,
+        city: null,
+        userAgent: null,
+        lastActiveAt: new Date(session.created_at),
+      }),
     ]);
   });
 

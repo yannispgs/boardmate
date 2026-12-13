@@ -1,3 +1,5 @@
+import { PARIS_DATE } from "./paris-date";
+
 /** One open session of an account, as Administration › Connexions shows it. */
 export interface OwnerSession {
   id: string;
@@ -62,13 +64,6 @@ export function isBlocked(bannedUntil: Date | null, now: Date): boolean {
 // read `infinity`); anything past fifty is read as that.
 const FOR_GOOD = 50 * 365 * 24 * HOUR;
 
-// The friends are in France: Paris time whatever the device's own zone.
-const PARIS_DATE = new Intl.DateTimeFormat("fr-FR", {
-  dateStyle: "medium",
-  timeStyle: "short",
-  timeZone: "Europe/Paris",
-});
-
 /** « Jusqu'au déblocage », or « Jusqu'au <date> » for a block that ends. */
 export function blockedUntilLabel(bannedUntil: Date, now: Date): string {
   return bannedUntil.getTime() - now.getTime() > FOR_GOOD
@@ -82,4 +77,11 @@ export class OwnerAccountBlockError extends Error {
     super("Le compte du propriétaire ne peut pas être bloqué");
     this.name = "OwnerAccountBlockError";
   }
+}
+
+/** What to tell the owner when a block fails. */
+export function blockFailureMessage(error: unknown): string {
+  return error instanceof OwnerAccountBlockError
+    ? "Ton propre compte ne peut pas être bloqué."
+    : "Impossible de bloquer ce compte.";
 }

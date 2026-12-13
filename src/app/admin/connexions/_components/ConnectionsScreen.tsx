@@ -5,6 +5,7 @@ import { ErrorText } from "@/components/ErrorText";
 import { ListState } from "@/components/ListState";
 import {
   type BlockDuration,
+  blockFailureMessage,
   deviceLabel,
   type OwnerAccount,
   type OwnerSession,
@@ -65,7 +66,7 @@ export function ConnectionsScreen({
           "Toutes ses sessions seront fermées et il ne pourra plus se connecter.",
       },
       () => getOwnerRepository().blockAccount(account.userId, duration),
-      "Impossible de bloquer ce compte.",
+      blockFailureMessage,
     );
   }
 

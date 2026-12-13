@@ -7,19 +7,13 @@ import {
   type AccountEvent,
   accountEventLabel,
   accountEventPlace,
+  PARIS_DATE,
 } from "@/lib/domain";
 import { getAccountRepository } from "@/lib/repositories";
 
 import { useListSection } from "./use-list-section";
 
 const readEvents = () => getAccountRepository().listMyEvents();
-
-// The friends are in France: Paris time whatever the device's own zone.
-const PARIS_DATE = new Intl.DateTimeFormat("fr-FR", {
-  dateStyle: "medium",
-  timeStyle: "short",
-  timeZone: "Europe/Paris",
-});
 
 /** Where and on what: only a sign-in knows its place, only it and a
  * signed-out device know their device. */

@@ -12,15 +12,9 @@ import {
   isBlocked,
   type OwnerAccount,
   type OwnerSession,
+  PARIS_DATE,
 } from "@/lib/domain";
 import { relativeAgo } from "@/lib/ui/relative-time";
-
-// The friends are in France: Paris time whatever the device's own zone.
-const PARIS_DATE = new Intl.DateTimeFormat("fr-FR", {
-  dateStyle: "medium",
-  timeStyle: "short",
-  timeZone: "Europe/Paris",
-});
 
 const badgeClass = "rounded-full px-2 py-0.5 text-xs font-medium";
 
