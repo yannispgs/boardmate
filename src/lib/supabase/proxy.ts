@@ -1,9 +1,14 @@
 import { createServerClient } from "@supabase/ssr";
 import { type NextRequest, NextResponse } from "next/server";
 
+import { clientOrigin } from "@/lib/auth/client-origin";
+import { isIpBlocked } from "@/lib/auth/login-pass";
 import { requirePublicEnv } from "@/lib/env";
 import { authCookieOptions } from "@/lib/supabase/cookie-options";
 import type { Database } from "@/lib/supabase/database.types";
+
+/** Where a blocked IP is shown instead of any page. */
+const BLOCKED_PATH = "/acces-bloque";
 
 /**
  * Paths reachable without an authenticated session.
@@ -17,6 +22,7 @@ import type { Database } from "@/lib/supabase/database.types";
  */
 const PUBLIC_PATHS = [
   "/login",
+  BLOCKED_PATH,
   "/auth",
   "/api/mcp",
   "/.well-known/oauth-protected-resource",
@@ -50,8 +56,11 @@ function loginUrl(request: NextRequest): URL {
 }
 
 /**
- * Refreshes the Supabase session cookie on every request and gates private
- * routes. Called from the Next.js proxy (the former "middleware").
+ * Turns blocked IPs away, refreshes the Supabase session cookie on every
+ * request and gates private routes. Called from the Next.js proxy (the former
+ * "middleware"). A blocked IP gets the « Accès bloqué » page in place of
+ * whatever it asked for (a rewrite: the page itself is never rewritten, so no
+ * loop; static assets never reach the proxy, see its matcher).
  *
  * IMPORTANT: nothing must run between `createServerClient` and `getUser()` —
  * the call is what refreshes expired tokens and rewrites the cookies.
@@ -59,6 +68,17 @@ function loginUrl(request: NextRequest): URL {
 export async function updateSession(
   request: NextRequest,
 ): Promise<NextResponse> {
+  if (
+    request.nextUrl.pathname !== BLOCKED_PATH &&
+    (await isIpBlocked(clientOrigin(request.headers).ip))
+  ) {
+    const url = request.nextUrl.clone();
+    url.pathname = BLOCKED_PATH;
+    url.search = "";
+
+    return NextResponse.rewrite(url);
+  }
+
   let response = NextResponse.next({ request });
   const { supabaseUrl, supabaseAnonKey } = requirePublicEnv();
   const userAgent = request.headers.get("user-agent");

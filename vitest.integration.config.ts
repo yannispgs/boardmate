@@ -1,3 +1,5 @@
+import { resolve } from "node:path";
+
 import { defineConfig } from "vitest/config";
 
 // Integration / RLS tests: these run against a LOCAL Supabase stack
@@ -5,7 +7,15 @@ import { defineConfig } from "vitest/config";
 // config so `yarn test` stays DB-free and fast.
 export default defineConfig({
   // Resolve the `@/*` path alias from tsconfig (native in Vite 7+).
-  resolve: { tsconfigPaths: true },
+  resolve: {
+    tsconfigPaths: true,
+    // `server-only` throws outside a React Server bundle; Next.js resolves it
+    // to an empty module on the server, and so do these tests, which call
+    // server code directly.
+    alias: {
+      "server-only": resolve("node_modules/server-only/empty.js"),
+    },
+  },
   test: {
     name: "integration",
     environment: "node",

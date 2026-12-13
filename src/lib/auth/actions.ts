@@ -1,8 +1,11 @@
 "use server";
 
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { EMAIL_RE } from "@/lib/auth/email";
+import { isGateRefusal } from "@/lib/auth/gate-refusal";
+import { depositLoginPass, reportAppRefusal } from "@/lib/auth/login-pass";
 import { safeNextPath } from "@/lib/auth/next-path";
 import { isUnknownAddress } from "@/lib/auth/otp-error";
 import { authRateLimitError } from "@/lib/auth/rate-limit";
@@ -64,13 +67,21 @@ export async function signInWithEmail(
   }
 
   const supabase = await createClient();
+  // The mail also carries a link: it must land on the route that exchanges
+  // its code for a session (and deposits the pass for it), not on the home
+  // page. The `Origin` of a Server Action POST is checked by Next.js against
+  // the host; without one, Supabase falls back to its Site URL.
+  const origin = (await headers()).get("origin");
   // `shouldCreateUser: false` — without it, a code request *creates* the
   // account it is for: anybody could fill `auth.users` from the login form,
   // one POST at a time, and the accounts screen would list every one of them.
   // Who may sign in is decided in the database, never from this page.
   const { error } = await supabase.auth.signInWithOtp({
     email,
-    options: { shouldCreateUser: false },
+    options: {
+      shouldCreateUser: false,
+      ...(origin ? { emailRedirectTo: `${origin}/auth/callback` } : {}),
+    },
   });
 
   if (error && !isUnknownAddress(error)) {
@@ -111,6 +122,12 @@ export async function verifyCode(
     return { error: rateLimited };
   }
 
+  // The login gate lets the session through only with a pass deposited just
+  // before. A blocked IP gets none, and is not even let try the code.
+  if ((await depositLoginPass({ via: "otp", email })) === "blocked_ip") {
+    redirect("/acces-bloque");
+  }
+
   const supabase = await createClient();
   const { error } = await supabase.auth.verifyOtp({
     email,
@@ -119,6 +136,12 @@ export async function verifyCode(
   });
 
   if (error) {
+    // Refused by the gate although the app asked for it (pass expired, a
+    // fault): said to the database, so the incident is not read as an attack.
+    if (isGateRefusal(error)) {
+      await reportAppRefusal({ email });
+    }
+
     return { error: "Code invalide ou expiré. Redemande un code." };
   }
 

@@ -158,10 +158,7 @@ describe("email change server actions", () => {
       });
       expect(await c.emailNow()).toBe(c.oldEmail);
 
-      // The second code opens a session, which the login gate lets through
-      // only with a pass. The action does not deposit one yet (the app's side
-      // of the gate comes later), so the test does, as the server will.
-      await depositLoginPass(c.oldEmail);
+      // The second code opens a session: the action deposits its pass itself.
       state = await c.actions.confirmEmailCode(
         state,
         form({ which: "new", code: await waitForCode(c.newEmail) }),

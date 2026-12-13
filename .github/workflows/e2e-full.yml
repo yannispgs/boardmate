@@ -50,6 +50,9 @@ jobs:
         # Every project (Chromium + WebKit), every scenario. Builds + starts the
         # app wired to the local stack, so no secrets are needed.
         run: yarn test:e2e:full
+        env:
+          # Seeded local test value, passed on to the app (playwright.config.ts).
+          LOGIN_PASS_SECRET: local-login-pass-secret
       - name: Upload Playwright report
         # Always kept: nobody watches a post-merge run live, so the report is the
         # record for triaging whatever the wide sweep turned up.

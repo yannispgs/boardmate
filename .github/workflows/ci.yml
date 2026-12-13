@@ -94,6 +94,10 @@ jobs:
         # tests/integration/env.ts), so no secrets are needed — the local
         # signing key is generated on the runner by `yarn supabase:key` above.
         run: yarn test:integration
+        env:
+          # The local stack's seeded test value for the login gate's RPCs —
+          # not a real secret (the hosted ones live in Vercel's env).
+          LOGIN_PASS_SECRET: local-login-pass-secret
 
   e2e:
     name: E2E critical (${{ matrix.browser }})
@@ -133,6 +137,9 @@ jobs:
         # builds + starts the app wired to the local stack (details from
         # `supabase status`), so no secrets are needed.
         run: yarn playwright test --project=${{ matrix.browser }} --grep @critical
+        env:
+          # Seeded local test value, passed on to the app (playwright.config.ts).
+          LOGIN_PASS_SECRET: local-login-pass-secret
       - name: Upload Playwright report
         # Kept on failure so a red journey is debuggable from the run page.
         # Unique per engine — matrix cells can't share an artifact name.
@@ -187,6 +194,9 @@ jobs:
       - name: Run tests with coverage (unit + integration)
         # Both suites in one run so the report reflects everything they cover.
         run: yarn test:coverage
+        env:
+          # Seeded local test value for the login gate's RPCs (not a secret).
+          LOGIN_PASS_SECRET: local-login-pass-secret
       - name: Upload coverage to Codecov
         # Codecov computes the project (total) + patch (changed-lines) coverage,
         # decorates the PR, and gates per codecov.yml. Token avoids the

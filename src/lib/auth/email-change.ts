@@ -1,6 +1,10 @@
 "use server";
 
+import { redirect } from "next/navigation";
+
 import { EMAIL_RE } from "@/lib/auth/email";
+import { isGateRefusal } from "@/lib/auth/gate-refusal";
+import { depositLoginPass, reportAppRefusal } from "@/lib/auth/login-pass";
 import { authRateLimitError } from "@/lib/auth/rate-limit";
 import {
   AccountItemNotFoundError,
@@ -195,13 +199,30 @@ export async function confirmEmailCode(
   const {
     data: { session },
   } = await supabase.auth.getSession();
+  // Either code may be the one that completes the change and opens a new
+  // session, which the login gate lets through only with a pass: one is
+  // deposited before each, for the account as it stands (its current
+  // address). A pass the first code did not use simply expires.
+  const currentEmail = user?.email ?? "";
+  if (
+    currentEmail &&
+    (await depositLoginPass({ via: "email_change", email: currentEmail })) ===
+      "blocked_ip"
+  ) {
+    redirect("/acces-bloque");
+  }
+
   const { data, error } = await supabase.auth.verifyOtp({
-    email: which === "old" ? (user?.email ?? "") : newEmail,
+    email: which === "old" ? currentEmail : newEmail,
     token,
     type: "email_change",
   });
 
   if (error) {
+    if (isGateRefusal(error)) {
+      await reportAppRefusal({ email: currentEmail });
+    }
+
     return { ...stay, error: INVALID_CODE };
   }
 

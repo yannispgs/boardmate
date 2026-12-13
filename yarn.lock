@@ -1240,6 +1240,7 @@ __metadata:
     next: "npm:16.4.6"
     react: "npm:19.3.1"
     react-dom: "npm:19.3.1"
+    server-only: "npm:^0.0.1"
     sharp: "npm:^0.35.5"
     tailwindcss: "npm:^4.3.5"
     typescript: "npm:5.9.3"
@@ -1905,6 +1906,13 @@ __metadata:
   bin:
     semver: bin/semver.js
   checksum: 10c0/bf0a4d16eb067e5391323649e46b4a268644d7f8ee88e37c7668d35e861ec145b6e7df576d898007fc0d9a2cedcbc33f71460aa3bbea18eedfa5af58c064d7fe
+  languageName: node
+  linkType: hard
+
+"server-only@npm:^0.0.1":
+  version: 0.0.1
+  resolution: "server-only@npm:0.0.1"
+  checksum: 10c0/4704f0ef85da0be981af6d4ed8e739d39bcfd265b9c246a684060acda5642d0fdc6daffc2308e71e2682c5f508090978802eae0a77623c9b90a49f9ae68048d6
   languageName: node
   linkType: hard
 
