@@ -32,8 +32,23 @@ const PUBLIC_PATHS = [
   "/api/security/notify",
 ];
 
+/**
+ * The owner's screens. Anyone else — administrators included — gets a real
+ * 404, as for a page that does not exist. The page's own `notFound()` cannot
+ * give that status: the root `loading.tsx` has the response streaming (200)
+ * before the page decides. The database refuses them anyway (`BMOWN`).
+ */
+const OWNER_PATHS = ["/admin/connexions"];
+
+/** Where a refused owner path is rewritten: a route that does not exist. */
+const NOT_FOUND_PATH = "/_owner-only";
+
+function isUnder(paths: string[], pathname: string): boolean {
+  return paths.some(p => pathname === p || pathname.startsWith(`${p}/`));
+}
+
 function isPublicPath(pathname: string): boolean {
-  return PUBLIC_PATHS.some(p => pathname === p || pathname.startsWith(`${p}/`));
+  return isUnder(PUBLIC_PATHS, pathname);
 }
 
 /**
@@ -112,6 +127,23 @@ export async function updateSession(
 
   if (!user && !isPublicPath(request.nextUrl.pathname)) {
     return NextResponse.redirect(loginUrl(request));
+  }
+
+  if (isUnder(OWNER_PATHS, request.nextUrl.pathname)) {
+    const { data: isOwner } = await supabase.rpc("is_owner");
+
+    if (isOwner !== true) {
+      const url = request.nextUrl.clone();
+      url.pathname = NOT_FOUND_PATH;
+      url.search = "";
+      const notFound = NextResponse.rewrite(url, { request });
+      // Keep a refreshed session: the cookies `getUser()` may have rewritten.
+      for (const cookie of response.cookies.getAll()) {
+        notFound.cookies.set(cookie);
+      }
+
+      return notFound;
+    }
   }
 
   return response;

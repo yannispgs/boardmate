@@ -2,10 +2,12 @@
 
 import { useCallback, useEffect, useState } from "react";
 
+import type { ConfirmRequest } from "@/components/ConfirmDialog";
 import { useConfirm } from "@/components/use-confirm";
 
 /**
- * What the devices and the Claude connections lists share: load the list (an
+ * What the devices and the Claude connections lists share (and the owner's
+ * Administration › Connexions): load the list (an
  * unreadable one shows as empty with its error), ask for a confirmation, run
  * the confirmed action (its own error on failure), then load again.
  *
@@ -31,7 +33,7 @@ export function useListSection<T>(read: () => Promise<T[]>, readError: string) {
 
   /** Asks first; once confirmed, runs `action`, reporting `failure` if it throws. */
   function confirmThen(
-    request: { message: string; confirmLabel: string },
+    request: Omit<ConfirmRequest, "onConfirm">,
     action: () => Promise<void>,
     failure: string,
   ) {

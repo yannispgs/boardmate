@@ -1615,6 +1615,39 @@ export type Database = {
           user_agent: string
         }[]
       }
+      owner_block_account: {
+        Args: { p_until: string; p_user_id: string }
+        Returns: undefined
+      }
+      owner_close_user_sessions: {
+        Args: { p_user_id: string }
+        Returns: number
+      }
+      owner_revoke_all_sessions: {
+        Args: { p_user_id: string }
+        Returns: number
+      }
+      owner_revoke_session: {
+        Args: { p_session_id: string }
+        Returns: undefined
+      }
+      owner_sessions: {
+        Args: never
+        Returns: {
+          banned_until: string
+          city: string
+          country: string
+          created_at: string
+          email: string
+          ip: unknown
+          ip_verified: boolean
+          last_active_at: string
+          session_id: string
+          user_agent: string
+          user_id: string
+        }[]
+      }
+      owner_unblock_account: { Args: { p_user_id: string }; Returns: undefined }
       process_security_incidents: { Args: never; Returns: number }
       purge_security_history: { Args: never; Returns: undefined }
       record_closing_turn: {

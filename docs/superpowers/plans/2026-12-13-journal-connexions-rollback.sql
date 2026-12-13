@@ -12,6 +12,14 @@
 -- and `incident_writer_password` (remove them by hand from the dashboard if
 -- wanted).
 
+-- Task 7: Administration › Connexions
+drop function if exists public.owner_unblock_account(uuid);
+drop function if exists public.owner_block_account(uuid, timestamptz);
+drop function if exists public.owner_revoke_all_sessions(uuid);
+drop function if exists public.owner_revoke_session(uuid);
+drop function if exists public.owner_sessions();
+drop function if exists public.owner_close_user_sessions(uuid);
+
 -- Task 6: the account journal
 drop function if exists public.my_account_events(integer);
 -- « Déconnecter tous les autres appareils » goes back to GoTrue only with the

@@ -10,6 +10,7 @@ import type { AccessTab } from "./AccessTabs";
 import { AccessTabs } from "./AccessTabs";
 import { AccountsPanel } from "./AccountsPanel";
 import { AuditHistoryLink } from "./AuditHistoryLink";
+import { OwnerConnectionsLink } from "./OwnerConnectionsLink";
 import { PermissionCardList } from "./PermissionCardList";
 import { RoleEditor } from "./RoleEditor";
 import { RolesPanel } from "./RolesPanel";
@@ -24,7 +25,12 @@ type Editing = Role | "new";
  */
 export function AccessManager({
   initialTab,
-}: Readonly<{ initialTab: AccessTab }>) {
+  isOwner = false,
+}: Readonly<{
+  initialTab: AccessTab;
+  /** The owner's screens (Connexions) are linked from here, for the owner. */
+  isOwner?: boolean;
+}>) {
   const {
     permissions,
     roles,
@@ -122,6 +128,7 @@ export function AccessManager({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4 pb-10">
+      <OwnerConnectionsLink shown={isOwner} />
       <AuditHistoryLink shown={mayReadAudit} />
 
       {mayReadRestrictedTabs ? (
