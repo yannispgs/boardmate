@@ -28,9 +28,16 @@ export async function GET(request: Request) {
   const next = safeNextPath(searchParams.get("next"), origin);
 
   if (code) {
-    if (
-      (await depositLoginPass({ via: "link", authCode: code })) === "blocked_ip"
-    ) {
+    let pass: Awaited<ReturnType<typeof depositLoginPass>>;
+    try {
+      pass = await depositLoginPass({ via: "link", authCode: code });
+    } catch (error) {
+      // Without a pass the gate refuses the session: same page as a dead link.
+      console.error("auth callback: login pass not deposited", error);
+
+      return redirectTo("/login?error=link");
+    }
+    if (pass === "blocked_ip") {
       return redirectTo("/acces-bloque");
     }
 

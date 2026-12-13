@@ -96,9 +96,9 @@ test("brings a visitor back to the page they were turned away from", async ({
   }
 });
 
-test("signs in through the link of the login mail, with the gate on", async ({
-  page,
-}) => {
+test("signs in through the link of the login mail, with the gate on", {
+  tag: "@critical",
+}, async ({ page }) => {
   const email = uniqueEmail("e2e-link");
   const userId = await createAdminAccount(email);
   await clearMailbox();

@@ -1,14 +1,12 @@
 import { createServerClient } from "@supabase/ssr";
 import { type NextRequest, NextResponse } from "next/server";
 
+import { BLOCKED_HEADER, BLOCKED_PATH } from "@/lib/auth/blocked";
 import { clientOrigin } from "@/lib/auth/client-origin";
 import { isIpBlocked } from "@/lib/auth/login-pass";
 import { requirePublicEnv } from "@/lib/env";
 import { authCookieOptions } from "@/lib/supabase/cookie-options";
 import type { Database } from "@/lib/supabase/database.types";
-
-/** Where a blocked IP is shown instead of any page. */
-const BLOCKED_PATH = "/acces-bloque";
 
 /**
  * Paths reachable without an authenticated session.
@@ -75,8 +73,10 @@ export async function updateSession(
     const url = request.nextUrl.clone();
     url.pathname = BLOCKED_PATH;
     url.search = "";
+    const headers = new Headers(request.headers);
+    headers.set(BLOCKED_HEADER, "1");
 
-    return NextResponse.rewrite(url);
+    return NextResponse.rewrite(url, { request: { headers } });
   }
 
   let response = NextResponse.next({ request });

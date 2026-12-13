@@ -1,3 +1,4 @@
+import { createClient } from "@supabase/supabase-js";
 import {
   afterAll,
   afterEach,
@@ -8,6 +9,7 @@ import {
   vi,
 } from "vitest";
 
+import { isGateRefusal } from "@/lib/auth/gate-refusal";
 import {
   createTestUser,
   deleteTestUser,
@@ -188,18 +190,22 @@ describe("depositLoginPass", () => {
       .update({ expires_at: new Date(Date.now() - 1000).toISOString() })
       .eq("id", pass?.id ?? 0);
 
+    // Signed in directly, through supabase-js as an intruder would: the error
+    // the app's own client would get, run through the app's own check.
     const { url, anonKey } = localSupabaseEnv();
-    const res = await fetch(`${url}/auth/v1/token?grant_type=password`, {
-      method: "POST",
-      headers: {
-        apikey: anonKey,
-        "Content-Type": "application/json",
-        "X-Forwarded-For": "203.0.113.42",
-      },
-      body: JSON.stringify({ email: user.email, password: PASSWORD }),
+    const intruder = createClient(url, anonKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: { headers: { "X-Forwarded-For": "203.0.113.42" } },
+    });
+    const { data, error } = await intruder.auth.signInWithPassword({
+      email: user.email,
+      password: PASSWORD,
     });
 
-    expect(res.status).toBe(403);
+    expect(data.session).toBeNull();
+    expect(error?.status).toBe(403);
+    expect(error?.message).toBe("Connexion refusée");
+    expect(isGateRefusal(error)).toBe(true);
     expect((await passesOf(user.id)).at(-1)?.consumed_at).toBeNull();
   });
 });

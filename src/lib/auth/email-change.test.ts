@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const updateUser = vi.hoisted(() => vi.fn());
+const verifyOtp = vi.hoisted(() => vi.fn());
+const depositLoginPass = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/auth/rate-limit", () => ({
   authRateLimitError: vi.fn(async () => null),
@@ -10,14 +12,24 @@ vi.mock("@/lib/supabase/server", () => ({
     auth: {
       updateUser,
       getUser: async () => ({ data: { user: { email: "old@example.com" } } }),
+      getSession: async () => ({ data: { session: null } }),
+      verifyOtp,
     },
   }),
+}));
+vi.mock("@/lib/auth/login-pass", () => ({
+  depositLoginPass,
+  reportAppRefusal: vi.fn(),
 }));
 vi.mock("@/lib/supabase/repositories/account", () => ({
   createAccountRepository: vi.fn(),
 }));
 
-import { resendCodes, startEmailChange } from "./email-change";
+import {
+  confirmEmailCode,
+  resendCodes,
+  startEmailChange,
+} from "./email-change";
 
 const WAIT = "Patiente une minute avant de redemander des codes.";
 
@@ -53,5 +65,30 @@ describe("email change: GoTrue send rate limit", () => {
       confirmedNew: false,
       error: WAIT,
     });
+  });
+});
+
+describe("email change: the login pass", () => {
+  it("answers with an ordinary error, not a crash, when the pass cannot be deposited", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    depositLoginPass.mockRejectedValue(new Error("rpc down"));
+    const form = new FormData();
+    form.set("which", "new");
+    form.set("code", "123456");
+
+    expect(
+      await confirmEmailCode(
+        { step: "codes", newEmail: "new@example.com", confirmedOld: true },
+        form,
+      ),
+    ).toEqual({
+      step: "codes",
+      newEmail: "new@example.com",
+      confirmedOld: true,
+      confirmedNew: false,
+      error:
+        "Vérification impossible pour le moment. Réessaie dans un instant.",
+    });
+    expect(verifyOtp).not.toHaveBeenCalled();
   });
 });

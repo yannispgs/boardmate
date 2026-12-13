@@ -10,7 +10,13 @@ import type { Database } from "@/lib/supabase/database.types";
 /** How the session about to be opened is asked for (`login_passes.via`). */
 export type LoginPassVia = "otp" | "link" | "email_change";
 
-export type LoginPassAnswer = "ok" | "blocked_ip" | "unknown";
+const ANSWERS = ["ok", "blocked_ip", "unknown"] as const;
+
+export type LoginPassAnswer = (typeof ANSWERS)[number];
+
+function isLoginPassAnswer(value: unknown): value is LoginPassAnswer {
+  return ANSWERS.includes(value as LoginPassAnswer);
+}
 
 /**
  * The account a sign-in is for: its address, or — for an e-mail link, whose
@@ -58,7 +64,9 @@ const NULL = null as unknown as string;
  * Deposits the login pass that lets the `login_gate` hook approve the session
  * the very next auth call opens, with the visitor's origin (IP, country, city,
  * browser) taken from the request. Call it just before that call: a pass
- * lives 60 seconds and serves once.
+ * lives 60 seconds and serves once. Throws when the pass could not be
+ * deposited (no secret, RPC error, unexpected answer): callers turn that into
+ * their ordinary failure, since the gate would refuse the session anyway.
  */
 export async function depositLoginPass(
   input: LoginTarget & { via: LoginPassVia },
@@ -81,7 +89,13 @@ export async function depositLoginPass(
     });
   }
 
-  return data as LoginPassAnswer;
+  if (!isLoginPassAnswer(data)) {
+    throw new Error(
+      `issue_login_pass gave an unexpected answer: ${JSON.stringify(data)}`,
+    );
+  }
+
+  return data;
 }
 
 /**

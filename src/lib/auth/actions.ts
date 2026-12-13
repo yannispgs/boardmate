@@ -31,6 +31,10 @@ export interface VerifyState {
  */
 const SITE = "https://boardmate.invalid";
 
+/** A sign-in the server could not prepare (the login pass, see verifyCode). */
+const UNAVAILABLE =
+  "Connexion impossible pour le moment. Réessaie dans un instant.";
+
 /**
  * The text value of a form field. `FormData.get` can also return a `File` (any
  * client can post one under any name); anything but a string is treated as
@@ -124,7 +128,17 @@ export async function verifyCode(
 
   // The login gate lets the session through only with a pass deposited just
   // before. A blocked IP gets none, and is not even let try the code.
-  if ((await depositLoginPass({ via: "otp", email })) === "blocked_ip") {
+  let pass: Awaited<ReturnType<typeof depositLoginPass>>;
+  try {
+    pass = await depositLoginPass({ via: "otp", email });
+  } catch (error) {
+    // The gate would refuse the session: say so plainly, without trying.
+    console.error("verifyCode: login pass not deposited", error);
+
+    return { error: UNAVAILABLE };
+  }
+  // redirect() throws NEXT_REDIRECT — kept outside the try/catch above.
+  if (pass === "blocked_ip") {
     redirect("/acces-bloque");
   }
 

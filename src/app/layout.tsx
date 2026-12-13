@@ -1,7 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { headers } from "next/headers";
 import { BottomNav } from "@/components/BottomNav";
 import { SimulationBanner } from "@/components/SimulationBanner";
+import { BLOCKED_HEADER } from "@/lib/auth/blocked";
 import { getMyPermissions } from "@/lib/auth/permissions";
 import { getCurrentUser } from "@/lib/auth/session";
 import { appleStartupImages } from "@/lib/pwa/assets";
@@ -45,10 +47,14 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const [user, permissions] = await Promise.all([
+  const [user, permissions, requestHeaders] = await Promise.all([
     getCurrentUser(),
     getMyPermissions(),
+    headers(),
   ]);
+  // A blocked IP sees « Accès bloqué » and nothing of the account around it,
+  // whatever URL it asked for (see BLOCKED_HEADER).
+  const blocked = requestHeaders.get(BLOCKED_HEADER) === "1";
 
   return (
     <html
@@ -61,7 +67,7 @@ export default async function RootLayout({
             that started it. It draws nothing when nothing is simulated. */}
         <SimulationBanner />
         {children}
-        {user ? (
+        {user && !blocked ? (
           <BottomNav
             email={user.email ?? ""}
             canAdmin={permissions.includes("roles.read")}

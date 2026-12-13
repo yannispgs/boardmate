@@ -29,6 +29,8 @@ export interface EmailChangeState {
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
 const INVALID_CODE = "Code invalide ou expiré. Vérifie l'e-mail reçu.";
+const UNAVAILABLE =
+  "Vérification impossible pour le moment. Réessaie dans un instant.";
 
 function textField(formData: FormData, name: string): string {
   const value = formData.get(name);
@@ -204,11 +206,23 @@ export async function confirmEmailCode(
   // deposited before each, for the account as it stands (its current
   // address). A pass the first code did not use simply expires.
   const currentEmail = user?.email ?? "";
-  if (
-    currentEmail &&
-    (await depositLoginPass({ via: "email_change", email: currentEmail })) ===
-      "blocked_ip"
-  ) {
+  let pass: Awaited<ReturnType<typeof depositLoginPass>> | null = null;
+  if (currentEmail) {
+    try {
+      pass = await depositLoginPass({
+        via: "email_change",
+        email: currentEmail,
+      });
+    } catch (error) {
+      console.error("confirmEmailCode: login pass not deposited", error);
+
+      return { ...stay, error: UNAVAILABLE };
+    }
+  }
+  // A blocked IP gets the « Accès bloqué » page, as when signing in: the
+  // change is not even let try the code. redirect() throws NEXT_REDIRECT —
+  // kept outside the try/catch above.
+  if (pass === "blocked_ip") {
     redirect("/acces-bloque");
   }
 
