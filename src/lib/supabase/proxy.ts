@@ -38,7 +38,7 @@ const PUBLIC_PATHS = [
  * give that status: the root `loading.tsx` has the response streaming (200)
  * before the page decides. The database refuses them anyway (`BMOWN`).
  */
-const OWNER_PATHS = ["/admin/connexions"];
+const OWNER_PATHS = ["/admin/connexions", "/admin/incidents"];
 
 /** Where a refused owner path is rewritten: a route that does not exist. */
 const NOT_FOUND_PATH = "/_owner-only";

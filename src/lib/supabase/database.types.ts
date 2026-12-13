@@ -1619,9 +1619,45 @@ export type Database = {
         Args: { p_until: string; p_user_id: string }
         Returns: undefined
       }
+      owner_block_ip: {
+        Args: { p_incident_id?: number; p_ip: unknown; p_until: string }
+        Returns: undefined
+      }
       owner_close_user_sessions: {
         Args: { p_user_id: string }
         Returns: number
+      }
+      owner_incident: { Args: { p_id: number }; Returns: Json }
+      owner_incidents: {
+        Args: { p_limit?: number }
+        Returns: {
+          actions_taken: string[]
+          auth_method: string | null
+          city: string | null
+          country: string | null
+          email: string | null
+          handled_at: string | null
+          handled_by: string | null
+          id: number
+          ip: unknown
+          kind: string | null
+          notified_at: string | null
+          occurred_at: string | null
+          processed_at: string | null
+          session_id: string | null
+          user_agent: string | null
+          user_id: string | null
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "security_incidents"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      owner_mark_incident_handled: {
+        Args: { p_id: number }
+        Returns: undefined
       }
       owner_revoke_all_sessions: {
         Args: { p_user_id: string }
@@ -1648,6 +1684,7 @@ export type Database = {
         }[]
       }
       owner_unblock_account: { Args: { p_user_id: string }; Returns: undefined }
+      owner_unblock_ip: { Args: { p_ip: unknown }; Returns: undefined }
       process_security_incidents: { Args: never; Returns: number }
       purge_security_history: { Args: never; Returns: undefined }
       record_closing_turn: {

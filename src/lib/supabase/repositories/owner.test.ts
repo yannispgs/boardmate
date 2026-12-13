@@ -1,7 +1,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
 
-import { AccountItemNotFoundError, OwnerAccountBlockError } from "@/lib/domain";
+import {
+  AccountItemNotFoundError,
+  OwnerAccountBlockError,
+  ServerIpBlockError,
+} from "@/lib/domain";
 import type { Database } from "@/lib/supabase/database.types";
 import { createOwnerRepository } from "./owner";
 
@@ -181,6 +185,202 @@ describe("owner adapter — actions", () => {
     expect(calls[0]).toEqual({
       name: "owner_unblock_account",
       args: { p_user_id: "u1" },
+    });
+  });
+});
+
+const incidentRow = {
+  id: 7,
+  occurred_at: "2026-12-13T08:00:00Z",
+  kind: "out_of_app_login",
+  user_id: "u1",
+  email: "a@example.com",
+  ip: "198.51.100.7",
+  country: "DE",
+  city: null,
+  user_agent: "curl/8.0",
+  auth_method: "otp",
+  session_id: null,
+  actions_taken: ["account_blocked", "ip_blocked"],
+  processed_at: "2026-12-13T08:01:00Z",
+  notified_at: null,
+  handled_at: null,
+  handled_by: null,
+};
+
+const incident = {
+  id: 7,
+  occurredAt: new Date("2026-12-13T08:00:00Z"),
+  kind: "out_of_app_login",
+  userId: "u1",
+  email: "a@example.com",
+  ip: "198.51.100.7",
+  country: "DE",
+  city: null,
+  userAgent: "curl/8.0",
+  actionsTaken: ["account_blocked", "ip_blocked"],
+  processedAt: new Date("2026-12-13T08:01:00Z"),
+  handledAt: null,
+};
+
+describe("owner adapter — incidents", () => {
+  it("reads the incidents", async () => {
+    const { client, calls } = fakeClient({ data: [incidentRow], error: null });
+
+    expect(await createOwnerRepository(client).incidents()).toEqual([incident]);
+    expect(calls[0]).toEqual({ name: "owner_incidents", args: {} });
+  });
+
+  it("reads one incident with its journal, audit and account", async () => {
+    const { client, calls } = fakeClient({
+      data: {
+        incident: incidentRow,
+        events: [
+          {
+            id: 1,
+            occurred_at: "2026-12-13T07:00:00Z",
+            kind: "login",
+            country: "FR",
+            city: "Lyon",
+            user_agent: null,
+            detail: {},
+          },
+          // A kind this app does not know yet: skipped.
+          {
+            id: 2,
+            occurred_at: "2026-12-13T07:00:00Z",
+            kind: "later_kind",
+            country: null,
+            city: null,
+            user_agent: null,
+            detail: {},
+          },
+        ],
+        audit: [
+          {
+            id: 3,
+            occurred_at: "2026-12-13T07:30:00Z",
+            table_name: "players",
+            record_id: "p1",
+            record_label: "Alice",
+            action: "insert",
+            actor_id: "u1",
+            actor_email: "a@example.com",
+            actor_roles: [],
+            simulated: false,
+            channel: "app",
+            tx_id: 42,
+            old_value: null,
+            new_value: { name: "Alice" },
+            changed_keys: null,
+          },
+        ],
+        account: {
+          email: "a@example.com",
+          banned_until: "2126-12-13T08:00:00Z",
+        },
+        ip_blocked: true,
+      },
+      error: null,
+    });
+
+    const detail = await createOwnerRepository(client).incident(7);
+
+    expect(calls[0]).toEqual({ name: "owner_incident", args: { p_id: 7 } });
+    expect(detail.incident).toEqual(incident);
+    expect(detail.events).toEqual([
+      expect.objectContaining({ id: 1, kind: "login", city: "Lyon" }),
+    ]);
+    expect(detail.audit).toEqual([
+      expect.objectContaining({ id: 3, recordLabel: "Alice", txId: "42" }),
+    ]);
+    expect(detail.account).toEqual({
+      email: "a@example.com",
+      bannedUntil: new Date("2126-12-13T08:00:00Z"),
+    });
+    expect(detail.ipBlocked).toBe(true);
+  });
+
+  it("reads an incident with no account", async () => {
+    const { client } = fakeClient({
+      data: {
+        incident: {
+          ...incidentRow,
+          user_id: null,
+          handled_at: "2026-12-13T09:00:00Z",
+        },
+        events: [],
+        audit: [],
+        account: null,
+        ip_blocked: false,
+      },
+      error: null,
+    });
+
+    const detail = await createOwnerRepository(client).incident(7);
+
+    expect(detail.incident.userId).toBeNull();
+    expect(detail.incident.handledAt).toEqual(new Date("2026-12-13T09:00:00Z"));
+    expect(detail.account).toBeNull();
+  });
+
+  it("maps BMNOF on an incident to AccountItemNotFoundError", async () => {
+    const { client } = fakeClient({ data: null, error: { code: "BMNOF" } });
+
+    await expect(
+      createOwnerRepository(client).incident(7),
+    ).rejects.toBeInstanceOf(AccountItemNotFoundError);
+  });
+
+  it("marks an incident handled", async () => {
+    const { client, calls } = fakeClient({ data: null, error: null });
+
+    await createOwnerRepository(client).markIncidentHandled(7);
+
+    expect(calls[0]).toEqual({
+      name: "owner_mark_incident_handled",
+      args: { p_id: 7 },
+    });
+  });
+
+  it("blocks an IP until unblocked, for its incident", async () => {
+    const { client, calls } = fakeClient({ data: null, error: null });
+
+    await createOwnerRepository(client).blockIp("198.51.100.7", "forever", 7);
+
+    expect(calls[0]).toEqual({
+      name: "owner_block_ip",
+      args: { p_ip: "198.51.100.7", p_until: "infinity", p_incident_id: 7 },
+    });
+  });
+
+  it("blocks an IP for a day", async () => {
+    const { client, calls } = fakeClient({ data: null, error: null });
+    const before = Date.now();
+
+    await createOwnerRepository(client).blockIp("198.51.100.7", "24h", 7);
+
+    const until = Date.parse((calls[0].args as { p_until: string }).p_until);
+    expect(until - before).toBeGreaterThanOrEqual(24 * 3_600_000);
+    expect(until - before).toBeLessThan(24 * 3_600_000 + 5_000);
+  });
+
+  it("maps BMSRV to ServerIpBlockError", async () => {
+    const { client } = fakeClient({ data: null, error: { code: "BMSRV" } });
+
+    await expect(
+      createOwnerRepository(client).blockIp("172.18.0.1", "1h", 7),
+    ).rejects.toBeInstanceOf(ServerIpBlockError);
+  });
+
+  it("unblocks an IP", async () => {
+    const { client, calls } = fakeClient({ data: null, error: null });
+
+    await createOwnerRepository(client).unblockIp("198.51.100.7");
+
+    expect(calls[0]).toEqual({
+      name: "owner_unblock_ip",
+      args: { p_ip: "198.51.100.7" },
     });
   });
 });

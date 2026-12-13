@@ -12,6 +12,14 @@
 -- and `incident_writer_password` (remove them by hand from the dashboard if
 -- wanted).
 
+-- Task 8: Administration › Incidents (`handled_at` / `handled_by` are Task 1's
+-- columns, dropped with its table)
+drop function if exists public.owner_unblock_ip(inet);
+drop function if exists public.owner_block_ip(inet, timestamptz, bigint);
+drop function if exists public.owner_mark_incident_handled(bigint);
+drop function if exists public.owner_incident(bigint);
+drop function if exists public.owner_incidents(integer);
+
 -- Task 7: Administration › Connexions
 drop function if exists public.owner_unblock_account(uuid);
 drop function if exists public.owner_block_account(uuid, timestamptz);

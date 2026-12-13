@@ -2,13 +2,23 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import {
   AccountItemNotFoundError,
+  type BlockDuration,
   blockUntil,
+  type IncidentDetail,
   type OwnerAccount,
   OwnerAccountBlockError,
+  type SecurityIncident,
+  ServerIpBlockError,
 } from "@/lib/domain";
 import type { OwnerRepository } from "@/lib/repositories/types";
 import type { Database } from "@/lib/supabase/database.types";
-import { ACCOUNT_ITEM_NOT_FOUND, OWNER_ACCOUNT_BLOCK } from "./pg-error-codes";
+import { type AccountEventRow, toAccountEvents } from "./account";
+import { toAuditEntry } from "./audit";
+import {
+  ACCOUNT_ITEM_NOT_FOUND,
+  OWNER_ACCOUNT_BLOCK,
+  SERVER_IP_BLOCK,
+} from "./pg-error-codes";
 
 /**
  * One row of `owner_sessions`, as it really comes. The generated type calls
@@ -31,7 +41,70 @@ interface SessionRow {
 }
 
 /**
- * Supabase-backed `OwnerRepository` (Administration › Connexions). The SQL
+ * One `security_incidents` row. The generated type is right but for `ip`
+ * (`inet`, which it cannot name): PostgREST sends it as text.
+ */
+type IncidentRow = Omit<
+  Database["public"]["Tables"]["security_incidents"]["Row"],
+  "ip"
+> & { ip: string | null };
+
+type AuditRow = Database["public"]["Tables"]["audit_log"]["Row"];
+
+/** What `owner_incident` sends (a `jsonb` the generated type calls `Json`). */
+interface IncidentDetailRow {
+  incident: IncidentRow;
+  events: AccountEventRow[];
+  audit: AuditRow[];
+  account: { email: string; banned_until: string | null } | null;
+  ip_blocked: boolean;
+}
+
+function toIncident(row: IncidentRow): SecurityIncident {
+  return {
+    id: row.id,
+    // The column has a default and is never written null.
+    occurredAt: new Date(row.occurred_at ?? 0),
+    kind: row.kind,
+    userId: row.user_id,
+    email: row.email,
+    ip: row.ip,
+    country: row.country,
+    city: row.city,
+    userAgent: row.user_agent,
+    actionsTaken: row.actions_taken,
+    processedAt: row.processed_at ? new Date(row.processed_at) : null,
+    handledAt: row.handled_at ? new Date(row.handled_at) : null,
+  };
+}
+
+function toIncidentDetail(row: IncidentDetailRow): IncidentDetail {
+  return {
+    incident: toIncident(row.incident),
+    events: toAccountEvents(row.events),
+    audit: row.audit.map(toAuditEntry),
+    account: row.account
+      ? {
+          email: row.account.email,
+          bannedUntil: row.account.banned_until
+            ? new Date(row.account.banned_until)
+            : null,
+        }
+      : null,
+    ipBlocked: row.ip_blocked,
+  };
+}
+
+/** The `p_until` an RPC takes for a block of `duration` starting now. */
+function untilArg(duration: BlockDuration): string {
+  const until = blockUntil(duration, new Date());
+
+  return until === "infinity" ? until : until.toISOString();
+}
+
+/**
+ * Supabase-backed `OwnerRepository` (Administration › Connexions and
+ * Incidents). The SQL
  * functions refuse anyone but the owner (`BMOWN`) and the connector token
  * (`BMMCP`); the page is only drawn for the owner, so either surfaces as a
  * plain `Error`.
@@ -49,6 +122,9 @@ export function createOwnerRepository(
     }
     if (error.code === OWNER_ACCOUNT_BLOCK) {
       throw new OwnerAccountBlockError();
+    }
+    if (error.code === SERVER_IP_BLOCK) {
+      throw new ServerIpBlockError();
     }
     throw new Error(`${what}: ${error.message}`);
   }
@@ -87,10 +163,9 @@ export function createOwnerRepository(
     },
 
     async blockAccount(userId, duration) {
-      const until = blockUntil(duration, new Date());
       const { error } = await supabase.rpc("owner_block_account", {
         p_user_id: userId,
-        p_until: until === "infinity" ? until : until.toISOString(),
+        p_until: untilArg(duration),
       });
       if (error) {
         fail(error, "Blocage du compte");
@@ -103,6 +178,57 @@ export function createOwnerRepository(
       });
       if (error) {
         fail(error, "Déblocage du compte");
+      }
+    },
+
+    async incidents() {
+      const { data, error } = await supabase
+        .rpc("owner_incidents", {})
+        .overrideTypes<IncidentRow[], { merge: false }>();
+      if (error) {
+        fail(error, "Lecture des incidents");
+      }
+
+      return data.map(toIncident);
+    },
+
+    async incident(id) {
+      const { data, error } = await supabase.rpc("owner_incident", {
+        p_id: id,
+      });
+      if (error) {
+        fail(error, "Lecture de l'incident");
+      }
+
+      // A `jsonb` the function builds itself: its shape is the function's,
+      // which the generated `Json` cannot tell.
+      return toIncidentDetail(data as unknown as IncidentDetailRow);
+    },
+
+    async markIncidentHandled(id) {
+      const { error } = await supabase.rpc("owner_mark_incident_handled", {
+        p_id: id,
+      });
+      if (error) {
+        fail(error, "Incident marqué traité");
+      }
+    },
+
+    async blockIp(ip, duration, incidentId) {
+      const { error } = await supabase.rpc("owner_block_ip", {
+        p_ip: ip,
+        p_until: untilArg(duration),
+        ...(incidentId === null ? {} : { p_incident_id: incidentId }),
+      });
+      if (error) {
+        fail(error, "Blocage de l'IP");
+      }
+    },
+
+    async unblockIp(ip) {
+      const { error } = await supabase.rpc("owner_unblock_ip", { p_ip: ip });
+      if (error) {
+        fail(error, "Déblocage de l'IP");
       }
     },
   };

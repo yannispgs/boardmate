@@ -27,7 +27,8 @@ function toRecord(value: unknown): Record<string, unknown> | null {
   return value as Record<string, unknown>;
 }
 
-function toEntry(row: AuditRow): AuditEntry {
+/** One stored row as an entry; also used for the rows `owner_incident` sends. */
+export function toAuditEntry(row: AuditRow): AuditEntry {
   return {
     id: row.id,
     occurredAt: row.occurred_at,
@@ -84,7 +85,7 @@ export function createAuditRepository(
         throw new Error(`Lecture de l'historique: ${error.message}`);
       }
 
-      return data.map(toEntry);
+      return data.map(toAuditEntry);
     },
   };
 }

@@ -106,22 +106,38 @@ export function createAccountRepository(
         throw new Error(`Lecture de ton journal: ${error.message}`);
       }
 
-      // A kind the app does not know (or none) has no label to show: skipped.
-      return data.flatMap((row): AccountEvent[] =>
-        isAccountEventKind(row.kind)
-          ? [
-              {
-                id: row.id,
-                at: new Date(row.occurred_at),
-                kind: row.kind,
-                country: row.country,
-                city: row.city,
-                device: deviceLabel(row.user_agent),
-                detail: row.detail as Record<string, unknown>,
-              },
-            ]
-          : [],
-      );
+      return toAccountEvents(data);
     },
   };
+}
+
+/** A journal row as `my_account_events` and `owner_incident` send it. */
+export interface AccountEventRow {
+  id: number;
+  occurred_at: string;
+  kind: string | null;
+  country: string | null;
+  city: string | null;
+  user_agent: string | null;
+  detail: unknown;
+}
+
+/** The journal rows as events. A kind the app does not know (or none) has no
+ * label to show: skipped. */
+export function toAccountEvents(rows: AccountEventRow[]): AccountEvent[] {
+  return rows.flatMap((row): AccountEvent[] =>
+    isAccountEventKind(row.kind)
+      ? [
+          {
+            id: row.id,
+            at: new Date(row.occurred_at),
+            kind: row.kind,
+            country: row.country,
+            city: row.city,
+            device: deviceLabel(row.user_agent),
+            detail: row.detail as Record<string, unknown>,
+          },
+        ]
+      : [],
+  );
 }

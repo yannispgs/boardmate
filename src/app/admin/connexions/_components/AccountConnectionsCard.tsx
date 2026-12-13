@@ -47,7 +47,12 @@ export function AccountConnectionsCard({
     account.bannedUntil !== null && isBlocked(account.bannedUntil, now);
 
   return (
-    <li className={cardClass} aria-label={account.email}>
+    // The id is the anchor an incident's « Voir ses sessions » points to.
+    <li
+      id={account.userId}
+      className={`${cardClass} scroll-mt-4`}
+      aria-label={account.email}
+    >
       <div className="flex flex-wrap items-center gap-2">
         <span className="min-w-0 flex-1 truncate font-medium">
           {account.email}

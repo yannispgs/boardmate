@@ -20,3 +20,6 @@ export const ACCOUNT_ITEM_NOT_FOUND = "BMNOF";
 
 /** Blocking the owner's own account. */
 export const OWNER_ACCOUNT_BLOCK = "BMOWB";
+
+/** Blocking an IP one of Boardmate's servers uses (Administration › Incidents). */
+export const SERVER_IP_BLOCK = "BMSRV";

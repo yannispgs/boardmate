@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect } from "react";
+
 import { useListSection } from "@/app/account/_components/use-list-section";
 import { ErrorText } from "@/components/ErrorText";
 import { ListState } from "@/components/ListState";
@@ -30,6 +32,15 @@ export function ConnectionsScreen({
 }: Readonly<{ ownerId: string; currentSessionId: string | null }>) {
   const { items, error, loading, empty, confirmThen, confirmDialog } =
     useListSection(readAccounts, "Impossible de lire les connexions.");
+
+  // `#<user id>` (from an incident) names a card that exists only once the
+  // list is read: the browser's own jump to the anchor came too early.
+  useEffect(() => {
+    const anchor = decodeURIComponent(globalThis.location.hash.slice(1));
+    if (items && anchor) {
+      document.getElementById(anchor)?.scrollIntoView({ block: "start" });
+    }
+  }, [items]);
 
   function signOut(account: OwnerAccount, session: OwnerSession) {
     confirmThen(

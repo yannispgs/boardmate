@@ -8,6 +8,7 @@ export * from "./faq";
 export * from "./feedback";
 export * from "./game";
 export * from "./ids";
+export * from "./incident";
 export * from "./owner";
 export * from "./paris-date";
 export * from "./phase";

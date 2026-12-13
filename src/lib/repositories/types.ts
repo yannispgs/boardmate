@@ -35,6 +35,7 @@ import type {
   GameStatsRecord,
   GameStatus,
   HeldRole,
+  IncidentDetail,
   NewBoardgame,
   NewConfig,
   NewExtensionScenario,
@@ -53,6 +54,7 @@ import type {
   Role,
   RoleId,
   RoleSimulation,
+  SecurityIncident,
   StageAdvance,
   StageScore,
   TieBreakRecord,
@@ -648,6 +650,19 @@ export interface OwnerRepository {
   /** @throws OwnerAccountBlockError the account is the owner's. */
   blockAccount(userId: string, duration: BlockDuration): Promise<void>;
   unblockAccount(userId: string): Promise<void>;
+  /** Security incidents, most recent first (Administration › Incidents). */
+  incidents(): Promise<SecurityIncident[]>;
+  /** @throws AccountItemNotFoundError no such incident. */
+  incident(id: number): Promise<IncidentDetail>;
+  /** @throws AccountItemNotFoundError no such incident. */
+  markIncidentHandled(id: number): Promise<void>;
+  /** @throws ServerIpBlockError the IP is one of Boardmate's servers'. */
+  blockIp(
+    ip: string,
+    duration: BlockDuration,
+    incidentId: number | null,
+  ): Promise<void>;
+  unblockIp(ip: string): Promise<void>;
 }
 
 /** Aggregate of all repositories, resolved by the active adapter. */

@@ -10,7 +10,7 @@ import type { AccessTab } from "./AccessTabs";
 import { AccessTabs } from "./AccessTabs";
 import { AccountsPanel } from "./AccountsPanel";
 import { AuditHistoryLink } from "./AuditHistoryLink";
-import { OwnerConnectionsLink } from "./OwnerConnectionsLink";
+import { OwnerLinks } from "./OwnerLinks";
 import { PermissionCardList } from "./PermissionCardList";
 import { RoleEditor } from "./RoleEditor";
 import { RolesPanel } from "./RolesPanel";
@@ -128,7 +128,7 @@ export function AccessManager({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4 pb-10">
-      <OwnerConnectionsLink shown={isOwner} />
+      <OwnerLinks shown={isOwner} />
       <AuditHistoryLink shown={mayReadAudit} />
 
       {mayReadRestrictedTabs ? (
