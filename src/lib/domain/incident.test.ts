@@ -42,6 +42,15 @@ describe("incidentActionsLabel", () => {
     ).toBe("Aucune action automatique");
   });
 
+  it("shows an action this app does not know yet as it is", () => {
+    expect(
+      incidentActionsLabel({
+        actionsTaken: ["new_action"],
+        processedAt: new Date(),
+      }),
+    ).toBe("New_action");
+  });
+
   it("says when the reaction has not run yet", () => {
     expect(incidentActionsLabel({ actionsTaken: [], processedAt: null })).toBe(
       "Réaction en attente",

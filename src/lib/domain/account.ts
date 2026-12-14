@@ -82,6 +82,7 @@ const REGIONS = new Intl.DisplayNames("fr-FR", { type: "region" });
 /** Country name from its ISO code; the code itself when it cannot be named. */
 function countryName(code: string): string {
   try {
+    /* c8 ignore next -- `of` answers the code itself (fallback "code") rather than undefined */
     return REGIONS.of(code) ?? code;
   } catch {
     // Not a well-formed region code.

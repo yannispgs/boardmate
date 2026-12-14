@@ -463,6 +463,26 @@ describe("owner_block_ip / owner_unblock_ip", () => {
     expect(blockedIpRow(ownIp)).toBeNull();
   });
 
+  it("refuses the IP of an owner's session opened without a pass (BMOWI)", async () => {
+    // A session the hook never approved (opened before it was switched on):
+    // no pass, so the guard falls back on the IP Supabase recorded.
+    const sessionIp = "198.51.100.23";
+    const sessionId = localSql(
+      `insert into auth.sessions (id, user_id, created_at, updated_at, ip) values (gen_random_uuid(), '${owner.id}', now(), now(), '${sessionIp}') returning id`,
+    );
+    try {
+      const { error } = await ownerRpc().rpc("owner_block_ip", {
+        p_ip: sessionIp,
+        p_until: "infinity",
+      });
+
+      expect(error?.code).toBe("BMOWI");
+      expect(blockedIpRow(sessionIp)).toBeNull();
+    } finally {
+      localSql(`delete from auth.sessions where id = '${sessionId}'`);
+    }
+  });
+
   it.each([
     ["owner_block_ip", "198.51.100.0/24"],
     ["owner_block_ip", "2001:db8::/64"],

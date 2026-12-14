@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { deviceLabel } from "@/lib/domain/device-label";
+
 import { type AlertIncident, alertEmail } from "./alert-email";
 
 const SITE = "https://boardmate.example";
@@ -99,6 +101,16 @@ describe("alertEmail", () => {
     expect(
       alertEmail(incident({ kind: "foreign_login", actionsTaken: [] })).text,
     ).toContain("aucune, alerte seule");
+  });
+
+  it("names an unknown action as it is, an unknown account and device", () => {
+    const { text } = alertEmail(
+      incident({ actionsTaken: ["new_action"], email: null, userAgent: null }),
+    );
+
+    expect(text).toContain("new_action");
+    expect(text).toContain("Compte visé : inconnu");
+    expect(text).toContain(deviceLabel(null));
   });
 
   it("escapes what the intruder chose (address, browser) in the HTML", () => {

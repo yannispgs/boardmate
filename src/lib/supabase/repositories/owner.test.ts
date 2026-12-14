@@ -128,6 +128,17 @@ describe("owner adapter — accounts", () => {
 });
 
 describe("owner adapter — actions", () => {
+  it("signs one session out", async () => {
+    const { client, calls } = fakeClient({ data: null, error: null });
+
+    await createOwnerRepository(client).revokeSession("s1");
+
+    expect(calls[0]).toEqual({
+      name: "owner_revoke_session",
+      args: { p_session_id: "s1" },
+    });
+  });
+
   it("blocks until unblocked with 'infinity'", async () => {
     const { client, calls } = fakeClient({ data: null, error: null });
 
@@ -394,6 +405,63 @@ describe("owner adapter — incidents", () => {
     expect(calls[0]).toEqual({
       name: "owner_unblock_ip",
       args: { p_ip: "198.51.100.7" },
+    });
+  });
+});
+
+describe("owner adapter — failures and empty columns", () => {
+  type Repo = ReturnType<typeof createOwnerRepository>;
+  const failures: Array<[string, (r: Repo) => Promise<unknown>, string]> = [
+    ["revokeSession", r => r.revokeSession("s1"), "Déconnexion de la session"],
+    [
+      "revokeAllSessions",
+      r => r.revokeAllSessions("u1"),
+      "Déconnexion du compte",
+    ],
+    ["blockAccount", r => r.blockAccount("u1", "1h"), "Blocage du compte"],
+    ["unblockAccount", r => r.unblockAccount("u1"), "Déblocage du compte"],
+    ["incidents", r => r.incidents(), "Lecture des incidents"],
+    ["incident", r => r.incident(7), "Lecture de l'incident"],
+    [
+      "markIncidentHandled",
+      r => r.markIncidentHandled(7),
+      "Incident marqué traité",
+    ],
+    ["blockIp", r => r.blockIp("198.51.100.7", "1h", null), "Blocage de l'IP"],
+    ["unblockIp", r => r.unblockIp("198.51.100.7"), "Déblocage de l'IP"],
+  ];
+
+  it.each(failures)(
+    "%s fails with its own message",
+    async (_name, call, what) => {
+      const { client } = fakeClient({ data: null, error: { message: "down" } });
+
+      await expect(call(createOwnerRepository(client))).rejects.toThrow(
+        `${what}: down`,
+      );
+    },
+  );
+
+  it("reads an incident whose date, processing and ban are empty", async () => {
+    const { client } = fakeClient({
+      data: {
+        incident: { ...incidentRow, occurred_at: null, processed_at: null },
+        events: [],
+        audit: [],
+        account: { email: "a@example.com", banned_until: null },
+        ip_blocked: false,
+        ip_blocked_until: null,
+      },
+      error: null,
+    });
+
+    const detail = await createOwnerRepository(client).incident(7);
+
+    expect(detail.incident.occurredAt).toEqual(new Date(0));
+    expect(detail.incident.processedAt).toBeNull();
+    expect(detail.account).toEqual({
+      email: "a@example.com",
+      bannedUntil: null,
     });
   });
 });
