@@ -12,6 +12,27 @@ export function uniqueEmail(prefix = "e2e"): string {
 }
 
 /**
+ * GoTrue refuses a second code to the same address within `max_frequency` of
+ * the previous one (`[auth.email]` in supabase/config.toml: 1 s), even once
+ * that code was used: `over_email_send_rate_limit`, which the login page shows
+ * as « Envoi impossible pour le moment ». Two sign-ins in a row for one
+ * address can come closer than that on a fast runner, so each request waits
+ * for its turn — a margin past the second.
+ */
+const CODE_REQUEST_GAP_MS = 1500;
+const nextCodeRequestAt = new Map<string, number>();
+
+/** Waits until a new code may be asked for `email`, and books that slot. */
+async function waitForCodeRequestSlot(email: string): Promise<void> {
+  const now = Date.now();
+  const slot = Math.max(now, nextCodeRequestAt.get(email) ?? 0);
+  nextCodeRequestAt.set(email, slot + CODE_REQUEST_GAP_MS);
+  if (slot > now) {
+    await new Promise(resolve => setTimeout(resolve, slot - now));
+  }
+}
+
+/**
  * Drives the real two-step login UI end-to-end: request a code for `email`,
  * read it back from the mail catcher, enter it, and wait to land authenticated
  * on the home page. This is the genuine OTP round-trip (OWASP A07 surface), not
@@ -30,6 +51,7 @@ export async function loginViaOtp(
 
   await page.goto("/login");
   await page.getByLabel("Adresse e-mail").fill(email);
+  await waitForCodeRequestSlot(email);
   await page.getByRole("button", { name: "Recevoir un code" }).click();
 
   // Step 2 appears once the code is sent.

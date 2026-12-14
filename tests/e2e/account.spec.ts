@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 
-import { loginViaOtp } from "./utils/auth";
+import { loginViaOtp, uniqueEmail } from "./utils/auth";
 import { authorizeUrl, decide, exchange, registerClient } from "./utils/mcp";
 import { adminClient } from "./utils/supabase";
 
@@ -37,17 +37,29 @@ test("opens from « Plus » and shows the account", async ({ page }) => {
   await expect(cardsOf(page, "Rôles").first()).toContainText("Administrateur");
 });
 
-test("journal lists the current sign-in", async ({ page }) => {
-  await page.goto("/account");
+test("journal lists the current sign-in", async ({ browser }) => {
+  // A fresh account, signed in here: its journal holds this sign-in and
+  // nothing else, whatever the other tests did to the shared account.
+  const context = await browser.newContext({
+    storageState: { cookies: [], origins: [] },
+  });
+  try {
+    const page = await context.newPage();
+    await loginViaOtp(page, uniqueEmail("e2e-journal"));
 
-  await expect(
-    page.getByRole("heading", { name: "Journal", exact: true }),
-  ).toBeVisible();
-  // Every sign-in of the shared e2e account goes through the gate, so the
-  // most recent event is a sign-in, whichever one.
-  await expect(
-    cardsOf(page, "Journal").first().getByText("Connexion", { exact: true }),
-  ).toBeVisible();
+    await page.goto("/account");
+
+    await expect(
+      page.getByRole("heading", { name: "Journal", exact: true }),
+    ).toBeVisible();
+    const journal = cardsOf(page, "Journal");
+    await expect(journal).toHaveCount(1);
+    await expect(
+      journal.first().getByText("Connexion", { exact: true }),
+    ).toBeVisible();
+  } finally {
+    await context.close();
+  }
 });
 
 test("signs out another device", async ({ page, browser }) => {
