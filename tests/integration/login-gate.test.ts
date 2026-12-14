@@ -1,3 +1,4 @@
+import { createClient } from "@supabase/supabase-js";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import {
@@ -9,6 +10,7 @@ import {
   serviceClient,
   type TestUser,
 } from "./client";
+import { localSql } from "./db";
 import { localSupabaseEnv } from "./env";
 
 // The login gate: the `custom_access_token` hook refuses any session Supabase
@@ -328,5 +330,108 @@ describe("sessions opened before the gate", () => {
     });
     expect(refreshed.error).toBeNull();
     expect(refreshed.data.session?.access_token).toBeTruthy();
+  });
+});
+
+describe("e-mail link clicked late", () => {
+  const MAILPIT = "http://127.0.0.1:54324";
+
+  /** The sign-in link of the first mail to `email` (it gets only one). */
+  async function loginLinkTo(email: string): Promise<string> {
+    let href = "";
+    await expect
+      .poll(
+        async () => {
+          const search = await fetch(
+            `${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:${email}`)}`,
+          );
+          const { messages } = (await search.json()) as {
+            messages: { ID: string }[];
+          };
+          if (messages.length === 0) {
+            return "";
+          }
+          const mail = (await (
+            await fetch(`${MAILPIT}/api/v1/message/${messages[0].ID}`)
+          ).json()) as { HTML: string };
+          href =
+            /href="([^"]*\/auth\/v1\/verify\?[^"]*)"/i
+              .exec(mail.HTML)?.[1]
+              ?.replaceAll("&amp;", "&") ?? "";
+
+          return href;
+        },
+        { timeout: 15_000, interval: 250 },
+      )
+      .not.toBe("");
+
+    return href;
+  }
+
+  it("a link asked for 15 minutes ago, clicked now, gets its pass and signs in", async () => {
+    const user = await freshUser();
+    const { url, anonKey } = localSupabaseEnv();
+    // The browser's side of PKCE: it keeps the verifier between the request
+    // and the exchange.
+    const store = new Map<string, string>();
+    const browser = createClient(url, anonKey, {
+      auth: {
+        flowType: "pkce",
+        persistSession: true,
+        autoRefreshToken: false,
+        detectSessionInUrl: false,
+        storage: {
+          getItem: key => store.get(key) ?? null,
+          setItem: (key, value) => {
+            store.set(key, value);
+          },
+          removeItem: key => {
+            store.delete(key);
+          },
+        },
+      },
+    });
+    const { error: otpError } = await browser.auth.signInWithOtp({
+      email: user.email,
+      options: { shouldCreateUser: false },
+    });
+    expect(otpError).toBeNull();
+    const link = await loginLinkTo(user.email);
+
+    // The mail sat unread for 15 minutes: GoTrue's link lives an hour.
+    localSql(
+      `update auth.flow_state set created_at = now() - interval '15 minutes'
+       where user_id = '${user.id}'`,
+    );
+    const click = await fetch(link, { redirect: "manual" });
+    const code = new URL(
+      click.headers.get("location") ?? "",
+      url,
+    ).searchParams.get("code");
+    expect(code).toBeTruthy();
+
+    // What the app's /auth/callback does: a pass found by the code, then the
+    // exchange.
+    const { data: pass, error: passError } = await anonClient().rpc(
+      "issue_login_pass",
+      {
+        p_secret: SECRET,
+        p_via: "link",
+        p_email: null as unknown as string,
+        p_auth_code: code ?? "",
+        p_ip: "198.51.100.70",
+        p_country: "FR",
+        p_city: null as unknown as string,
+        p_user_agent: "vitest",
+      },
+    );
+    expect({ pass, passError }).toEqual({ pass: "ok", passError: null });
+    const { data, error } = await browser.auth.exchangeCodeForSession(
+      code ?? "",
+    );
+
+    expect(error).toBeNull();
+    expect(data.session?.access_token).toBeTruthy();
+    expect(await incidentsOf(user.id)).toHaveLength(0);
   });
 });

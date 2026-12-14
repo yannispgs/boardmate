@@ -261,7 +261,15 @@ $$;
 -- The account a sign-in is for: by the PKCE code of an e-mail link when the
 -- server has one (the address is not known then), else by the address. SSO
 -- accounts may share an address with a regular one and never sign in by code,
--- so they are left out; a code older than GoTrue's flow lifetime is dead.
+-- so they are left out.
+--
+-- A code is dead once GoTrue's flow lifetime has run out; that lifetime runs
+-- from when the code was issued — the click on the link, which may come up to
+-- an hour after the link was asked for — not from the flow's creation. Aged
+-- from creation, a link read a quarter of an hour late found no account, got
+-- no pass, and the friend's sign-in was refused as out-of-app (account banned).
+-- Ten minutes from the click is twice GoTrue's 5-minute exchange window:
+-- GoTrue stays the judge of expiry, this only bounds which rows are read.
 create or replace function public.login_account_of(
   p_email text,
   p_auth_code text
@@ -277,7 +285,8 @@ as $$
       select f.user_id
       from auth.flow_state f
       where f.auth_code = p_auth_code
-        and f.created_at > now() - interval '10 minutes'
+        and coalesce(f.auth_code_issued_at, f.created_at)
+            > now() - interval '10 minutes'
       limit 1
     )
     else (
