@@ -29,7 +29,7 @@ found=$(docker exec "supabase_db_${project_id}" psql -U postgres -d postgres -At
   exit 1
 }
 
-if [ "$found" != "t" ]; then
+if [[ "$found" != "t" ]]; then
   echo "check-login-gate: public.login_gate(jsonb) does not exist in the local database (got: $found)." >&2
   exit 1
 fi

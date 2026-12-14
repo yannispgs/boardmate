@@ -108,36 +108,32 @@ function untilArg(duration: BlockDuration): string {
   return until === "infinity" ? until : until.toISOString();
 }
 
+/** Turns a failed call into the error the screen can tell apart. */
+function fail(error: { code?: string; message?: string }, what: string): never {
+  if (error.code === ACCOUNT_ITEM_NOT_FOUND) {
+    throw new AccountItemNotFoundError();
+  }
+  if (error.code === OWNER_ACCOUNT_BLOCK) {
+    throw new OwnerAccountBlockError();
+  }
+  if (error.code === SERVER_IP_BLOCK) {
+    throw new ServerIpBlockError();
+  }
+  if (error.code === OWN_IP_BLOCK) {
+    throw new OwnIpBlockError();
+  }
+  throw new Error(`${what}: ${error.message}`);
+}
+
 /**
  * Supabase-backed `OwnerRepository` (Administration › Connexions and
- * Incidents). The SQL
- * functions refuse anyone but the owner (`BMOWN`) and the connector token
+ * Incidents). The SQL functions refuse anyone but the owner (`BMOWN`) and the connector token
  * (`BMMCP`); the page is only drawn for the owner, so either surfaces as a
  * plain `Error`.
  */
 export function createOwnerRepository(
   supabase: SupabaseClient<Database>,
 ): OwnerRepository {
-  /** Turns a failed call into the error the screen can tell apart. */
-  function fail(
-    error: { code?: string; message?: string },
-    what: string,
-  ): never {
-    if (error.code === ACCOUNT_ITEM_NOT_FOUND) {
-      throw new AccountItemNotFoundError();
-    }
-    if (error.code === OWNER_ACCOUNT_BLOCK) {
-      throw new OwnerAccountBlockError();
-    }
-    if (error.code === SERVER_IP_BLOCK) {
-      throw new ServerIpBlockError();
-    }
-    if (error.code === OWN_IP_BLOCK) {
-      throw new OwnIpBlockError();
-    }
-    throw new Error(`${what}: ${error.message}`);
-  }
-
   return {
     async accounts() {
       // The real nullability, which the generated type cannot tell.

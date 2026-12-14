@@ -68,7 +68,17 @@ function siteUrl(): string {
     );
   }
 
-  return url.replace(/\/+$/, "");
+  return withoutTrailingSlashes(url);
+}
+
+/** `url` without the slashes it ends with (a plain loop: no regex to backtrack). */
+function withoutTrailingSlashes(url: string): string {
+  let end = url.length;
+  while (end > 0 && url[end - 1] === "/") {
+    end -= 1;
+  }
+
+  return url.slice(0, end);
 }
 
 const USER_AGENT_MAX = 200;

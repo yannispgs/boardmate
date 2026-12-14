@@ -51,7 +51,10 @@ export function transportOptions(): SMTPTransport.Options {
 
 /** Sends one e-mail through the environment's SMTP relay. */
 export async function sendMail(to: string, mail: AlertEmail): Promise<void> {
-  const transport = createTransport(transportOptions());
+  // NOSONAR below: TLS is decided by `transportOptions` — from the start on
+  // port 465, else STARTTLS required whenever credentials are sent. Only the
+  // local stack's Mailpit (no login, loopback) is spoken to in clear.
+  const transport = createTransport(transportOptions()); // NOSONAR
 
   await transport.sendMail({ from: required("SMTP_FROM"), to, ...mail });
 }

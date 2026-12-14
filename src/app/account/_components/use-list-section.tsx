@@ -47,8 +47,8 @@ export function useListSection<T>(read: () => Promise<T[]>, readError: string) {
         let failed: string | null = null;
         try {
           await action();
-        } catch (caught) {
-          failed = typeof failure === "string" ? failure : failure(caught);
+        } catch (error_) {
+          failed = typeof failure === "string" ? failure : failure(error_);
         }
         await load();
         // Set after the reload: a reload failing too must not hide what the

@@ -76,6 +76,12 @@ describe("alertEmail", () => {
     expect(alertEmail(incident()).text).toContain(`${SITE}/admin/incidents/42`);
   });
 
+  it("drops every trailing slash of the site URL", () => {
+    process.env.SITE_URL = `${SITE}///`;
+
+    expect(alertEmail(incident()).text).toContain(`${SITE}/admin/incidents/42`);
+  });
+
   it("says « IP inconnue » when the incident has no IP", () => {
     const mail = alertEmail(incident({ ip: null }));
 
