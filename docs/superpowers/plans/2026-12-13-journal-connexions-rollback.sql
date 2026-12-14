@@ -95,7 +95,12 @@ declare
     'error',
     jsonb_build_object('http_code', 403, 'message', 'Connexion refusée')
   );
-  v_sid uuid := (event->'claims'->>'session_id')::uuid;
+  -- Keys and message used several times below, named once.
+  c_claims constant text := 'claims';
+  c_session_id constant text := 'session_id';
+  c_kind constant text := 'kind';
+  c_unrecorded constant text := 'login_gate: incident not recorded: ';
+  v_sid uuid := (event->c_claims->>c_session_id)::uuid;
   v_incident jsonb;
   v_uid uuid := (event->>'user_id')::uuid;
   v_method text := event->>'authentication_method';
@@ -112,7 +117,7 @@ begin
     'ip', v_sess.ip,
     'user_agent', v_sess.user_agent,
     'auth_method', v_method,
-    'session_id', v_sid
+    c_session_id, v_sid
   );
 
   -- 0. No session to approve: nothing the app could have asked for. Refused
@@ -120,10 +125,10 @@ begin
   if v_sid is null then
     begin
       perform public.write_incident_autonomously(
-        v_incident || jsonb_build_object('kind', 'out_of_app_login')
+        v_incident || jsonb_build_object(c_kind, 'out_of_app_login')
       );
     exception when others then
-      raise warning 'login_gate: incident not recorded: %', sqlerrm;
+      raise warning using message = c_unrecorded || sqlerrm;
     end;
     return c_refusal;
   end if;
@@ -132,7 +137,7 @@ begin
   if exists (
     select 1 from public.approved_sessions a where a.session_id = v_sid
   ) then
-    return jsonb_build_object('claims', event->'claims');
+    return jsonb_build_object(c_claims, event->c_claims);
   end if;
 
   -- 2. A blocked IP, unless it is one the app's own server signs in from: that
@@ -141,11 +146,11 @@ begin
      and not exists (select 1 from public.server_ips() s where s = v_sess.ip) then
     begin
       perform public.write_incident_autonomously(
-        v_incident || jsonb_build_object('kind', 'blocked_ip_login')
+        v_incident || jsonb_build_object(c_kind, 'blocked_ip_login')
       );
     exception when others then
       -- The refusal matters more than its trace: still refuse.
-      raise warning 'login_gate: incident not recorded: %', sqlerrm;
+      raise warning using message = c_unrecorded || sqlerrm;
     end;
     return c_refusal;
   end if;
@@ -191,16 +196,16 @@ begin
       );
     end if;
 
-    return jsonb_build_object('claims', event->'claims');
+    return jsonb_build_object(c_claims, event->c_claims);
   end if;
 
   -- 4. Anything else came from outside the app.
   begin
     perform public.write_incident_autonomously(
-      v_incident || jsonb_build_object('kind', 'out_of_app_login')
+      v_incident || jsonb_build_object(c_kind, 'out_of_app_login')
     );
   exception when others then
-    raise warning 'login_gate: incident not recorded: %', sqlerrm;
+    raise warning using message = c_unrecorded || sqlerrm;
   end;
 
   return c_refusal;
@@ -213,22 +218,24 @@ language plpgsql
 security definer
 set search_path to ''
 as $$
+declare
+  v_cutoff constant timestamptz := now() - interval '1 year';
 begin
   if public.is_connector_call() then
     raise exception 'connector' using errcode = 'BMMCP';
   end if;
 
   delete from public.account_events
-  where occurred_at < now() - interval '1 year';
+  where occurred_at < v_cutoff;
 
   delete from public.security_incidents
-  where occurred_at < now() - interval '1 year';
+  where occurred_at < v_cutoff;
 
   delete from public.login_passes
-  where created_at < now() - interval '1 year';
+  where created_at < v_cutoff;
 
   delete from public.app_refusals
-  where occurred_at < now() - interval '1 year';
+  where occurred_at < v_cutoff;
 
   delete from public.approved_sessions a
   where not exists (select 1 from auth.sessions s where s.id = a.session_id);
@@ -261,17 +268,24 @@ drop function if exists public.log_email_changed();
 -- The lot-1 functions it recreated, back to their previous definitions (no
 -- journal insert). Grants are kept by `create or replace`. The events already
 -- written stay in `account_events` (dropped with Task 1's objects).
+-- Both start with the app's connector guard, written once here: a DO block
+-- builds them with `format()` (the bodies are otherwise verbatim).
+do $task6$
+declare
+  c_guard constant text := $guard$
+  if public.is_connector_call() then
+    raise exception 'connector' using errcode = 'BMMCP';
+  end if;
+$guard$;
+begin
+  execute format($sql$
 create or replace function public.revoke_my_session(p_session uuid)
 returns void
 language plpgsql
 security definer
 set search_path to ''
-as $$
-begin
-  if public.is_connector_call() then
-    raise exception 'connector' using errcode = 'BMMCP';
-  end if;
-
+as $body$
+begin%1$s
   -- Signing out the session in use is the sign-out button's job, not this.
   if p_session = nullif((select auth.jwt()) ->> 'session_id', '')::uuid then
     raise exception 'current session' using errcode = 'BMCUR';
@@ -284,19 +298,17 @@ begin
     raise exception 'session not found' using errcode = 'BMNOF';
   end if;
 end;
-$$;
+$body$
+$sql$, c_guard);
 
+  execute format($sql$
 create or replace function public.revoke_my_mcp_connection(p_family uuid)
 returns void
 language plpgsql
 security definer
 set search_path to ''
-as $$
-begin
-  if public.is_connector_call() then
-    raise exception 'connector' using errcode = 'BMMCP';
-  end if;
-
+as $body$
+begin%1$s
   if not exists (
     select 1
     from public.mcp_tokens
@@ -311,7 +323,10 @@ begin
     and user_id = (select auth.uid())
     and revoked_at is null;
 end;
-$$;
+$body$
+$sql$, c_guard);
+end;
+$task6$;
 
 create or replace function public.mcp_exchange_code(
   p_code text,
