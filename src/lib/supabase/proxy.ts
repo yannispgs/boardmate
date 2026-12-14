@@ -84,6 +84,10 @@ function loginUrl(request: NextRequest): URL {
 export async function updateSession(
   request: NextRequest,
 ): Promise<NextResponse> {
+  // Only this proxy may say a request is blocked: a visitor's own copy of the
+  // header never reaches the page.
+  request.headers.delete(BLOCKED_HEADER);
+
   if (
     request.nextUrl.pathname !== BLOCKED_PATH &&
     (await isIpBlocked(clientOrigin(request.headers).ip))

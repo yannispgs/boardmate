@@ -6,6 +6,6 @@ export const BLOCKED_PATH = "/acces-bloque";
  * {@link BLOCKED_PATH}. After a rewrite the browser's URL (and so
  * `usePathname()`) is still the page asked for, so the layout reads this
  * instead to leave out everything around the page — the bottom bar and the
- * account's e-mail in it. Anyone may send it; it only hides their own bar.
+ * account's e-mail in it. The proxy drops a copy sent by the visitor.
  */
 export const BLOCKED_HEADER = "x-boardmate-blocked";
