@@ -128,7 +128,12 @@ export function alertEmail(incident: AlertIncident): AlertEmail {
     ],
   ];
 
-  const subject = SUBJECTS[incident.kind];
+  // An out-of-app incident the reaction left alone (a refresh, alert only):
+  // refused, but nothing was blocked — the subject must not say otherwise.
+  const subject =
+    incident.kind === "out_of_app_login" && incident.actionsTaken.length === 0
+      ? "Boardmate — connexion hors de l'appli détectée"
+      : SUBJECTS[incident.kind];
   const text = [
     subject,
     "",

@@ -27,6 +27,15 @@ describe("accountEventLabel", () => {
       accountEventLabel({ kind: "session_revoked", detail: { by: "self" } }),
     ).toBe("Appareil déconnecté");
   });
+
+  it("says when the owner cut a Claude connection off", () => {
+    expect(
+      accountEventLabel({ kind: "mcp_revoked", detail: { by: "owner" } }),
+    ).toBe("Connexion Claude révoquée par l'administrateur");
+    expect(
+      accountEventLabel({ kind: "mcp_revoked", detail: { by: "auto" } }),
+    ).toBe("Connexion Claude révoquée");
+  });
 });
 
 describe("accountEventPlace", () => {

@@ -66,13 +66,17 @@ export function isAccountEventKind(kind: unknown): kind is AccountEventKind {
   return typeof kind === "string" && Object.hasOwn(EVENT_LABELS, kind);
 }
 
-/** The journal line's title, e.g. « Appareil déconnecté par l'administrateur ». */
+/**
+ * The journal line's title, e.g. « Appareil déconnecté par l'administrateur »
+ * (a device signed out, or a Claude connection cut off, by the owner).
+ */
 export function accountEventLabel(
   event: Pick<AccountEvent, "kind" | "detail">,
 ): string {
   const label = EVENT_LABELS[event.kind];
 
-  return event.kind === "session_revoked" && event.detail.by === "owner"
+  return (event.kind === "session_revoked" || event.kind === "mcp_revoked") &&
+    event.detail.by === "owner"
     ? `${label} par l'administrateur`
     : label;
 }

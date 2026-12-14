@@ -52,6 +52,16 @@ describe("alertEmail", () => {
     expect(alertEmail(incident({ kind })).subject).toBe(subject);
   });
 
+  it("titles an out-of-app incident with nothing blocked « détectée », in both bodies", () => {
+    const mail = alertEmail(
+      incident({ kind: "out_of_app_login", actionsTaken: [] }),
+    );
+
+    expect(mail.subject).toBe("Boardmate — connexion hors de l'appli détectée");
+    expect(mail.text).not.toContain("bloquée");
+    expect(mail.html).toContain("connexion hors de l&#39;appli détectée");
+  });
+
   it("links to the incident's page, in both bodies", () => {
     const mail = alertEmail(incident({ id: 1234 }));
     const link = `${SITE}/admin/incidents/1234`;
