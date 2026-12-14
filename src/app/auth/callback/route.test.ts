@@ -81,17 +81,30 @@ describe("/auth/callback", () => {
     expect(res.headers.get("location")).toBe("/login?error=link");
   });
 
-  it("without a code, lets GoTrue refuse the empty one: same page, no session", async () => {
+  it("without a code, the database knows no account: no exchange, nothing to undo", async () => {
     loginPass.depositLoginPass.mockResolvedValue("unknown");
-    exchangeCodeForSession.mockResolvedValue({
-      error: { status: 400, message: "invalid request" },
-    });
 
     const res = await GET(
       new Request("http://127.0.0.1:3000/auth/callback?next=/players"),
     );
 
-    expect(exchangeCodeForSession).toHaveBeenCalledWith("");
+    expect(loginPass.depositLoginPass).toHaveBeenCalledWith({
+      via: "link",
+      authCode: "",
+    });
+    // The exchange would clear the PKCE verifier cookie of a link still
+    // pending in this browser.
+    expect(exchangeCodeForSession).not.toHaveBeenCalled();
+    expect(loginPass.revokeLoginPass).not.toHaveBeenCalled();
+    expect(res.headers.get("location")).toBe("/login?error=link");
+  });
+
+  it("a code no account owns is not exchanged either", async () => {
+    loginPass.depositLoginPass.mockResolvedValue("unknown");
+
+    const res = await GET(new Request(CALLBACK));
+
+    expect(exchangeCodeForSession).not.toHaveBeenCalled();
     expect(res.headers.get("location")).toBe("/login?error=link");
   });
 });

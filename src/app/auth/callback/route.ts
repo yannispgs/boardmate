@@ -27,9 +27,12 @@ function redirectTo(path: string): Response {
  * the link's PKCE code belongs to.
  *
  * Every request takes the same path, a missing code included (sent as an
- * empty one): no account owns it, so no pass is deposited, and GoTrue refuses
- * the exchange. Whether a session opens is never decided here on what the
- * visitor sent, only by GoTrue and the login gate.
+ * empty one): the route never branches on what the visitor sent. The
+ * database answers for it: a code no account owns (a missing one included)
+ * is `unknown`, no pass is stored, and the code is not exchanged — GoTrue
+ * could only refuse it, and the attempt would clear the PKCE verifier cookie
+ * of a link still pending in this browser. Its one cost is that RPC. Whether
+ * a session opens is decided by GoTrue and the login gate only.
  */
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
@@ -47,6 +50,9 @@ export async function GET(request: Request) {
   }
   if (pass === "blocked_ip") {
     return redirectTo("/acces-bloque");
+  }
+  if (pass === "unknown") {
+    return redirectTo("/login?error=link");
   }
 
   const supabase = await createClient();
