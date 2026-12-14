@@ -3,7 +3,7 @@ import {
   type AccountEvent,
   accountEventLabel,
   accountEventPlace,
-  PARIS_DATE,
+  localDateTime,
 } from "@/lib/domain";
 
 /** Where and on what: only a sign-in knows its place, only it and a
@@ -28,7 +28,7 @@ export function AccountEventLine({ event }: Readonly<{ event: AccountEvent }>) {
     <li className={cardClass}>
       <span className="font-medium">{accountEventLabel(event)}</span>
       <span className="text-xs text-zinc-500 dark:text-zinc-400">
-        {[PARIS_DATE.format(event.at), ...whereOf(event)].join(" · ")}
+        {[localDateTime(event.at), ...whereOf(event)].join(" · ")}
       </span>
     </li>
   );

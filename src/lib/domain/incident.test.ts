@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   incidentActionsLabel,
@@ -9,6 +9,11 @@ import {
   OwnIpBlockError,
   ServerIpBlockError,
 } from "./incident";
+
+// Dates are read on the reader's clock: some tests set the device's zone.
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 describe("incidentKindLabel", () => {
   it.each([
@@ -97,9 +102,11 @@ describe("ipBlockedLabel", () => {
     expect(ipBlockedLabel(null)).toBe("Bloquée jusqu'au déblocage");
   });
 
-  it("gives the end, Paris time", () => {
+  it("gives the end, on the reader's clock", () => {
+    vi.stubEnv("TZ", "America/New_York");
+
     expect(ipBlockedLabel(new Date("2026-12-13T11:00:00Z"))).toBe(
-      "Bloquée jusqu'au 13 déc. 2026, 12:00",
+      "Bloquée jusqu'au 13 déc. 2026, 06:00",
     );
   });
 });

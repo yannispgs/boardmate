@@ -11,7 +11,7 @@ import {
   deviceLabel,
   incidentActionsLabel,
   incidentKindLabel,
-  PARIS_DATE,
+  localDateTime,
   type SecurityIncident,
 } from "@/lib/domain";
 import { getOwnerRepository } from "@/lib/repositories";
@@ -60,7 +60,7 @@ function IncidentLine({ incident }: Readonly<{ incident: SecurityIncident }>) {
         </span>
         <span className="text-xs text-zinc-500 dark:text-zinc-400">
           {[
-            PARIS_DATE.format(incident.occurredAt),
+            localDateTime(incident.occurredAt),
             incident.ip ?? "IP inconnue",
             accountEventPlace(incident),
             deviceLabel(incident.userAgent),

@@ -1,6 +1,6 @@
 import type { AccountEvent } from "./account";
 import type { AuditEntry } from "./audit";
-import { PARIS_DATE } from "./paris-date";
+import { localDateTime } from "./local-date";
 
 /** What the login gate records (`security_incidents.kind`). */
 export type SecurityIncidentKind =
@@ -123,9 +123,9 @@ export function ipBlockFailureMessage(error: unknown): string {
   return "Impossible de bloquer cette IP.";
 }
 
-/** « Bloquée jusqu'au déblocage » (no end), or until its end, Paris time. */
+/** « Bloquée jusqu'au déblocage » (no end), or until its end, on the reader's clock. */
 export function ipBlockedLabel(until: Date | null): string {
   return until === null
     ? "Bloquée jusqu'au déblocage"
-    : `Bloquée jusqu'au ${PARIS_DATE.format(until)}`;
+    : `Bloquée jusqu'au ${localDateTime(until)}`;
 }

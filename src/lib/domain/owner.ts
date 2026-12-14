@@ -1,4 +1,4 @@
-import { PARIS_DATE } from "./paris-date";
+import { localDateTime } from "./local-date";
 
 /** One open session of an account, as Administration › Connexions shows it. */
 export interface OwnerSession {
@@ -68,7 +68,7 @@ const FOR_GOOD = 50 * 365 * 24 * HOUR;
 export function blockedUntilLabel(bannedUntil: Date, now: Date): string {
   return bannedUntil.getTime() - now.getTime() > FOR_GOOD
     ? "Jusqu'au déblocage"
-    : `Jusqu'au ${PARIS_DATE.format(bannedUntil)}`;
+    : `Jusqu'au ${localDateTime(bannedUntil)}`;
 }
 
 /** The owner's account cannot be blocked. */

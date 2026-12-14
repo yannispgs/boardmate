@@ -10,9 +10,9 @@ import {
   blockedUntilLabel,
   deviceLabel,
   isBlocked,
+  localDateTime,
   type OwnerAccount,
   type OwnerSession,
-  PARIS_DATE,
 } from "@/lib/domain";
 import { relativeAgo } from "@/lib/ui/relative-time";
 
@@ -177,7 +177,7 @@ function SessionLine({
         {accountEventPlace(session)}
       </span>
       <span className="text-xs text-zinc-500 dark:text-zinc-400">
-        Ouverte le {PARIS_DATE.format(session.createdAt)} · active{" "}
+        Ouverte le {localDateTime(session.createdAt)} · active{" "}
         {relativeAgo(session.lastActiveAt, now)}
       </span>
       {current ? null : (

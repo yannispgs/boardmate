@@ -26,7 +26,7 @@ import {
   ipBlockedLabel,
   ipBlockFailureMessage,
   isBlocked,
-  PARIS_DATE,
+  localDateTime,
 } from "@/lib/domain";
 import { getOwnerRepository } from "@/lib/repositories";
 
@@ -205,7 +205,7 @@ export function IncidentDetailScreen({
         </div>
         <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
           <dt className="text-zinc-500">Date</dt>
-          <dd>{PARIS_DATE.format(incident.occurredAt)}</dd>
+          <dd>{localDateTime(incident.occurredAt)}</dd>
           <dt className="text-zinc-500">Compte</dt>
           <dd className="flex flex-wrap items-center gap-2 break-all">
             {account?.email ?? incident.email ?? "Inconnu"}

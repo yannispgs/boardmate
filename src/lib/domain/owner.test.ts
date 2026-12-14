@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   blockedUntilLabel,
@@ -7,6 +7,11 @@ import {
   isBlocked,
   OwnerAccountBlockError,
 } from "./owner";
+
+// Dates are read on the reader's clock: some tests set the device's zone.
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 const NOW = new Date("2026-12-13T10:00:00Z");
 const HOUR = 3_600_000;
@@ -43,10 +48,11 @@ describe("blockedUntilLabel", () => {
     expect(blockedUntilLabel(until, NOW)).toBe("Jusqu'au déblocage");
   });
 
-  it("gives the end date, Paris time, otherwise", () => {
+  it("gives the end date, on the reader's clock, otherwise", () => {
+    vi.stubEnv("TZ", "America/New_York");
     const until = new Date("2026-12-13T11:00:00Z");
 
-    expect(blockedUntilLabel(until, NOW)).toBe("Jusqu'au 13 déc. 2026, 12:00");
+    expect(blockedUntilLabel(until, NOW)).toBe("Jusqu'au 13 déc. 2026, 06:00");
   });
 });
 
