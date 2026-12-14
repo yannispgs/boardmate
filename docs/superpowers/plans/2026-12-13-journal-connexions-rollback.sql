@@ -4,13 +4,21 @@
 -- can sign in once `public.login_gate` is gone:
 --   PATCH /v1/projects/<ref>/config/auth  {"hook_custom_access_token_enabled": false}
 --
--- Replayable: every statement is `if exists`. Each task adds its own objects
--- at the top, in reverse order of creation.
+-- Replayable, even after a complete rollback: every drop is `if exists`, and
+-- the functions put back to their previous definitions are created without
+-- checking their bodies (below), because on a second run the tables they read
+-- (`approved_sessions`, `login_passes`…) are already gone; the ones of this
+-- batch among them are dropped again further down. Each task adds its own
+-- objects at the top, in reverse order of creation.
 --
 -- Not dropped: the extensions `dblink`, `pg_cron`, `pg_net` (harmless, and
 -- `pg_net` predates this batch) and the Vault secrets `login_pass_secret_sha256`
 -- and `incident_writer_password` (remove them by hand from the dashboard if
 -- wanted).
+
+-- Session-level, reset at the end: `server_ips()` (SQL) and `login_gate`
+-- (`%rowtype`) would otherwise be refused once their tables are dropped.
+set check_function_bodies = off;
 
 -- Task 8 fix: server IPs remembered. The three functions go back to their
 -- previous definitions (grants are kept by `create or replace`), then the table.
@@ -360,3 +368,5 @@ drop table if exists public.account_events;
 drop table if exists public.approved_sessions;
 drop table if exists public.login_passes;
 drop table if exists public.app_owner;
+
+reset check_function_bodies;
