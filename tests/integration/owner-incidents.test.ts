@@ -544,7 +544,7 @@ describe("owner_block_ip / owner_unblock_ip", () => {
   });
 });
 
-describe("server IPs, remembered once seen", () => {
+describe("server IPs: those of the pass-approved sessions open now", () => {
   // GoTrue records the caller's IP, the stack's gateway for every test: a
   // session from another IP is made by hand, then the gate is called on it
   // as GoTrue would.
@@ -569,17 +569,11 @@ describe("server IPs, remembered once seen", () => {
       delete from auth.sessions where id = '${sessionId}';
       delete from public.approved_sessions where session_id = '${sessionId}';
       delete from public.account_events where session_id = '${sessionId}';
-      delete from public.server_ips_seen where ip = '${SERVER}';`);
+      delete from public.blocked_ips where ip = '${SERVER}';`);
   });
 
-  it("stay unblockable once their session is gone (BMSRV)", async () => {
+  it("cannot be blocked while their session is open (BMSRV)", async () => {
     expect(localSql(gateSql())).toBe("t");
-    localSql(`delete from auth.sessions where id = '${sessionId}'`);
-    expect(
-      localSql(
-        `select count(*) from auth.sessions s join public.approved_sessions a on a.session_id = s.id where s.ip = '${SERVER}'`,
-      ),
-    ).toBe("0");
 
     const { error } = await authedClient(owner.accessToken).rpc(
       "owner_block_ip",
@@ -590,18 +584,18 @@ describe("server IPs, remembered once seen", () => {
     expect(blockedIpRow(SERVER)).toBeNull();
   });
 
-  it("a failure to remember one never refuses the sign-in", () => {
-    // In a transaction rolled back: the table refuses every write for a while.
-    const out = localSql(`
-      begin;
-      delete from public.approved_sessions where session_id = '${sessionId}';
-      create function pg_temp.refuse() returns trigger language plpgsql
-        as 'begin raise exception ''refused''; end';
-      create trigger refuse before insert or update on public.server_ips_seen
-        for each row execute function pg_temp.refuse();
-      ${gateSql()}
-      rollback;`);
+  // Nothing is remembered: the gate checks the visitor's IP, never the
+  // server's, so a block on a former server IP stops no sign-in through the
+  // app.
+  it("can be blocked once that session is gone", async () => {
+    localSql(`delete from auth.sessions where id = '${sessionId}'`);
 
-    expect(out).toBe("t");
+    const { error } = await authedClient(owner.accessToken).rpc(
+      "owner_block_ip",
+      { p_ip: SERVER, p_until: "infinity" },
+    );
+
+    expect(error).toBeNull();
+    expect(blockedIpRow(SERVER)).not.toBeNull();
   });
 });

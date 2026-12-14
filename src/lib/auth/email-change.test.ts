@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const updateUser = vi.hoisted(() => vi.fn());
 const verifyOtp = vi.hoisted(() => vi.fn());
 const depositLoginPass = vi.hoisted(() => vi.fn());
+const revokeLoginPass = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/auth/rate-limit", () => ({
   authRateLimitError: vi.fn(async () => null),
@@ -20,6 +21,7 @@ vi.mock("@/lib/supabase/server", () => ({
 vi.mock("@/lib/auth/login-pass", () => ({
   depositLoginPass,
   reportAppRefusal: vi.fn(),
+  revokeLoginPass,
 }));
 vi.mock("@/lib/supabase/repositories/account", () => ({
   createAccountRepository: vi.fn(),
@@ -90,5 +92,23 @@ describe("email change: the login pass", () => {
         "Vérification impossible pour le moment. Réessaie dans un instant.",
     });
     expect(verifyOtp).not.toHaveBeenCalled();
+  });
+
+  it("kills the pass when the code fails", async () => {
+    depositLoginPass.mockResolvedValue("ok");
+    verifyOtp.mockResolvedValue({
+      data: { session: null },
+      error: { status: 403, code: "otp_expired", message: "Token has expired" },
+    });
+    const form = new FormData();
+    form.set("which", "old");
+    form.set("code", "123456");
+
+    await confirmEmailCode(
+      { step: "codes", newEmail: "new@example.com" },
+      form,
+    );
+
+    expect(revokeLoginPass).toHaveBeenCalledWith({ email: "old@example.com" });
   });
 });

@@ -4,7 +4,11 @@ import { redirect } from "next/navigation";
 
 import { EMAIL_RE } from "@/lib/auth/email";
 import { isGateRefusal } from "@/lib/auth/gate-refusal";
-import { depositLoginPass, reportAppRefusal } from "@/lib/auth/login-pass";
+import {
+  depositLoginPass,
+  reportAppRefusal,
+  revokeLoginPass,
+} from "@/lib/auth/login-pass";
 import { authRateLimitError } from "@/lib/auth/rate-limit";
 import {
   AccountItemNotFoundError,
@@ -233,6 +237,10 @@ export async function confirmEmailCode(
   });
 
   if (error) {
+    // A pass left alive would let the right code through elsewhere.
+    if (currentEmail) {
+      await revokeLoginPass({ email: currentEmail });
+    }
     if (isGateRefusal(error)) {
       await reportAppRefusal({ email: currentEmail });
     }

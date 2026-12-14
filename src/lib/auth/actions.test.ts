@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const loginPass = vi.hoisted(() => ({
   depositLoginPass: vi.fn(),
   reportAppRefusal: vi.fn(),
+  revokeLoginPass: vi.fn(),
 }));
 const verifyOtp = vi.hoisted(() => vi.fn());
 
@@ -76,5 +77,25 @@ describe("verifyCode and the login pass", () => {
 
     await verifyCode({}, codeForm());
     expect(loginPass.reportAppRefusal).not.toHaveBeenCalled();
+  });
+
+  it("kills the pass when the code fails, so it cannot serve elsewhere", async () => {
+    loginPass.depositLoginPass.mockResolvedValue("ok");
+    verifyOtp.mockResolvedValue({
+      error: { status: 403, code: "otp_expired", message: "Token has expired" },
+    });
+
+    await verifyCode({}, codeForm());
+    expect(loginPass.revokeLoginPass).toHaveBeenCalledWith({
+      email: "ami@example.com",
+    });
+  });
+
+  it("keeps the pass when the code works (the gate consumed it)", async () => {
+    loginPass.depositLoginPass.mockResolvedValue("ok");
+    verifyOtp.mockResolvedValue({ error: null });
+
+    await expect(verifyCode({}, codeForm())).rejects.toThrow("redirect:/");
+    expect(loginPass.revokeLoginPass).not.toHaveBeenCalled();
   });
 });

@@ -119,6 +119,31 @@ export async function reportAppRefusal(input: LoginTarget): Promise<void> {
   }
 }
 
+/**
+ * The code (or link) a pass was just deposited for failed: the pass dies with
+ * it, so the right code typed straight into Supabase within the pass's 60
+ * seconds — from another network, which the gate cannot tell from the app —
+ * finds none. Only the passes deposited from this visitor's IP go. Best
+ * effort: logged, never thrown — the visitor already gets the failure's own
+ * message.
+ */
+export async function revokeLoginPass(input: LoginTarget): Promise<void> {
+  try {
+    const origin = clientOrigin(await headers());
+    const { error } = await gateClient().rpc("revoke_login_pass", {
+      p_secret: loginPassSecret(),
+      p_email: input.email ?? NULL,
+      p_auth_code: input.authCode ?? NULL,
+      p_ip: origin.ip ?? NULL,
+    });
+    if (error) {
+      throw error;
+    }
+  } catch (error) {
+    console.error("login gate: revoke_login_pass failed", error);
+  }
+}
+
 const BLOCK_CACHE_MS = 60_000;
 /** Past this many entries, expired ones are swept before adding another. */
 const BLOCK_CACHE_SWEEP_AT = 1000;

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const loginPass = vi.hoisted(() => ({
   depositLoginPass: vi.fn(),
   reportAppRefusal: vi.fn(),
+  revokeLoginPass: vi.fn(),
 }));
 const exchangeCodeForSession = vi.hoisted(() => vi.fn());
 
@@ -65,6 +66,32 @@ describe("/auth/callback", () => {
     expect(loginPass.reportAppRefusal).toHaveBeenCalledWith({
       authCode: "abc",
     });
+    expect(res.headers.get("location")).toBe("/login?error=link");
+  });
+
+  it("kills the pass when the exchange fails", async () => {
+    loginPass.depositLoginPass.mockResolvedValue("ok");
+    exchangeCodeForSession.mockResolvedValue({
+      error: { status: 400, message: "invalid flow state" },
+    });
+
+    const res = await GET(new Request(CALLBACK));
+
+    expect(loginPass.revokeLoginPass).toHaveBeenCalledWith({ authCode: "abc" });
+    expect(res.headers.get("location")).toBe("/login?error=link");
+  });
+
+  it("without a code, lets GoTrue refuse the empty one: same page, no session", async () => {
+    loginPass.depositLoginPass.mockResolvedValue("unknown");
+    exchangeCodeForSession.mockResolvedValue({
+      error: { status: 400, message: "invalid request" },
+    });
+
+    const res = await GET(
+      new Request("http://127.0.0.1:3000/auth/callback?next=/players"),
+    );
+
+    expect(exchangeCodeForSession).toHaveBeenCalledWith("");
     expect(res.headers.get("location")).toBe("/login?error=link");
   });
 });

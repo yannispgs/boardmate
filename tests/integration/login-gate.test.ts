@@ -30,6 +30,12 @@ const SUITE_IPS = [
   "203.0.113.22",
   "203.0.113.23",
   "203.0.113.24",
+  "203.0.113.25",
+  "203.0.113.26",
+  "203.0.113.27",
+  "203.0.113.28",
+  "203.0.113.29",
+  "203.0.113.30",
 ];
 
 /** A pass carrying `ip` as the visitor's address (what Vercel saw). */
@@ -47,13 +53,19 @@ async function depositPassFrom(email: string, ip: string | null) {
   expect({ data, error }).toEqual({ data: "ok", error: null });
 }
 
-async function seenAsServer(ip: string): Promise<boolean> {
-  const { data } = await serviceClient()
-    .from("server_ips_seen")
-    .select("ip")
-    .eq("ip", ip);
+/** Is `ip` among what `server_ips()` answers (the open pass-approved sessions)? */
+function isServerIp(ip: string): boolean {
+  return (
+    localSql(`select count(*) from public.server_ips() s where s = '${ip}'`) !==
+    "0"
+  );
+}
 
-  return (data ?? []).length > 0;
+async function block(ip: string) {
+  const { error } = await serviceClient()
+    .from("blocked_ips")
+    .upsert({ ip, reason: "test" });
+  expect(error).toBeNull();
 }
 
 interface GoTrueAnswer {
@@ -153,11 +165,6 @@ afterAll(async () => {
   // Every IP this suite signs in from, in case a block was left on one.
   await db
     .from("blocked_ips")
-    .delete()
-    .in("ip", [BLOCKED_IP, ...SUITE_IPS]);
-  // The gate remembers the IP of each session it approves with a pass.
-  await db
-    .from("server_ips_seen")
     .delete()
     .in("ip", [BLOCKED_IP, ...SUITE_IPS]);
   for (const user of users) {
@@ -317,7 +324,7 @@ describe("the pass's IP and the session's", () => {
   // for a visitor elsewhere (the pass's IP): the two always differ. The same
   // address on both is someone who got a pass through the app, then signed in
   // straight to Supabase with the mailbox's code.
-  it("a session from the pass's own IP is refused as out-of-app, and not remembered as a server", async () => {
+  it("a session from the pass's own IP is refused as out-of-app", async () => {
     const user = await freshUser();
     await depositPassFrom(user.email, "203.0.113.21");
 
@@ -330,10 +337,9 @@ describe("the pass's IP and the session's", () => {
     expect(await incidentsOf(user.id)).toEqual([
       expect.objectContaining({ kind: "out_of_app_login", ip: "203.0.113.21" }),
     ]);
-    expect(await seenAsServer("203.0.113.21")).toBe(false);
   });
 
-  it("a session from another IP than the pass's is accepted, its IP remembered as a server", async () => {
+  it("a session from another IP than the pass's is accepted", async () => {
     const user = await freshUser();
     await depositPassFrom(user.email, "203.0.113.22");
 
@@ -342,10 +348,9 @@ describe("the pass's IP and the session's", () => {
     });
 
     expect(answer.status).toBe(200);
-    expect(await seenAsServer("203.0.113.23")).toBe(true);
   });
 
-  it("without the visitor's IP the session is accepted, its IP not remembered", async () => {
+  it("without the visitor's IP the session is accepted", async () => {
     const user = await freshUser();
     await depositPassFrom(user.email, null);
 
@@ -354,7 +359,33 @@ describe("the pass's IP and the session's", () => {
     });
 
     expect(answer.status).toBe(200);
-    expect(await seenAsServer("203.0.113.24")).toBe(false);
+  });
+
+  // A pass from network A (a wrong code in the app), then the right code
+  // straight to Supabase from network B: B must not become a server's IP,
+  // unblockable, once that session is gone.
+  it("a split-network sign-in is not remembered anywhere: B stays blockable", async () => {
+    const user = await freshUser();
+    await depositPassFrom(user.email, "203.0.113.25");
+    const answer = await passwordSignIn(user.email, {
+      "X-Forwarded-For": "203.0.113.26",
+    });
+    expect(answer.status).toBe(200);
+    expect(isServerIp("203.0.113.26")).toBe(true);
+
+    localSql(
+      `delete from auth.sessions where id = '${sessionIdOf(answer.body.access_token ?? "")}'`,
+    );
+
+    expect(isServerIp("203.0.113.26")).toBe(false);
+    await block("203.0.113.26");
+    const blocked = await passwordSignIn(user.email, {
+      "X-Forwarded-For": "203.0.113.26",
+    });
+    expect(blocked.status).toBe(403);
+    expect((await incidentsOf(user.id)).at(-1)).toEqual(
+      expect.objectContaining({ kind: "blocked_ip_login", ip: "203.0.113.26" }),
+    );
   });
 });
 
@@ -398,13 +429,9 @@ describe("the incident writer", () => {
 });
 
 describe("blocked IP", () => {
-  it("a blocked IP is refused with a blocked_ip_login incident", async () => {
+  it("a direct sign-in from a blocked IP is refused with a blocked_ip_login incident", async () => {
     const user = await freshUser();
-    const { error } = await serviceClient()
-      .from("blocked_ips")
-      .upsert({ ip: BLOCKED_IP, reason: "test" });
-    expect(error).toBeNull();
-    await depositLoginPass(user.email);
+    await block(BLOCKED_IP);
 
     const answer = await passwordSignIn(user.email, {
       "X-Forwarded-For": BLOCKED_IP,
@@ -419,8 +446,39 @@ describe("blocked IP", () => {
         user_agent: "intrus-test",
       }),
     ]);
+  });
+
+  // With a pass, the visitor is the pass's IP; the session's is the server's.
+  it("a blocked client IP with a pass is refused, though the session's IP is the server's", async () => {
+    const user = await freshUser();
+    await depositPassFrom(user.email, "203.0.113.27");
+    // Blocked between the pass and the sign-in (the pass itself is refused
+    // to a blocked IP).
+    await block("203.0.113.27");
+
+    const answer = await passwordSignIn(user.email, {
+      "X-Forwarded-For": "203.0.113.28",
+    });
+
+    expect(answer.status).toBe(403);
+    expect(await incidentsOf(user.id)).toEqual([
+      expect.objectContaining({ kind: "blocked_ip_login", ip: "203.0.113.27" }),
+    ]);
     // The refusal rolled the pass's consumption back.
     expect((await passesOf(user.id)).at(-1)?.consumed_at).toBeNull();
+  });
+
+  it("the server's own IP blocked by hand still lets sign-ins through the app", async () => {
+    const user = await freshUser();
+    await block("203.0.113.30");
+    await depositPassFrom(user.email, "203.0.113.29");
+
+    const answer = await passwordSignIn(user.email, {
+      "X-Forwarded-For": "203.0.113.30",
+    });
+
+    expect(answer.status).toBe(200);
+    expect(await incidentsOf(user.id)).toEqual([]);
   });
 });
 

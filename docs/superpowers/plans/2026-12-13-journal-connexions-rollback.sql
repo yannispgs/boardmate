@@ -16,8 +16,8 @@
 -- and `incident_writer_password` (remove them by hand from the dashboard if
 -- wanted).
 
--- Session-level, reset at the end: `server_ips()` (SQL) and `login_gate`
--- (`%rowtype`) would otherwise be refused once their tables are dropped.
+-- Session-level, reset at the end: `login_gate` (`%rowtype`) would otherwise
+-- be refused once its tables are dropped.
 set check_function_bodies = off;
 
 -- Final review: a banned account cannot refresh its Claude connection. Back to
@@ -79,22 +79,9 @@ end;
 $$;
 
 
--- Task 8 fix: server IPs remembered. The three functions go back to their
--- previous definitions (grants are kept by `create or replace`), then the table.
-create or replace function public.server_ips()
-returns setof inet
-language sql
-stable
-security definer
-set search_path to ''
-as $$
-  select distinct s.ip
-  from auth.sessions s
-  join public.approved_sessions a on a.session_id = s.id
-  where a.pass_id is not null
-    and s.ip is not null;
-$$;
-
+-- Task 8 fix: the gate checks the visitor's IP (the pass's). The two
+-- functions go back to their previous definitions (grants are kept by
+-- `create or replace`).
 create or replace function public.login_gate(event jsonb)
 returns jsonb
 language plpgsql
@@ -247,8 +234,6 @@ begin
   where not exists (select 1 from auth.sessions s where s.id = a.session_id);
 end;
 $$;
-
-drop table if exists public.server_ips_seen;
 
 -- Task 8: Administration › Incidents (`handled_at` / `handled_by` are Task 1's
 -- columns, dropped with its table)
@@ -422,6 +407,7 @@ $$;
 -- Task 1: schema, owner, login pass
 drop function if exists public.is_ip_blocked_for_server(text, inet);
 drop function if exists public.report_app_refusal(text, text, text);
+drop function if exists public.revoke_login_pass(text, text, text, inet);
 drop function if exists public.issue_login_pass(text, text, text, text, inet, text, text, text);
 drop function if exists public.login_account_of(text, text);
 drop function if exists public.check_server_secret(text);

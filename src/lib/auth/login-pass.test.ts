@@ -3,7 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const rpc = vi.hoisted(() => vi.fn());
 
 vi.mock("@supabase/supabase-js", () => ({ createClient: () => ({ rpc }) }));
-vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
+vi.mock("next/headers", () => ({
+  headers: async () => new Headers({ "x-forwarded-for": "203.0.113.5" }),
+}));
 
 import { depositLoginPass } from "./login-pass";
 
@@ -142,5 +144,40 @@ describe("isIpBlocked: the cache", () => {
     await isIpBlocked("198.51.100.1");
 
     expect(rpc).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("revokeLoginPass", () => {
+  beforeEach(() => {
+    rpc.mockReset();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it("kills the passes deposited from the visitor's IP for the account", async () => {
+    rpc.mockResolvedValue({ data: null, error: null });
+    const { revokeLoginPass } = await import("./login-pass");
+
+    await revokeLoginPass({ email: "a@b.c" });
+
+    expect(rpc).toHaveBeenCalledWith("revoke_login_pass", {
+      p_secret: "secret",
+      p_email: "a@b.c",
+      p_auth_code: null,
+      p_ip: "203.0.113.5",
+    });
+  });
+
+  it("logs an RPC error and never throws", async () => {
+    rpc.mockResolvedValue({ data: null, error: { message: "down" } });
+    const { revokeLoginPass } = await import("./login-pass");
+
+    await expect(
+      revokeLoginPass({ authCode: "code" }),
+    ).resolves.toBeUndefined();
+    expect(console.error).toHaveBeenCalledWith(
+      "login gate: revoke_login_pass failed",
+      expect.anything(),
+    );
   });
 });

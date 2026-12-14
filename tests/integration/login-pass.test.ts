@@ -155,6 +155,56 @@ describe("report_app_refusal", () => {
   });
 });
 
+describe("revoke_login_pass", () => {
+  function revoke(overrides: Partial<{ p_secret: string; p_ip: string }> = {}) {
+    return anonClient().rpc("revoke_login_pass", {
+      p_secret: SECRET,
+      p_email: user.email,
+      p_auth_code: null as unknown as string,
+      p_ip: "127.0.0.1",
+      ...overrides,
+    });
+  }
+
+  it("refuses a wrong secret", async () => {
+    const { error } = await revoke({ p_secret: "wrong" });
+
+    expect(error?.code).toBe("42501");
+  });
+
+  it("kills the live passes from the visitor's IP, keeps another IP's", async () => {
+    await serviceClient().from("login_passes").delete().eq("user_id", user.id);
+    expect(await issue()).toMatchObject({ data: "ok", error: null });
+    expect(await issue({ p_ip: "192.0.2.61" })).toMatchObject({
+      data: "ok",
+      error: null,
+    });
+
+    expect(await revoke()).toMatchObject({ error: null });
+
+    const passes = await passesOf(user.id);
+    expect(
+      passes.map(p => ({ ip: p.ip, consumed: p.consumed_at !== null })),
+    ).toEqual([
+      { ip: "127.0.0.1", consumed: true },
+      { ip: "192.0.2.61", consumed: false },
+    ]);
+    // Killed, not used: no session attached.
+    expect(passes[0].session_id).toBeNull();
+  });
+
+  it("is silent for an address with no account", async () => {
+    const { error } = await anonClient().rpc("revoke_login_pass", {
+      p_secret: SECRET,
+      p_email: "personne@example.com",
+      p_auth_code: null as unknown as string,
+      p_ip: "127.0.0.1",
+    });
+
+    expect(error).toBeNull();
+  });
+});
+
 describe("is_ip_blocked_for_server", () => {
   it("refuses a wrong secret", async () => {
     const { error } = await anonClient().rpc("is_ip_blocked_for_server", {
@@ -227,6 +277,12 @@ describe("connector token", () => {
       }),
       await db.rpc("is_ip_blocked_for_server", {
         p_secret: SECRET,
+        p_ip: "127.0.0.1",
+      }),
+      await db.rpc("revoke_login_pass", {
+        p_secret: SECRET,
+        p_email: user.email,
+        p_auth_code: null as unknown as string,
         p_ip: "127.0.0.1",
       }),
     ]) {

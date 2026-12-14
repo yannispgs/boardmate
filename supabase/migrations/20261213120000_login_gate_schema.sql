@@ -347,6 +347,46 @@ begin
 end;
 $$;
 
+-- The code (or link) the pass was deposited for failed: the pass dies with it.
+-- Left alive, it would let the right code through for its remaining seconds
+-- from anywhere — straight to Supabase from another network included, which
+-- the gate cannot tell from the app. Only the passes deposited from the same
+-- visitor IP go: another device of the account signing in at the same moment
+-- keeps its own. Marked consumed without a session, kept as history.
+create or replace function public.revoke_login_pass(
+  p_secret text,
+  p_email text,
+  p_auth_code text,
+  p_ip inet
+)
+returns void
+language plpgsql
+security definer
+set search_path to ''
+as $$
+declare
+  v_user uuid;
+begin
+  if public.is_connector_call() then
+    raise exception 'connector' using errcode = 'BMMCP';
+  end if;
+
+  perform public.check_server_secret(p_secret);
+
+  v_user := public.login_account_of(p_email, p_auth_code);
+  if v_user is null then
+    return;
+  end if;
+
+  update public.login_passes p
+  set consumed_at = now()
+  where p.user_id = v_user
+    and p.consumed_at is null
+    and p.expires_at > now()
+    and p.ip is not distinct from p_ip;
+end;
+$$;
+
 -- The server saw Supabase refuse a sign-in it asked for. Silent when the
 -- account is not found: the caller has nothing to do about it.
 create or replace function public.report_app_refusal(
@@ -415,9 +455,11 @@ grant execute on function public.is_owner() to authenticated;
 
 -- The server calls these without a signed-in user; the secret is the lock.
 revoke execute on function public.issue_login_pass(text, text, text, text, inet, text, text, text) from public;
+revoke execute on function public.revoke_login_pass(text, text, text, inet) from public;
 revoke execute on function public.report_app_refusal(text, text, text) from public;
 revoke execute on function public.is_ip_blocked_for_server(text, inet) from public;
 grant execute on function public.issue_login_pass(text, text, text, text, inet, text, text, text) to anon, authenticated;
+grant execute on function public.revoke_login_pass(text, text, text, inet) to anon, authenticated;
 grant execute on function public.report_app_refusal(text, text, text) to anon, authenticated;
 grant execute on function public.is_ip_blocked_for_server(text, inet) to anon, authenticated;
 

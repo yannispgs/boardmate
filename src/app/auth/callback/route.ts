@@ -1,5 +1,9 @@
 import { isGateRefusal } from "@/lib/auth/gate-refusal";
-import { depositLoginPass, reportAppRefusal } from "@/lib/auth/login-pass";
+import {
+  depositLoginPass,
+  reportAppRefusal,
+  revokeLoginPass,
+} from "@/lib/auth/login-pass";
 import { safeNextPath } from "@/lib/auth/next-path";
 import { createClient } from "@/lib/supabase/server";
 
@@ -21,34 +25,40 @@ function redirectTo(path: string): Response {
  *
  * The address is not known here: the login pass is deposited for the account
  * the link's PKCE code belongs to.
+ *
+ * Every request takes the same path, a missing code included (sent as an
+ * empty one): no account owns it, so no pass is deposited, and GoTrue refuses
+ * the exchange. Whether a session opens is never decided here on what the
+ * visitor sent, only by GoTrue and the login gate.
  */
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
-  const code = searchParams.get("code");
+  const code = searchParams.get("code") ?? "";
   const next = safeNextPath(searchParams.get("next"), origin);
 
-  if (code) {
-    let pass: Awaited<ReturnType<typeof depositLoginPass>>;
-    try {
-      pass = await depositLoginPass({ via: "link", authCode: code });
-    } catch (error) {
-      // Without a pass the gate refuses the session: same page as a dead link.
-      console.error("auth callback: login pass not deposited", error);
+  let pass: Awaited<ReturnType<typeof depositLoginPass>>;
+  try {
+    pass = await depositLoginPass({ via: "link", authCode: code });
+  } catch (error) {
+    // Without a pass the gate refuses the session: same page as a dead link.
+    console.error("auth callback: login pass not deposited", error);
 
-      return redirectTo("/login?error=link");
-    }
-    if (pass === "blocked_ip") {
-      return redirectTo("/acces-bloque");
-    }
+    return redirectTo("/login?error=link");
+  }
+  if (pass === "blocked_ip") {
+    return redirectTo("/acces-bloque");
+  }
 
-    const supabase = await createClient();
-    const { error } = await supabase.auth.exchangeCodeForSession(code);
-    if (!error) {
-      return redirectTo(next);
-    }
-    if (isGateRefusal(error)) {
-      await reportAppRefusal({ authCode: code });
-    }
+  const supabase = await createClient();
+  const { error } = await supabase.auth.exchangeCodeForSession(code);
+  if (!error) {
+    return redirectTo(next);
+  }
+
+  // A pass left alive would let this link's session open elsewhere.
+  await revokeLoginPass({ authCode: code });
+  if (isGateRefusal(error)) {
+    await reportAppRefusal({ authCode: code });
   }
 
   return redirectTo("/login?error=link");

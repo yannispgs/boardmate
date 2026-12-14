@@ -5,7 +5,11 @@ import { redirect } from "next/navigation";
 
 import { EMAIL_RE } from "@/lib/auth/email";
 import { isGateRefusal } from "@/lib/auth/gate-refusal";
-import { depositLoginPass, reportAppRefusal } from "@/lib/auth/login-pass";
+import {
+  depositLoginPass,
+  reportAppRefusal,
+  revokeLoginPass,
+} from "@/lib/auth/login-pass";
 import { safeNextPath } from "@/lib/auth/next-path";
 import { isUnknownAddress } from "@/lib/auth/otp-error";
 import { authRateLimitError } from "@/lib/auth/rate-limit";
@@ -150,6 +154,8 @@ export async function verifyCode(
   });
 
   if (error) {
+    // A pass left alive would let the right code through elsewhere.
+    await revokeLoginPass({ email });
     // Refused by the gate although the app asked for it (pass expired, a
     // fault): said to the database, so the incident is not read as an attack.
     if (isGateRefusal(error)) {

@@ -1385,21 +1385,6 @@ export type Database = {
         }
         Relationships: []
       }
-      server_ips_seen: {
-        Row: {
-          ip: unknown
-          last_seen_at: string
-        }
-        Insert: {
-          ip: unknown
-          last_seen_at?: string
-        }
-        Update: {
-          ip?: unknown
-          last_seen_at?: string
-        }
-        Relationships: []
-      }
       user_roles: {
         Row: {
           created_at: string
@@ -1725,6 +1710,15 @@ export type Database = {
       resume_game: {
         Args: { p_device: string; p_game: string }
         Returns: number
+      }
+      revoke_login_pass: {
+        Args: {
+          p_auth_code: string
+          p_email: string
+          p_ip: unknown
+          p_secret: string
+        }
+        Returns: undefined
       }
       revoke_my_mcp_connection: {
         Args: { p_family: string }
