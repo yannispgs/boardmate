@@ -193,7 +193,8 @@ $$;
 -- unban (same rule as the incident reaction).
 --
 -- The owner's account is never blocked (BMOWB): the owner must always keep a
--- way in.
+-- way in. A blocked account is signed out everywhere and its Claude
+-- connections are cut off.
 create or replace function public.owner_block_account(
   p_user_id uuid,
   p_until timestamptz
@@ -249,6 +250,8 @@ begin
   );
 
   perform public.owner_close_user_sessions(p_user_id);
+  -- Nor through Claude: the ban does not reach Boardmate's OAuth store.
+  perform public.revoke_user_mcp_tokens(p_user_id, 'owner');
 end;
 $$;
 

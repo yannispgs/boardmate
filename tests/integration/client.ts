@@ -132,3 +132,42 @@ export async function createTestUser({
 export async function deleteTestUser(id: string): Promise<void> {
   await serviceClient().auth.admin.deleteUser(id);
 }
+
+/**
+ * Gives `userId` a live Claude connection — one token family, an access and a
+ * refresh token — written straight into the store. Returns the family and the
+ * client it belongs to; deleting the client (or the user) deletes the tokens.
+ */
+export async function insertMcpConnection(
+  userId: string,
+): Promise<{ family: string; clientId: string }> {
+  const { data: clientId, error } = await anonClient().rpc(
+    "mcp_register_client",
+    {
+      p_name: "Claude (test)",
+      p_redirect_uris: ["https://claude.ai/api/mcp/auth_callback"],
+    },
+  );
+  if (error || !clientId) {
+    throw error ?? new Error("mcp_register_client returned no id");
+  }
+  const family = crypto.randomUUID();
+  const expiresAt = new Date(Date.now() + 3_600_000).toISOString();
+  const { error: insertError } = await serviceClient()
+    .from("mcp_tokens")
+    .insert(
+      (["access", "refresh"] as const).map(kind => ({
+        hash: crypto.randomUUID(),
+        kind,
+        family,
+        client_id: clientId,
+        user_id: userId,
+        expires_at: expiresAt,
+      })),
+    );
+  if (insertError) {
+    throw insertError;
+  }
+
+  return { family, clientId };
+}

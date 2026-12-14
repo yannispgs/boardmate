@@ -40,6 +40,7 @@ const SUBJECTS: Record<IncidentKind, string> = {
 const ACTIONS: Record<string, string> = {
   account_blocked: "compte bloqué jusqu'au déblocage",
   sessions_closed: "sessions fermées",
+  mcp_revoked: "connexions Claude coupées",
   ip_blocked: "IP bloquée",
 };
 

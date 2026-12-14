@@ -51,7 +51,12 @@ alter role bm_incident_writer set statement_timeout = '2s';
 -- functions still executable by PUBLIC (none of this batch's internal ones),
 -- and `connect` / `temporary` through PUBLIC. Its password lives only in Vault
 -- (and the seed, locally), out of reach of `anon` and `authenticated`.
-grant insert on table public.security_incidents to bm_incident_writer;
+-- Only the columns `write_incident_autonomously` sets: the writer cannot
+-- forge what the reaction decides (`actions_taken`, `processed_at`…) nor
+-- backdate an incident (`occurred_at`) to slip it past the reaction's delay.
+grant insert (
+  kind, user_id, email, ip, country, city, user_agent, auth_method, session_id
+) on table public.security_incidents to bm_incident_writer;
 grant usage on sequence public.security_incidents_id_seq to bm_incident_writer;
 
 -- RLS stays on for the table: the writer may add rows, never read them.

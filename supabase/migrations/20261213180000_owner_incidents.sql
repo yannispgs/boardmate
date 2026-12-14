@@ -202,16 +202,10 @@ begin
   end if;
 
   -- The owner's own address — that of any session the owner has open: the
-  -- friend's IP from the pass when there is one, else Supabase's — would shut
-  -- the owner out of the app, with no screen left to undo it (BMOWI).
-  if exists (
-    select 1
-    from auth.sessions s
-    join public.app_owner o on o.user_id = s.user_id
-    left join public.approved_sessions a on a.session_id = s.id
-    left join public.login_passes p on p.id = a.pass_id
-    where coalesce(p.ip, s.ip) = p_ip
-  ) then
+  -- owner's IP from the pass when there is one, else Supabase's — would shut
+  -- the owner out of the app, with no screen left to undo it (BMOWI). Same
+  -- predicate as the automatic reaction (`owner_session_ips`).
+  if exists (select 1 from public.owner_session_ips() o where o = p_ip) then
     raise exception 'owner IP' using errcode = 'BMOWI';
   end if;
 

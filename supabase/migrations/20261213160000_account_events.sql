@@ -239,8 +239,9 @@ comment on column public.account_events.detail is
 
 -- The caller's own events, most recent first, at most `p_limit` (capped at
 -- 500). Never the IP: country and city are enough for the account holder;
--- only the owner's pages show addresses — not even one slipped into `detail`. Refuses the connector token first —
--- the account's security history is not data to hand Claude.
+-- only the owner's pages show addresses — not even one slipped into
+-- `detail`. Refuses the connector token first — the account's security
+-- history is not data to hand Claude.
 create or replace function public.my_account_events(p_limit integer default 100)
 returns table (
   id bigint,

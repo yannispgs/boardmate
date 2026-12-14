@@ -399,8 +399,9 @@ $$;
 
 -- dblink's functions stay executable by PUBLIC (all but `dblink_connect_u`,
 -- which has no PUBLIC grant): that grant is `supabase_admin`'s, and `postgres`
--- (which runs migrations) cannot take it back. It is harmless: dblink lets no role but a superuser connect without a
--- password, and the only password it will ever use (the incident writer's)
+-- (which runs migrations) cannot take it back. It is harmless: dblink lets
+-- no role but a superuser connect without a password, and the only password
+-- it will ever use (the incident writer's)
 -- sits in Vault, out of reach of `anon` and `authenticated`.
 
 -- Internal helpers: callable only from the functions above (and the hook).

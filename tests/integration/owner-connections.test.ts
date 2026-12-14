@@ -8,6 +8,7 @@ import {
   createTestUser,
   deleteTestUser,
   depositLoginPass,
+  insertMcpConnection,
   serviceClient,
   type TestUser,
 } from "./client";
@@ -421,6 +422,36 @@ describe("blocking", () => {
       expect(bannedUntil(user.id)).toBeNull();
     },
   );
+
+  it("blocking cuts the account's Claude connections off, journalled by owner", async () => {
+    const user = await freshUser();
+    const { family, clientId } = await insertMcpConnection(user.id);
+    try {
+      const { error } = await authedClient(owner.accessToken).rpc(
+        "owner_block_account",
+        {
+          p_user_id: user.id,
+          p_until: new Date(Date.now() + HOUR).toISOString(),
+        },
+      );
+
+      expect(error).toBeNull();
+      const { data: tokens } = await serviceClient()
+        .from("mcp_tokens")
+        .select("revoked_at")
+        .eq("family", family);
+      expect(tokens).toHaveLength(2);
+      expect(tokens?.every(t => t.revoked_at !== null)).toBe(true);
+      expect(await eventsOf(user.id, "mcp_revoked")).toEqual([
+        expect.objectContaining({ detail: { by: "owner" } }),
+      ]);
+    } finally {
+      await authedClient(owner.accessToken).rpc("owner_unblock_account", {
+        p_user_id: user.id,
+      });
+      await serviceClient().from("mcp_clients").delete().eq("id", clientId);
+    }
+  });
 
   it("'infinity' blocks for a hundred years (GoTrue cannot read infinity)", async () => {
     const user = await freshUser();

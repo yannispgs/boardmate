@@ -23,6 +23,38 @@ const SECRET = "local-login-pass-secret";
 // Local GoTrue takes the session's IP from X-Forwarded-For; every IP of these
 // tests is a documentation address (RFC 5737), never the loopback.
 const BLOCKED_IP = "203.0.113.7";
+const SUITE_IPS = [
+  "203.0.113.10",
+  "203.0.113.20",
+  "203.0.113.21",
+  "203.0.113.22",
+  "203.0.113.23",
+  "203.0.113.24",
+];
+
+/** A pass carrying `ip` as the visitor's address (what Vercel saw). */
+async function depositPassFrom(email: string, ip: string | null) {
+  const { data, error } = await anonClient().rpc("issue_login_pass", {
+    p_secret: SECRET,
+    p_via: "test",
+    p_email: email,
+    p_auth_code: null as unknown as string,
+    p_ip: ip as string,
+    p_country: "FR",
+    p_city: null as unknown as string,
+    p_user_agent: "vitest",
+  });
+  expect({ data, error }).toEqual({ data: "ok", error: null });
+}
+
+async function seenAsServer(ip: string): Promise<boolean> {
+  const { data } = await serviceClient()
+    .from("server_ips_seen")
+    .select("ip")
+    .eq("ip", ip);
+
+  return (data ?? []).length > 0;
+}
 
 interface GoTrueAnswer {
   status: number;
@@ -122,12 +154,12 @@ afterAll(async () => {
   await db
     .from("blocked_ips")
     .delete()
-    .in("ip", [BLOCKED_IP, "203.0.113.10", "203.0.113.20"]);
+    .in("ip", [BLOCKED_IP, ...SUITE_IPS]);
   // The gate remembers the IP of each session it approves with a pass.
   await db
     .from("server_ips_seen")
     .delete()
-    .in("ip", [BLOCKED_IP, "203.0.113.10", "203.0.113.20"]);
+    .in("ip", [BLOCKED_IP, ...SUITE_IPS]);
   for (const user of users) {
     await db.from("security_incidents").delete().eq("user_id", user.id);
     await db.from("account_events").delete().eq("user_id", user.id);
@@ -277,6 +309,91 @@ describe("with a pass", () => {
         session_id: sessionIdOf(answer.body.access_token ?? ""),
       }),
     ]);
+  });
+});
+
+describe("the pass's IP and the session's", () => {
+  // Through the app, the session is opened by Boardmate's server (its IP)
+  // for a visitor elsewhere (the pass's IP): the two always differ. The same
+  // address on both is someone who got a pass through the app, then signed in
+  // straight to Supabase with the mailbox's code.
+  it("a session from the pass's own IP is refused as out-of-app, and not remembered as a server", async () => {
+    const user = await freshUser();
+    await depositPassFrom(user.email, "203.0.113.21");
+
+    const answer = await passwordSignIn(user.email, {
+      "X-Forwarded-For": "203.0.113.21",
+    });
+
+    expect(answer.status).toBe(403);
+    expect(answer.body.msg ?? answer.body.message).toBe("Connexion refusée");
+    expect(await incidentsOf(user.id)).toEqual([
+      expect.objectContaining({ kind: "out_of_app_login", ip: "203.0.113.21" }),
+    ]);
+    expect(await seenAsServer("203.0.113.21")).toBe(false);
+  });
+
+  it("a session from another IP than the pass's is accepted, its IP remembered as a server", async () => {
+    const user = await freshUser();
+    await depositPassFrom(user.email, "203.0.113.22");
+
+    const answer = await passwordSignIn(user.email, {
+      "X-Forwarded-For": "203.0.113.23",
+    });
+
+    expect(answer.status).toBe(200);
+    expect(await seenAsServer("203.0.113.23")).toBe(true);
+  });
+
+  it("without the visitor's IP the session is accepted, its IP not remembered", async () => {
+    const user = await freshUser();
+    await depositPassFrom(user.email, null);
+
+    const answer = await passwordSignIn(user.email, {
+      "X-Forwarded-For": "203.0.113.24",
+    });
+
+    expect(answer.status).toBe(200);
+    expect(await seenAsServer("203.0.113.24")).toBe(false);
+  });
+});
+
+describe("the incident writer", () => {
+  it("may insert only the columns the gate writes", () => {
+    const can = (column: string) =>
+      localSql(
+        `select has_column_privilege('bm_incident_writer', 'public.security_incidents', '${column}', 'insert')`,
+      );
+
+    expect(
+      localSql(
+        "select has_table_privilege('bm_incident_writer', 'public.security_incidents', 'insert')",
+      ),
+    ).toBe("f");
+    for (const column of [
+      "kind",
+      "user_id",
+      "email",
+      "ip",
+      "country",
+      "city",
+      "user_agent",
+      "auth_method",
+      "session_id",
+    ]) {
+      expect(can(column), column).toBe("t");
+    }
+    for (const column of [
+      "id",
+      "occurred_at",
+      "actions_taken",
+      "processed_at",
+      "notified_at",
+      "handled_at",
+      "handled_by",
+    ]) {
+      expect(can(column), column).toBe("f");
+    }
   });
 });
 

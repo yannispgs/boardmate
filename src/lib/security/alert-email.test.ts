@@ -93,7 +93,17 @@ describe("alertEmail", () => {
   });
 
   it("lists the actions taken, or says none was", () => {
-    const { text } = alertEmail(incident());
+    const { text } = alertEmail(
+      incident({
+        actionsTaken: [
+          "account_blocked",
+          "sessions_closed",
+          "mcp_revoked",
+          "ip_blocked",
+        ],
+      }),
+    );
+    expect(text).toContain("connexions Claude coupées");
     expect(text).toContain("compte bloqué jusqu'au déblocage");
     expect(text).toContain("sessions fermées");
     expect(text).toContain("IP bloquée");

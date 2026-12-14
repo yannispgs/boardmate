@@ -1682,6 +1682,7 @@ export type Database = {
         Args: { p_session_id: string }
         Returns: undefined
       }
+      owner_session_ips: { Args: never; Returns: unknown[] }
       owner_sessions: {
         Args: never
         Returns: {
@@ -1731,6 +1732,10 @@ export type Database = {
       }
       revoke_my_other_sessions: { Args: never; Returns: number }
       revoke_my_session: { Args: { p_session: string }; Returns: undefined }
+      revoke_user_mcp_tokens: {
+        Args: { p_by: string; p_user_id: string }
+        Returns: number
+      }
       server_ips: { Args: never; Returns: unknown[] }
       set_game_seat_order: {
         Args: { p_game: string; p_players: string[] }

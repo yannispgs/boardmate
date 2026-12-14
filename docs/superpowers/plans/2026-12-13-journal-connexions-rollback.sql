@@ -20,6 +20,65 @@
 -- (`%rowtype`) would otherwise be refused once their tables are dropped.
 set check_function_bodies = off;
 
+-- Final review: a banned account cannot refresh its Claude connection. Back to
+-- the refresh of 20261207130000_mcp_oauth_store (grants kept by `create or
+-- replace`). The tokens already revoked at a ban stay revoked.
+create or replace function public.mcp_refresh(
+  p_refresh_token text,
+  p_client_id uuid
+)
+returns table (access_token text, refresh_token text, expires_in int)
+language plpgsql
+volatile
+security definer
+set search_path to 'public', 'extensions', 'pg_temp'
+as $$
+declare
+  v_hash text := public.mcp_hash(p_refresh_token);
+  v_token public.mcp_tokens;
+begin
+  update public.mcp_tokens
+  set used_at = now()
+  where hash = v_hash
+    and kind = 'refresh'
+    and client_id = p_client_id
+    and used_at is null
+    and revoked_at is null
+    and expires_at > now()
+  returning * into v_token;
+
+  if v_token.hash is null then
+    update public.mcp_tokens t
+    set revoked_at = now()
+    where t.revoked_at is null
+      and t.family = (
+        select r.family
+        from public.mcp_tokens r
+        where r.hash = v_hash
+          and r.kind = 'refresh'
+          and r.client_id = p_client_id
+          and r.used_at is not null
+      );
+
+    if found then
+      return;
+    end if;
+
+    raise exception 'invalid_grant';
+  end if;
+
+  update public.mcp_tokens
+  set revoked_at = now()
+  where family = v_token.family
+    and kind = 'access'
+    and revoked_at is null;
+
+  return query
+  select * from public.mcp_new_tokens(v_token.family, v_token.client_id, v_token.user_id);
+end;
+$$;
+
+
 -- Task 8 fix: server IPs remembered. The three functions go back to their
 -- previous definitions (grants are kept by `create or replace`), then the table.
 create or replace function public.server_ips()
@@ -324,9 +383,17 @@ end;
 $$;
 drop function if exists public.purge_security_history();
 drop function if exists public.process_security_incidents();
+drop function if exists public.owner_session_ips();
+drop function if exists public.revoke_user_mcp_tokens(uuid, text);
 drop function if exists public.close_user_sessions(uuid);
--- Accounts banned by the reaction stay banned (`auth.users.banned_until`):
--- review and lift them by hand if wanted. The Vault secrets
+-- Accounts banned by the reaction or by the owner stay banned
+-- (`auth.users.banned_until`; « until unblocked » is a hundred years): review
+-- them, and lift them by hand if wanted, BEFORE the tables go —
+--   select u.id, u.email, u.banned_until from auth.users u
+--   where u.banned_until > now();
+--   update auth.users set banned_until = null where id = '<id>';
+-- Their Claude tokens revoked at the ban stay revoked: Claude asks to be
+-- connected again. The Vault secrets
 -- `security_notify_url` and `security_notify_secret` are left too.
 
 -- Task 2: the login_gate hook

@@ -45,6 +45,15 @@ as $$
 $$;
 
 -- The gate, as before, plus the IP remembered on each approval with a pass.
+--
+-- Through the app, the session is opened by Boardmate's server (Supabase
+-- records its IP) for a visitor elsewhere (the pass records theirs): the two
+-- always differ. The same address on both means the visitor got a pass
+-- through the app, then signed in straight to Supabase with the code from the
+-- mailbox: refused as out-of-app. And only a session IP that differs from the
+-- pass's is remembered as a server's — otherwise anyone with a mailbox code
+-- could make their own IP unblockable for a year. IPv4 addresses are compared
+-- without an IPv4-mapped IPv6 prefix (`::ffff:`), whichever side carries it.
 create or replace function public.login_gate(event jsonb)
 returns jsonb
 language plpgsql
@@ -65,6 +74,8 @@ declare
   v_sess auth.sessions%rowtype;
   v_email text;
   v_pass public.login_passes%rowtype;
+  v_sess_host text;
+  v_pass_host text;
 begin
   select * into v_sess from auth.sessions s where s.id = v_sid;
   select u.email into v_email from auth.users u where u.id = v_uid;
@@ -125,6 +136,20 @@ begin
   for update;
 
   if found then
+    v_sess_host := regexp_replace(host(v_sess.ip), '^::ffff:', '', 'i');
+    v_pass_host := regexp_replace(host(v_pass.ip), '^::ffff:', '', 'i');
+
+    if v_sess_host = v_pass_host then
+      begin
+        perform public.write_incident_autonomously(
+          v_incident || jsonb_build_object('kind', 'out_of_app_login')
+        );
+      exception when others then
+        raise warning 'login_gate: incident not recorded: %', sqlerrm;
+      end;
+      return c_refusal;
+    end if;
+
     update public.login_passes
     set consumed_at = now(), session_id = v_sid
     where id = v_pass.id;
@@ -133,9 +158,10 @@ begin
     values (v_sid, v_uid, v_pass.id);
 
     -- The session's own IP is that of Boardmate's server (Vercel): remembered
-    -- for good, so it stays unblockable once this session is gone. In its own
+    -- for good, so it stays unblockable once this session is gone — only when
+    -- both IPs are known (and differ, checked above). In its own
     -- subtransaction: a failure here must never refuse a friend's sign-in.
-    if v_sess.ip is not null then
+    if v_sess_host is not null and v_pass_host is not null then
       begin
         insert into public.server_ips_seen (ip, last_seen_at)
         values (v_sess.ip, now())
@@ -183,7 +209,8 @@ begin
 end;
 $$;
 
--- The yearly purge, as before, plus the server IPs not seen for a year.
+-- The yearly purge, as before, plus the server IPs not seen for a year and
+-- the IP blocks that ended more than a year ago (kept that long as history).
 create or replace function public.purge_security_history()
 returns void
 language plpgsql
@@ -209,6 +236,9 @@ begin
 
   delete from public.server_ips_seen
   where last_seen_at < now() - interval '1 year';
+
+  delete from public.blocked_ips
+  where until < now() - interval '1 year';
 
   delete from public.approved_sessions a
   where not exists (select 1 from auth.sessions s where s.id = a.session_id);

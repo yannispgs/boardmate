@@ -66,6 +66,7 @@ export function incidentKindLabel(kind: string | null): string {
 const ACTION_LABELS: Record<string, string> = {
   account_blocked: "compte bloqué",
   sessions_closed: "sessions fermées",
+  mcp_revoked: "connexions Claude coupées",
   ip_blocked: "IP bloquée",
 };
 

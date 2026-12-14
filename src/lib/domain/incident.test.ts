@@ -30,10 +30,17 @@ describe("incidentActionsLabel", () => {
   it("names each automatic action", () => {
     expect(
       incidentActionsLabel({
-        actionsTaken: ["account_blocked", "sessions_closed", "ip_blocked"],
+        actionsTaken: [
+          "account_blocked",
+          "sessions_closed",
+          "mcp_revoked",
+          "ip_blocked",
+        ],
         processedAt: new Date(),
       }),
-    ).toBe("Compte bloqué, sessions fermées, IP bloquée");
+    ).toBe(
+      "Compte bloqué, sessions fermées, connexions Claude coupées, IP bloquée",
+    );
   });
 
   it("says when nothing was done", () => {

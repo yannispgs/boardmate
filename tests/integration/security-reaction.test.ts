@@ -6,6 +6,7 @@ import {
   createTestUser,
   deleteTestUser,
   depositLoginPass,
+  insertMcpConnection,
   serviceClient,
   type TestUser,
 } from "./client";
@@ -36,7 +37,15 @@ const IPS = {
   noUser: "203.0.113.36",
   live: "203.0.113.37",
   reban: "203.0.113.38",
+  refresh: "203.0.113.39",
+  ownerHome: "203.0.113.50",
+  ownerServer: "203.0.113.51",
+  mcp: "203.0.113.52",
+  stale: "203.0.113.53",
+  recent: "203.0.113.54",
 };
+
+const mcpClients: string[] = [];
 
 const users: TestUser[] = [];
 
@@ -49,6 +58,9 @@ async function freshUser(): Promise<TestUser> {
 
 afterAll(async () => {
   const db = serviceClient();
+  if (mcpClients.length > 0) {
+    await db.from("mcp_clients").delete().in("id", mcpClients);
+  }
   await db.from("blocked_ips").delete().in("ip", Object.values(IPS));
   // The gate remembers the IP of each session it approves with a pass.
   await db.from("server_ips_seen").delete().in("ip", Object.values(IPS));
@@ -69,6 +81,7 @@ async function insertIncident(row: {
   user_id?: string;
   ip: string;
   kind?: string;
+  auth_method?: string;
 }): Promise<number> {
   const { data, error } = await serviceClient()
     .from("security_incidents")
@@ -257,6 +270,107 @@ describe("out_of_app_login", () => {
   });
 });
 
+describe("alert only", () => {
+  it("a refresh of an unapproved session is alert-only: no ban, no sign-out, no IP block", async () => {
+    // Only seen around the gate going live (a session opened between
+    // `approve_existing_sessions()` and the hook): the app's own server
+    // refreshing a friend's session, from Vercel's IP.
+    const user = await freshUser();
+    const id = await insertIncident({
+      user_id: user.id,
+      ip: IPS.refresh,
+      auth_method: "token_refresh",
+    });
+
+    await processIncidents(id);
+
+    const row = await incident(id);
+    expect(row.kind).toBe("out_of_app_login");
+    expect(row.actions_taken).toEqual([]);
+    expect(isBanned(user.id)).toBe(false);
+    expect(sessionCount(user.id)).toBe(1);
+    expect(await blockOf(IPS.refresh)).toEqual([]);
+  });
+
+  it("an IP of the owner's open sessions is never blocked", async () => {
+    // The owner signs in through the app from home (the pass's IP); the
+    // session itself comes from the server.
+    const owner = await freshUser();
+    const db = serviceClient();
+    const { error } = await db.from("app_owner").insert({ user_id: owner.id });
+    expect(error).toBeNull();
+    try {
+      const { data: pass } = await anonClient().rpc("issue_login_pass", {
+        p_secret: "local-login-pass-secret",
+        p_via: "test",
+        p_email: owner.email,
+        p_auth_code: null as unknown as string,
+        p_ip: IPS.ownerHome,
+        p_country: "FR",
+        p_city: null as unknown as string,
+        p_user_agent: null as unknown as string,
+      });
+      expect(pass).toBe("ok");
+      const { url, anonKey } = localSupabaseEnv();
+      const res = await fetch(`${url}/auth/v1/token?grant_type=password`, {
+        method: "POST",
+        headers: {
+          apikey: anonKey,
+          "Content-Type": "application/json",
+          "X-Forwarded-For": IPS.ownerServer,
+        },
+        body: JSON.stringify({ email: owner.email, password: PASSWORD }),
+      });
+      expect(res.status).toBe(200);
+
+      // Someone else's account, used from the owner's home network.
+      const user = await freshUser();
+      const id = await insertIncident({ user_id: user.id, ip: IPS.ownerHome });
+
+      await processIncidents(id);
+
+      expect((await incident(id)).actions_taken).toEqual([
+        "account_blocked",
+        "sessions_closed",
+      ]);
+      expect(isBanned(user.id)).toBe(true);
+      expect(await blockOf(IPS.ownerHome)).toEqual([]);
+    } finally {
+      await db.from("app_owner").delete().eq("user_id", owner.id);
+    }
+  });
+});
+
+describe("Claude connector", () => {
+  it("a banned account loses its Claude connections, journalled once per connection", async () => {
+    const user = await freshUser();
+    const { family, clientId } = await insertMcpConnection(user.id);
+    mcpClients.push(clientId);
+    const id = await insertIncident({ user_id: user.id, ip: IPS.mcp });
+
+    await processIncidents(id);
+
+    expect((await incident(id)).actions_taken).toEqual([
+      "account_blocked",
+      "sessions_closed",
+      "mcp_revoked",
+      "ip_blocked",
+    ]);
+    const { data: tokens } = await serviceClient()
+      .from("mcp_tokens")
+      .select("revoked_at")
+      .eq("family", family);
+    expect(tokens).toHaveLength(2);
+    expect(tokens?.every(t => t.revoked_at !== null)).toBe(true);
+    const { data: events } = await serviceClient()
+      .from("account_events")
+      .select("kind, detail")
+      .eq("user_id", user.id)
+      .eq("kind", "mcp_revoked");
+    expect(events).toEqual([{ kind: "mcp_revoked", detail: { by: "auto" } }]);
+  });
+});
+
 describe("edge cases", () => {
   it("an incident with no account only blocks the IP", async () => {
     const id = await insertIncident({ ip: IPS.noUser });
@@ -340,7 +454,10 @@ describe("notification", () => {
   // (which only reads committed rows, then deletes them) cannot drain the
   // queue before the assertion reads it. Answers `notified_at is set` and the
   // queued requests for the incident, as `url auth` lines.
-  function notifyRun(withSecrets: boolean): string {
+  function notifyRun(
+    withSecrets: boolean,
+    incident = "'foreign_login', null",
+  ): string {
     return localSql(`
       begin;
       ${
@@ -351,8 +468,9 @@ describe("notification", () => {
       }
       create temporary table t on commit drop as
         with i as (
-          insert into public.security_incidents (kind, occurred_at, ip)
-          values ('foreign_login', now() - interval '2 minutes', '${IPS.server}')
+          insert into public.security_incidents
+            (kind, auth_method, occurred_at, ip)
+          values (${incident}, now() - interval '2 minutes', '${IPS.server}')
           returning id
         )
         select id from i;
@@ -374,6 +492,12 @@ describe("notification", () => {
 
   it("with notify secrets a request is queued to the URL", () => {
     expect(notifyRun(true)).toBe(
+      `t\ntrue\n${NOTIFY_URL} Bearer ${NOTIFY_SECRET}`,
+    );
+  });
+
+  it("an alert-only refresh incident is notified too", () => {
+    expect(notifyRun(true, "'out_of_app_login', 'token_refresh'")).toBe(
       `t\ntrue\n${NOTIFY_URL} Bearer ${NOTIFY_SECRET}`,
     );
   });
@@ -465,6 +589,24 @@ describe("purge", () => {
     // The orphan went; the live session `createTestUser` opened stayed.
     expect(approved?.map(a => a.session_id)).not.toContain(orphanSession);
     expect(approved).toHaveLength(1);
+  });
+
+  it("purge lifts blocks that ended more than a year ago, keeps the others", async () => {
+    const db = serviceClient();
+    const { error: insertError } = await db.from("blocked_ips").insert([
+      { ip: IPS.stale, reason: "test", until: ago(400 * 24 * 3600) },
+      { ip: IPS.recent, reason: "test", until: ago(10 * 24 * 3600) },
+    ]);
+    expect(insertError).toBeNull();
+
+    const { error } = await db.rpc("purge_security_history");
+    expect(error).toBeNull();
+
+    const { data } = await db
+      .from("blocked_ips")
+      .select("ip")
+      .in("ip", [IPS.stale, IPS.recent]);
+    expect(data?.map(r => r.ip)).toEqual([IPS.recent]);
   });
 
   it("purge forgets a server IP not seen for a year, keeps a recent one", async () => {
