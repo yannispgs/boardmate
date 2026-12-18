@@ -3,8 +3,8 @@
 -- Through the app, the session is opened by Boardmate's server (Supabase
 -- records Vercel's IP) for a visitor elsewhere (the pass records theirs). A
 -- block is about a visitor, so the gate checks the CLIENT's IP: the pass's when
--- a live pass exists for the account, else the session's (a direct sign-in,
--- refused anyway). A block on a visitor's IP never touches the server's, and
+-- a live pass exists for the account and carries one, else the session's (a
+-- direct sign-in, refused anyway, or a pass without an IP: checked closed). A block on a visitor's IP never touches the server's, and
 -- a block put on the server's IP by hand never stops a sign-in through the
 -- app: the gate needs no list of server IPs.
 --
@@ -90,9 +90,13 @@ begin
   v_has_pass := found;
 
   -- 3. A blocked visitor. With a pass, the visitor is whoever the app saw (the
-  -- pass's IP; none known, nothing to check): the session's IP is then the
-  -- server's own. Without one, the session's IP is the visitor's.
-  v_client_ip := case when v_has_pass then v_pass.ip else v_sess.ip end;
+  -- pass's IP): the session's IP is then the server's own. Without a pass, or
+  -- with one whose IP the app could not see, the session's IP is the only one
+  -- known and is checked: at worst a block on the server's IP refuses.
+  v_client_ip := coalesce(
+    case when v_has_pass then v_pass.ip end,
+    v_sess.ip
+  );
   if public.is_ip_blocked(v_client_ip) then
     begin
       perform public.write_incident_autonomously(

@@ -36,6 +36,8 @@ const SUITE_IPS = [
   "203.0.113.28",
   "203.0.113.29",
   "203.0.113.30",
+  "203.0.113.31",
+  "203.0.113.32",
 ];
 
 /** A pass carrying `ip` as the visitor's address (what Vercel saw). */
@@ -475,6 +477,37 @@ describe("blocked IP", () => {
 
     const answer = await passwordSignIn(user.email, {
       "X-Forwarded-For": "203.0.113.30",
+    });
+
+    expect(answer.status).toBe(200);
+    expect(await incidentsOf(user.id)).toEqual([]);
+  });
+  // A pass without an IP: the app's server could not see the visitor's (no
+  // `x-forwarded-for`, as under `next start` locally; Vercel always sends
+  // it). Nothing then says the session is opened by the server: its IP is the
+  // only one known, and it is checked. At worst a hand-made block on the
+  // server's IP refuses the sign-in: closed, never open.
+  it("a pass without an IP falls back to the session's IP, blocked here", async () => {
+    const user = await freshUser();
+    await depositPassFrom(user.email, null);
+    await block("203.0.113.31");
+
+    const answer = await passwordSignIn(user.email, {
+      "X-Forwarded-For": "203.0.113.31",
+    });
+
+    expect(answer.status).toBe(403);
+    expect(await incidentsOf(user.id)).toEqual([
+      expect.objectContaining({ kind: "blocked_ip_login", ip: "203.0.113.31" }),
+    ]);
+  });
+
+  it("a pass without an IP still signs in from an unblocked session IP", async () => {
+    const user = await freshUser();
+    await depositPassFrom(user.email, null);
+
+    const answer = await passwordSignIn(user.email, {
+      "X-Forwarded-For": "203.0.113.32",
     });
 
     expect(answer.status).toBe(200);
