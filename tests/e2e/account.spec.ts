@@ -2,7 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 
 import { loginViaOtp, uniqueEmail } from "./utils/auth";
 import { authorizeUrl, decide, exchange, registerClient } from "./utils/mcp";
-import { adminClient } from "./utils/supabase";
+import { adminClient, createAdminAccount } from "./utils/supabase";
 
 const E2E_EMAIL = /e2e-session-.*@example\.com/;
 
@@ -40,12 +40,15 @@ test("opens from « Plus » and shows the account", async ({ page }) => {
 test("journal lists the current sign-in", async ({ browser }) => {
   // A fresh account, signed in here: its journal holds this sign-in and
   // nothing else, whatever the other tests did to the shared account.
+  const db = adminClient();
+  const email = uniqueEmail("e2e-journal");
+  const userId = await createAdminAccount(email);
   const context = await browser.newContext({
     storageState: { cookies: [], origins: [] },
   });
   try {
     const page = await context.newPage();
-    await loginViaOtp(page, uniqueEmail("e2e-journal"));
+    await loginViaOtp(page, email, { asAdmin: false });
 
     await page.goto("/account");
 
@@ -59,6 +62,15 @@ test("journal lists the current sign-in", async ({ browser }) => {
     ).toBeVisible();
   } finally {
     await context.close();
+    // The gate's rows outlive their account by design (no foreign key).
+    for (const table of [
+      "account_events",
+      "approved_sessions",
+      "login_passes",
+    ] as const) {
+      await db.from(table).delete().eq("user_id", userId);
+    }
+    await db.auth.admin.deleteUser(userId);
   }
 });
 
