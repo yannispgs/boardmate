@@ -1,6 +1,9 @@
 import { createServerClient } from "@supabase/ssr";
 import { type NextRequest, NextResponse } from "next/server";
 
+import { BLOCKED_HEADER, BLOCKED_PATH } from "@/lib/auth/blocked";
+import { clientOrigin } from "@/lib/auth/client-origin";
+import { isIpBlocked } from "@/lib/auth/login-pass";
 import { requirePublicEnv } from "@/lib/env";
 import { authCookieOptions } from "@/lib/supabase/cookie-options";
 import type { Database } from "@/lib/supabase/database.types";
@@ -13,20 +16,39 @@ import type { Database } from "@/lib/supabase/database.types";
  * itself refuses a request without a valid one (401) — a redirect to the login
  * page would only hide that answer from the client that needs it to sign in.
  * Boardmate's OAuth endpoints (metadata, registration, token) are called by
- * that same client, without a cookie either.
+ * that same client, without a cookie either. `/api/security/notify` is called
+ * by the database (pg_net), which has no session; the route checks its own
+ * bearer secret (401 without it).
  */
 const PUBLIC_PATHS = [
   "/login",
+  BLOCKED_PATH,
   "/auth",
   "/api/mcp",
   "/.well-known/oauth-protected-resource",
   "/.well-known/oauth-authorization-server",
   "/api/oauth/register",
   "/api/oauth/token",
+  "/api/security/notify",
 ];
 
+/**
+ * The owner's screens. Anyone else — administrators included — gets a real
+ * 404, as for a page that does not exist. The page's own `notFound()` cannot
+ * give that status: the root `loading.tsx` has the response streaming (200)
+ * before the page decides. The database refuses them anyway (`BMOWN`).
+ */
+const OWNER_PATHS = ["/admin/connexions", "/admin/incidents"];
+
+/** Where a refused owner path is rewritten: a route that does not exist. */
+const NOT_FOUND_PATH = "/_owner-only";
+
+function isUnder(paths: string[], pathname: string): boolean {
+  return paths.some(p => pathname === p || pathname.startsWith(`${p}/`));
+}
+
 function isPublicPath(pathname: string): boolean {
-  return PUBLIC_PATHS.some(p => pathname === p || pathname.startsWith(`${p}/`));
+  return isUnder(PUBLIC_PATHS, pathname);
 }
 
 /**
@@ -50,8 +72,11 @@ function loginUrl(request: NextRequest): URL {
 }
 
 /**
- * Refreshes the Supabase session cookie on every request and gates private
- * routes. Called from the Next.js proxy (the former "middleware").
+ * Turns blocked IPs away, refreshes the Supabase session cookie on every
+ * request and gates private routes. Called from the Next.js proxy (the former
+ * "middleware"). A blocked IP gets the « Accès bloqué » page in place of
+ * whatever it asked for (a rewrite: the page itself is never rewritten, so no
+ * loop; static assets never reach the proxy, see its matcher).
  *
  * IMPORTANT: nothing must run between `createServerClient` and `getUser()` —
  * the call is what refreshes expired tokens and rewrites the cookies.
@@ -59,6 +84,23 @@ function loginUrl(request: NextRequest): URL {
 export async function updateSession(
   request: NextRequest,
 ): Promise<NextResponse> {
+  // Only this proxy may say a request is blocked: a visitor's own copy of the
+  // header never reaches the page.
+  request.headers.delete(BLOCKED_HEADER);
+
+  if (
+    request.nextUrl.pathname !== BLOCKED_PATH &&
+    (await isIpBlocked(clientOrigin(request.headers).ip))
+  ) {
+    const url = request.nextUrl.clone();
+    url.pathname = BLOCKED_PATH;
+    url.search = "";
+    const headers = new Headers(request.headers);
+    headers.set(BLOCKED_HEADER, "1");
+
+    return NextResponse.rewrite(url, { request: { headers } });
+  }
+
   let response = NextResponse.next({ request });
   const { supabaseUrl, supabaseAnonKey } = requirePublicEnv();
   const userAgent = request.headers.get("user-agent");
@@ -89,6 +131,23 @@ export async function updateSession(
 
   if (!user && !isPublicPath(request.nextUrl.pathname)) {
     return NextResponse.redirect(loginUrl(request));
+  }
+
+  if (isUnder(OWNER_PATHS, request.nextUrl.pathname)) {
+    const { data: isOwner } = await supabase.rpc("is_owner");
+
+    if (isOwner !== true) {
+      const url = request.nextUrl.clone();
+      url.pathname = NOT_FOUND_PATH;
+      url.search = "";
+      const notFound = NextResponse.rewrite(url, { request });
+      // Keep a refreshed session: the cookies `getUser()` may have rewritten.
+      for (const cookie of response.cookies.getAll()) {
+        notFound.cookies.set(cookie);
+      }
+
+      return notFound;
+    }
   }
 
   return response;

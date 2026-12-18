@@ -1,6 +1,10 @@
 "use server";
 
+import { redirect } from "next/navigation";
+
 import { EMAIL_RE } from "@/lib/auth/email";
+import { settleFailedSignIn } from "@/lib/auth/failed-sign-in";
+import { depositLoginPass } from "@/lib/auth/login-pass";
 import { authRateLimitError } from "@/lib/auth/rate-limit";
 import {
   AccountItemNotFoundError,
@@ -25,6 +29,8 @@ export interface EmailChangeState {
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
 const INVALID_CODE = "Code invalide ou expiré. Vérifie l'e-mail reçu.";
+const UNAVAILABLE =
+  "Vérification impossible pour le moment. Réessaie dans un instant.";
 
 function textField(formData: FormData, name: string): string {
   const value = formData.get(name);
@@ -195,13 +201,40 @@ export async function confirmEmailCode(
   const {
     data: { session },
   } = await supabase.auth.getSession();
+  // Either code may be the one that completes the change and opens a new
+  // session, which the login gate lets through only with a pass: one is
+  // deposited before each, for the account as it stands (its current
+  // address). A pass the first code did not use simply expires.
+  const currentEmail = user?.email ?? "";
+  let pass: Awaited<ReturnType<typeof depositLoginPass>> | null = null;
+  if (currentEmail) {
+    try {
+      pass = await depositLoginPass({
+        via: "email_change",
+        email: currentEmail,
+      });
+    } catch (error) {
+      console.error("confirmEmailCode: login pass not deposited", error);
+
+      return { ...stay, error: UNAVAILABLE };
+    }
+  }
+  // A blocked IP gets the « Accès bloqué » page, as when signing in: the
+  // change is not even let try the code. redirect() throws NEXT_REDIRECT —
+  // kept outside the try/catch above.
+  if (pass === "blocked_ip") {
+    redirect("/acces-bloque");
+  }
+
   const { data, error } = await supabase.auth.verifyOtp({
-    email: which === "old" ? (user?.email ?? "") : newEmail,
+    email: which === "old" ? currentEmail : newEmail,
     token,
     type: "email_change",
   });
 
   if (error) {
+    await settleFailedSignIn({ email: currentEmail }, error);
+
     return { ...stay, error: INVALID_CODE };
   }
 

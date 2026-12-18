@@ -41,6 +41,28 @@ export function authedClient(
   });
 }
 
+/**
+ * Deposits a login pass for `email`, as Boardmate's server does just before
+ * each call that opens a session: without one, the `login_gate` hook refuses
+ * the session. Call it right before each sign-in (a pass is single-use and
+ * lives 60 s).
+ */
+export async function depositLoginPass(email: string): Promise<void> {
+  const { data, error } = await anonClient().rpc("issue_login_pass", {
+    p_secret: "local-login-pass-secret",
+    p_via: "test",
+    p_email: email,
+    p_auth_code: null as unknown as string,
+    p_ip: "127.0.0.1",
+    p_country: "FR",
+    p_city: null as unknown as string,
+    p_user_agent: null as unknown as string,
+  });
+  if (error || data !== "ok") {
+    throw error ?? new Error(`issue_login_pass answered ${data}`);
+  }
+}
+
 export interface TestUser {
   id: string;
   email: string;
@@ -92,6 +114,7 @@ export async function createTestUser({
     }
   }
 
+  await depositLoginPass(email);
   const { data: signIn, error: signInErr } =
     await anonClient().auth.signInWithPassword({ email, password });
   if (signInErr || !signIn.session) {
@@ -108,4 +131,43 @@ export async function createTestUser({
 /** Removes a test user created with {@link createTestUser}. */
 export async function deleteTestUser(id: string): Promise<void> {
   await serviceClient().auth.admin.deleteUser(id);
+}
+
+/**
+ * Gives `userId` a live Claude connection — one token family, an access and a
+ * refresh token — written straight into the store. Returns the family and the
+ * client it belongs to; deleting the client (or the user) deletes the tokens.
+ */
+export async function insertMcpConnection(
+  userId: string,
+): Promise<{ family: string; clientId: string }> {
+  const { data: clientId, error } = await anonClient().rpc(
+    "mcp_register_client",
+    {
+      p_name: "Claude (test)",
+      p_redirect_uris: ["https://claude.ai/api/mcp/auth_callback"],
+    },
+  );
+  if (error || !clientId) {
+    throw error ?? new Error("mcp_register_client returned no id");
+  }
+  const family = crypto.randomUUID();
+  const expiresAt = new Date(Date.now() + 3_600_000).toISOString();
+  const { error: insertError } = await serviceClient()
+    .from("mcp_tokens")
+    .insert(
+      (["access", "refresh"] as const).map(kind => ({
+        hash: crypto.randomUUID(),
+        kind,
+        family,
+        client_id: clientId,
+        user_id: userId,
+        expires_at: expiresAt,
+      })),
+    );
+  if (insertError) {
+    throw insertError;
+  }
+
+  return { family, clientId };
 }

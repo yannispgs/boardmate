@@ -14,3 +14,15 @@ export const CURRENT_SESSION = "BMCUR";
 
 /** Unknown id, or one that belongs to someone else. */
 export const ACCOUNT_ITEM_NOT_FOUND = "BMNOF";
+
+// Application codes raised by the owner's SQL functions (Administration ›
+// Connexions).
+
+/** Blocking the owner's own account. */
+export const OWNER_ACCOUNT_BLOCK = "BMOWB";
+
+/** Blocking an IP one of Boardmate's servers uses (Administration › Incidents). */
+export const SERVER_IP_BLOCK = "BMSRV";
+
+/** Blocking an IP the owner is signed in from (Administration › Incidents). */
+export const OWN_IP_BLOCK = "BMOWI";

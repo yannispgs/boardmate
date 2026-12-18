@@ -34,6 +34,107 @@ export type Database = {
   }
   public: {
     Tables: {
+      account_events: {
+        Row: {
+          city: string | null
+          country: string | null
+          detail: Json
+          id: number
+          ip: unknown
+          kind: string | null
+          occurred_at: string | null
+          session_id: string | null
+          user_agent: string | null
+          user_id: string
+        }
+        Insert: {
+          city?: string | null
+          country?: string | null
+          detail?: Json
+          id?: number
+          ip?: unknown
+          kind?: string | null
+          occurred_at?: string | null
+          session_id?: string | null
+          user_agent?: string | null
+          user_id: string
+        }
+        Update: {
+          city?: string | null
+          country?: string | null
+          detail?: Json
+          id?: number
+          ip?: unknown
+          kind?: string | null
+          occurred_at?: string | null
+          session_id?: string | null
+          user_agent?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
+      app_owner: {
+        Row: {
+          singleton: boolean
+          user_id: string
+        }
+        Insert: {
+          singleton?: boolean
+          user_id: string
+        }
+        Update: {
+          singleton?: boolean
+          user_id?: string
+        }
+        Relationships: []
+      }
+      app_refusals: {
+        Row: {
+          id: number
+          occurred_at: string | null
+          user_id: string
+        }
+        Insert: {
+          id?: number
+          occurred_at?: string | null
+          user_id: string
+        }
+        Update: {
+          id?: number
+          occurred_at?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
+      approved_sessions: {
+        Row: {
+          approved_at: string | null
+          pass_id: number | null
+          session_id: string
+          user_id: string
+        }
+        Insert: {
+          approved_at?: string | null
+          pass_id?: number | null
+          session_id: string
+          user_id: string
+        }
+        Update: {
+          approved_at?: string | null
+          pass_id?: number | null
+          session_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "approved_sessions_pass_id_fkey"
+            columns: ["pass_id"]
+            isOneToOne: false
+            referencedRelation: "login_passes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       audit_log: {
         Row: {
           action: string
@@ -114,6 +215,41 @@ export type Database = {
           window_start?: string
         }
         Relationships: []
+      }
+      blocked_ips: {
+        Row: {
+          blocked_at: string | null
+          blocked_by: string | null
+          incident_id: number | null
+          ip: unknown
+          reason: string
+          until: string | null
+        }
+        Insert: {
+          blocked_at?: string | null
+          blocked_by?: string | null
+          incident_id?: number | null
+          ip: unknown
+          reason: string
+          until?: string | null
+        }
+        Update: {
+          blocked_at?: string | null
+          blocked_by?: string | null
+          incident_id?: number | null
+          ip?: unknown
+          reason?: string
+          until?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "blocked_ips_incident_id_fkey"
+            columns: ["incident_id"]
+            isOneToOne: false
+            referencedRelation: "security_incidents"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       boardgames: {
         Row: {
@@ -873,6 +1009,48 @@ export type Database = {
           },
         ]
       }
+      login_passes: {
+        Row: {
+          city: string | null
+          consumed_at: string | null
+          country: string | null
+          created_at: string | null
+          expires_at: string
+          id: number
+          ip: unknown
+          session_id: string | null
+          user_agent: string | null
+          user_id: string
+          via: string
+        }
+        Insert: {
+          city?: string | null
+          consumed_at?: string | null
+          country?: string | null
+          created_at?: string | null
+          expires_at: string
+          id?: number
+          ip?: unknown
+          session_id?: string | null
+          user_agent?: string | null
+          user_id: string
+          via: string
+        }
+        Update: {
+          city?: string | null
+          consumed_at?: string | null
+          country?: string | null
+          created_at?: string | null
+          expires_at?: string
+          id?: number
+          ip?: unknown
+          session_id?: string | null
+          user_agent?: string | null
+          user_id?: string
+          via?: string
+        }
+        Relationships: []
+      }
       mcp_clients: {
         Row: {
           created_at: string
@@ -1150,6 +1328,63 @@ export type Database = {
           },
         ]
       }
+      security_incidents: {
+        Row: {
+          actions_taken: string[]
+          auth_method: string | null
+          city: string | null
+          country: string | null
+          email: string | null
+          handled_at: string | null
+          handled_by: string | null
+          id: number
+          ip: unknown
+          kind: string | null
+          notified_at: string | null
+          occurred_at: string | null
+          processed_at: string | null
+          session_id: string | null
+          user_agent: string | null
+          user_id: string | null
+        }
+        Insert: {
+          actions_taken?: string[]
+          auth_method?: string | null
+          city?: string | null
+          country?: string | null
+          email?: string | null
+          handled_at?: string | null
+          handled_by?: string | null
+          id?: number
+          ip?: unknown
+          kind?: string | null
+          notified_at?: string | null
+          occurred_at?: string | null
+          processed_at?: string | null
+          session_id?: string | null
+          user_agent?: string | null
+          user_id?: string | null
+        }
+        Update: {
+          actions_taken?: string[]
+          auth_method?: string | null
+          city?: string | null
+          country?: string | null
+          email?: string | null
+          handled_at?: string | null
+          handled_by?: string | null
+          id?: number
+          ip?: unknown
+          kind?: string | null
+          notified_at?: string | null
+          occurred_at?: string | null
+          processed_at?: string | null
+          session_id?: string | null
+          user_agent?: string | null
+          user_id?: string | null
+        }
+        Relationships: []
+      }
       user_roles: {
         Row: {
           created_at: string
@@ -1190,6 +1425,7 @@ export type Database = {
           user_id: string
         }[]
       }
+      approve_existing_sessions: { Args: never; Returns: undefined }
       assert_activation_permission: {
         Args: { p_family: string; p_now: boolean; p_was: boolean }
         Returns: undefined
@@ -1225,6 +1461,7 @@ export type Database = {
           retry_after_s: number
         }[]
       }
+      check_server_secret: { Args: { p_secret: string }; Returns: undefined }
       claim_scoring: {
         Args: { p_device: string; p_game: string; p_take_over?: boolean }
         Returns: {
@@ -1233,6 +1470,7 @@ export type Database = {
           status: string
         }[]
       }
+      close_user_sessions: { Args: { p_user_id: string }; Returns: number }
       current_role_simulation: {
         Args: never
         Returns: {
@@ -1257,8 +1495,36 @@ export type Database = {
       game_is_ongoing: { Args: { p_game_id: string }; Returns: boolean }
       has_permission: { Args: { p_key: string }; Returns: boolean }
       has_real_permission: { Args: { p_key: string }; Returns: boolean }
+      incident_for_notification: {
+        Args: { p_incident_id: number; p_secret: string }
+        Returns: Json
+      }
       is_admin_role: { Args: { p_role_id: string }; Returns: boolean }
       is_connector_call: { Args: never; Returns: boolean }
+      is_ip_blocked: { Args: { p_ip: unknown }; Returns: boolean }
+      is_ip_blocked_for_server: {
+        Args: { p_ip: unknown; p_secret: string }
+        Returns: boolean
+      }
+      is_owner: { Args: never; Returns: boolean }
+      issue_login_pass: {
+        Args: {
+          p_auth_code: string
+          p_city: string
+          p_country: string
+          p_email: string
+          p_ip: unknown
+          p_secret: string
+          p_user_agent: string
+          p_via: string
+        }
+        Returns: string
+      }
+      login_account_of: {
+        Args: { p_auth_code: string; p_email: string }
+        Returns: string
+      }
+      login_gate: { Args: { event: Json }; Returns: Json }
       mcp_client: {
         Args: { p_client_id: string; p_redirect_uri: string }
         Returns: {
@@ -1309,6 +1575,18 @@ export type Database = {
         Returns: string
       }
       mcp_resolve_token: { Args: { p_access_token: string }; Returns: string }
+      my_account_events: {
+        Args: { p_limit?: number }
+        Returns: {
+          city: string
+          country: string
+          detail: Json
+          id: number
+          kind: string
+          occurred_at: string
+          user_agent: string
+        }[]
+      }
       my_mcp_connections: {
         Args: never
         Returns: {
@@ -1337,6 +1615,79 @@ export type Database = {
           user_agent: string
         }[]
       }
+      owner_block_account: {
+        Args: { p_until: string; p_user_id: string }
+        Returns: undefined
+      }
+      owner_block_ip: {
+        Args: { p_incident_id?: number; p_ip: unknown; p_until: string }
+        Returns: undefined
+      }
+      owner_close_user_sessions: {
+        Args: { p_user_id: string }
+        Returns: number
+      }
+      owner_incident: { Args: { p_id: number }; Returns: Json }
+      owner_incidents: {
+        Args: { p_limit?: number }
+        Returns: {
+          actions_taken: string[]
+          auth_method: string | null
+          city: string | null
+          country: string | null
+          email: string | null
+          handled_at: string | null
+          handled_by: string | null
+          id: number
+          ip: unknown
+          kind: string | null
+          notified_at: string | null
+          occurred_at: string | null
+          processed_at: string | null
+          session_id: string | null
+          user_agent: string | null
+          user_id: string | null
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "security_incidents"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      owner_mark_incident_handled: {
+        Args: { p_id: number }
+        Returns: undefined
+      }
+      owner_revoke_all_sessions: {
+        Args: { p_user_id: string }
+        Returns: number
+      }
+      owner_revoke_session: {
+        Args: { p_session_id: string }
+        Returns: undefined
+      }
+      owner_session_ips: { Args: never; Returns: unknown[] }
+      owner_sessions: {
+        Args: never
+        Returns: {
+          banned_until: string
+          city: string
+          country: string
+          created_at: string
+          email: string
+          ip: unknown
+          ip_verified: boolean
+          last_active_at: string
+          session_id: string
+          user_agent: string
+          user_id: string
+        }[]
+      }
+      owner_unblock_account: { Args: { p_user_id: string }; Returns: undefined }
+      owner_unblock_ip: { Args: { p_ip: unknown }; Returns: undefined }
+      process_security_incidents: { Args: never; Returns: number }
+      purge_security_history: { Args: never; Returns: undefined }
       record_closing_turn: {
         Args: {
           p_closing_turn: Json
@@ -1352,12 +1703,34 @@ export type Database = {
         Args: { p_device: string; p_game: string }
         Returns: undefined
       }
-      resume_game: { Args: { p_device: string; p_game: string }; Returns: number }
+      report_app_refusal: {
+        Args: { p_auth_code: string; p_email: string; p_secret: string }
+        Returns: undefined
+      }
+      resume_game: {
+        Args: { p_device: string; p_game: string }
+        Returns: number
+      }
+      revoke_login_pass: {
+        Args: {
+          p_auth_code: string
+          p_email: string
+          p_ip: unknown
+          p_secret: string
+        }
+        Returns: undefined
+      }
       revoke_my_mcp_connection: {
         Args: { p_family: string }
         Returns: undefined
       }
+      revoke_my_other_sessions: { Args: never; Returns: number }
       revoke_my_session: { Args: { p_session: string }; Returns: undefined }
+      revoke_user_mcp_tokens: {
+        Args: { p_by: string; p_user_id: string }
+        Returns: number
+      }
+      server_ips: { Args: never; Returns: unknown[] }
       set_game_seat_order: {
         Args: { p_game: string; p_players: string[] }
         Returns: undefined
@@ -1373,6 +1746,7 @@ export type Database = {
         Args: { p_from_turn: number; p_game: string }
         Returns: number
       }
+      write_incident_autonomously: { Args: { p_row: Json }; Returns: undefined }
     }
     Enums: {
       [_ in never]: never

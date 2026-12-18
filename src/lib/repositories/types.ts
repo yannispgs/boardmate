@@ -7,7 +7,9 @@
  */
 import type {
   Account,
+  AccountEvent,
   AuditEntry,
+  BlockDuration,
   Boardgame,
   BoardgameId,
   BoardgameUpdate,
@@ -33,6 +35,7 @@ import type {
   GameStatsRecord,
   GameStatus,
   HeldRole,
+  IncidentDetail,
   NewBoardgame,
   NewConfig,
   NewExtensionScenario,
@@ -42,6 +45,7 @@ import type {
   NewGame,
   NewPlayer,
   NextPhase,
+  OwnerAccount,
   Permission,
   Player,
   PlayerId,
@@ -50,6 +54,7 @@ import type {
   Role,
   RoleId,
   RoleSimulation,
+  SecurityIncident,
   StageAdvance,
   StageScore,
   TieBreakRecord,
@@ -627,6 +632,40 @@ export interface AccountRepository {
   claudeConnections(): Promise<ClaudeConnection[]>;
   /** @throws AccountItemNotFoundError unknown family, or not the caller's. */
   revokeClaudeConnection(family: string): Promise<void>;
+  /** The account's journal, most recent first. Never carries the IP. */
+  listMyEvents(): Promise<AccountEvent[]>;
+}
+
+/**
+ * Administration › Connexions: every account's sessions, and what the owner
+ * may do about them. Refused to anyone but the owner, by the database.
+ */
+export interface OwnerRepository {
+  /** Accounts with open sessions, and blocked accounts, by address. */
+  accounts(): Promise<OwnerAccount[]>;
+  /** @throws AccountItemNotFoundError the session is already gone. */
+  revokeSession(id: string): Promise<void>;
+  /** Signs every session of the account out; how many were closed. */
+  revokeAllSessions(userId: string): Promise<number>;
+  /** @throws OwnerAccountBlockError the account is the owner's. */
+  blockAccount(userId: string, duration: BlockDuration): Promise<void>;
+  unblockAccount(userId: string): Promise<void>;
+  /** Security incidents, most recent first (Administration › Incidents). */
+  incidents(): Promise<SecurityIncident[]>;
+  /** @throws AccountItemNotFoundError no such incident. */
+  incident(id: number): Promise<IncidentDetail>;
+  /** @throws AccountItemNotFoundError no such incident. */
+  markIncidentHandled(id: number): Promise<void>;
+  /**
+   * @throws ServerIpBlockError the IP is one of Boardmate's servers'.
+   * @throws OwnIpBlockError the owner is signed in from it.
+   */
+  blockIp(
+    ip: string,
+    duration: BlockDuration,
+    incidentId: number | null,
+  ): Promise<void>;
+  unblockIp(ip: string): Promise<void>;
 }
 
 /** Aggregate of all repositories, resolved by the active adapter. */

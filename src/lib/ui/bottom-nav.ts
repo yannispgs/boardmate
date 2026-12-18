@@ -50,12 +50,17 @@ export function activeTab(pathname: string): BottomTab | null {
 }
 
 /**
- * Whether the bar is shown. Not before signing in, and not over a game being
- * played: that screen is the table's, full height, and its own « ← Parties »
- * is the way out.
+ * Whether the bar is shown. Not before signing in, nor on the « Accès bloqué »
+ * page (reached by its own URL; a rewritten one is handled by the layout), and
+ * not over a game being played: that screen is the table's, full height, and
+ * its own « ← Parties » is the way out.
  */
 export function showsBottomNav(pathname: string): boolean {
-  if (within(pathname, "/login") || within(pathname, "/auth")) {
+  if (
+    within(pathname, "/login") ||
+    within(pathname, "/auth") ||
+    within(pathname, "/acces-bloque")
+  ) {
     return false;
   }
 

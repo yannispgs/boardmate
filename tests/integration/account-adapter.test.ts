@@ -1,14 +1,13 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AccountItemNotFoundError, CurrentSessionError } from "@/lib/domain";
 import { signInternalToken } from "@/lib/mcp/internal-token";
-import type { Database } from "@/lib/supabase/database.types";
 import { createAccountRepository } from "@/lib/supabase/repositories/account";
 import {
   anonClient,
   authedClient,
   createTestUser,
   deleteTestUser,
+  depositLoginPass,
   serviceClient,
   type TestUser,
 } from "./client";
@@ -23,6 +22,7 @@ function sessionIdOf(jwt: string): string {
 
 async function signIn(email: string) {
   const client = anonClient();
+  await depositLoginPass(email);
   const { data, error } = await client.auth.signInWithPassword({
     email,
     password: PASSWORD,
@@ -46,6 +46,11 @@ beforeAll(async () => {
 
 afterAll(async () => {
   if (user) {
+    // No foreign key to `auth.users`: the journal outlives the account.
+    await serviceClient()
+      .from("account_events")
+      .delete()
+      .eq("user_id", user.id);
     await deleteTestUser(user.id);
   }
 });
@@ -123,16 +128,6 @@ describe("account adapter", () => {
     expect((await repo.sessions()).map(s => s.id)).toEqual([sessionId]);
   });
 
-  it("signOutOthers throws when the auth API reports an error", async () => {
-    const failing = {
-      auth: { signOut: async () => ({ error: new Error("auth down") }) },
-    } as unknown as SupabaseClient<Database>;
-
-    await expect(
-      createAccountRepository(failing).signOutOthers(),
-    ).rejects.toThrow("auth down");
-  });
-
   it("maps connections and reports an unknown family as not found", async () => {
     const { client, accessToken } = await signIn(user.email);
     const { clientId } = await connectorToken(accessToken);
@@ -150,6 +145,35 @@ describe("account adapter", () => {
     ).rejects.toBeInstanceOf(AccountItemNotFoundError);
 
     await serviceClient().from("mcp_clients").delete().eq("id", clientId);
+  });
+});
+
+describe("account adapter — journal", () => {
+  it("maps the journal, most recent first, with a device label", async () => {
+    const { client, sessionId } = await signIn(user.email);
+    await serviceClient()
+      .from("account_events")
+      .update({
+        city: "Lyon",
+        country: "FR",
+        user_agent:
+          "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
+      })
+      .eq("session_id", sessionId);
+
+    const events = await createAccountRepository(client).listMyEvents();
+
+    expect(events[0]).toEqual({
+      id: expect.any(Number),
+      at: expect.any(Date),
+      kind: "login",
+      country: "FR",
+      city: "Lyon",
+      device: "iPhone · Safari",
+      detail: {},
+    });
+    const times = events.map(e => e.at.getTime());
+    expect(times).toEqual([...times].sort((x, y) => y - x));
   });
 });
 
@@ -172,5 +196,7 @@ describe("account adapter — error mapping", () => {
     await expect(repo.heldRoles()).rejects.toThrow(Error);
     await expect(repo.claudeConnections()).rejects.toThrow(Error);
     await expect(repo.revokeClaudeConnection("x")).rejects.toThrow(Error);
+    await expect(repo.listMyEvents()).rejects.toThrow(Error);
+    await expect(repo.signOutOthers()).rejects.toThrow(Error);
   });
 });

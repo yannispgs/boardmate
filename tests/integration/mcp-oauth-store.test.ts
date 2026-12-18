@@ -10,6 +10,7 @@ import {
   serviceClient,
   type TestUser,
 } from "./client";
+import { localSql } from "./db";
 
 // Boardmate's own OAuth store for the Claude connector: clients, single-use
 // codes, rotating tokens — all behind security definer functions, hashed at rest.
@@ -273,6 +274,32 @@ describe("MCP — OAuth store", () => {
     });
 
     expect(resolved.data).toBeNull();
+  });
+
+  it("refuses to refresh for a banned account, without burning the token", async () => {
+    const { refresh_token: rt } = await tokens();
+    const refresh = () =>
+      anonClient().rpc("mcp_refresh", {
+        p_refresh_token: rt,
+        p_client_id: clientId,
+      });
+    localSql(
+      `update auth.users set banned_until = now() + interval '1 hour' where id = '${admin.id}'`,
+    );
+    try {
+      const refused = await refresh();
+
+      expect(refused.error?.message).toContain("invalid_grant");
+    } finally {
+      localSql(
+        `update auth.users set banned_until = null where id = '${admin.id}'`,
+      );
+    }
+
+    // Unbanned, the same token works: the refusal changed nothing.
+    const back = await refresh();
+    expect(back.error).toBeNull();
+    expect(back.data?.[0]?.refresh_token).toMatch(/^bm_rt_/);
   });
 
   it("keeps the tables out of reach", async () => {

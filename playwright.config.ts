@@ -79,6 +79,10 @@ export default defineConfig({
       // set, else the local stack's own key (`supabase/signing_keys.json`,
       // created by `yarn supabase:key`).
       MCP_SIGNING_KEY: signingKey,
+      // What the server presents to the login gate's RPCs to deposit login
+      // passes: the local stack's seeded test value (not a real secret).
+      LOGIN_PASS_SECRET:
+        process.env.LOGIN_PASS_SECRET ?? "local-login-pass-secret",
     },
   },
 });

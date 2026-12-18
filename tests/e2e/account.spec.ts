@@ -1,8 +1,8 @@
 import { expect, type Page, test } from "@playwright/test";
 
-import { loginViaOtp } from "./utils/auth";
+import { loginViaOtp, uniqueEmail } from "./utils/auth";
 import { authorizeUrl, decide, exchange, registerClient } from "./utils/mcp";
-import { adminClient } from "./utils/supabase";
+import { adminClient, createAdminAccount } from "./utils/supabase";
 
 const E2E_EMAIL = /e2e-session-.*@example\.com/;
 
@@ -35,6 +35,43 @@ test("opens from « Plus » and shows the account", async ({ page }) => {
     /(Chrome|Safari|Firefox|Edge)/,
   );
   await expect(cardsOf(page, "Rôles").first()).toContainText("Administrateur");
+});
+
+test("journal lists the current sign-in", async ({ browser }) => {
+  // A fresh account, signed in here: its journal holds this sign-in and
+  // nothing else, whatever the other tests did to the shared account.
+  const db = adminClient();
+  const email = uniqueEmail("e2e-journal");
+  const userId = await createAdminAccount(email);
+  const context = await browser.newContext({
+    storageState: { cookies: [], origins: [] },
+  });
+  try {
+    const page = await context.newPage();
+    await loginViaOtp(page, email, { asAdmin: false });
+
+    await page.goto("/account");
+
+    await expect(
+      page.getByRole("heading", { name: "Journal", exact: true }),
+    ).toBeVisible();
+    const journal = cardsOf(page, "Journal");
+    await expect(journal).toHaveCount(1);
+    await expect(
+      journal.first().getByText("Connexion", { exact: true }),
+    ).toBeVisible();
+  } finally {
+    await context.close();
+    // The gate's rows outlive their account by design (no foreign key).
+    for (const table of [
+      "account_events",
+      "approved_sessions",
+      "login_passes",
+    ] as const) {
+      await db.from(table).delete().eq("user_id", userId);
+    }
+    await db.auth.admin.deleteUser(userId);
+  }
 });
 
 test("signs out another device", async ({ page, browser }) => {

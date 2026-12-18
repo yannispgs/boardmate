@@ -10,6 +10,7 @@ import { createExtensionRepository } from "@/lib/supabase/repositories/extension
 import { createFaqRepository } from "@/lib/supabase/repositories/faq";
 import { createFeedbackRepository } from "@/lib/supabase/repositories/feedback";
 import { createGameRepository } from "@/lib/supabase/repositories/games";
+import { createOwnerRepository } from "@/lib/supabase/repositories/owner";
 import { createPlayerRepository } from "@/lib/supabase/repositories/players";
 import type {
   AccessRepository,
@@ -21,6 +22,7 @@ import type {
   FaqRepository,
   FeedbackRepository,
   GameRepository,
+  OwnerRepository,
   PlayerRepository,
 } from "./types";
 
@@ -44,6 +46,14 @@ export function getAccountRepository(): AccountRepository {
   accountRepository ??= createAccountRepository(createClient());
 
   return accountRepository;
+}
+
+let ownerRepository: OwnerRepository | null = null;
+
+export function getOwnerRepository(): OwnerRepository {
+  ownerRepository ??= createOwnerRepository(createClient());
+
+  return ownerRepository;
 }
 
 let playerRepository: PlayerRepository | null = null;

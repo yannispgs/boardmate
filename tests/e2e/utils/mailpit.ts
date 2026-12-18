@@ -51,7 +51,23 @@ export async function waitForCodeTo(
   return pollForCode(email, sinceMs, ANY_CODE, timeoutMs, "code");
 }
 
+/**
+ * The sign-in link of the latest login mail to `email` — the same mail as
+ * {@link waitForLoginCode}, which carries both. The link goes to Supabase's
+ * `/auth/v1/verify`, which sends the browser on to the app's `/auth/callback`
+ * with a PKCE code.
+ */
+export async function waitForLoginLink(
+  email: string,
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+): Promise<string> {
+  const href = await pollForCode(email, 0, LOGIN_LINK, timeoutMs, "login link");
+
+  return href.replaceAll("&amp;", "&");
+}
+
 const LOGIN_CODE = /enter the code:\s*(\d{6,10})/i;
+const LOGIN_LINK = /href="([^"]*\/auth\/v1\/verify\?[^"]*)"/i;
 const ANY_CODE = /(?:>|code:\s*)(\d{6,10})</i;
 
 /**
