@@ -1,4 +1,4 @@
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import {
@@ -543,11 +543,10 @@ describe("e-mail link clicked late", () => {
     return href;
   }
 
-  it("a link asked for 15 minutes ago, clicked now, gets its pass and signs in", async () => {
-    const user = await freshUser();
+  /** The browser's side of PKCE: it keeps the verifier between the request
+   * and the exchange. */
+  function pkceBrowser() {
     const { url, anonKey } = localSupabaseEnv();
-    // The browser's side of PKCE: it keeps the verifier between the request
-    // and the exchange.
     const store = new Map<string, string>();
     const browser = createClient(url, anonKey, {
       auth: {
@@ -566,6 +565,105 @@ describe("e-mail link clicked late", () => {
         },
       },
     });
+
+    return { browser, store };
+  }
+
+  /** A link asked for and clicked: the PKCE code it lands on /auth/callback with. */
+  async function clickedLinkCode(email: string, browser: SupabaseClient) {
+    const { error } = await browser.auth.signInWithOtp({
+      email,
+      options: { shouldCreateUser: false },
+    });
+    expect(error).toBeNull();
+    const click = await fetch(await loginLinkTo(email), { redirect: "manual" });
+    const code = new URL(
+      click.headers.get("location") ?? "",
+      localSupabaseEnv().url,
+    ).searchParams.get("code");
+    expect(code).toBeTruthy();
+
+    return code ?? "";
+  }
+
+  function depositLinkPass(code: string, ip: string) {
+    return anonClient().rpc("issue_login_pass", {
+      p_secret: SECRET,
+      p_via: "link",
+      p_email: null as unknown as string,
+      p_auth_code: code,
+      p_ip: ip,
+      p_country: "FR",
+      p_city: null as unknown as string,
+      p_user_agent: "vitest",
+    });
+  }
+
+  function livePasses(userId: string): string {
+    return localSql(
+      `select count(*) from public.login_passes
+       where user_id = '${userId}' and consumed_at is null and expires_at > now()`,
+    );
+  }
+
+  // The app revokes the pass of a failed link by its code: the account is
+  // found through `auth.flow_state`, which GoTrue must still hold then.
+  it.each([
+    [
+      "a wrong verifier",
+      (store: Map<string, string>) => {
+        for (const key of store.keys()) {
+          if (key.endsWith("-code-verifier")) {
+            store.set(key, "x".repeat(56));
+          }
+        }
+      },
+    ],
+    [
+      "an expired code",
+      (_store: Map<string, string>, userId?: string) => {
+        localSql(
+          `update auth.flow_state
+           set created_at = now() - interval '9 minutes',
+               auth_code_issued_at = now() - interval '9 minutes'
+           where user_id = '${userId}'`,
+        );
+      },
+    ],
+  ])(
+    "after %s, the failed exchange's pass is still revoked by its code",
+    async (_, spoil) => {
+      const user = await freshUser();
+      const { browser, store } = pkceBrowser();
+      const code = await clickedLinkCode(user.email, browser);
+      const ip = "198.51.100.71";
+      const { data: pass } = await depositLinkPass(code, ip);
+      expect(pass).toBe("ok");
+      spoil(store, user.id);
+
+      const { error } = await browser.auth.exchangeCodeForSession(code);
+      expect(error).not.toBeNull();
+      expect(livePasses(user.id)).toBe("1");
+
+      const { error: revokeError } = await anonClient().rpc(
+        "revoke_login_pass",
+        {
+          p_secret: SECRET,
+          p_email: null as unknown as string,
+          p_auth_code: code,
+          p_ip: ip,
+        },
+      );
+
+      expect(revokeError).toBeNull();
+      expect(livePasses(user.id)).toBe("0");
+    },
+  );
+
+  it("a link asked for 15 minutes ago, clicked now, gets its pass and signs in", async () => {
+    const user = await freshUser();
+    const { url } = localSupabaseEnv();
+    const { browser } = pkceBrowser();
     const { error: otpError } = await browser.auth.signInWithOtp({
       email: user.email,
       options: { shouldCreateUser: false },
