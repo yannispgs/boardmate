@@ -1,9 +1,5 @@
-import { isGateRefusal } from "@/lib/auth/gate-refusal";
-import {
-  depositLoginPass,
-  reportAppRefusal,
-  revokeLoginPass,
-} from "@/lib/auth/login-pass";
+import { settleFailedSignIn } from "@/lib/auth/failed-sign-in";
+import { depositLoginPass } from "@/lib/auth/login-pass";
 import { safeNextPath } from "@/lib/auth/next-path";
 import { createClient } from "@/lib/supabase/server";
 
@@ -61,11 +57,7 @@ export async function GET(request: Request) {
     return redirectTo(next);
   }
 
-  // A pass left alive would let this link's session open elsewhere.
-  await revokeLoginPass({ authCode: code });
-  if (isGateRefusal(error)) {
-    await reportAppRefusal({ authCode: code });
-  }
+  await settleFailedSignIn({ authCode: code }, error);
 
   return redirectTo("/login?error=link");
 }

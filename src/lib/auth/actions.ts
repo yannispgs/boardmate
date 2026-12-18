@@ -4,12 +4,8 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { EMAIL_RE } from "@/lib/auth/email";
-import { isGateRefusal } from "@/lib/auth/gate-refusal";
-import {
-  depositLoginPass,
-  reportAppRefusal,
-  revokeLoginPass,
-} from "@/lib/auth/login-pass";
+import { settleFailedSignIn } from "@/lib/auth/failed-sign-in";
+import { depositLoginPass } from "@/lib/auth/login-pass";
 import { safeNextPath } from "@/lib/auth/next-path";
 import { isUnknownAddress } from "@/lib/auth/otp-error";
 import { authRateLimitError } from "@/lib/auth/rate-limit";
@@ -154,13 +150,7 @@ export async function verifyCode(
   });
 
   if (error) {
-    // A pass left alive would let the right code through elsewhere.
-    await revokeLoginPass({ email });
-    // Refused by the gate although the app asked for it (pass expired, a
-    // fault): said to the database, so the incident is not read as an attack.
-    if (isGateRefusal(error)) {
-      await reportAppRefusal({ email });
-    }
+    await settleFailedSignIn({ email }, error);
 
     return { error: "Code invalide ou expiré. Redemande un code." };
   }
