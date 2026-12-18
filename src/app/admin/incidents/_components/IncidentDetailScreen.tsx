@@ -8,6 +8,10 @@ import { AuditEntryCardList } from "@/app/admin/history/_components/AuditEntryCa
 import type { ConfirmRequest } from "@/components/ConfirmDialog";
 import { ErrorText } from "@/components/ErrorText";
 import {
+  type ActionFailure,
+  runThenReload,
+} from "@/components/run-then-reload";
+import {
   cardClass,
   roseOutlineButtonClass,
   sectionHeadingClass,
@@ -70,29 +74,14 @@ function useIncident(id: number) {
     load();
   }, [load]);
 
-  async function run(
-    action: () => Promise<void>,
-    failure: string | ((error: unknown) => string),
-  ) {
-    setError(null);
-    let failed: string | null = null;
-    try {
-      await action();
-    } catch (error_) {
-      failed = typeof failure === "string" ? failure : failure(error_);
-    }
-    await load();
-    // Set after the reload: a reload failing too must not hide what the
-    // action itself said.
-    if (failed !== null) {
-      setError(failed);
-    }
+  function run(action: () => Promise<void>, failure: ActionFailure) {
+    return runThenReload(action, failure, { load, setError });
   }
 
   function confirmThen(
     request: Omit<ConfirmRequest, "onConfirm">,
     action: () => Promise<void>,
-    failure: string | ((error: unknown) => string),
+    failure: ActionFailure,
   ) {
     requestConfirm({ ...request, onConfirm: () => run(action, failure) });
   }

@@ -3,6 +3,10 @@
 import { useCallback, useEffect, useState } from "react";
 
 import type { ConfirmRequest } from "@/components/ConfirmDialog";
+import {
+  type ActionFailure,
+  runThenReload,
+} from "@/components/run-then-reload";
 import { useConfirm } from "@/components/use-confirm";
 
 /**
@@ -38,25 +42,11 @@ export function useListSection<T>(read: () => Promise<T[]>, readError: string) {
   function confirmThen(
     request: Omit<ConfirmRequest, "onConfirm">,
     action: () => Promise<void>,
-    failure: string | ((error: unknown) => string),
+    failure: ActionFailure,
   ) {
     requestConfirm({
       ...request,
-      onConfirm: async () => {
-        setError(null);
-        let failed: string | null = null;
-        try {
-          await action();
-        } catch (error_) {
-          failed = typeof failure === "string" ? failure : failure(error_);
-        }
-        await load();
-        // Set after the reload: a reload failing too must not hide what the
-        // action itself said.
-        if (failed !== null) {
-          setError(failed);
-        }
-      },
+      onConfirm: () => runThenReload(action, failure, { load, setError }),
     });
   }
 
