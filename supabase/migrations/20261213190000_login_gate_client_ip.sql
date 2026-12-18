@@ -4,9 +4,10 @@
 -- records Vercel's IP) for a visitor elsewhere (the pass records theirs). A
 -- block is about a visitor, so the gate checks the CLIENT's IP: the pass's when
 -- a live pass exists for the account and carries one, else the session's (a
--- direct sign-in, refused anyway, or a pass without an IP: checked closed). A block on a visitor's IP never touches the server's, and
--- a block put on the server's IP by hand never stops a sign-in through the
--- app: the gate needs no list of server IPs.
+-- direct sign-in, refused anyway, or a pass without an IP: checked closed). A
+-- block on a visitor's IP never touches the server's, and a block put on the
+-- server's IP by hand never stops a sign-in through the app: the gate needs no
+-- list of server IPs.
 --
 -- Nothing is learnt about servers either. Remembering « the session's IP, when
 -- it differs from the pass's » as a server's let anyone with an account make
