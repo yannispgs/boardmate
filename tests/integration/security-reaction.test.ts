@@ -5,7 +5,6 @@ import {
   authedClient,
   createTestUser,
   deleteTestUser,
-  depositLoginPass,
   insertMcpConnection,
   serviceClient,
   type TestUser,
@@ -38,8 +37,7 @@ const IPS = {
   live: "203.0.113.37",
   reban: "203.0.113.38",
   refresh: "203.0.113.39",
-  ownerHome: "203.0.113.50",
-  ownerServer: "203.0.113.51",
+  verified: "203.0.113.50",
   mcp: "203.0.113.52",
   stale: "203.0.113.53",
   recent: "203.0.113.54",
@@ -80,6 +78,7 @@ async function insertIncident(row: {
   ip: string;
   kind?: string;
   auth_method?: string;
+  ip_verified?: boolean;
 }): Promise<number> {
   const { data, error } = await serviceClient()
     .from("security_incidents")
@@ -141,8 +140,11 @@ function sessionCount(userId: string): number {
   );
 }
 
+// The IP of an out-of-app sign-in is the session's, which GoTrue takes from
+// the caller's `X-Forwarded-For`: declared, never verified. The reaction never
+// blocks it (ruling R30); the owner still can, by hand, from the incident.
 describe("out_of_app_login", () => {
-  it("out-of-app incident bans the account, closes its sessions and blocks the IP", async () => {
+  it("out-of-app incident bans the account and closes its sessions, never blocks the IP", async () => {
     const user = await freshUser();
     expect(sessionCount(user.id)).toBe(1);
     const id = await insertIncident({ user_id: user.id, ip: IPS.outOfApp });
@@ -152,16 +154,10 @@ describe("out_of_app_login", () => {
     const row = await incident(id);
     expect(row.processed_at).not.toBeNull();
     expect(row.kind).toBe("out_of_app_login");
-    expect(row.actions_taken).toEqual([
-      "account_blocked",
-      "sessions_closed",
-      "ip_blocked",
-    ]);
+    expect(row.actions_taken).toEqual(["account_blocked", "sessions_closed"]);
     expect(isBanned(user.id)).toBe(true);
     expect(sessionCount(user.id)).toBe(0);
-    expect(await blockOf(IPS.outOfApp)).toEqual([
-      { reason: "auto", incident_id: id },
-    ]);
+    expect(await blockOf(IPS.outOfApp)).toEqual([]);
     const { data: events } = await serviceClient()
       .from("account_events")
       .select("kind, detail")
@@ -218,7 +214,7 @@ describe("out_of_app_login", () => {
     }
   });
 
-  it("the owner is never banned and keeps sessions; the IP is still blocked", async () => {
+  it("the owner is never banned and keeps sessions: no action", async () => {
     const user = await freshUser();
     const db = serviceClient();
     const { error } = await db.from("app_owner").insert({ user_id: user.id });
@@ -229,42 +225,13 @@ describe("out_of_app_login", () => {
       await processIncidents(id);
 
       const row = await incident(id);
-      expect(row.actions_taken).toEqual(["ip_blocked"]);
+      expect(row.actions_taken).toEqual([]);
       expect(isBanned(user.id)).toBe(false);
       expect(sessionCount(user.id)).toBe(1);
-      expect(await blockOf(IPS.owner)).toEqual([
-        { reason: "auto", incident_id: id },
-      ]);
+      expect(await blockOf(IPS.owner)).toEqual([]);
     } finally {
       await db.from("app_owner").delete().eq("user_id", user.id);
     }
-  });
-
-  it("an IP seen on a pass-approved session is never blocked", async () => {
-    // A session the gate approved, opened from IPS.server: the app's server.
-    const server = await freshUser();
-    await depositLoginPass(server.email);
-    const { url, anonKey } = localSupabaseEnv();
-    const res = await fetch(`${url}/auth/v1/token?grant_type=password`, {
-      method: "POST",
-      headers: {
-        apikey: anonKey,
-        "Content-Type": "application/json",
-        "X-Forwarded-For": IPS.server,
-      },
-      body: JSON.stringify({ email: server.email, password: PASSWORD }),
-    });
-    expect(res.status).toBe(200);
-
-    const user = await freshUser();
-    const id = await insertIncident({ user_id: user.id, ip: IPS.server });
-
-    await processIncidents(id);
-
-    const row = await incident(id);
-    expect(row.actions_taken).toEqual(["account_blocked", "sessions_closed"]);
-    expect(isBanned(user.id)).toBe(true);
-    expect(await blockOf(IPS.server)).toEqual([]);
   });
 });
 
@@ -289,54 +256,6 @@ describe("alert only", () => {
     expect(sessionCount(user.id)).toBe(1);
     expect(await blockOf(IPS.refresh)).toEqual([]);
   });
-
-  it("an IP of the owner's open sessions is never blocked", async () => {
-    // The owner signs in through the app from home (the pass's IP); the
-    // session itself comes from the server.
-    const owner = await freshUser();
-    const db = serviceClient();
-    const { error } = await db.from("app_owner").insert({ user_id: owner.id });
-    expect(error).toBeNull();
-    try {
-      const { data: pass } = await anonClient().rpc("issue_login_pass", {
-        p_secret: "local-login-pass-secret",
-        p_via: "test",
-        p_email: owner.email,
-        p_auth_code: null as unknown as string,
-        p_ip: IPS.ownerHome,
-        p_country: "FR",
-        p_city: null as unknown as string,
-        p_user_agent: null as unknown as string,
-      });
-      expect(pass).toBe("ok");
-      const { url, anonKey } = localSupabaseEnv();
-      const res = await fetch(`${url}/auth/v1/token?grant_type=password`, {
-        method: "POST",
-        headers: {
-          apikey: anonKey,
-          "Content-Type": "application/json",
-          "X-Forwarded-For": IPS.ownerServer,
-        },
-        body: JSON.stringify({ email: owner.email, password: PASSWORD }),
-      });
-      expect(res.status).toBe(200);
-
-      // Someone else's account, used from the owner's home network.
-      const user = await freshUser();
-      const id = await insertIncident({ user_id: user.id, ip: IPS.ownerHome });
-
-      await processIncidents(id);
-
-      expect((await incident(id)).actions_taken).toEqual([
-        "account_blocked",
-        "sessions_closed",
-      ]);
-      expect(isBanned(user.id)).toBe(true);
-      expect(await blockOf(IPS.ownerHome)).toEqual([]);
-    } finally {
-      await db.from("app_owner").delete().eq("user_id", owner.id);
-    }
-  });
 });
 
 describe("Claude connector", () => {
@@ -352,7 +271,6 @@ describe("Claude connector", () => {
       "account_blocked",
       "sessions_closed",
       "mcp_revoked",
-      "ip_blocked",
     ]);
     const { data: tokens } = await serviceClient()
       .from("mcp_tokens")
@@ -370,19 +288,37 @@ describe("Claude connector", () => {
 });
 
 describe("edge cases", () => {
-  it("an incident with no account only blocks the IP", async () => {
+  it("an incident with no account takes no action: alert only", async () => {
     const id = await insertIncident({ ip: IPS.noUser });
     try {
       await processIncidents(id);
 
-      expect((await incident(id)).actions_taken).toEqual(["ip_blocked"]);
-      expect(await blockOf(IPS.noUser)).toEqual([
-        { reason: "auto", incident_id: id },
-      ]);
+      expect((await incident(id)).actions_taken).toEqual([]);
+      expect(await blockOf(IPS.noUser)).toEqual([]);
     } finally {
       await serviceClient().from("blocked_ips").delete().eq("ip", IPS.noUser);
       await serviceClient().from("security_incidents").delete().eq("id", id);
     }
+  });
+
+  // Nothing the incident says makes the reaction block an IP: not even
+  // `ip_verified`, which the incident writer's role may set (a leaked
+  // password must not turn into blocking anyone's IP).
+  it("an incident flagged as a verified IP still blocks no IP", async () => {
+    const user = await freshUser();
+    const id = await insertIncident({
+      user_id: user.id,
+      ip: IPS.verified,
+      ip_verified: true,
+    });
+
+    await processIncidents(id);
+
+    expect((await incident(id)).actions_taken).toEqual([
+      "account_blocked",
+      "sessions_closed",
+    ]);
+    expect(await blockOf(IPS.verified)).toEqual([]);
   });
 
   it("an IP already under a live block is left untouched", async () => {
@@ -432,7 +368,6 @@ describe("edge cases", () => {
     expect((await incident(first)).actions_taken).toEqual([
       "account_blocked",
       "sessions_closed",
-      "ip_blocked",
     ]);
     expect(bannedForGood()).toBe(true);
     expect(await blockedEvents()).toHaveLength(1);

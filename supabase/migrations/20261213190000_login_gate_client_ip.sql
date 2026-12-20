@@ -20,6 +20,12 @@
 -- app, then signed in straight to Supabase with the mailbox's code: refused as
 -- out-of-app. IPv4 addresses are compared without an IPv4-mapped IPv6 prefix
 -- (`::ffff:`), whichever side carries it.
+--
+-- A session's IP is declared, not verified: GoTrue takes it from the
+-- `X-Forwarded-For` its caller sends (checked in dev on 2026-12-20). Each
+-- incident says which IP it carries (`ip_verified`): the pass's is what the
+-- app's server saw, the session's is the caller's word. The reaction never
+-- blocks either (ruling R30); the owner may, by hand.
 
 create or replace function public.login_gate(event jsonb)
 returns jsonb
@@ -55,7 +61,9 @@ begin
     'ip', v_sess.ip,
     'user_agent', v_sess.user_agent,
     'auth_method', v_method,
-    'session_id', v_sid
+    'session_id', v_sid,
+    -- The session's IP: whatever `X-Forwarded-For` the caller sent GoTrue.
+    'ip_verified', false
   );
 
   -- 0. No session to approve: nothing the app could have asked for. Refused
@@ -103,7 +111,9 @@ begin
       perform public.write_incident_autonomously(
         v_incident || jsonb_build_object(
           'kind', 'blocked_ip_login',
-          'ip', v_client_ip
+          'ip', v_client_ip,
+          -- The pass's IP is what the app's server saw.
+          'ip_verified', v_has_pass and v_pass.ip is not null
         )
       );
     exception when others then
@@ -149,11 +159,11 @@ begin
     if v_pass.country is not null and v_pass.country is distinct from 'FR' then
       insert into public.security_incidents (
         kind, user_id, email, ip, country, city, user_agent, auth_method,
-        session_id
+        session_id, ip_verified
       )
       values (
         'foreign_login', v_uid, v_email, v_pass.ip, v_pass.country,
-        v_pass.city, v_pass.user_agent, v_method, v_sid
+        v_pass.city, v_pass.user_agent, v_method, v_sid, v_pass.ip is not null
       );
     end if;
 

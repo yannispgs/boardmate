@@ -162,7 +162,7 @@ $$;
 -- from now (absolute hours, ± 1 min for the trip from the browser — see
 -- `owner_block_account`), or `'infinity'`, until unblocked. Unlike a ban,
 -- « until unblocked » is stored as `until = null`, the table's own meaning
--- (`is_ip_blocked`, the automatic reaction): GoTrue never reads this table, so
+-- (`is_ip_blocked`): GoTrue never reads this table, so
 -- `infinity` would be harmless, but one convention per table is easier to read.
 -- A block already there is replaced: the owner's latest choice wins.
 --

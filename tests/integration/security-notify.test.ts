@@ -103,6 +103,8 @@ beforeAll(async () => {
       user_id: target.id,
       email: target.email,
       ip: IP,
+      // A foreign login's IP is the pass's: verified.
+      ip_verified: true,
       country: "BE",
       city: "Liège",
       user_agent: "Mozilla/5.0 (Windows NT 10.0) Firefox/140.0",
@@ -183,6 +185,7 @@ describe("POST /api/security/notify", () => {
     // Defanged (the address may be the intruder's choice).
     expect(mail.Text).toContain(target.email.replaceAll(".", "[.]"));
     expect(mail.Text).toContain(IP);
+    expect(mail.Text).not.toContain("non vérifiée");
     expect(mail.Text).toContain("Liège");
   });
 
@@ -256,6 +259,16 @@ describe("the proxy", () => {
 });
 
 describe("incident_for_notification", () => {
+  it("says whether the incident's IP is verified", async () => {
+    const { data, error } = await anonClient().rpc(
+      "incident_for_notification",
+      { p_secret: SERVER_SECRET, p_incident_id: incidentId },
+    );
+
+    expect(error).toBeNull();
+    expect(data).toMatchObject({ ip: IP, ip_verified: true });
+  });
+
   it("refuses a wrong server secret", async () => {
     const { error } = await anonClient().rpc("incident_for_notification", {
       p_secret: "wrong",

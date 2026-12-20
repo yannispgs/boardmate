@@ -2,11 +2,17 @@
 --
 -- The hook (`public.login_gate`) only refuses and records: it runs inside
 -- GoTrue's transaction, which a refusal rolls back, and it must stay quick.
--- The reaction — ban the account, close its sessions, block the IP, notify the
--- owner — runs a little later, every minute, from pg_cron. The delay is also
+-- The reaction — ban the account, close its sessions, notify the owner — runs
+-- a little later, every minute, from pg_cron. The delay is also
 -- what lets the app report its own refused sign-ins first (`app_refusals`):
 -- a refusal Boardmate's server asked for is an internal fault, not an attack,
--- and must not lock a friend out nor block Vercel's IP.
+-- and must not lock a friend out.
+--
+-- It never blocks an IP (ruling R30). The only incident it acts on is a
+-- sign-in from outside the app, whose IP is the session's: GoTrue takes it
+-- from the caller's `X-Forwarded-For`, so blocking it would let anyone get any
+-- IP blocked — a friend's, Vercel's. The owner can still block an IP by hand
+-- from the incident.
 
 -- ---------------------------------------------------------------------------
 -- Closing an account's sessions
@@ -79,8 +85,7 @@ $$;
 -- The addresses the owner is using right now: those of every session the
 -- owner has open — the owner's own IP from the pass when there is one, else
 -- Supabase's. Blocking one would shut the owner out of the app, with no screen
--- left to undo it: neither the reaction below nor the owner's own « block this
--- IP » may. Internal.
+-- left to undo it: the owner's own « block this IP » may not. Internal.
 create or replace function public.owner_session_ips()
 returns setof inet
 language sql
@@ -107,11 +112,10 @@ $$;
 -- internal refusal, alert only. A refresh (`auth_method = 'token_refresh'`) is
 -- alert only too: an unapproved session being refreshed is one opened around
 -- the gate going live, refreshed by the app's own server from Vercel's IP —
--- banning would lock a friend out and block Vercel. Otherwise someone used the
--- account outside the app: the account is banned, signed out and cut off from
--- Claude (never the owner's: the owner must keep a way in to react) and the IP
--- is blocked (never one of the app's own servers, or every friend would be
--- locked out; never one the owner is using right now).
+-- banning would lock a friend out. Otherwise someone used the account outside
+-- the app: the account is banned, signed out and cut off from Claude (never
+-- the owner's: the owner must keep a way in to react). Its IP, declared by
+-- the caller, is not blocked.
 --
 -- Every incident is then notified, when the route's address and secret are in
 -- Vault; without them nothing is sent, and `notified_at` stays null. Set, it
@@ -131,7 +135,6 @@ declare
   v_actions text[];
   v_kind text;
   v_is_owner boolean;
-  v_ip_protected boolean;
   v_count integer := 0;
   v_rows integer;
   v_url text;
@@ -177,14 +180,6 @@ begin
           v_is_owner := exists (
             select 1 from public.app_owner o where o.user_id = v_inc.user_id
           );
-          -- Never blocked: a server's IP, or one the owner is using. Read
-          -- before the sessions are closed: one of them may be the very
-          -- session that makes this IP a server's.
-          v_ip_protected := exists (
-            select 1 from public.server_ips() s where s = v_inc.ip
-          ) or exists (
-            select 1 from public.owner_session_ips() o where o = v_inc.ip
-          );
 
           if v_inc.user_id is not null and not v_is_owner then
             -- Not `'infinity'`: GoTrue cannot read it back, and every request
@@ -220,26 +215,6 @@ begin
 
             if public.revoke_user_mcp_tokens(v_inc.user_id, 'auto') > 0 then
               v_actions := array_append(v_actions, 'mcp_revoked');
-            end if;
-          end if;
-
-          if v_inc.ip is not null and not v_ip_protected then
-            -- An expired block is renewed; a live one is left as it is (a
-            -- live block never lets the sign-in reach this point anyway).
-            insert into public.blocked_ips (ip, reason, incident_id)
-            values (v_inc.ip, 'auto', v_inc.id)
-            on conflict (ip) do update
-              set blocked_at = now(),
-                  until = null,
-                  reason = 'auto',
-                  incident_id = excluded.incident_id,
-                  blocked_by = null
-              where public.blocked_ips.until is not null
-                and public.blocked_ips.until <= now();
-            get diagnostics v_rows = row_count;
-
-            if v_rows > 0 then
-              v_actions := array_append(v_actions, 'ip_blocked');
             end if;
           end if;
         end if;

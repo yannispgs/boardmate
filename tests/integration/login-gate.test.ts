@@ -209,7 +209,40 @@ describe("without a pass", () => {
       ip: "203.0.113.10",
       user_agent: "intrus-test",
       auth_method: "password",
+      // GoTrue took it from the caller's `X-Forwarded-For`: declared.
+      ip_verified: false,
     });
+  });
+
+  // Ruling R30: an IP the caller chose is never blocked by the reaction.
+  it("the reaction then blocks the account, never the declared IP", async () => {
+    const [incident] = await incidentsOf(user.id);
+    // Past the reaction's 45 s grace, without waiting for it, and handed back
+    // to it (the `afterEach` above marked it processed).
+    localSql(
+      `update public.security_incidents
+       set occurred_at = now() - interval '2 minutes', processed_at = null
+       where id = ${incident.id}`,
+    );
+    const { error } = await serviceClient().rpc("process_security_incidents");
+    expect(error).toBeNull();
+    await expect
+      .poll(async () => (await incidentsOf(user.id))[0].processed_at, {
+        timeout: 5000,
+        interval: 100,
+      })
+      .not.toBeNull();
+
+    const [processed] = await incidentsOf(user.id);
+    expect(processed.actions_taken).toEqual([
+      "account_blocked",
+      "sessions_closed",
+    ]);
+    const { data: blocks } = await serviceClient()
+      .from("blocked_ips")
+      .select("ip")
+      .eq("ip", "203.0.113.10");
+    expect(blocks).toEqual([]);
   });
 });
 
@@ -315,6 +348,8 @@ describe("with a pass", () => {
         country: "DE",
         city: "Berlin",
         ip: "203.0.113.20",
+        // The pass's: what the app's server saw.
+        ip_verified: true,
         session_id: sessionIdOf(answer.body.access_token ?? ""),
       }),
     ]);
@@ -445,6 +480,7 @@ describe("blocked IP", () => {
       expect.objectContaining({
         kind: "blocked_ip_login",
         ip: BLOCKED_IP,
+        ip_verified: false,
         user_agent: "intrus-test",
       }),
     ]);
@@ -464,7 +500,11 @@ describe("blocked IP", () => {
 
     expect(answer.status).toBe(403);
     expect(await incidentsOf(user.id)).toEqual([
-      expect.objectContaining({ kind: "blocked_ip_login", ip: "203.0.113.27" }),
+      expect.objectContaining({
+        kind: "blocked_ip_login",
+        ip: "203.0.113.27",
+        ip_verified: true,
+      }),
     ]);
     // The refusal rolled the pass's consumption back.
     expect((await passesOf(user.id)).at(-1)?.consumed_at).toBeNull();
@@ -498,7 +538,12 @@ describe("blocked IP", () => {
 
     expect(answer.status).toBe(403);
     expect(await incidentsOf(user.id)).toEqual([
-      expect.objectContaining({ kind: "blocked_ip_login", ip: "203.0.113.31" }),
+      expect.objectContaining({
+        kind: "blocked_ip_login",
+        ip: "203.0.113.31",
+        // No IP on the pass: the session's, declared.
+        ip_verified: false,
+      }),
     ]);
   });
 

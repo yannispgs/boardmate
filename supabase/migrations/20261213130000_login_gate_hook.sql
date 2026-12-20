@@ -54,8 +54,11 @@ alter role bm_incident_writer set statement_timeout = '2s';
 -- Only the columns `write_incident_autonomously` sets: the writer cannot
 -- forge what the reaction decides (`actions_taken`, `processed_at`…) nor
 -- backdate an incident (`occurred_at`) to slip it past the reaction's delay.
+-- The `ip_verified` it sets only changes what the owner reads: nothing
+-- automatic acts on it.
 grant insert (
-  kind, user_id, email, ip, country, city, user_agent, auth_method, session_id
+  kind, user_id, email, ip, country, city, user_agent, auth_method, session_id,
+  ip_verified
 ) on table public.security_incidents to bm_incident_writer;
 grant usage on sequence public.security_incidents_id_seq to bm_incident_writer;
 
@@ -103,8 +106,8 @@ begin
     v_conn,
     format(
       'insert into public.security_incidents '
-      '(kind, user_id, email, ip, country, city, user_agent, auth_method, session_id) '
-      'values (%L, %L, %L, %L, %L, %L, %L, %L, %L)',
+      '(kind, user_id, email, ip, country, city, user_agent, auth_method, session_id, ip_verified) '
+      'values (%L, %L, %L, %L, %L, %L, %L, %L, %L, %L)',
       p_row->>'kind',
       p_row->>'user_id',
       p_row->>'email',
@@ -113,7 +116,8 @@ begin
       p_row->>'city',
       p_row->>'user_agent',
       p_row->>'auth_method',
-      p_row->>'session_id'
+      p_row->>'session_id',
+      coalesce(p_row->>'ip_verified', 'false')
     )
   );
 end;

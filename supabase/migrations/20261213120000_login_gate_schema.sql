@@ -120,7 +120,11 @@ create table public.security_incidents (
   processed_at timestamptz,
   notified_at timestamptz,
   handled_at timestamptz,
-  handled_by uuid
+  handled_by uuid,
+  -- Whether `ip` is one the app's server saw (a pass's), or only the one the
+  -- caller declared: a session's IP comes from the `X-Forwarded-For` the
+  -- caller sent to GoTrue. Nothing automatic acts on a declared IP.
+  ip_verified boolean not null default false
 );
 
 create index security_incidents_occurred_idx

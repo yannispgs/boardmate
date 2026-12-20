@@ -7,7 +7,8 @@
 
 -- The incident and the owner's address, or null when no incident has this id.
 -- `account_email`: the address the incident names, else its account's own
--- (an incident may carry an account and no address). `owner_email` is null
+-- (an incident may carry an account and no address). `ip_verified`: the IP is
+-- a pass's, not only the one the caller declared. `owner_email` is null
 -- when no owner is set: the caller has nowhere to send the alert then.
 create or replace function public.incident_for_notification(
   p_secret text,
@@ -34,6 +35,7 @@ begin
     'occurred_at', i.occurred_at,
     'account_email', coalesce(i.email, u.email),
     'ip', host(i.ip),
+    'ip_verified', i.ip_verified,
     'country', i.country,
     'city', i.city,
     'user_agent', i.user_agent,

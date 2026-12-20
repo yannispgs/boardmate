@@ -1339,6 +1339,7 @@ export type Database = {
           handled_by: string | null
           id: number
           ip: unknown
+          ip_verified: boolean
           kind: string | null
           notified_at: string | null
           occurred_at: string | null
@@ -1357,6 +1358,7 @@ export type Database = {
           handled_by?: string | null
           id?: number
           ip?: unknown
+          ip_verified?: boolean
           kind?: string | null
           notified_at?: string | null
           occurred_at?: string | null
@@ -1375,6 +1377,7 @@ export type Database = {
           handled_by?: string | null
           id?: number
           ip?: unknown
+          ip_verified?: boolean
           kind?: string | null
           notified_at?: string | null
           occurred_at?: string | null
@@ -1640,6 +1643,7 @@ export type Database = {
           handled_by: string | null
           id: number
           ip: unknown
+          ip_verified: boolean
           kind: string | null
           notified_at: string | null
           occurred_at: string | null
