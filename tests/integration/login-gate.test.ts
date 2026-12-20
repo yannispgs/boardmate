@@ -106,6 +106,35 @@ function sessionIdOf(jwt: string): string {
     .session_id;
 }
 
+/**
+ * Runs the deferred reaction on the account's incidents now: past its 45 s
+ * grace, and handed back to it (the `afterEach` below marks them processed).
+ */
+async function reactTo(userId: string) {
+  localSql(
+    `update public.security_incidents
+     set occurred_at = now() - interval '2 minutes', processed_at = null
+     where user_id = '${userId}'`,
+  );
+  const { error } = await serviceClient().rpc("process_security_incidents");
+  expect(error).toBeNull();
+  await expect
+    .poll(
+      async () =>
+        (await incidentsOf(userId)).every(row => row.processed_at !== null),
+      { timeout: 5000, interval: 100 },
+    )
+    .toBe(true);
+}
+
+function isBanned(userId: string): boolean {
+  return (
+    localSql(
+      `select coalesce(banned_until > now(), false) from auth.users where id = '${userId}'`,
+    ) === "t"
+  );
+}
+
 async function incidentsOf(userId: string) {
   const { data, error } = await serviceClient()
     .from("security_incidents")
@@ -216,22 +245,7 @@ describe("without a pass", () => {
 
   // Ruling R30: an IP the caller chose is never blocked by the reaction.
   it("the reaction then blocks the account, never the declared IP", async () => {
-    const [incident] = await incidentsOf(user.id);
-    // Past the reaction's 45 s grace, without waiting for it, and handed back
-    // to it (the `afterEach` above marked it processed).
-    localSql(
-      `update public.security_incidents
-       set occurred_at = now() - interval '2 minutes', processed_at = null
-       where id = ${incident.id}`,
-    );
-    const { error } = await serviceClient().rpc("process_security_incidents");
-    expect(error).toBeNull();
-    await expect
-      .poll(async () => (await incidentsOf(user.id))[0].processed_at, {
-        timeout: 5000,
-        interval: 100,
-      })
-      .not.toBeNull();
+    await reactTo(user.id);
 
     const [processed] = await incidentsOf(user.id);
     expect(processed.actions_taken).toEqual([
@@ -416,13 +430,18 @@ describe("the pass's IP and the session's", () => {
 
     expect(isServerIp("203.0.113.26")).toBe(false);
     await block("203.0.113.26");
-    const blocked = await passwordSignIn(user.email, {
-      "X-Forwarded-For": "203.0.113.26",
+    // Blocked indeed: the app's server deposits no pass for a visitor there.
+    const { data } = await anonClient().rpc("issue_login_pass", {
+      p_secret: SECRET,
+      p_via: "test",
+      p_email: user.email,
+      p_auth_code: null as unknown as string,
+      p_ip: "203.0.113.26",
+      p_country: "FR",
+      p_city: null as unknown as string,
+      p_user_agent: "vitest",
     });
-    expect(blocked.status).toBe(403);
-    expect((await incidentsOf(user.id)).at(-1)).toEqual(
-      expect.objectContaining({ kind: "blocked_ip_login", ip: "203.0.113.26" }),
-    );
+    expect(data).toBe("blocked_ip");
   });
 });
 
@@ -466,7 +485,11 @@ describe("the incident writer", () => {
 });
 
 describe("blocked IP", () => {
-  it("a direct sign-in from a blocked IP is refused with a blocked_ip_login incident", async () => {
+  // Ruling R31: the IP of a sign-in without a pass is declared. Taken as a
+  // block, it would make the incident alert-only (`blocked_ip_login`): an
+  // intruder with the mailbox code would forge a blocked IP to keep the
+  // account from being banned.
+  it("a direct sign-in declaring a blocked IP is still out_of_app_login, and the account is banned", async () => {
     const user = await freshUser();
     await block(BLOCKED_IP);
 
@@ -478,12 +501,20 @@ describe("blocked IP", () => {
     expect(answer.body.msg ?? answer.body.message).toBe("Connexion refusée");
     expect(await incidentsOf(user.id)).toEqual([
       expect.objectContaining({
-        kind: "blocked_ip_login",
+        kind: "out_of_app_login",
         ip: BLOCKED_IP,
         ip_verified: false,
         user_agent: "intrus-test",
       }),
     ]);
+
+    await reactTo(user.id);
+
+    expect((await incidentsOf(user.id))[0].actions_taken).toEqual([
+      "account_blocked",
+      "sessions_closed",
+    ]);
+    expect(isBanned(user.id)).toBe(true);
   });
 
   // With a pass, the visitor is the pass's IP; the session's is the server's.

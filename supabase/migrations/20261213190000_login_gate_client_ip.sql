@@ -4,7 +4,8 @@
 -- records Vercel's IP) for a visitor elsewhere (the pass records theirs). A
 -- block is about a visitor, so the gate checks the CLIENT's IP: the pass's when
 -- a live pass exists for the account and carries one, else the session's (a
--- direct sign-in, refused anyway, or a pass without an IP: checked closed). A
+-- pass without an IP: checked closed). A sign-in without a pass is never
+-- judged on its IP: it is refused as out-of-app, whatever it declares. A
 -- block on a visitor's IP never touches the server's, and a block put on the
 -- server's IP by hand never stops a sign-in through the app: the gate needs no
 -- list of server IPs.
@@ -98,15 +99,15 @@ begin
   for update;
   v_has_pass := found;
 
-  -- 3. A blocked visitor. With a pass, the visitor is whoever the app saw (the
-  -- pass's IP): the session's IP is then the server's own. Without a pass, or
-  -- with one whose IP the app could not see, the session's IP is the only one
-  -- known and is checked: at worst a block on the server's IP refuses.
-  v_client_ip := coalesce(
-    case when v_has_pass then v_pass.ip end,
-    v_sess.ip
-  );
-  if public.is_ip_blocked(v_client_ip) then
+  -- 3. A blocked visitor, on the app's path only. With a pass, the visitor is
+  -- whoever the app saw (the pass's IP): the session's IP is then the
+  -- server's own. With a pass whose IP the app could not see, the session's
+  -- is the only one known and is checked: at worst a block on the server's IP
+  -- refuses. Without a pass the sign-in is refused below as out-of-app,
+  -- whatever IP it declares (ruling R31): taken as a block, a forged blocked
+  -- IP would make it alert-only and spare the account the reaction.
+  v_client_ip := coalesce(v_pass.ip, v_sess.ip);
+  if v_has_pass and public.is_ip_blocked(v_client_ip) then
     begin
       perform public.write_incident_autonomously(
         v_incident || jsonb_build_object(

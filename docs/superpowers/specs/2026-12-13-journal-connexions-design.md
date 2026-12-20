@@ -79,6 +79,7 @@ Pourquoi « hors de l'appli » existe : la clé publique de Supabase est dans le
   2. sinon, laissez-passer valide pour ce compte → le consomme, approuve la session, écrit l'événement « connexion » au journal du compte (avec les infos du laissez-passer) ; si le pays n'est pas FR → incident « connexion depuis l'étranger » (alerte) ;
   3. sinon → **refuse** et écrit l'incident « connexion hors de l'appli » via `dblink` (rôle dédié, droit d'insertion sur la seule table des incidents, mot de passe dans Vault).
   - Avant tout : si l'IP de la session est bloquée → refuse et trace de la même façon (incident « IP bloquée »). Ce contrôle vise le chemin direct ; pour le chemin de l'appli, le serveur vérifie l'IP réelle (en-tête Vercel) avant de déposer le laissez-passer. L'IP de Vercel ne doit jamais pouvoir être bloquée, même à la main.
+  - *(Décision R31, 2026-12-20, remplace le point précédent.)* Le contrôle d'IP bloquée ne porte que sur le chemin de l'appli : avec un laissez-passer, l'IP vérifiée est la sienne (celle de la session si le laissez-passer n'en porte pas) ; bloquée → refus et incident « IP bloquée » (alerte). Une connexion **sans** laissez-passer est toujours un incident « hors de l'appli », avec la réaction complète, quelle que soit l'IP qu'elle annonce : jugée sur son IP, une IP bloquée falsifiée en ferait une simple alerte et épargnerait le compte. Le refus reste identique (« Connexion refusée »).
 - Le message de refus renvoyé au client est neutre (« Connexion refusée »).
 - À la mise en prod, toutes les sessions déjà ouvertes sont marquées approuvées (personne n'est déconnecté).
 
@@ -118,7 +119,7 @@ Le blocage de compte utilise le blocage natif de Supabase (`auth.users.banned_un
 ### IP bloquées
 
 - Bloquées à la main par le propriétaire, depuis une fiche d'incident (jamais automatiquement, décision R30).
-- Refusées par le crochet (IP du laissez-passer, sinon celle de la session) et par le serveur de Boardmate (toutes les pages, page « Accès bloqué »).
+- Refusées par le crochet sur le chemin de l'appli (IP du laissez-passer, sinon celle de la session ; une connexion sans laissez-passer est « hors de l'appli » quelle que soit son IP, décision R31) et par le serveur de Boardmate (toutes les pages, page « Accès bloqué »).
 - Débloquables depuis Incidents. Limite connue : une IP se change (VPN, 4G) et peut être partagée par un opérateur mobile.
 
 ## Tests
