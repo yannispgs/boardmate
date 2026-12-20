@@ -1,4 +1,5 @@
 import { deviceLabel } from "@/lib/domain/device-label";
+import { incidentIpLabel } from "@/lib/domain/incident";
 
 export const INCIDENT_KINDS = [
   "out_of_app_login",
@@ -17,6 +18,8 @@ export interface AlertIncident {
   /** The account aimed at — or the address tried, when no account has it. */
   email: string | null;
   ip: string | null;
+  /** The IP is a pass's; otherwise only the caller declared it. */
+  ipVerified: boolean;
   country: string | null;
   city: string | null;
   userAgent: string | null;
@@ -126,7 +129,7 @@ export function alertEmail(incident: AlertIncident): AlertEmail {
   const lines: Array<[string, string]> = [
     ["Date", PARIS_DATE.format(new Date(incident.occurredAt))],
     ["Compte visé", incident.email ? defang(incident.email) : "inconnu"],
-    ["IP", incident.ip ?? "IP inconnue"],
+    ["IP", incidentIpLabel(incident)],
     ...(incident.country
       ? [["Pays", incident.country] as [string, string]]
       : []),

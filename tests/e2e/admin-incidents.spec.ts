@@ -49,8 +49,9 @@ test("the owner opens an incident from the e-mail's link and handles it", async 
   if (ownerError) {
     throw new Error(`Failed to set the owner: ${ownerError.message}`);
   }
-  // Already processed: the cron would otherwise ban the friend and block the
-  // IP within the minute.
+  // Already processed: the cron would otherwise ban the friend within the
+  // minute. The IP is the session's, declared by the caller (`ip_verified`
+  // false, the default): the reaction never blocks it, the owner may.
   const { data: inserted, error: incidentError } = await db
     .from("security_incidents")
     .insert({
@@ -95,7 +96,7 @@ test("the owner opens an incident from the e-mail's link and handles it", async 
     await expect(card).toContainText("Connexion hors de l'appli");
     await expect(card).toContainText(friendEmail);
     await expect(card).toContainText("À traiter");
-    await expect(card).toContainText(IP);
+    await expect(card).toContainText(`${IP} (annoncée, non vérifiée)`);
     await expect(
       page.getByRole("link", { name: "Voir ses sessions" }),
     ).toHaveAttribute("href", `/admin/connexions#${friendId}`);
@@ -115,7 +116,7 @@ test("the owner opens an incident from the e-mail's link and handles it", async 
       name: `Connexion hors de l'appli · ${friendEmail}`,
     });
     await expect(line).toContainText("À traiter");
-    await expect(line).toContainText(IP);
+    await expect(line).toContainText(`${IP} (annoncée, non vérifiée)`);
     await expect(line).toContainText("Sessions fermées");
     await line.click();
     await expect(page).toHaveURL(`/admin/incidents/${incidentId}`);

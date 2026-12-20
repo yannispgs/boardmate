@@ -26,6 +26,7 @@ import {
   deviceLabel,
   type IncidentDetail,
   incidentActionsLabel,
+  incidentIpLabel,
   incidentKindLabel,
   ipBlockedLabel,
   ipBlockFailureMessage,
@@ -170,7 +171,7 @@ function IncidentFacts({
         </dd>
         <dt className="text-zinc-500">IP</dt>
         <dd className="flex flex-wrap items-center gap-2">
-          {incident.ip ?? "Inconnue"}
+          {incidentIpLabel(incident, "Inconnue")}
           {detail.ipBlocked ? (
             <span className={blockedBadgeClass}>
               {ipBlockedLabel(detail.ipBlockedUntil)}

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   incidentActionsLabel,
+  incidentIpLabel,
   incidentKindLabel,
   incidentStateLabel,
   ipBlockedLabel,
@@ -107,6 +108,29 @@ describe("ipBlockedLabel", () => {
 
     expect(ipBlockedLabel(new Date("2026-12-13T11:00:00Z"))).toBe(
       "Bloquée jusqu'au 13 déc. 2026, 06:00",
+    );
+  });
+});
+
+describe("incidentIpLabel", () => {
+  it("shows a verified IP (a pass's) as it is", () => {
+    expect(incidentIpLabel({ ip: "203.0.113.9", ipVerified: true })).toBe(
+      "203.0.113.9",
+    );
+  });
+
+  it("marks an IP only the caller declared (a session's)", () => {
+    expect(incidentIpLabel({ ip: "203.0.113.9", ipVerified: false })).toBe(
+      "203.0.113.9 (annoncée, non vérifiée)",
+    );
+  });
+
+  it("says when there is no IP, in the caller's words", () => {
+    expect(incidentIpLabel({ ip: null, ipVerified: false })).toBe(
+      "IP inconnue",
+    );
+    expect(incidentIpLabel({ ip: null, ipVerified: false }, "Inconnue")).toBe(
+      "Inconnue",
     );
   });
 });

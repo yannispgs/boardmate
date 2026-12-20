@@ -72,6 +72,7 @@ function toIncident(row: IncidentRow): SecurityIncident {
     userId: row.user_id,
     email: row.email,
     ip: row.ip,
+    ipVerified: row.ip_verified,
     country: row.country,
     city: row.city,
     userAgent: row.user_agent,

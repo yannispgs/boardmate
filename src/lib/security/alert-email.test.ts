@@ -14,11 +14,12 @@ function incident(overrides: Partial<AlertIncident> = {}): AlertIncident {
     occurredAt: "2026-12-13T14:05:00Z",
     email: "ami@example.com",
     ip: "203.0.113.9",
+    ipVerified: false,
     country: "FR",
     city: "Lyon",
     userAgent:
       "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Safari/604.1",
-    actionsTaken: ["account_blocked", "sessions_closed", "ip_blocked"],
+    actionsTaken: ["account_blocked", "sessions_closed"],
     ...overrides,
   };
 }
@@ -80,6 +81,20 @@ describe("alertEmail", () => {
     process.env.SITE_URL = `${SITE}///`;
 
     expect(alertEmail(incident()).text).toContain(`${SITE}/admin/incidents/42`);
+  });
+
+  it("marks an IP the caller declared as « annoncée, non vérifiée »", () => {
+    const mail = alertEmail(incident());
+
+    expect(mail.text).toContain("IP : 203.0.113.9 (annoncée, non vérifiée)");
+    expect(mail.html).toContain("203.0.113.9 (annoncée, non vérifiée)");
+  });
+
+  it("shows a verified IP as it is", () => {
+    const mail = alertEmail(incident({ ipVerified: true }));
+
+    expect(mail.text).toContain("IP : 203.0.113.9\n");
+    expect(mail.text).not.toContain("non vérifiée");
   });
 
   it("says « IP inconnue » when the incident has no IP", () => {

@@ -10,6 +10,7 @@ import {
   accountEventPlace,
   deviceLabel,
   incidentActionsLabel,
+  incidentIpLabel,
   incidentKindLabel,
   localDateTime,
   type SecurityIncident,
@@ -61,7 +62,7 @@ function IncidentLine({ incident }: Readonly<{ incident: SecurityIncident }>) {
         <span className="text-xs text-zinc-500 dark:text-zinc-400">
           {[
             localDateTime(incident.occurredAt),
-            incident.ip ?? "IP inconnue",
+            incidentIpLabel(incident),
             accountEventPlace(incident),
             deviceLabel(incident.userAgent),
           ].join(" · ")}

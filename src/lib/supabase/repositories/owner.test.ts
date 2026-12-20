@@ -213,11 +213,12 @@ const incidentRow = {
   user_agent: "curl/8.0",
   auth_method: "otp",
   session_id: null,
-  actions_taken: ["account_blocked", "ip_blocked"],
+  actions_taken: ["account_blocked", "sessions_closed"],
   processed_at: "2026-12-13T08:01:00Z",
   notified_at: null,
   handled_at: null,
   handled_by: null,
+  ip_verified: false,
 };
 
 const incident = {
@@ -227,10 +228,11 @@ const incident = {
   userId: "u1",
   email: "a@example.com",
   ip: "198.51.100.7",
+  ipVerified: false,
   country: "DE",
   city: null,
   userAgent: "curl/8.0",
-  actionsTaken: ["account_blocked", "ip_blocked"],
+  actionsTaken: ["account_blocked", "sessions_closed"],
   processedAt: new Date("2026-12-13T08:01:00Z"),
   handledAt: null,
 };

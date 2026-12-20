@@ -19,6 +19,12 @@ export interface SecurityIncident {
   userId: string | null;
   email: string | null;
   ip: string | null;
+  /**
+   * The IP is one the app's server saw (a pass's). Otherwise only the caller
+   * declared it: GoTrue takes a session's IP from the `X-Forwarded-For` it
+   * was sent.
+   */
+  ipVerified: boolean;
   country: string | null;
   city: string | null;
   userAgent: string | null;
@@ -86,6 +92,23 @@ export function incidentActionsLabel(
     .join(", ");
 
   return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/**
+ * The incident's IP, marked « annoncée, non vérifiée » when only the caller
+ * declared it; `unknown` when there is none.
+ */
+export function incidentIpLabel(
+  incident: Pick<SecurityIncident, "ip" | "ipVerified">,
+  unknown = "IP inconnue",
+): string {
+  if (incident.ip === null) {
+    return unknown;
+  }
+
+  return incident.ipVerified
+    ? incident.ip
+    : `${incident.ip} (annoncée, non vérifiée)`;
 }
 
 /** « À traiter » until the owner marks it handled. */
