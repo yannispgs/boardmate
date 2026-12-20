@@ -17,7 +17,7 @@ Pourquoi « hors de l'appli » existe : la clé publique de Supabase est dans le
 ## Objectifs
 
 - Refuser à la source toute session délivrée sans passer par le serveur de Boardmate.
-- Tracer chaque tentative refusée (compte visé, IP, appareil), bloquer le compte et l'IP, prévenir le propriétaire.
+- Tracer chaque tentative refusée (compte visé, IP, appareil), bloquer le compte, prévenir le propriétaire. *(Décision R30, 2026-12-20 : l'IP d'une connexion hors de l'appli n'est plus bloquée automatiquement, voir « Réaction à un incident ».)*
 - Noter le pays et la ville de chaque connexion faite par l'appli ; prévenir le propriétaire d'une connexion hors de France (alerte seule, sans blocage).
 - Journal par compte dans « Mon compte » ; vue de tous les comptes et incidents, réservée au propriétaire.
 - Blocage de compte temporaire (1 h, 24 h, 7 jours) ou jusqu'au déblocage ; blocage d'IP.
@@ -58,6 +58,7 @@ Pourquoi « hors de l'appli » existe : la clé publique de Supabase est dans le
 - S'il renvoie `{"error": {"http_code": 403, "message": …}}`, GoTrue répond 403 et **aucune session n'est créée**.
 - Il tourne **dans la transaction de GoTrue** : un refus annule aussi tout ce qu'il a écrit. Une écriture faite via `dblink` avec un rôle dédié (connexion séparée) **survit** au refus — vérifié.
 - Laissez-passer déposé → connexion acceptée ; renouvellement de la session approuvée → accepté ; sans laissez-passer → refusé, trace conservée avec IP et appareil.
+- *(Vérifié en dev le 2026-12-20, plan de test étape 0.)* **L'IP de la session est celle que l'appelant déclare** : un `POST /auth/v1/verify` direct avec `X-Forwarded-For: 198.51.100.1` crée une session dont `auth.sessions.ip` vaut `198.51.100.1`. Sur le chemin direct, l'IP est donc choisie par l'intrus. Sur le chemin de l'appli, l'IP du visiteur vient du laissez-passer (en-tête posé par Vercel) : elle est fiable.
 
 ## Design
 
@@ -86,8 +87,10 @@ Pourquoi « hors de l'appli » existe : la clé publique de Supabase est dans le
 L'insertion d'un incident ne fait **que** l'enregistrer : aucun blocage dans la connexion `dblink`, pour ne jamais attendre un verrou tenu par la transaction de GoTrue (interblocage invisible). La réaction est **différée d'environ une minute** (tâche planifiée `pg_cron`, ou équivalent), sans conséquence puisque la session a déjà été refusée :
 
 - *(décision du constructeur)* **Refus d'une connexion faite par l'appli.** Les sessions créées par le serveur portent l'IP de Vercel, et non celle de l'ami. Quand l'appli voit Supabase refuser une connexion qu'elle a demandée (laissez-passer expiré, bogue…), elle le signale par la RPC à secret. Si un tel signal correspond à l'incident (même compte, même minute), l'incident devient « refus interne » : **alerte seulement**, sans blocage du compte ni de l'IP, pour ne jamais bannir un ami ni bloquer l'IP de Vercel.
-- Sinon, pour un incident « hors de l'appli » : le compte est bloqué jusqu'au déblocage, toutes ses sessions sont fermées et l'IP est bloquée.
-- **Le compte du propriétaire n'est jamais bloqué**, ni automatiquement ni depuis la page Connexions (décision du propriétaire, 2026-12-13 : « Ne jamais bloquer le mien »). Une tentative sur son compte est refusée et notifiée comme les autres, et l'IP de l'intrus est bloquée. Ses sessions ne sont pas fermées automatiquement : il les gère lui-même depuis Connexions.
+- Sinon, pour un incident « hors de l'appli » : le compte est bloqué jusqu'au déblocage, toutes ses sessions sont fermées et ses connexions Claude coupées.
+- **Aucune IP n'est bloquée automatiquement** (décision R30 du propriétaire, 2026-12-20). L'IP d'un incident « hors de l'appli » est celle de la session, déclarée par l'appelant (voir « Ce qui a été vérifié ») : la bloquer laisserait n'importe qui faire bloquer l'IP de son choix (celle d'un ami, celle de Vercel). La réaction ne bloque une IP que si elle est vérifiée (celle d'un laissez-passer), et aucun incident qui déclenche la réaction n'en porte une : le blocage automatique d'IP disparaît donc. Le propriétaire peut toujours bloquer l'IP à la main depuis la fiche.
+- Chaque incident indique si son IP est **vérifiée** (celle du laissez-passer : connexion depuis l'étranger, tentative depuis une IP bloquée faite par l'appli) ou seulement **annoncée** (celle de la session). La liste, la fiche et l'e-mail d'alerte affichent une IP annoncée avec la mention « annoncée, non vérifiée ».
+- **Le compte du propriétaire n'est jamais bloqué**, ni automatiquement ni depuis la page Connexions (décision du propriétaire, 2026-12-13 : « Ne jamais bloquer le mien »). Une tentative sur son compte est refusée et notifiée comme les autres. Ses sessions ne sont pas fermées automatiquement : il les gère lui-même depuis Connexions.
 - Pour tous les types, un e-mail est envoyé au propriétaire : appel HTTP via `pg_net` vers une route du serveur de Boardmate, authentifiée par le secret de notification ; le serveur envoie l'e-mail par SMTP Brevo.
 - *(décision du constructeur)* **Où vont les alertes de dev.** Seule la prod envoie des e-mails. En dev, le secret de notification n'est pas posé et l'appel n'est pas fait : les incidents restent visibles dans la page. En local et en CI, l'envoi est testé avec Mailpit.
 
@@ -107,14 +110,15 @@ Le blocage de compte utilise le blocage natif de Supabase (`auth.users.banned_un
 
 ### Administration › Incidents (propriétaire seul)
 
-- Liste : date, type, compte visé, IP, pays si connu, appareil, action automatique prise, état (à traiter / traité).
+- Liste : date, type, compte visé, IP (avec « annoncée, non vérifiée » si elle n'est pas vérifiée), pays si connu, appareil, action automatique prise, état (à traiter / traité).
 - Fiche d'un incident : l'incident, le journal du compte visé autour de la période, et ses modifications tirées de `audit_log` sur la période — pour juger si c'est lié à ce compte seul et si un blocage plus ciblé suffit.
 - Actions : marquer traité ; bloquer / débloquer le compte (mêmes durées) ; bloquer / débloquer l'IP.
 - L'e-mail d'alerte contient un lien direct vers la fiche. Depuis la fiche, on accède aux sessions du compte concerné dans Connexions.
 
 ### IP bloquées
 
-- Refusées par le crochet (chemin direct) et par le serveur de Boardmate (toutes les pages, page « Accès bloqué »).
+- Bloquées à la main par le propriétaire, depuis une fiche d'incident (jamais automatiquement, décision R30).
+- Refusées par le crochet (IP du laissez-passer, sinon celle de la session) et par le serveur de Boardmate (toutes les pages, page « Accès bloqué »).
 - Débloquables depuis Incidents. Limite connue : une IP se change (VPN, 4G) et peut être partagée par un opérateur mobile.
 
 ## Tests

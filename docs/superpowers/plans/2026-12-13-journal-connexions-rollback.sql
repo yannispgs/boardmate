@@ -11,6 +11,10 @@
 -- batch among them are dropped again further down. Each task adds its own
 -- objects at the top, in reverse order of creation.
 --
+-- Round 4 (ruling R30) needs nothing of its own: `security_incidents.ip_verified`
+-- goes with its table (Task 1), and the functions it changed are dropped or
+-- put back below like the others.
+--
 -- Not dropped: the extensions `dblink`, `pg_cron`, `pg_net` (harmless, and
 -- `pg_net` predates this batch) and the Vault secrets `login_pass_secret_sha256`
 -- and `incident_writer_password` (remove them by hand from the dashboard if
