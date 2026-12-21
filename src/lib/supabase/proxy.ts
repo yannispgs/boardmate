@@ -1,4 +1,4 @@
-import { createServerClient } from "@supabase/ssr";
+import { type CookieOptions, createServerClient } from "@supabase/ssr";
 import { type NextRequest, NextResponse } from "next/server";
 
 import { BLOCKED_HEADER, BLOCKED_PATH } from "@/lib/auth/blocked";
@@ -104,6 +104,9 @@ export async function updateSession(
   let response = NextResponse.next({ request });
   const { supabaseUrl, supabaseAnonKey } = requirePublicEnv();
   const userAgent = request.headers.get("user-agent");
+  // Cookies Supabase asks to write while checking the session, applied once
+  // the session is known good (see below).
+  let written: { name: string; value: string; options: CookieOptions }[] = [];
 
   const supabase = createServerClient<Database>(supabaseUrl, supabaseAnonKey, {
     cookieOptions: authCookieOptions,
@@ -114,13 +117,7 @@ export async function updateSession(
         return request.cookies.getAll();
       },
       setAll(cookiesToSet) {
-        for (const { name, value } of cookiesToSet) {
-          request.cookies.set(name, value);
-        }
-        response = NextResponse.next({ request });
-        for (const { name, value, options } of cookiesToSet) {
-          response.cookies.set(name, value, options);
-        }
+        written = [...written, ...cookiesToSet];
       },
     },
   });
@@ -128,6 +125,21 @@ export async function updateSession(
   const {
     data: { user },
   } = await supabase.auth.getUser();
+
+  // Only a session GoTrue vouched for is written back (a refreshed one). A
+  // session it no longer knows is NOT deleted from the browser: the request
+  // may have left before a code replaced it (a link prefetch while the new
+  // address is confirmed), and its answer, landing after the new session's,
+  // would delete that one instead. Signing out deletes the cookie itself.
+  if (user && written.length > 0) {
+    for (const { name, value } of written) {
+      request.cookies.set(name, value);
+    }
+    response = NextResponse.next({ request });
+    for (const { name, value, options } of written) {
+      response.cookies.set(name, value, options);
+    }
+  }
 
   if (!user && !isPublicPath(request.nextUrl.pathname)) {
     return NextResponse.redirect(loginUrl(request));

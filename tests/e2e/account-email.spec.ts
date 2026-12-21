@@ -88,6 +88,56 @@ test("changes the address once both codes are confirmed", async ({ page }) => {
   }
 });
 
+test("stays signed in when a request sent before the change is answered after it", async ({
+  page,
+  context,
+}) => {
+  const main = page.getByRole("main");
+  const email = uniqueEmail("e2e-stale");
+  const newEmail = uniqueEmail("e2e-staled");
+  const account = { userId: "" };
+
+  try {
+    await signIn(page, account, email);
+    const since = Date.now();
+    await startChange(page, newEmail);
+    await enterCode(page, OLD_CODE, await waitForCodeTo(email, since));
+    await expect(main.getByText("✓ Confirmé")).toHaveCount(1);
+
+    // The cookies a request leaving now would carry: a link prefetch, say,
+    // still on its way while the second code goes through.
+    const before = (await context.cookies())
+      .map(({ name, value }) => `${name}=${value}`)
+      .join("; ");
+
+    await enterCode(
+      page,
+      `Code reçu sur ${newEmail}`,
+      await waitForCodeTo(newEmail, since),
+    );
+    await expect(main.getByText(newEmail, { exact: true })).toBeVisible();
+
+    // That request is answered only now, after the change.
+    await page.route(
+      url => url.searchParams.has("stale"),
+      async route => {
+        const response = await route.fetch({
+          headers: { ...route.request().headers(), cookie: before },
+          maxRedirects: 0,
+        });
+        await route.fulfill({ response });
+      },
+    );
+    await page.evaluate(() => fetch("/login?stale=1"));
+
+    await page.reload();
+    await expect(page).toHaveURL(/\/account$/);
+    await expect(main.getByText(newEmail, { exact: true })).toBeVisible();
+  } finally {
+    await deleteAccount(account);
+  }
+});
+
 test("refuses a wrong code and keeps the address", async ({ page }) => {
   const main = page.getByRole("main");
   const email = uniqueEmail("e2e-wrongcode");
