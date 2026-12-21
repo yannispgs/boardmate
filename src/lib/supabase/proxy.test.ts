@@ -100,12 +100,30 @@ describe("the session cookie", () => {
     expect(res.cookies.get(TOKEN)?.value).toBe("fresh");
   });
 
-  // A request that left with the session a code just replaced (a link
-  // prefetch, say) reaches the proxy once that session is revoked. Deleting
-  // the cookie in its answer would delete the NEW session, which the browser
-  // holds by the time the answer lands: the visitor is signed out.
+  // Supabase rotated the refresh token, then the check that follows failed
+  // (GoTrue briefly unreachable): the rotated token must still reach the
+  // browser, or its next request replays the old one.
+  it("keeps a rotated session even when the user could not be read", async () => {
+    gotrue.writes = [{ name: TOKEN, value: "rotated", options: {} }];
+
+    const res = await updateSession(
+      new NextRequest("http://localhost:3000/login", {
+        headers: { cookie: `${TOKEN}=old` },
+      }),
+    );
+
+    expect(res.cookies.get(TOKEN)?.value).toBe("rotated");
+  });
+
+  // A request that left with an older session answers after the browser got
+  // a newer one: deleting the cookie in its answer would delete the newer
+  // session, and sign the visitor out.
   it("is left alone when the session it carries is gone", async () => {
-    gotrue.writes = [{ name: TOKEN, value: "", options: { maxAge: 0 } }];
+    gotrue.writes = [
+      { name: TOKEN, value: "", options: { maxAge: 0 } },
+      { name: `${TOKEN}.0`, value: "x", options: { maxAge: -1 } },
+      { name: `${TOKEN}.1`, value: "x", options: { expires: new Date(0) } },
+    ];
 
     const res = await updateSession(
       new NextRequest("http://localhost:3000/login", {

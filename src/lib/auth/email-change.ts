@@ -1,5 +1,7 @@
 "use server";
 
+import { createClient as createSupabaseClient } from "@supabase/supabase-js";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { EMAIL_RE } from "@/lib/auth/email";
@@ -10,6 +12,8 @@ import {
   AccountItemNotFoundError,
   CurrentSessionError,
 } from "@/lib/domain/account";
+import { requirePublicEnv } from "@/lib/env";
+import type { Database } from "@/lib/supabase/database.types";
 import { createAccountRepository } from "@/lib/supabase/repositories/account";
 import { createClient } from "@/lib/supabase/server";
 
@@ -134,24 +138,41 @@ export async function resendCodes(
 }
 
 /**
- * Best effort: the verification that completes the change opens a new
- * session, so the one it replaced would otherwise linger until its token
- * expires. Uses the SAME client that verified the code, which carries the new
- * session (the browser singleton of `getAccountRepository` has none here).
+ * The client that verifies a code: bare, without the visitor's session, so
+ * the session the completing code opens is never handed to the browser. The
+ * browser keeps the session it has; a request it sent just before (a link
+ * prefetch) must not find that session revoked, nor bring it back once
+ * replaced. The browser's user agent is passed on, as GoTrue records it.
  */
-async function revokeReplacedSession(
-  supabase: Supabase,
-  oldSessionId: string | undefined,
-  newSession: { access_token: string } | null,
-): Promise<void> {
-  const newSessionId = sessionIdOf(newSession?.access_token);
+async function verifierClient() {
+  const { supabaseUrl, supabaseAnonKey } = requirePublicEnv();
+  const userAgent = (await headers()).get("user-agent");
 
-  if (!newSessionId || !oldSessionId || oldSessionId === newSessionId) {
+  return createSupabaseClient<Database>(supabaseUrl, supabaseAnonKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+    ...(userAgent ? { global: { headers: { "User-Agent": userAgent } } } : {}),
+  });
+}
+
+/**
+ * Best effort: closes the session the completing code opened (the visitor
+ * keeps theirs), so it does not linger until its token expires. Revoked
+ * through the visitor's own session, which journals it like any device
+ * signed out from « Mon compte ».
+ */
+async function closeOpenedSession(
+  supabase: Supabase,
+  currentSessionId: string | undefined,
+  opened: { access_token: string } | null,
+): Promise<void> {
+  const openedId = sessionIdOf(opened?.access_token);
+
+  if (!openedId || openedId === currentSessionId) {
     return;
   }
 
   try {
-    await createAccountRepository(supabase).revokeSession(oldSessionId);
+    await createAccountRepository(supabase).revokeSession(openedId);
   } catch (error) {
     // Expected outcomes are not worth blocking the change over; anything else
     // (an RPC that failed outright) is logged, not swallowed.
@@ -161,7 +182,7 @@ async function revokeReplacedSession(
         error instanceof AccountItemNotFoundError
       )
     ) {
-      console.error("account: revoke replaced session failed", error);
+      console.error("account: close opened session failed", error);
     }
   }
 }
@@ -226,7 +247,7 @@ export async function confirmEmailCode(
     redirect("/acces-bloque");
   }
 
-  const { data, error } = await supabase.auth.verifyOtp({
+  const { data, error } = await (await verifierClient()).auth.verifyOtp({
     email: which === "old" ? currentEmail : newEmail,
     token,
     type: "email_change",
@@ -238,7 +259,7 @@ export async function confirmEmailCode(
     return { ...stay, error: INVALID_CODE };
   }
 
-  await revokeReplacedSession(
+  await closeOpenedSession(
     supabase,
     sessionIdOf(session?.access_token),
     data.session,

@@ -71,6 +71,23 @@ function loginUrl(request: NextRequest): URL {
   return url;
 }
 
+/** A cookie write that removes the cookie: empty, or already expired. */
+function isDeletion({
+  value,
+  options,
+}: {
+  value: string;
+  options: CookieOptions;
+}): boolean {
+  const expires = options.expires ? new Date(options.expires).getTime() : NaN;
+
+  return (
+    value === "" ||
+    (options.maxAge !== undefined && options.maxAge <= 0) ||
+    expires <= Date.now()
+  );
+}
+
 /**
  * Turns blocked IPs away, refreshes the Supabase session cookie on every
  * request and gates private routes. Called from the Next.js proxy (the former
@@ -105,7 +122,7 @@ export async function updateSession(
   const { supabaseUrl, supabaseAnonKey } = requirePublicEnv();
   const userAgent = request.headers.get("user-agent");
   // Cookies Supabase asks to write while checking the session, applied once
-  // the session is known good (see below).
+  // its answer is known (see below).
   let written: { name: string; value: string; options: CookieOptions }[] = [];
 
   const supabase = createServerClient<Database>(supabaseUrl, supabaseAnonKey, {
@@ -126,17 +143,19 @@ export async function updateSession(
     data: { user },
   } = await supabase.auth.getUser();
 
-  // Only a session GoTrue vouched for is written back (a refreshed one). A
-  // session it no longer knows is NOT deleted from the browser: the request
-  // may have left before a code replaced it (a link prefetch while the new
-  // address is confirmed), and its answer, landing after the new session's,
-  // would delete that one instead. Signing out deletes the cookie itself.
-  if (user && written.length > 0) {
-    for (const { name, value } of written) {
+  // A session GoTrue no longer knows is NOT deleted from the browser: the
+  // request may have left with an older session than the browser now holds
+  // (it answers late, after a new sign-in), and deleting the cookie would
+  // delete the newer one. Signing out deletes the cookie itself. Anything
+  // else is written, even without a user: a refresh token rotated just before
+  // GoTrue failed to answer must still reach the browser.
+  const kept = user ? written : written.filter(cookie => !isDeletion(cookie));
+  if (kept.length > 0) {
+    for (const { name, value } of kept) {
       request.cookies.set(name, value);
     }
     response = NextResponse.next({ request });
-    for (const { name, value, options } of written) {
+    for (const { name, value, options } of kept) {
       response.cookies.set(name, value, options);
     }
   }

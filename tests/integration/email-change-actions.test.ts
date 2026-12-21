@@ -31,6 +31,26 @@ function endRequest() {
   pending = new Map();
 }
 
+/** `session_id` of the session the cookie jar holds, or "" without one. */
+function jarSessionId(): string {
+  const raw = [...jar]
+    .filter(([name]) => /^sb-.*-auth-token(\.\d+)?$/.test(name))
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([, value]) => value)
+    .join("");
+  if (!raw) {
+    return "";
+  }
+
+  const session = JSON.parse(
+    Buffer.from(raw.replace(/^base64-/, ""), "base64url").toString("utf8"),
+  );
+  const payload = session.access_token.split(".")[1];
+
+  return JSON.parse(Buffer.from(payload, "base64url").toString("utf8"))
+    .session_id;
+}
+
 const MAILPIT = "http://127.0.0.1:54324";
 
 function form(fields: Record<string, string>): FormData {
@@ -124,6 +144,10 @@ async function startedChange(prefix: string) {
       (await admin.auth.admin.getUserById(userId)).data.user?.email,
     sessionCount: async () =>
       (await createAccountRepository(await createClient()).sessions()).length,
+    sessionIds: async () =>
+      (await createAccountRepository(await createClient()).sessions()).map(
+        s => s.id,
+      ),
     cleanup: async () => {
       for (const id of [userId, ...extra].filter(Boolean)) {
         await admin.auth.admin.deleteUser(id); // NOSONAR: a few deletions, in order.
@@ -158,6 +182,9 @@ describe("email change server actions", () => {
       });
       expect(await c.emailNow()).toBe(c.oldEmail);
 
+      const original = jarSessionId();
+      expect(original).not.toBe("");
+
       // The second code opens a session: the action deposits its pass itself.
       state = await c.actions.confirmEmailCode(
         state,
@@ -166,8 +193,10 @@ describe("email change server actions", () => {
       endRequest();
       expect(state).toEqual({ step: "done", newEmail: c.newEmail });
       expect(await c.emailNow()).toBe(c.newEmail);
-      // The second code opened a session; the password one it replaced is gone.
-      expect(await c.sessionCount()).toBe(1);
+      // The browser keeps its session: the one the second code opened is
+      // closed, so no request still in flight can find its session revoked.
+      expect(jarSessionId()).toBe(original);
+      expect(await c.sessionIds()).toEqual([original]);
     } finally {
       await c.cleanup();
     }

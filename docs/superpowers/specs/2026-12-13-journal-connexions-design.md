@@ -72,7 +72,7 @@ Pourquoi « hors de l'appli » existe : la clé publique de Supabase est dans le
 - Juste avant chaque appel qui crée une session, le serveur dépose un laissez-passer pour le compte concerné, avec l'IP, le pays, la ville et l'appareil donnés par Vercel :
   - `verifyOtp` de connexion (`src/lib/auth/actions.ts`) — compte trouvé par l'adresse ;
   - `exchangeCodeForSession` du lien e-mail (`src/app/auth/callback/route.ts`) — compte trouvé par le code (flux PKCE) ;
-  - `verifyOtp` du changement d'adresse (`src/lib/auth/email-change.ts`), qui crée une nouvelle session.
+  - `verifyOtp` du changement d'adresse (`src/lib/auth/email-change.ts`), qui crée une nouvelle session. *(Décision du constructeur, 2026-12-21.)* Le code est vérifié par un client sans session : la session ouverte par le second code est fermée aussitôt (journal « appareil déconnecté »), et le navigateur garde la sienne. Sinon, une requête partie juste avant (préchargement d'un lien) trouverait sa session révoquée, ou la ramènerait après coup, et l'ami serait déconnecté.
 - Le dépôt passe par une RPC appelable sans être connecté **mais exigeant le secret du laissez-passer** (variable d'environnement serveur ; empreinte en base, dans Vault). Usage unique, valable 60 s.
 - Le crochet, pour chaque délivrance de jeton :
   1. session déjà approuvée → accepte (cas du renouvellement) ;

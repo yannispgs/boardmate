@@ -14,8 +14,20 @@ vi.mock("@/lib/supabase/server", () => ({
       updateUser,
       getUser: async () => ({ data: { user: { email: "old@example.com" } } }),
       getSession: async () => ({ data: { session: null } }),
-      verifyOtp,
     },
+  }),
+}));
+// The codes are verified by a bare client, never the visitor's own.
+vi.mock("@supabase/supabase-js", () => ({
+  createClient: () => ({ auth: { verifyOtp } }),
+}));
+vi.mock("next/headers", () => ({
+  headers: async () => new Headers({ "user-agent": "Mozilla/5.0 Test" }),
+}));
+vi.mock("@/lib/env", () => ({
+  requirePublicEnv: () => ({
+    supabaseUrl: "http://127.0.0.1:54321",
+    supabaseAnonKey: "anon",
   }),
 }));
 vi.mock("@/lib/auth/login-pass", () => ({
