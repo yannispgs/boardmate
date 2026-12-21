@@ -6,15 +6,10 @@ import { redirect } from "next/navigation";
 
 import { EMAIL_RE } from "@/lib/auth/email";
 import { settleFailedSignIn } from "@/lib/auth/failed-sign-in";
-import { depositLoginPass } from "@/lib/auth/login-pass";
+import { depositLoginPass, revokeLoginPass } from "@/lib/auth/login-pass";
 import { authRateLimitError } from "@/lib/auth/rate-limit";
-import {
-  AccountItemNotFoundError,
-  CurrentSessionError,
-} from "@/lib/domain/account";
 import { requirePublicEnv } from "@/lib/env";
 import type { Database } from "@/lib/supabase/database.types";
-import { createAccountRepository } from "@/lib/supabase/repositories/account";
 import { createClient } from "@/lib/supabase/server";
 
 /**
@@ -47,18 +42,6 @@ function codeField(formData: FormData): string {
   const code = textField(formData, "code").replace(/\D/g, "");
 
   return code.length >= 6 && code.length <= 10 ? code : "";
-}
-
-/** `session_id` claim of an access token already vetted by `getUser()`. */
-function sessionIdOf(accessToken: string | undefined): string | undefined {
-  const payload = accessToken?.split(".")[1] ?? "";
-
-  try {
-    return JSON.parse(Buffer.from(payload, "base64url").toString("utf8"))
-      .session_id;
-  } catch {
-    return undefined;
-  }
 }
 
 /** Asks Supabase to mail both codes; the error to show, or null once sent. */
@@ -154,36 +137,30 @@ async function verifierClient() {
   });
 }
 
+type Verifier = Awaited<ReturnType<typeof verifierClient>>;
+
 /**
- * Best effort: closes the session the completing code opened (the visitor
- * keeps theirs), so it does not linger until its token expires. Revoked
- * through the visitor's own session, which journals it like any device
- * signed out from « Mon compte ».
+ * Closes the session the completing code opened (the visitor keeps theirs),
+ * signed out with its own token: it never lived on any device, so it leaves
+ * no « Appareil déconnecté » in the journal (the hook does not journal its
+ * sign-in either; « Adresse modifiée » tells the story). Best effort: should
+ * it fail, the session stays, listed as one more device, until signed out
+ * from « Mon compte » or purged.
  */
 async function closeOpenedSession(
-  supabase: Supabase,
-  currentSessionId: string | undefined,
+  verifier: Verifier,
   opened: { access_token: string } | null,
 ): Promise<void> {
-  const openedId = sessionIdOf(opened?.access_token);
-
-  if (!openedId || openedId === currentSessionId) {
+  if (!opened) {
     return;
   }
 
-  try {
-    await createAccountRepository(supabase).revokeSession(openedId);
-  } catch (error) {
-    // Expected outcomes are not worth blocking the change over; anything else
-    // (an RPC that failed outright) is logged, not swallowed.
-    if (
-      !(
-        error instanceof CurrentSessionError ||
-        error instanceof AccountItemNotFoundError
-      )
-    ) {
-      console.error("account: close opened session failed", error);
-    }
+  const { error } = await verifier.auth.admin.signOut(
+    opened.access_token,
+    "local",
+  );
+  if (error) {
+    console.error("account: close opened session failed", error);
   }
 }
 
@@ -219,13 +196,10 @@ export async function confirmEmailCode(
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  const {
-    data: { session },
-  } = await supabase.auth.getSession();
   // Either code may be the one that completes the change and opens a new
   // session, which the login gate lets through only with a pass: one is
   // deposited before each, for the account as it stands (its current
-  // address). A pass the first code did not use simply expires.
+  // address). A pass the first code did not use is revoked below.
   const currentEmail = user?.email ?? "";
   let pass: Awaited<ReturnType<typeof depositLoginPass>> | null = null;
   if (currentEmail) {
@@ -247,7 +221,8 @@ export async function confirmEmailCode(
     redirect("/acces-bloque");
   }
 
-  const { data, error } = await (await verifierClient()).auth.verifyOtp({
+  const verifier = await verifierClient();
+  const { data, error } = await verifier.auth.verifyOtp({
     email: which === "old" ? currentEmail : newEmail,
     token,
     type: "email_change",
@@ -259,11 +234,14 @@ export async function confirmEmailCode(
     return { ...stay, error: INVALID_CODE };
   }
 
-  await closeOpenedSession(
-    supabase,
-    sessionIdOf(session?.access_token),
-    data.session,
-  );
+  if (data.session) {
+    await closeOpenedSession(verifier, data.session);
+  } else {
+    // Accepted without a session (the first of the two codes): nothing will
+    // use the pass, which would stay alive its 60 seconds for anyone with a
+    // code. Same end as a failed code's.
+    await revokeLoginPass({ email: currentEmail });
+  }
 
   const {
     data: { user: after },

@@ -35,9 +35,6 @@ vi.mock("@/lib/auth/login-pass", () => ({
   reportAppRefusal: vi.fn(),
   revokeLoginPass,
 }));
-vi.mock("@/lib/supabase/repositories/account", () => ({
-  createAccountRepository: vi.fn(),
-}));
 
 import {
   confirmEmailCode,
@@ -112,6 +109,24 @@ describe("email change: the login pass", () => {
       data: { session: null },
       error: { status: 403, code: "otp_expired", message: "Token has expired" },
     });
+    const form = new FormData();
+    form.set("which", "old");
+    form.set("code", "123456");
+
+    await confirmEmailCode(
+      { step: "codes", newEmail: "new@example.com" },
+      form,
+    );
+
+    expect(revokeLoginPass).toHaveBeenCalledWith({ email: "old@example.com" });
+  });
+
+  // The first code is accepted without a session: nothing will use the pass,
+  // which would otherwise stay alive its 60 seconds for anyone with a code.
+  it("kills the pass the first code did not use", async () => {
+    revokeLoginPass.mockClear();
+    depositLoginPass.mockResolvedValue("ok");
+    verifyOtp.mockResolvedValue({ data: { session: null }, error: null });
     const form = new FormData();
     form.set("which", "old");
     form.set("code", "123456");

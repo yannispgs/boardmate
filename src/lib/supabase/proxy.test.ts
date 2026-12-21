@@ -115,6 +115,25 @@ describe("the session cookie", () => {
     expect(res.cookies.get(TOKEN)?.value).toBe("rotated");
   });
 
+  // A rotated session that needs fewer chunks: the new `.0` and the deletion
+  // of the stale `.1` come as one batch. Half of it would leave a session the
+  // browser cannot read.
+  it("applies a rotated session whole, chunk deletions included", async () => {
+    gotrue.writes = [
+      { name: `${TOKEN}.0`, value: "rotated", options: {} },
+      { name: `${TOKEN}.1`, value: "", options: { maxAge: 0 } },
+    ];
+
+    const res = await updateSession(
+      new NextRequest("http://localhost:3000/login", {
+        headers: { cookie: `${TOKEN}.0=old0; ${TOKEN}.1=old1` },
+      }),
+    );
+
+    expect(res.cookies.get(`${TOKEN}.0`)?.value).toBe("rotated");
+    expect(res.cookies.get(`${TOKEN}.1`)?.value).toBe("");
+  });
+
   // A request that left with an older session answers after the browser got
   // a newer one: deleting the cookie in its answer would delete the newer
   // session, and sign the visitor out.

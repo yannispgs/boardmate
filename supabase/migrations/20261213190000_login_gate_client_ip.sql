@@ -147,14 +147,18 @@ begin
     values (v_sid, v_uid, v_pass.id);
 
     -- The journal carries what Vercel saw of the friend (the pass), not the
-    -- session's IP, which is Vercel's own.
-    insert into public.account_events (
-      user_id, kind, ip, country, city, user_agent, session_id
-    )
-    values (
-      v_uid, 'login', v_pass.ip, v_pass.country, v_pass.city,
-      v_pass.user_agent, v_sid
-    );
+    -- session's IP, which is Vercel's own. Not for an address change: the app
+    -- closes the session its code opens at once, which lives on no device;
+    -- « Adresse modifiée » is the journal's line for it.
+    if v_pass.via is distinct from 'email_change' then
+      insert into public.account_events (
+        user_id, kind, ip, country, city, user_agent, session_id
+      )
+      values (
+        v_uid, 'login', v_pass.ip, v_pass.country, v_pass.city,
+        v_pass.user_agent, v_sid
+      );
+    end if;
 
     -- The session goes through, so this transaction commits: a plain insert.
     if v_pass.country is not null and v_pass.country is distinct from 'FR' then

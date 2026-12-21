@@ -146,10 +146,13 @@ export async function updateSession(
   // A session GoTrue no longer knows is NOT deleted from the browser: the
   // request may have left with an older session than the browser now holds
   // (it answers late, after a new sign-in), and deleting the cookie would
-  // delete the newer one. Signing out deletes the cookie itself. Anything
-  // else is written, even without a user: a refresh token rotated just before
-  // GoTrue failed to answer must still reach the browser.
-  const kept = user ? written : written.filter(cookie => !isDeletion(cookie));
+  // delete the newer one. Signing out deletes the cookie itself. So only a
+  // batch that does nothing but delete is dropped. Any other is written whole,
+  // even without a user: a refresh token rotated just before GoTrue failed to
+  // answer must still reach the browser, with the deletion of the chunks the
+  // new session no longer needs.
+  const deletesOnly = written.every(isDeletion);
+  const kept = user || !deletesOnly ? written : [];
   if (kept.length > 0) {
     for (const { name, value } of kept) {
       request.cookies.set(name, value);

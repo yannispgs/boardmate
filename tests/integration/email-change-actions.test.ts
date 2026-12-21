@@ -144,6 +144,23 @@ async function startedChange(prefix: string) {
       (await admin.auth.admin.getUserById(userId)).data.user?.email,
     sessionCount: async () =>
       (await createAccountRepository(await createClient()).sessions()).length,
+    journalKinds: async () =>
+      (
+        await admin
+          .from("account_events")
+          .select("kind")
+          .eq("user_id", userId)
+          .order("id")
+      ).data?.map(e => e.kind),
+    livePasses: async () =>
+      (
+        await admin
+          .from("login_passes")
+          .select("id", { count: "exact", head: true })
+          .eq("user_id", userId)
+          .is("consumed_at", null)
+          .gt("expires_at", new Date().toISOString())
+      ).count,
     sessionIds: async () =>
       (await createAccountRepository(await createClient()).sessions()).map(
         s => s.id,
@@ -197,6 +214,12 @@ describe("email change server actions", () => {
       // closed, so no request still in flight can find its session revoked.
       expect(jarSessionId()).toBe(original);
       expect(await c.sessionIds()).toEqual([original]);
+      // The session opened and closed on the way lived on no device: the
+      // journal says the address changed, not « Connexion » then « Appareil
+      // déconnecté ».
+      expect(await c.journalKinds()).toEqual(["login", "email_changed"]);
+      // Nor did the first code leave a pass alive.
+      expect(await c.livePasses()).toBe(0);
     } finally {
       await c.cleanup();
     }
