@@ -177,6 +177,42 @@ test("signs out all the other devices at once", async ({ page, browser }) => {
   }
 });
 
+test("« Se déconnecter » signs out only the device it is pressed on", async ({
+  page,
+  browser,
+}) => {
+  await page.goto("/account");
+  const email = (await page
+    .getByRole("main")
+    .getByText(E2E_EMAIL)
+    .textContent()) as string;
+
+  const other = await browser.newContext({
+    storageState: { cookies: [], origins: [] },
+  });
+
+  try {
+    const otherPage = await other.newPage();
+    await loginViaOtp(otherPage, email, { asAdmin: false });
+
+    await page.reload();
+    const devices = cardsOf(page, "Appareils");
+    await expect(devices).toHaveCount(2);
+
+    await otherPage.getByRole("button", { name: "Plus", exact: true }).click();
+    await otherPage.getByRole("button", { name: "Se déconnecter" }).click();
+    await expect(otherPage).toHaveURL(/\/login/);
+
+    // This device keeps its session: only the other one is gone.
+    await page.reload();
+    await expect(page).toHaveURL(/\/account$/);
+    await expect(devices).toHaveCount(1);
+    await expect(devices.first()).toContainText("Cet appareil");
+  } finally {
+    await other.close();
+  }
+});
+
 test("revokes a Claude connection", async ({ page, request }) => {
   const clientId = await registerClient(request, "Claude E2E compte");
 

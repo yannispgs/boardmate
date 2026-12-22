@@ -159,9 +159,12 @@ export async function verifyCode(
   redirect(safeNextPath(textField(formData, "next") || null, SITE));
 }
 
-/** Signs out and returns to the login page. */
+/**
+ * Signs this device out and returns to the login page. Only this session:
+ * the other devices stay signed in (Mon compte closes them on purpose).
+ */
 export async function signOut(): Promise<void> {
   const supabase = await createClient();
-  await supabase.auth.signOut();
+  await supabase.auth.signOut({ scope: "local" });
   redirect("/login");
 }
