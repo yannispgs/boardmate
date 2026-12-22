@@ -41,7 +41,7 @@ Aujourd'hui, rien de tout cela n'est visible pour l'utilisateur : seul l'écran 
 - **Durée de vie des jetons.** En prod comme en dev, `jwt_exp` vaut 3600 : un appareil déconnecté garde un accès en lecture et en écriture **jusqu'à 1 h**, le temps que son jeton d'accès expire. Il ne peut plus le renouveler. L'écran le dit.
 - **Réglages de prod et dev**, relevés le 2026-12-10 :
   - `mailer_secure_email_change_enabled = true` : codes envoyés à l'ancienne **et** à la nouvelle adresse ;
-  - codes de 8 chiffres, valables 1 h.
+  - codes de 6 chiffres (8 jusqu’au 22/12/2026), valables 1 h.
 
   La config locale (`supabase/config.toml`) prévoit 6 chiffres : le code ne doit pas supposer de longueur, comme `verifyCode` le fait déjà.
 - **Modèle d'e-mail de changement d'adresse.** En prod, c'est encore le modèle anglais par défaut, **avec un lien**. Il faut le remplacer, en dev et en prod, par un modèle français **avec code**, sur le modèle de celui de connexion.
