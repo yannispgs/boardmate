@@ -40,7 +40,7 @@ export function localSql(sql: string): string {
 let container: string | undefined;
 
 /** `supabase_db_<project_id>`, the name the Supabase CLI gives it. */
-function dbContainer(): string {
+export function dbContainer(): string {
   if (!container) {
     const config = readFileSync(
       join(process.cwd(), "supabase", "config.toml"),

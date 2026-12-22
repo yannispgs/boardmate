@@ -28,6 +28,78 @@
 -- app's server saw, the session's is the caller's word. The reaction never
 -- blocks either (ruling R30); the owner may, by hand.
 
+-- Writes one incident on its own connection, so it survives the refusal that
+-- rolls the hook's transaction back. `p_row` holds the incident's columns.
+--
+-- dblink lets a non-superuser connect only if the password is actually used,
+-- and the loopback is `trust`: it fails there (2F003). On hosted Supabase the
+-- hook runs on GoTrue's local connection, whose server address is the
+-- loopback (found on dev on 2026-12-21, ruling R33), so the host comes from
+-- Vault's `incident_writer_host` (`db.<ref>.supabase.co`, set per project).
+-- Without it, the server's own address: on the local stack GoTrue reaches the
+-- database over the docker network. A loopback, or no address at all, is
+-- refused before any try. `connect_timeout` bounds the wait: a hung
+-- connection must not stall sign-ins.
+create or replace function public.write_incident_autonomously(p_row jsonb)
+returns void
+language plpgsql
+security definer
+set search_path to ''
+as $$
+declare
+  v_password text;
+  v_host text;
+  v_conn text;
+begin
+  select ds.decrypted_secret into v_password
+  from vault.decrypted_secrets ds
+  where ds.name = 'incident_writer_password';
+
+  if v_password is null then
+    raise exception 'incident_writer_password missing from Vault';
+  end if;
+
+  select nullif(btrim(ds.decrypted_secret), '') into v_host
+  from vault.decrypted_secrets ds
+  where ds.name = 'incident_writer_host';
+
+  v_host := coalesce(v_host, host(inet_server_addr()));
+
+  if v_host is null
+    or lower(v_host) in ('localhost', '::1')
+    or lower(v_host) ~ '^(::ffff:)?127\.'
+  then
+    raise exception 'incident writer host unusable: %', coalesce(v_host, 'none');
+  end if;
+
+  -- libpq conninfo quoting: single quotes, with `\` and `'` escaped.
+  v_conn := format(
+    'host=''%s'' dbname=postgres user=bm_incident_writer connect_timeout=2 password=''%s''',
+    replace(replace(v_host, '\', '\\'), '''', '\'''),
+    replace(replace(v_password, '\', '\\'), '''', '\''')
+  );
+
+  perform extensions.dblink_exec(
+    v_conn,
+    format(
+      'insert into public.security_incidents '
+      '(kind, user_id, email, ip, country, city, user_agent, auth_method, session_id, ip_verified) '
+      'values (%L, %L, %L, %L, %L, %L, %L, %L, %L, %L)',
+      p_row->>'kind',
+      p_row->>'user_id',
+      p_row->>'email',
+      p_row->>'ip',
+      p_row->>'country',
+      p_row->>'city',
+      p_row->>'user_agent',
+      p_row->>'auth_method',
+      p_row->>'session_id',
+      coalesce(p_row->>'ip_verified', 'false')
+    )
+  );
+end;
+$$;
+
 create or replace function public.login_gate(event jsonb)
 returns jsonb
 language plpgsql
@@ -49,6 +121,8 @@ declare
   v_email text;
   v_pass public.login_passes%rowtype;
   v_has_pass boolean;
+  v_email_change boolean;
+  v_kinds text[];
   v_client_ip inet;
   v_sess_host text;
   v_pass_host text;
@@ -87,13 +161,35 @@ begin
     return jsonb_build_object('claims', event->'claims');
   end if;
 
-  -- 2. A pass from the app: the latest live one. `for update` makes two
-  -- concurrent sign-ins wait on each other, so only one consumes it.
+  -- 2. A pass from the app: the latest live one of the kind this sign-in is
+  -- (ruling R32); a pass of another kind is no pass. GoTrue tells the hook
+  -- "otp" for an ordinary code and for an address change's completing code
+  -- alike (measured on 2026-12-21): the latter is known by the address change
+  -- journaled in this very transaction (`now()` is its start) by the trigger
+  -- on `auth.users`, which runs in GoTrue's verify before the session is
+  -- issued. `for update` makes two concurrent sign-ins wait on each other, so
+  -- only one consumes it.
+  v_email_change := v_method = 'otp' and exists (
+    select 1 from public.account_events e
+    where e.user_id = v_uid
+      and e.kind = 'email_changed'
+      and e.occurred_at = now()
+  );
+  v_kinds := case
+    when v_email_change then array['email_change']
+    when v_method = 'otp' then array['otp']
+    when v_method = 'magiclink' then array['link']
+    -- Passwords exist only for the tests' accounts.
+    when v_method = 'password' then array['test']
+    else array[]::text[]
+  end;
+
   select * into v_pass
   from public.login_passes p
   where p.user_id = v_uid
     and p.consumed_at is null
     and p.expires_at > now()
+    and p.via = any(v_kinds)
   order by p.created_at desc, p.id desc
   limit 1
   for update;
@@ -150,7 +246,7 @@ begin
     -- session's IP, which is Vercel's own. Not for an address change: the app
     -- closes the session its code opens at once, which lives on no device;
     -- « Adresse modifiée » is the journal's line for it.
-    if v_pass.via is distinct from 'email_change' then
+    if not v_email_change then
       insert into public.account_events (
         user_id, kind, ip, country, city, user_agent, session_id
       )

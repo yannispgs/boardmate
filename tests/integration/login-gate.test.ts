@@ -10,7 +10,7 @@ import {
   serviceClient,
   type TestUser,
 } from "./client";
-import { localSql } from "./db";
+import { dbContainer, localSql } from "./db";
 import { localSupabaseEnv } from "./env";
 
 // The login gate: the `custom_access_token` hook refuses any session Supabase
@@ -159,6 +159,83 @@ async function passesOf(userId: string) {
   }
 
   return data;
+}
+
+const MAILPIT = "http://127.0.0.1:54324";
+
+/** The sign-in link of the first mail to `email` (it gets only one). */
+async function loginLinkTo(email: string): Promise<string> {
+  let href = "";
+  await expect
+    .poll(
+      async () => {
+        const search = await fetch(
+          `${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:${email}`)}`,
+        );
+        const { messages } = (await search.json()) as {
+          messages: { ID: string }[];
+        };
+        if (messages.length === 0) {
+          return "";
+        }
+        const mail = (await (
+          await fetch(`${MAILPIT}/api/v1/message/${messages[0].ID}`)
+        ).json()) as { HTML: string };
+        href =
+          /href="([^"]*\/auth\/v1\/verify\?[^"]*)"/i
+            .exec(mail.HTML)?.[1]
+            ?.replaceAll("&amp;", "&") ?? "";
+
+        return href;
+      },
+      { timeout: 15_000, interval: 250 },
+    )
+    .not.toBe("");
+
+  return href;
+}
+
+/** The browser's side of PKCE: it keeps the verifier between the request
+ * and the exchange. */
+function pkceBrowser() {
+  const { url, anonKey } = localSupabaseEnv();
+  const store = new Map<string, string>();
+  const browser = createClient(url, anonKey, {
+    auth: {
+      flowType: "pkce",
+      persistSession: true,
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+      storage: {
+        getItem: key => store.get(key) ?? null,
+        setItem: (key, value) => {
+          store.set(key, value);
+        },
+        removeItem: key => {
+          store.delete(key);
+        },
+      },
+    },
+  });
+
+  return { browser, store };
+}
+
+/** A link asked for and clicked: the PKCE code it lands on /auth/callback with. */
+async function clickedLinkCode(email: string, browser: SupabaseClient) {
+  const { error } = await browser.auth.signInWithOtp({
+    email,
+    options: { shouldCreateUser: false },
+  });
+  expect(error).toBeNull();
+  const click = await fetch(await loginLinkTo(email), { redirect: "manual" });
+  const code = new URL(
+    click.headers.get("location") ?? "",
+    localSupabaseEnv().url,
+  ).searchParams.get("code");
+  expect(code).toBeTruthy();
+
+  return code ?? "";
 }
 
 const users: TestUser[] = [];
@@ -482,6 +559,51 @@ describe("the incident writer", () => {
       expect(can(column), column).toBe("f");
     }
   });
+
+  // On hosted Supabase the hook runs on GoTrue's local connection: the
+  // server's address is then the loopback, where dblink's password goes
+  // unused (ruling R33). Vault's `incident_writer_host` names the database's
+  // own host name. `localSql` connects by socket (no server address at all),
+  // as locally as GoTrue does there. Each case runs in one transaction rolled
+  // back, so the Vault secret it sets is seen by no other session.
+  const writeWithHost = (host: string | null, userId: string) =>
+    localSql(
+      `begin;
+       ${host === null ? "" : `select vault.create_secret('${host}', 'incident_writer_host');`}
+       select public.write_incident_autonomously(jsonb_build_object(
+         'kind', 'out_of_app_login', 'user_id', '${userId}',
+         'auth_method', 'r33-probe'));
+       rollback;`,
+    );
+
+  it("writes through the host Vault names, from a local connection", async () => {
+    const user = await freshUser();
+    writeWithHost(dbContainer(), user.id);
+
+    expect((await incidentsOf(user.id)).map(row => row.auth_method)).toEqual([
+      "r33-probe",
+    ]);
+  });
+
+  it.each(["::1", "127.0.0.1", "localhost"])(
+    "refuses %s as the host, without trying it",
+    async host => {
+      const user = await freshUser();
+
+      expect(() => writeWithHost(host, user.id)).toThrow(
+        /incident writer host unusable/,
+      );
+      expect(await incidentsOf(user.id)).toHaveLength(0);
+    },
+  );
+
+  it("without a Vault host, a local connection has none to use", async () => {
+    const user = await freshUser();
+
+    expect(() => writeWithHost(null, user.id)).toThrow(
+      /incident writer host unusable/,
+    );
+  });
 });
 
 describe("blocked IP", () => {
@@ -618,83 +740,6 @@ describe("sessions opened before the gate", () => {
 });
 
 describe("e-mail link clicked late", () => {
-  const MAILPIT = "http://127.0.0.1:54324";
-
-  /** The sign-in link of the first mail to `email` (it gets only one). */
-  async function loginLinkTo(email: string): Promise<string> {
-    let href = "";
-    await expect
-      .poll(
-        async () => {
-          const search = await fetch(
-            `${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:${email}`)}`,
-          );
-          const { messages } = (await search.json()) as {
-            messages: { ID: string }[];
-          };
-          if (messages.length === 0) {
-            return "";
-          }
-          const mail = (await (
-            await fetch(`${MAILPIT}/api/v1/message/${messages[0].ID}`)
-          ).json()) as { HTML: string };
-          href =
-            /href="([^"]*\/auth\/v1\/verify\?[^"]*)"/i
-              .exec(mail.HTML)?.[1]
-              ?.replaceAll("&amp;", "&") ?? "";
-
-          return href;
-        },
-        { timeout: 15_000, interval: 250 },
-      )
-      .not.toBe("");
-
-    return href;
-  }
-
-  /** The browser's side of PKCE: it keeps the verifier between the request
-   * and the exchange. */
-  function pkceBrowser() {
-    const { url, anonKey } = localSupabaseEnv();
-    const store = new Map<string, string>();
-    const browser = createClient(url, anonKey, {
-      auth: {
-        flowType: "pkce",
-        persistSession: true,
-        autoRefreshToken: false,
-        detectSessionInUrl: false,
-        storage: {
-          getItem: key => store.get(key) ?? null,
-          setItem: (key, value) => {
-            store.set(key, value);
-          },
-          removeItem: key => {
-            store.delete(key);
-          },
-        },
-      },
-    });
-
-    return { browser, store };
-  }
-
-  /** A link asked for and clicked: the PKCE code it lands on /auth/callback with. */
-  async function clickedLinkCode(email: string, browser: SupabaseClient) {
-    const { error } = await browser.auth.signInWithOtp({
-      email,
-      options: { shouldCreateUser: false },
-    });
-    expect(error).toBeNull();
-    const click = await fetch(await loginLinkTo(email), { redirect: "manual" });
-    const code = new URL(
-      click.headers.get("location") ?? "",
-      localSupabaseEnv().url,
-    ).searchParams.get("code");
-    expect(code).toBeTruthy();
-
-    return code ?? "";
-  }
-
   function depositLinkPass(code: string, ip: string) {
     return anonClient().rpc("issue_login_pass", {
       p_secret: SECRET,
@@ -815,5 +860,318 @@ describe("e-mail link clicked late", () => {
     expect(error).toBeNull();
     expect(data.session?.access_token).toBeTruthy();
     expect(await incidentsOf(user.id)).toHaveLength(0);
+  });
+});
+
+/** The latest code mailed to `to` since `sinceMs` (sign-in or address change). */
+async function codeTo(to: string, sinceMs: number): Promise<string> {
+  let code = "";
+  await expect
+    .poll(
+      async () => {
+        const search = await fetch(
+          `${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:${to}`)}`,
+        );
+        const { messages } = (await search.json()) as {
+          messages: {
+            ID: string;
+            Created: string;
+            To: { Address: string }[];
+          }[];
+        };
+        // The search matches substrings: `moved-x@…` is found for `x@…`.
+        const latest = messages
+          .filter(m => m.To.some(({ Address }) => Address === to))
+          .filter(m => Date.parse(m.Created) >= sinceMs)
+          .sort((a, b) => b.Created.localeCompare(a.Created))[0];
+        if (!latest) {
+          return "";
+        }
+        const mail = (await (
+          await fetch(`${MAILPIT}/api/v1/message/${latest.ID}`)
+        ).json()) as { Text: string; HTML: string };
+        code =
+          /(?:>|code:\s*)(\d{6,10})</i.exec(
+            `${mail.Text}\n${mail.HTML}`,
+          )?.[1] ?? "";
+
+        return code;
+      },
+      { timeout: 15_000, interval: 250 },
+    )
+    .not.toBe("");
+
+  return code;
+}
+
+/** GoTrue's own verify, as a direct caller would send it. */
+async function verify(body: Record<string, string>, jwt?: string) {
+  const { url, anonKey } = localSupabaseEnv();
+  const res = await fetch(`${url}/auth/v1/verify`, {
+    method: "POST",
+    headers: {
+      apikey: anonKey,
+      "Content-Type": "application/json",
+      "X-Forwarded-For": "198.51.100.90",
+      ...(jwt ? { Authorization: `Bearer ${jwt}` } : {}),
+    },
+    body: JSON.stringify(body),
+  });
+
+  return { status: res.status, body: await res.json() };
+}
+
+/** The `auth_method` of the account's only out-of-app incident. */
+async function refusedMethod(userId: string): Promise<string | null> {
+  const rows = (await incidentsOf(userId)).filter(
+    row => row.kind === "out_of_app_login",
+  );
+  expect(rows).toHaveLength(1);
+
+  return rows[0].auth_method;
+}
+
+// What GoTrue tells the hook (`authentication_method`) for each way in. A pass
+// is tied to one of them (ruling R32): read here, from refused sign-ins (the
+// incident keeps the method), before the gate relies on them.
+describe("authentication methods the hook is told", () => {
+  it("a password sign-in", async () => {
+    const user = await freshUser();
+    expect((await passwordSignIn(user.email)).status).toBe(403);
+
+    expect(await refusedMethod(user.id)).toBe("password");
+  });
+
+  it("an e-mailed code", async () => {
+    const user = await freshUser();
+    const since = Date.now();
+    const { error } = await anonClient().auth.signInWithOtp({
+      email: user.email,
+      options: { shouldCreateUser: false },
+    });
+    expect(error).toBeNull();
+    const answer = await verify({
+      type: "email",
+      email: user.email,
+      token: await codeTo(user.email, since),
+    });
+    expect(answer.status).toBe(403);
+
+    expect(await refusedMethod(user.id)).toBe("otp");
+  });
+
+  it("an e-mailed link, exchanged by PKCE", async () => {
+    const user = await freshUser();
+    const { browser } = pkceBrowser();
+    const code = await clickedLinkCode(user.email, browser);
+    const { error } = await browser.auth.exchangeCodeForSession(code);
+    expect(error).not.toBeNull();
+
+    expect(await refusedMethod(user.id)).toBe("magiclink");
+  });
+
+  it("an address change's completing code", async () => {
+    const user = await freshUser();
+    const newEmail = `moved-${user.email}`;
+    const since = Date.now();
+    const { url, anonKey } = localSupabaseEnv();
+    const asked = await fetch(`${url}/auth/v1/user`, {
+      method: "PUT",
+      headers: {
+        apikey: anonKey,
+        Authorization: `Bearer ${user.accessToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ email: newEmail }),
+    });
+    expect(asked.status).toBe(200);
+    const first = await verify({
+      type: "email_change",
+      email: user.email,
+      token: await codeTo(user.email, since),
+    });
+    expect(first.status).toBe(200);
+    const second = await verify({
+      type: "email_change",
+      email: newEmail,
+      token: await codeTo(newEmail, since),
+    });
+    expect(second.status).toBe(403);
+
+    expect(await refusedMethod(user.id)).toBe("otp");
+  });
+
+  it("a refresh of a session the gate no longer knows", async () => {
+    const user = await freshUser();
+    await depositPassFrom(user.email, "198.51.100.91");
+    const answer = await passwordSignIn(user.email);
+    expect(answer.status).toBe(200);
+    localSql(
+      `delete from public.approved_sessions
+       where session_id = '${sessionIdOf(answer.body.access_token ?? "")}'`,
+    );
+    const { error } = await anonClient().auth.refreshSession({
+      refresh_token: answer.body.refresh_token ?? "",
+    });
+    expect(error).not.toBeNull();
+
+    expect(await refusedMethod(user.id)).toBe("token_refresh");
+  });
+});
+
+/** A pass of kind `via` from `ip`, as the app's server deposits it. */
+async function passOfKind(
+  email: string,
+  via: "otp" | "link" | "email_change" | "test",
+  ip: string,
+) {
+  const { data, error } = await anonClient().rpc("issue_login_pass", {
+    p_secret: SECRET,
+    p_via: via,
+    p_email: email,
+    p_auth_code: null as unknown as string,
+    p_ip: ip,
+    p_country: "FR",
+    p_city: null as unknown as string,
+    p_user_agent: "vitest",
+  });
+  expect({ data, error }).toEqual({ data: "ok", error: null });
+}
+
+/** A code sign-in straight to GoTrue (from 198.51.100.90, as declared). */
+async function codeSignIn(email: string) {
+  const since = Date.now();
+  const { error } = await anonClient().auth.signInWithOtp({
+    email,
+    options: { shouldCreateUser: false },
+  });
+  expect(error).toBeNull();
+
+  return verify({ type: "email", email, token: await codeTo(email, since) });
+}
+
+/** An address change asked for with the account's session; its first code
+ * (the old address's) confirmed. What's left is the new address's code. */
+async function addressChangeHalfway(user: TestUser) {
+  const newEmail = `moved-${user.email}`;
+  const since = Date.now();
+  const { url, anonKey } = localSupabaseEnv();
+  const asked = await fetch(`${url}/auth/v1/user`, {
+    method: "PUT",
+    headers: {
+      apikey: anonKey,
+      Authorization: `Bearer ${user.accessToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ email: newEmail }),
+  });
+  expect(asked.status).toBe(200);
+  const first = await verify({
+    type: "email_change",
+    email: user.email,
+    token: await codeTo(user.email, since),
+  });
+  expect(first.status).toBe(200);
+
+  return {
+    complete: async () =>
+      verify({
+        type: "email_change",
+        email: newEmail,
+        token: await codeTo(newEmail, since),
+      }),
+  };
+}
+
+function journalKinds(userId: string): string {
+  return localSql(
+    `select coalesce(string_agg(kind, ',' order by id), '')
+     from public.account_events where user_id = '${userId}'`,
+  );
+}
+
+// A pass approves only the kind of sign-in it was issued for (ruling R32).
+// GoTrue tells the hook "otp" for an ordinary code and for an address change's
+// completing code alike: the gate knows the latter by the address change
+// written in the same transaction.
+describe("a pass and the sign-in it was issued for", () => {
+  it("an address change's pass does not approve an ordinary code sent straight to Supabase", async () => {
+    const user = await freshUser();
+    const journal = journalKinds(user.id);
+    // The app confirms an address change: its pass is live (from the app's
+    // visitor), and the same person signs in with an ordinary code, from
+    // another declared IP.
+    await passOfKind(user.email, "email_change", "198.51.100.80");
+    const answer = await codeSignIn(user.email);
+
+    expect(answer.status).toBe(403);
+    expect(await refusedMethod(user.id)).toBe("otp");
+    expect(journalKinds(user.id)).toBe(journal);
+    expect((await passesOf(user.id)).at(-1)?.consumed_at).toBeNull();
+    await reactTo(user.id);
+    expect(isBanned(user.id)).toBe(true);
+  });
+
+  it("an address change completed with its pass goes through, journaled as the change only", async () => {
+    const user = await freshUser();
+    const journal = journalKinds(user.id);
+    const change = await addressChangeHalfway(user);
+    await passOfKind(user.email, "email_change", "198.51.100.81");
+    const answer = await change.complete();
+
+    expect(answer.status).toBe(200);
+    expect(await incidentsOf(user.id)).toHaveLength(0);
+    expect(journalKinds(user.id)).toBe(`${journal},email_changed`);
+    expect((await passesOf(user.id)).at(-1)?.consumed_at).not.toBeNull();
+  });
+
+  it("a code's pass does not approve an address change's completing code", async () => {
+    const user = await freshUser();
+    const change = await addressChangeHalfway(user);
+    await passOfKind(user.email, "otp", "198.51.100.82");
+    const answer = await change.complete();
+
+    expect(answer.status).toBe(403);
+    expect(await refusedMethod(user.id)).toBe("otp");
+    expect((await passesOf(user.id)).at(-1)?.consumed_at).toBeNull();
+  });
+
+  it("a code's pass approves a code sign-in, journaled as a sign-in", async () => {
+    const user = await freshUser();
+    const journal = journalKinds(user.id);
+    await passOfKind(user.email, "otp", "198.51.100.83");
+    const answer = await codeSignIn(user.email);
+
+    expect(answer.status).toBe(200);
+    expect(await incidentsOf(user.id)).toHaveLength(0);
+    expect(journalKinds(user.id)).toBe(`${journal},login`);
+  });
+
+  it("a link's pass does not approve a code sign-in", async () => {
+    const user = await freshUser();
+    await passOfKind(user.email, "link", "198.51.100.84");
+
+    expect((await codeSignIn(user.email)).status).toBe(403);
+    expect(await refusedMethod(user.id)).toBe("otp");
+  });
+
+  it("a code's pass does not approve a password sign-in", async () => {
+    const user = await freshUser();
+    await passOfKind(user.email, "otp", "198.51.100.85");
+
+    expect((await passwordSignIn(user.email)).status).toBe(403);
+    expect(await refusedMethod(user.id)).toBe("password");
+  });
+
+  it("the latest pass of the right kind is the one used", async () => {
+    const user = await freshUser();
+    await passOfKind(user.email, "otp", "198.51.100.86");
+    await passOfKind(user.email, "email_change", "198.51.100.87");
+    const answer = await codeSignIn(user.email);
+
+    expect(answer.status).toBe(200);
+    const passes = await passesOf(user.id);
+    expect(passes.at(-2)?.consumed_at).not.toBeNull();
+    expect(passes.at(-1)?.consumed_at).toBeNull();
   });
 });

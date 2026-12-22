@@ -16,9 +16,9 @@
 -- put back below like the others.
 --
 -- Not dropped: the extensions `dblink`, `pg_cron`, `pg_net` (harmless, and
--- `pg_net` predates this batch) and the Vault secrets `login_pass_secret_sha256`
--- and `incident_writer_password` (remove them by hand from the dashboard if
--- wanted).
+-- `pg_net` predates this batch) and the Vault secrets `login_pass_secret_sha256`,
+-- `incident_writer_password` and `incident_writer_host` (remove them by hand
+-- from the dashboard if wanted).
 
 -- Session-level, reset at the end: `login_gate` (`%rowtype`) would otherwise
 -- be refused once its tables are dropped.
