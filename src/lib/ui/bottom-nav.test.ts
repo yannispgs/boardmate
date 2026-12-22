@@ -41,6 +41,7 @@ describe("showsBottomNav", () => {
   it("steps aside before signing in and over a game being played", () => {
     expect(showsBottomNav("/login")).toBe(false);
     expect(showsBottomNav("/auth/callback")).toBe(false);
+    expect(showsBottomNav("/acces-bloque")).toBe(false);
     expect(showsBottomNav("/games/abc/play")).toBe(false);
   });
 });

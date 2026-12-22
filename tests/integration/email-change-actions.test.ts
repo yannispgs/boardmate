@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { createAccountRepository } from "@/lib/supabase/repositories/account";
-import { serviceClient } from "./client";
+import { depositLoginPass, serviceClient } from "./client";
 import { localSupabaseEnv } from "./env";
 
 // A cookie store that does NOT mirror writes within a request: the worst case
@@ -29,6 +29,26 @@ function endRequest() {
     }
   }
   pending = new Map();
+}
+
+/** `session_id` of the session the cookie jar holds, or "" without one. */
+function jarSessionId(): string {
+  const raw = [...jar]
+    .filter(([name]) => /^sb-.*-auth-token(\.\d+)?$/.test(name))
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([, value]) => value)
+    .join("");
+  if (!raw) {
+    return "";
+  }
+
+  const session = JSON.parse(
+    Buffer.from(raw.replace(/^base64-/, ""), "base64url").toString("utf8"),
+  );
+  const payload = session.access_token.split(".")[1];
+
+  return JSON.parse(Buffer.from(payload, "base64url").toString("utf8"))
+    .session_id;
 }
 
 const MAILPIT = "http://127.0.0.1:54324";
@@ -99,6 +119,7 @@ async function startedChange(prefix: string) {
   const extra: string[] = [];
 
   jar.clear();
+  await depositLoginPass(oldEmail);
   await (await createClient()).auth.signInWithPassword({
     email: oldEmail,
     password: PASSWORD,
@@ -123,6 +144,27 @@ async function startedChange(prefix: string) {
       (await admin.auth.admin.getUserById(userId)).data.user?.email,
     sessionCount: async () =>
       (await createAccountRepository(await createClient()).sessions()).length,
+    journalKinds: async () =>
+      (
+        await admin
+          .from("account_events")
+          .select("kind")
+          .eq("user_id", userId)
+          .order("id")
+      ).data?.map(e => e.kind),
+    livePasses: async () =>
+      (
+        await admin
+          .from("login_passes")
+          .select("id", { count: "exact", head: true })
+          .eq("user_id", userId)
+          .is("consumed_at", null)
+          .gt("expires_at", new Date().toISOString())
+      ).count,
+    sessionIds: async () =>
+      (await createAccountRepository(await createClient()).sessions()).map(
+        s => s.id,
+      ),
     cleanup: async () => {
       for (const id of [userId, ...extra].filter(Boolean)) {
         await admin.auth.admin.deleteUser(id); // NOSONAR: a few deletions, in order.
@@ -157,6 +199,10 @@ describe("email change server actions", () => {
       });
       expect(await c.emailNow()).toBe(c.oldEmail);
 
+      const original = jarSessionId();
+      expect(original).not.toBe("");
+
+      // The second code opens a session: the action deposits its pass itself.
       state = await c.actions.confirmEmailCode(
         state,
         form({ which: "new", code: await waitForCode(c.newEmail) }),
@@ -164,8 +210,16 @@ describe("email change server actions", () => {
       endRequest();
       expect(state).toEqual({ step: "done", newEmail: c.newEmail });
       expect(await c.emailNow()).toBe(c.newEmail);
-      // The second code opened a session; the password one it replaced is gone.
-      expect(await c.sessionCount()).toBe(1);
+      // The browser keeps its session: the one the second code opened is
+      // closed, so no request still in flight can find its session revoked.
+      expect(jarSessionId()).toBe(original);
+      expect(await c.sessionIds()).toEqual([original]);
+      // The session opened and closed on the way lived on no device: the
+      // journal says the address changed, not « Connexion » then « Appareil
+      // déconnecté ».
+      expect(await c.journalKinds()).toEqual(["login", "email_changed"]);
+      // Nor did the first code leave a pass alive.
+      expect(await c.livePasses()).toBe(0);
     } finally {
       await c.cleanup();
     }

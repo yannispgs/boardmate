@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const updateUser = vi.hoisted(() => vi.fn());
+const verifyOtp = vi.hoisted(() => vi.fn());
+const depositLoginPass = vi.hoisted(() => vi.fn());
+const revokeLoginPass = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/auth/rate-limit", () => ({
   authRateLimitError: vi.fn(async () => null),
@@ -10,14 +13,34 @@ vi.mock("@/lib/supabase/server", () => ({
     auth: {
       updateUser,
       getUser: async () => ({ data: { user: { email: "old@example.com" } } }),
+      getSession: async () => ({ data: { session: null } }),
     },
   }),
 }));
-vi.mock("@/lib/supabase/repositories/account", () => ({
-  createAccountRepository: vi.fn(),
+// The codes are verified by a bare client, never the visitor's own.
+vi.mock("@supabase/supabase-js", () => ({
+  createClient: () => ({ auth: { verifyOtp } }),
+}));
+vi.mock("next/headers", () => ({
+  headers: async () => new Headers({ "user-agent": "Mozilla/5.0 Test" }),
+}));
+vi.mock("@/lib/env", () => ({
+  requirePublicEnv: () => ({
+    supabaseUrl: "http://127.0.0.1:54321",
+    supabaseAnonKey: "anon",
+  }),
+}));
+vi.mock("@/lib/auth/login-pass", () => ({
+  depositLoginPass,
+  reportAppRefusal: vi.fn(),
+  revokeLoginPass,
 }));
 
-import { resendCodes, startEmailChange } from "./email-change";
+import {
+  confirmEmailCode,
+  resendCodes,
+  startEmailChange,
+} from "./email-change";
 
 const WAIT = "Patiente une minute avant de redemander des codes.";
 
@@ -53,5 +76,66 @@ describe("email change: GoTrue send rate limit", () => {
       confirmedNew: false,
       error: WAIT,
     });
+  });
+});
+
+describe("email change: the login pass", () => {
+  it("answers with an ordinary error, not a crash, when the pass cannot be deposited", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    depositLoginPass.mockRejectedValue(new Error("rpc down"));
+    const form = new FormData();
+    form.set("which", "new");
+    form.set("code", "123456");
+
+    expect(
+      await confirmEmailCode(
+        { step: "codes", newEmail: "new@example.com", confirmedOld: true },
+        form,
+      ),
+    ).toEqual({
+      step: "codes",
+      newEmail: "new@example.com",
+      confirmedOld: true,
+      confirmedNew: false,
+      error:
+        "Vérification impossible pour le moment. Réessaie dans un instant.",
+    });
+    expect(verifyOtp).not.toHaveBeenCalled();
+  });
+
+  it("kills the pass when the code fails", async () => {
+    depositLoginPass.mockResolvedValue("ok");
+    verifyOtp.mockResolvedValue({
+      data: { session: null },
+      error: { status: 403, code: "otp_expired", message: "Token has expired" },
+    });
+    const form = new FormData();
+    form.set("which", "old");
+    form.set("code", "123456");
+
+    await confirmEmailCode(
+      { step: "codes", newEmail: "new@example.com" },
+      form,
+    );
+
+    expect(revokeLoginPass).toHaveBeenCalledWith({ email: "old@example.com" });
+  });
+
+  // The first code is accepted without a session: nothing will use the pass,
+  // which would otherwise stay alive its 60 seconds for anyone with a code.
+  it("kills the pass the first code did not use", async () => {
+    revokeLoginPass.mockClear();
+    depositLoginPass.mockResolvedValue("ok");
+    verifyOtp.mockResolvedValue({ data: { session: null }, error: null });
+    const form = new FormData();
+    form.set("which", "old");
+    form.set("code", "123456");
+
+    await confirmEmailCode(
+      { step: "codes", newEmail: "new@example.com" },
+      form,
+    );
+
+    expect(revokeLoginPass).toHaveBeenCalledWith({ email: "old@example.com" });
   });
 });

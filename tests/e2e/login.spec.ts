@@ -1,7 +1,12 @@
 import { expect, test } from "@playwright/test";
 
 import { uniqueEmail } from "./utils/auth";
-import { clearMailbox, hasMailFor, waitForLoginCode } from "./utils/mailpit";
+import {
+  clearMailbox,
+  hasMailFor,
+  waitForLoginCode,
+  waitForLoginLink,
+} from "./utils/mailpit";
 import {
   accountExists,
   adminClient,
@@ -88,5 +93,66 @@ test("brings a visitor back to the page they were turned away from", async ({
     await expect(page).toHaveURL("/players?tab=all");
   } finally {
     await adminClient().auth.admin.deleteUser(userId);
+  }
+});
+
+test("signs in through the link of the login mail, with the gate on", {
+  tag: "@critical",
+}, async ({ page }) => {
+  const email = uniqueEmail("e2e-link");
+  const userId = await createAdminAccount(email);
+  await clearMailbox();
+
+  try {
+    await page.goto("/login");
+    await page.getByLabel("Adresse e-mail").fill(email);
+    await page.getByRole("button", { name: "Recevoir un code" }).click();
+    await expect(page.getByText("Entre ton code")).toBeVisible();
+
+    // Same browser: it holds the PKCE verifier the code request left behind.
+    await page.goto(await waitForLoginLink(email));
+
+    await expect(page).toHaveURL("/");
+    await expect(
+      page.getByRole("button", { name: "Se connecter" }),
+    ).toHaveCount(0);
+
+    // The session went through the gate on a pass the server deposited for
+    // the link's code — the account was found by the code, not the address.
+    const { data } = await adminClient()
+      .from("login_passes")
+      .select("via, consumed_at")
+      .eq("user_id", userId);
+    expect(data).toEqual([
+      expect.objectContaining({ via: "link", consumed_at: expect.any(String) }),
+    ]);
+  } finally {
+    await adminClient().auth.admin.deleteUser(userId);
+  }
+});
+
+test("shows « Accès bloqué » in place of any page to a blocked IP", async ({
+  request,
+}) => {
+  // A documentation address (RFC 5737), as the visitor's first hop.
+  const ip = "203.0.113.60";
+  const db = adminClient();
+  await db.from("blocked_ips").upsert({ ip, reason: "e2e" });
+
+  try {
+    for (const path of ["/players", "/login", "/acces-bloque"]) {
+      const res = await request.get(path, {
+        headers: { "x-forwarded-for": ip },
+        maxRedirects: 0,
+      });
+      expect(res.status()).toBe(200);
+      expect(await res.text()).toContain("Accès bloqué.");
+    }
+
+    // Anybody else still gets the login page.
+    const other = await request.get("/login");
+    expect(await other.text()).not.toContain("Accès bloqué.");
+  } finally {
+    await db.from("blocked_ips").delete().eq("ip", ip);
   }
 });

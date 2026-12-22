@@ -1,10 +1,13 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import {
+  type AccountEvent,
   AccountItemNotFoundError,
   CurrentSessionError,
+  isAccountEventKind,
   type RoleId,
 } from "@/lib/domain";
+import { deviceLabel } from "@/lib/domain/device-label";
 import type { AccountRepository } from "@/lib/repositories/types";
 import type { Database } from "@/lib/supabase/database.types";
 import { ACCOUNT_ITEM_NOT_FOUND, CURRENT_SESSION } from "./pg-error-codes";
@@ -63,7 +66,9 @@ export function createAccountRepository(
     },
 
     async signOutOthers() {
-      const { error } = await supabase.auth.signOut({ scope: "others" });
+      // Not GoTrue's `signOut({ scope: "others" })`: the SQL function also
+      // writes each signed-out device to the journal.
+      const { error } = await supabase.rpc("revoke_my_other_sessions");
       if (error) {
         throw new Error(`Déconnexion des autres appareils: ${error.message}`);
       }
@@ -94,5 +99,45 @@ export function createAccountRepository(
         throw new Error(`Révocation de la connexion: ${error.message}`);
       }
     },
+
+    async listMyEvents() {
+      const { data, error } = await supabase.rpc("my_account_events");
+      if (error) {
+        throw new Error(`Lecture de ton journal: ${error.message}`);
+      }
+
+      return toAccountEvents(data);
+    },
   };
+}
+
+/** A journal row as `my_account_events` and `owner_incident` send it. */
+export interface AccountEventRow {
+  id: number;
+  occurred_at: string;
+  kind: string | null;
+  country: string | null;
+  city: string | null;
+  user_agent: string | null;
+  detail: unknown;
+}
+
+/** The journal rows as events. A kind the app does not know (or none) has no
+ * label to show: skipped. */
+export function toAccountEvents(rows: AccountEventRow[]): AccountEvent[] {
+  return rows.flatMap((row): AccountEvent[] =>
+    isAccountEventKind(row.kind)
+      ? [
+          {
+            id: row.id,
+            at: new Date(row.occurred_at),
+            kind: row.kind,
+            country: row.country,
+            city: row.city,
+            device: deviceLabel(row.user_agent),
+            detail: row.detail as Record<string, unknown>,
+          },
+        ]
+      : [],
+  );
 }

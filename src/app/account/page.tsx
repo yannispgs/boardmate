@@ -18,7 +18,8 @@ export default async function AccountPage() {
       <header className="flex flex-col gap-1">
         <h1 className="text-3xl font-semibold tracking-tight">Mon compte</h1>
         <p className="text-sm text-zinc-500 dark:text-zinc-400">
-          Ton adresse, tes rôles et les appareils connectés.
+          Ton adresse, tes rôles, les appareils connectés et le journal du
+          compte.
         </p>
       </header>
 

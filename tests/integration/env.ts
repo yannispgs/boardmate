@@ -94,3 +94,10 @@ function readLocalSigningKey(): string {
 export const signingKey: string =
   process.env.MCP_SIGNING_KEY ?? readLocalSigningKey();
 process.env.MCP_SIGNING_KEY ??= signingKey;
+
+/**
+ * The secret the app's server presents to the login gate's RPCs — the local
+ * stack's seeded test value, not a real secret. Set when absent so server code
+ * called by the tests deposits passes as it does on Vercel.
+ */
+process.env.LOGIN_PASS_SECRET ??= "local-login-pass-secret";

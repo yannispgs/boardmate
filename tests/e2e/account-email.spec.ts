@@ -69,7 +69,7 @@ test("changes the address once both codes are confirmed", async ({ page }) => {
 
     await expect(main.getByText(newEmail, { exact: true })).toBeVisible();
     await expect(main.getByText(email, { exact: true })).toHaveCount(0);
-    // The second code opened a new session and revoked the one it replaced.
+    // The second code opened a session, closed at once: this one stays.
     await expect(
       page
         .locator("section", {
@@ -83,6 +83,74 @@ test("changes the address once both codes are confirmed", async ({ page }) => {
     await expect(page).toHaveURL(/\/login/);
 
     await loginViaOtp(page, newEmail, { asAdmin: false });
+  } finally {
+    await deleteAccount(account);
+  }
+});
+
+/** `session_id` of the session the browser's cookies hold. */
+function sessionIdIn(cookies: { name: string; value: string }[]): string {
+  const raw = cookies
+    .filter(({ name }) => /^sb-.*-auth-token(\.\d+)?$/.test(name))
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map(({ value }) => value)
+    .join("")
+    .replace(/^base64-/, "");
+  const token = JSON.parse(Buffer.from(raw, "base64url").toString("utf8"));
+
+  return JSON.parse(
+    Buffer.from(token.access_token.split(".")[1], "base64url").toString("utf8"),
+  ).session_id;
+}
+
+test("stays signed in when a request sent before the change is answered after it", async ({
+  page,
+  context,
+}) => {
+  const main = page.getByRole("main");
+  const email = uniqueEmail("e2e-stale");
+  const newEmail = uniqueEmail("e2e-staled");
+  const account = { userId: "" };
+
+  try {
+    await signIn(page, account, email);
+    const since = Date.now();
+    await startChange(page, newEmail);
+    await enterCode(page, OLD_CODE, await waitForCodeTo(email, since));
+    await expect(main.getByText("✓ Confirmé")).toHaveCount(1);
+
+    // The cookies a request leaving now would carry: a link prefetch, say,
+    // still on its way while the second code goes through.
+    const cookies = await context.cookies();
+    const before = cookies
+      .map(({ name, value }) => `${name}=${value}`)
+      .join("; ");
+
+    await enterCode(
+      page,
+      `Code reçu sur ${newEmail}`,
+      await waitForCodeTo(newEmail, since),
+    );
+    await expect(main.getByText(newEmail, { exact: true })).toBeVisible();
+    // The browser kept its session: the one the second code opened was closed.
+    expect(sessionIdIn(await context.cookies())).toBe(sessionIdIn(cookies));
+
+    // That request is answered only now, after the change.
+    await page.route(
+      url => url.searchParams.has("stale"),
+      async route => {
+        const response = await route.fetch({
+          headers: { ...route.request().headers(), cookie: before },
+          maxRedirects: 0,
+        });
+        await route.fulfill({ response });
+      },
+    );
+    await page.evaluate(() => fetch("/login?stale=1"));
+
+    await page.reload();
+    await expect(page).toHaveURL(/\/account$/);
+    await expect(main.getByText(newEmail, { exact: true })).toBeVisible();
   } finally {
     await deleteAccount(account);
   }
