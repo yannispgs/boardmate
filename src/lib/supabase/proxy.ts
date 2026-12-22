@@ -79,13 +79,51 @@ function isDeletion({
   value: string;
   options: CookieOptions;
 }): boolean {
-  const expires = options.expires ? new Date(options.expires).getTime() : NaN;
+  const expires = options.expires
+    ? new Date(options.expires).getTime()
+    : Number.NaN;
 
   return (
     value === "" ||
     (options.maxAge !== undefined && options.maxAge <= 0) ||
     expires <= Date.now()
   );
+}
+
+type CookieWrite = { name: string; value: string; options: CookieOptions };
+
+/**
+ * Decides on the cookies Supabase asked to write while checking the session,
+ * then applies them (to the request the page sees and to the response).
+ *
+ * A session GoTrue no longer knows is NOT deleted from the browser: the
+ * request may have left with an older session than the browser now holds (it
+ * answers late, after a new sign-in), and deleting the cookie would delete the
+ * newer one. Signing out deletes the cookie itself. So only a batch that does
+ * nothing but delete is dropped. Any other is written whole, even without a
+ * user: a refresh token rotated just before GoTrue failed to answer must still
+ * reach the browser, with the deletion of the chunks the new session no longer
+ * needs.
+ */
+function applyCookieBatch(
+  request: NextRequest,
+  response: NextResponse,
+  written: CookieWrite[],
+  hasUser: boolean,
+): NextResponse {
+  const kept = hasUser || !written.every(isDeletion) ? written : [];
+  if (kept.length === 0) {
+    return response;
+  }
+  for (const { name, value } of kept) {
+    request.cookies.set(name, value);
+  }
+  const applied = NextResponse.next({ request });
+  for (const { name, value, options } of kept) {
+    applied.cookies.set(name, value, options);
+  }
+
+  return applied;
 }
 
 /**
@@ -123,7 +161,7 @@ export async function updateSession(
   const userAgent = request.headers.get("user-agent");
   // Cookies Supabase asks to write while checking the session, applied once
   // its answer is known (see below).
-  let written: { name: string; value: string; options: CookieOptions }[] = [];
+  let written: CookieWrite[] = [];
 
   const supabase = createServerClient<Database>(supabaseUrl, supabaseAnonKey, {
     cookieOptions: authCookieOptions,
@@ -143,25 +181,7 @@ export async function updateSession(
     data: { user },
   } = await supabase.auth.getUser();
 
-  // A session GoTrue no longer knows is NOT deleted from the browser: the
-  // request may have left with an older session than the browser now holds
-  // (it answers late, after a new sign-in), and deleting the cookie would
-  // delete the newer one. Signing out deletes the cookie itself. So only a
-  // batch that does nothing but delete is dropped. Any other is written whole,
-  // even without a user: a refresh token rotated just before GoTrue failed to
-  // answer must still reach the browser, with the deletion of the chunks the
-  // new session no longer needs.
-  const deletesOnly = written.every(isDeletion);
-  const kept = user || !deletesOnly ? written : [];
-  if (kept.length > 0) {
-    for (const { name, value } of kept) {
-      request.cookies.set(name, value);
-    }
-    response = NextResponse.next({ request });
-    for (const { name, value, options } of kept) {
-      response.cookies.set(name, value, options);
-    }
-  }
+  response = applyCookieBatch(request, response, written, user !== null);
 
   if (!user && !isPublicPath(request.nextUrl.pathname)) {
     return NextResponse.redirect(loginUrl(request));

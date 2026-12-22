@@ -585,17 +585,22 @@ describe("the incident writer", () => {
     ]);
   });
 
-  it.each(["::1", "127.0.0.1", "localhost"])(
-    "refuses %s as the host, without trying it",
-    async host => {
-      const user = await freshUser();
+  it.each([
+    "::1",
+    "127.0.0.1",
+    "localhost",
+    "0:0:0:0:0:0:0:1",
+    "127.0.0.2",
+    "::ffff:7f00:1",
+    "LocalHost",
+  ])("refuses %s as the host, without trying it", async host => {
+    const user = await freshUser();
 
-      expect(() => writeWithHost(host, user.id)).toThrow(
-        /incident writer host unusable/,
-      );
-      expect(await incidentsOf(user.id)).toHaveLength(0);
-    },
-  );
+    expect(() => writeWithHost(host, user.id)).toThrow(
+      /incident writer host unusable/,
+    );
+    expect(await incidentsOf(user.id)).toHaveLength(0);
+  });
 
   it("without a Vault host, a local connection has none to use", async () => {
     const user = await freshUser();

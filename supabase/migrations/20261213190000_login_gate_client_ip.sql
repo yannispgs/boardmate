@@ -49,6 +49,7 @@ as $$
 declare
   v_password text;
   v_host text;
+  v_addr inet;
   v_conn text;
 begin
   select ds.decrypted_secret into v_password
@@ -65,9 +66,19 @@ begin
 
   v_host := coalesce(v_host, host(inet_server_addr()));
 
+  -- An address is judged as an address, whatever its spelling
+  -- (`0:0:0:0:0:0:0:1`, `::ffff:7f00:1`); a name only for `localhost`.
+  begin
+    v_addr := v_host::inet;
+  exception when others then
+    v_addr := null;
+  end;
+
   if v_host is null
-    or lower(v_host) in ('localhost', '::1')
-    or lower(v_host) ~ '^(::ffff:)?127\.'
+    or lower(v_host) = 'localhost'
+    or v_addr << inet '127.0.0.0/8'
+    or v_addr = inet '::1'
+    or v_addr << inet '::ffff:127.0.0.0/104'
   then
     raise exception 'incident writer host unusable: %', coalesce(v_host, 'none');
   end if;
