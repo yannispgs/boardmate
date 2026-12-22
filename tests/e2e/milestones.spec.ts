@@ -102,6 +102,26 @@ test("gives out milestones from the game's left panel", async ({ page }) => {
     await expect(panel.getByLabel("Preneur — Planificateur")).toBeDisabled();
 
     // It went to the database, not just to the screen: a reload finds it.
+    // The screen says all three are taken before the last write lands, so
+    // the reload waits for the rows — reloading sooner cancels a claim still
+    // on its way (its insert waits on a read of the generation first), and the
+    // reopened panel would rightly be one short.
+    await expect
+      .poll(async () => {
+        const { data } = await admin
+          .from("game_milestones")
+          .select("milestone_key, player_id")
+          .eq("game_id", gameId)
+          .order("milestone_key");
+
+        return data ?? [];
+      })
+      .toEqual([
+        { milestone_key: "jardinier", player_id: ids[2] },
+        { milestone_key: "maire", player_id: ids[1] },
+        { milestone_key: "terraformeur", player_id: ids[0] },
+      ]);
+
     await page.reload();
     await page.getByRole("button", { name: "Ouvrir les jalons" }).click();
 
@@ -109,6 +129,10 @@ test("gives out milestones from the game's left panel", async ({ page }) => {
 
     await expect(reopened.getByLabel("Preneur — Terraformeur")).toHaveValue(
       ids[0],
+    );
+    await expect(reopened.getByLabel("Preneur — Maire")).toHaveValue(ids[1]);
+    await expect(reopened.getByLabel("Preneur — Jardinier")).toHaveValue(
+      ids[2],
     );
 
     // Given to the wrong player, it goes back to nobody on the same picker.
