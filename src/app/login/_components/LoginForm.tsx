@@ -129,7 +129,7 @@ function CodeForm({
             pattern="[0-9]*"
             maxLength={10}
             required
-            placeholder="12345678"
+            placeholder="123456"
             className={`${inputClass} text-center text-2xl tracking-[0.4em]`}
           />
         </label>
