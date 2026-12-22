@@ -593,6 +593,10 @@ describe("the incident writer", () => {
     "127.0.0.2",
     "::ffff:7f00:1",
     "LocalHost",
+    "127.0.0.0/8",
+    "0.0.0.0",
+    "::",
+    "::ffff:0.0.0.0",
   ])("refuses %s as the host, without trying it", async host => {
     const user = await freshUser();
 

@@ -67,7 +67,9 @@ begin
   v_host := coalesce(v_host, host(inet_server_addr()));
 
   -- An address is judged as an address, whatever its spelling
-  -- (`0:0:0:0:0:0:0:1`, `::ffff:7f00:1`); a name only for `localhost`.
+  -- (`0:0:0:0:0:0:0:1`, `::ffff:7f00:1`, `127.0.0.0/8`); a name only for
+  -- `localhost`. Refused: the loopback and the unspecified address, which
+  -- reaches the loopback too.
   begin
     v_addr := v_host::inet;
   exception when others then
@@ -76,9 +78,12 @@ begin
 
   if v_host is null
     or lower(v_host) = 'localhost'
-    or v_addr << inet '127.0.0.0/8'
-    or v_addr = inet '::1'
-    or v_addr << inet '::ffff:127.0.0.0/104'
+    or v_addr <<= inet '127.0.0.0/8'
+    or v_addr <<= inet '::1/128'
+    or v_addr <<= inet '::ffff:127.0.0.0/104'
+    or v_addr <<= inet '0.0.0.0/32'
+    or v_addr <<= inet '::/128'
+    or v_addr <<= inet '::ffff:0.0.0.0/128'
   then
     raise exception 'incident writer host unusable: %', coalesce(v_host, 'none');
   end if;
