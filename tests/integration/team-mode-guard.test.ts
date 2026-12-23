@@ -63,6 +63,18 @@ async function teamsGame(teams: number[]): Promise<GameId> {
   return game.id;
 }
 
+/** What each branch of the guard answers, word for word. */
+const REFUSED = {
+  recordedWithoutTeam:
+    "team mode: a teams game is recorded with every seat on a team",
+  singleTeam: "team mode: a teams game has at least two teams",
+  unequalTeams: "team mode: the teams of a game are all of one size",
+  seatWithoutTeam: "team mode: every seat of a teams game is on a team",
+  classicSeatOnTeam: "team mode: a classic game seats nobody on a team",
+  teamSetOnce: "team mode: a seat's team is set once, at launch",
+  modeSetOnce: "team mode: a game's mode is set once, at launch",
+};
+
 describe("team mode guard", () => {
   it("records a two-against-two party", async () => {
     const id = await teamsGame([1, 2, 1, 2]);
@@ -86,23 +98,27 @@ describe("team mode guard", () => {
       commit;
     `);
 
-    await expect(repo().end(id, [playerIds[0]])).rejects.toThrow(/team mode/);
+    await expect(repo().end(id, [playerIds[0]])).rejects.toThrow(
+      REFUSED.recordedWithoutTeam,
+    );
     expect((await repo().getPopulated(id))?.status).toBe("ongoing");
   });
 
   it("refuses to record teams of unequal sizes", async () => {
     const id = await teamsGame([1, 2, 2, 2]);
 
-    await expect(repo().end(id, [playerIds[0]])).rejects.toThrow(/team mode/);
+    await expect(repo().end(id, [playerIds[0]])).rejects.toThrow(
+      REFUSED.unequalTeams,
+    );
   });
 
   it("refuses to record a teams party with a single team", async () => {
     const id = await teamsGame([1, 1, 1, 1]);
 
-    await expect(repo().end(id, playerIds)).rejects.toThrow(/team mode/);
+    await expect(repo().end(id, playerIds)).rejects.toThrow(REFUSED.singleTeam);
   });
 
-  it("refuses a team on a seat of a classic party", async () => {
+  it("refuses to seat a player on a team in a classic party", async () => {
     const game = await repo().create({
       boardgameId: CATAN_ID,
       configId: null,
@@ -116,25 +132,25 @@ describe("team mode guard", () => {
       seat_order: 3,
       team: 1,
     });
-    expect(error?.message).toMatch(/team mode/);
-
-    const { error: update } = await serviceClient()
-      .from("game_players")
-      .update({ team: 1 })
-      .eq("game_id", game.id)
-      .eq("player_id", playerIds[0]);
-    expect(update?.message).toMatch(/team mode/);
+    expect(error?.message).toBe(REFUSED.classicSeatOnTeam);
   });
 
-  it("refuses a seat on no team in a teams party", async () => {
-    const id = await teamsGame([1, 2, 1, 2]);
+  it("refuses to seat a player on no team in a teams party", async () => {
+    const game = await repo().create({
+      boardgameId: CATAN_ID,
+      configId: null,
+      playerIds: playerIds.slice(0, 3),
+      teams: [1, 2, 1],
+    });
+    gameIds.push(game.id);
 
-    const { error } = await serviceClient()
-      .from("game_players")
-      .update({ team: null })
-      .eq("game_id", id)
-      .eq("player_id", playerIds[0]);
-    expect(error?.message).toMatch(/team mode/);
+    const { error } = await serviceClient().from("game_players").insert({
+      game_id: game.id,
+      player_id: playerIds[3],
+      seat_order: 3,
+      team: null,
+    });
+    expect(error?.message).toBe(REFUSED.seatWithoutTeam);
   });
 
   it("refuses to switch a party's mode once it is set", async () => {
@@ -154,7 +170,7 @@ describe("team mode guard", () => {
         .from("games")
         .update({ mode })
         .eq("id", id);
-      expect(error?.message).toMatch(/team mode/);
+      expect(error?.message).toBe(REFUSED.modeSetOnce);
     }
 
     // Writing the mode it already has changes nothing, and is let through.
@@ -165,25 +181,41 @@ describe("team mode guard", () => {
     expect(error).toBeNull();
   });
 
-  it("refuses to move a seat to another team, even once the party is over", async () => {
+  it("refuses to change a seat's team once it is set, even once the party is over", async () => {
+    const classic = await repo().create({
+      boardgameId: CATAN_ID,
+      configId: null,
+      playerIds,
+    });
+    gameIds.push(classic.id);
     const id = await teamsGame([1, 2, 1, 2]);
 
-    const { error } = await serviceClient()
-      .from("game_players")
-      .update({ team: 2 })
-      .eq("game_id", id)
-      .eq("player_id", playerIds[0]);
-    expect(error?.message).toMatch(/team mode/);
+    const changeTeam = async (
+      gameId: GameId,
+      playerId: PlayerId,
+      team: number | null,
+    ) =>
+      (
+        await serviceClient()
+          .from("game_players")
+          .update({ team })
+          .eq("game_id", gameId)
+          .eq("player_id", playerId)
+      ).error?.message;
+
+    // Onto a team, off a team, across to the other one: all set once.
+    expect(await changeTeam(classic.id, playerIds[0], 1)).toBe(
+      REFUSED.teamSetOnce,
+    );
+    expect(await changeTeam(id, playerIds[0], null)).toBe(REFUSED.teamSetOnce);
+    expect(await changeTeam(id, playerIds[0], 2)).toBe(REFUSED.teamSetOnce);
+
+    // Writing the team it already has changes nothing, and is let through.
+    expect(await changeTeam(id, playerIds[0], 1)).toBeUndefined();
 
     await repo().end(id, [playerIds[0], playerIds[2]]);
 
-    const { error: afterEnd } = await serviceClient()
-      .from("game_players")
-      .update({ team: 1 })
-      .eq("game_id", id)
-      .eq("player_id", playerIds[1]);
-    expect(afterEnd?.message).toMatch(/team mode/);
-
+    expect(await changeTeam(id, playerIds[1], 1)).toBe(REFUSED.teamSetOnce);
     const seats = (await repo().getPopulated(id))?.players.map(p => p.team);
     expect(seats).toEqual([1, 2, 1, 2]);
   });

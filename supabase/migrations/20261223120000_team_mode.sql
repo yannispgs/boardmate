@@ -122,7 +122,7 @@ begin
     select 1 from public.game_players gp
      where gp.game_id = new.id and gp.team is null
   ) then
-    raise exception 'team mode: every seat of a teams game is on a team';
+    raise exception 'team mode: a teams game is recorded with every seat on a team';
   end if;
 
   select count(*), min(t.size), max(t.size)
