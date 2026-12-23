@@ -13,9 +13,12 @@ import {
 } from "./utils/supabase";
 
 /**
- * Launching a party in teams (full-suite only — untagged). The game is a
- * throwaway one played two against two at four, the teams seated turn about —
- * Symbiose's format — so no real game's sheet can move under the test.
+ * Parties played in teams. The core journeys — launching in teams with the
+ * seats alternated, ending one with its whole team crowned, and keeping it out
+ * of the individual stats — are tagged `@critical`; the rest runs in the full
+ * suite only. The game is a throwaway one played two against two at four, the
+ * teams seated turn about — Symbiose's format — so no real game's sheet can
+ * move under the test.
  */
 
 const TEAM_FORMATS = [{ players: 4, teams: 2, alternateSeats: true }];
@@ -100,7 +103,9 @@ test("offers the team mode only when the player count has a format", async ({
   }
 });
 
-test("splits players into alternating teams", async ({ page }) => {
+test("splits players into alternating teams", { tag: "@critical" }, async ({
+  page,
+}) => {
   const game = await seedTeamGame();
   const players = await seedPlayers(4);
   const [a, b, c, d] = players;
@@ -437,7 +442,7 @@ function teamNotes(page: Page) {
   return page.getByRole("note").filter({ hasText: TEAM_NOTE });
 }
 
-test("ends a team game", async ({ page }) => {
+test("ends a team game", { tag: "@critical" }, async ({ page }) => {
   const admin = adminClient();
   const bgId = await seedBoardgame(admin, {
     name: `E2E Mare en équipes ${Date.now().toString(36)}`,
@@ -914,9 +919,9 @@ test("a team game's finished panel wears no individual record", async ({
   }
 });
 
-test("a team game stays out of the stats and shows in the history", async ({
-  page,
-}) => {
+test("a team game stays out of the stats and shows in the history", {
+  tag: "@critical",
+}, async ({ page }) => {
   const admin = adminClient();
   const bgId = await seedBoardgame(admin, {
     name: `E2E Stats en équipes ${Date.now().toString(36)}`,

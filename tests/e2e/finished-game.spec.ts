@@ -11,7 +11,7 @@ import {
 
 /**
  * Recording an already-finished game from the Parties list (full-suite only —
- * untagged). It should create an `ended` game with the entered scores and
+ * untagged, but for the party played in teams, a `@critical` journey). It should create an `ended` game with the entered scores and
  * winner — no play history — so it counts in the stats. We verify the row
  * directly, then clean it up.
  */
@@ -645,9 +645,9 @@ test("files a party keyed in after the fact under the day it was played", async 
   }
 });
 
-test("records a party played in teams, the history badged « Équipes »", async ({
-  page,
-}) => {
+test("records a party played in teams, the history badged « Équipes »", {
+  tag: "@critical",
+}, async ({ page }) => {
   const admin = adminClient();
   // Symbiose's own format — two against two at four, seated turn about — on a
   // throwaway game, so no real sheet can move under the test.
