@@ -123,6 +123,27 @@ const EMPTY: FormState = {
   allowNegative: false,
 };
 
+/** The form's first state: the boardgame being edited, or a blank one. */
+function formStateOf(initial: Boardgame | null): FormState {
+  if (initial === null) {
+    return EMPTY;
+  }
+
+  return fromBoardgame(initial);
+}
+
+/** The saved logo shown untouched, until the user starts replacing it. */
+function keptLogoOf(
+  initial: Boardgame | null,
+  logoEditing: boolean,
+): string | null {
+  if (logoEditing) {
+    return null;
+  }
+
+  return initial?.logoUrl ?? null;
+}
+
 function fromBoardgame(b: Boardgame): FormState {
   const s = b.scoring;
 
@@ -538,9 +559,7 @@ export function BoardgameForm({
   saved?: boolean;
 }>) {
   const editing = initial !== null;
-  const [form, setForm] = useState<FormState>(
-    initial ? fromBoardgame(initial) : EMPTY,
-  );
+  const [form, setForm] = useState<FormState>(() => formStateOf(initial));
   const [sheet, setSheet] = useState<ScoreSheetItem[]>(
     initial?.scoring?.sheet ?? [],
   );
@@ -566,6 +585,7 @@ export function BoardgameForm({
   const [formError, setFormError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const seatOrder = seatOrderMatters(form.turnMode);
+  const keptLogo = keptLogoOf(initial, logoEditing);
 
   // Uploads any logo image (picked file or pasted from the clipboard) to Storage
   // and previews it. `label` is what the UI shows as the chosen source.
@@ -1085,13 +1105,13 @@ export function BoardgameForm({
         ) : null}
       </fieldset>
 
-      {!logoEditing && initial?.logoUrl ? (
+      {keptLogo ? (
         <div className="flex flex-col gap-1">
           <span className="text-xs text-zinc-500">Logo</span>
           <div className="flex items-center gap-2">
             {/* biome-ignore lint/performance/noImgElement: arbitrary Storage URLs, no next/image loader configured yet */}
             <img
-              src={initial.logoUrl}
+              src={keptLogo}
               alt="Logo"
               className="h-12 w-12 shrink-0 rounded-lg object-cover"
             />
