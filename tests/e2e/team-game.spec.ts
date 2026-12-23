@@ -1,7 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 
 import { openScoreSheet } from "./utils/end-of-game";
-import { confirmCreate, funnelToRecap } from "./utils/funnel";
+import { confirmCreate, confirmLaunch, funnelToRecap } from "./utils/funnel";
 import {
   adminClient,
   dropSeeded,
@@ -240,6 +240,90 @@ test("switching back to classic drops the teams", async ({ page }) => {
 
     expect(created.mode).toBe("classic");
     expect(created.seats.map(s => s.team)).toEqual([null, null, null, null]);
+  } finally {
+    await dropSeeded(adminClient(), {
+      games: [gameId],
+      boardgames: [game.id],
+      playerNames: players,
+    });
+  }
+});
+
+/** The seat order panel's list, top seat first. */
+function panelSeats(page: Page) {
+  return page
+    .getByRole("list", { name: "Ordre des joueurs" })
+    .getByRole("listitem");
+}
+
+test("the seat order panel only saves an order that keeps teams alternating", async ({
+  page,
+}) => {
+  const game = await seedTeamGame();
+  const players = await seedPlayers(4);
+  const [a, b, c, d] = players;
+  let gameId: string | null = null;
+
+  try {
+    await funnelToRecap(page, players, undefined, game.name);
+    await page
+      .getByRole("button", { name: "Par équipes", exact: true })
+      .click();
+    // Dealt a + c against b + d, seated a, b, c, d.
+    await page
+      .getByRole("button", { name: "Créer la partie", exact: true })
+      .click();
+    gameId = await confirmLaunch(page);
+    const idOf = await playerIds(players);
+
+    await page.getByText("Corriger l'ordre des joueurs").click();
+    const save = page.getByRole("button", { name: "Enregistrer l'ordre" });
+
+    // b up: b, a, c, d — a and c sit side by side, the order is refused.
+    await panelSeats(page)
+      .nth(1)
+      .getByRole("button", { name: "Monter" })
+      .click();
+    await save.click();
+    await expect(
+      page.getByText(
+        "Les coéquipiers doivent rester en alternance autour de la table.",
+      ),
+    ).toBeVisible();
+    expect((await seatsOf(gameId)).seats.map(s => s.player_id)).toEqual(
+      [a, b, c, d].map(idOf),
+    );
+
+    // Back, then a down to the end: b, c, d, a — the table turned, saved.
+    await page
+      .locator("details")
+      .filter({ hasText: "Corriger l'ordre des joueurs" })
+      .getByRole("button", { name: "Annuler", exact: true })
+      .click();
+    for (const index of [0, 1, 2]) {
+      await panelSeats(page)
+        .nth(index)
+        .getByRole("button", { name: "Descendre" })
+        .click();
+    }
+    await expect(panelSeats(page)).toHaveText([
+      new RegExp(b),
+      new RegExp(c),
+      new RegExp(d),
+      new RegExp(a),
+    ]);
+    await save.click();
+    await expect(save).toBeDisabled();
+    await expect(
+      page.getByText(
+        "Les coéquipiers doivent rester en alternance autour de la table.",
+      ),
+    ).toBeHidden();
+    await expect
+      .poll(async () =>
+        (await seatsOf(gameId as string)).seats.map(s => s.player_id),
+      )
+      .toEqual([b, c, d, a].map(idOf));
   } finally {
     await dropSeeded(adminClient(), {
       games: [gameId],

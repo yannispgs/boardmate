@@ -334,3 +334,24 @@ export function seatingAllowed(format: TeamFormat, teams: number[]): boolean {
     isAlternating(teams)
   );
 }
+
+/** What the seat order panel answers an order that seats teammates together. */
+export const SEATS_MUST_ALTERNATE =
+  "Les coéquipiers doivent rester en alternance autour de la table.";
+
+/**
+ * Why a party under way may not be reseated in this order (one team per seat,
+ * null in a classic party), or null when it may: a format that seats the teams
+ * turn about only takes an order that still alternates — a rotation of the
+ * table, say — whatever else the panel lets the table move.
+ */
+export function seatOrderRefusal(
+  teams: ReadonlyArray<number | null>,
+  alternate: boolean,
+): string | null {
+  if (!alternate || teams.includes(null)) {
+    return null;
+  }
+
+  return isAlternating(teams as number[]) ? null : SEATS_MUST_ALTERNATE;
+}

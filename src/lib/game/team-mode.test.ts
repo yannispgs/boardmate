@@ -14,6 +14,7 @@ import {
   rotateSeats,
   seatForTeams,
   seatingAllowed,
+  seatOrderRefusal,
   seatsByTeam,
   shuffledTeams,
   splitByMode,
@@ -338,5 +339,23 @@ describe("seatsByTeam", () => {
 
   it("is empty with no seat on a team", () => {
     expect(seatsByTeam([{ team: null }])).toEqual([]);
+  });
+});
+
+describe("seatOrderRefusal", () => {
+  it("refuses an order that seats teammates side by side when the format alternates", () => {
+    expect(seatOrderRefusal([2, 1, 1, 2], true)).toBe(
+      "Les coéquipiers doivent rester en alternance autour de la table.",
+    );
+  });
+
+  it("takes any alternating order, a rotation included", () => {
+    expect(seatOrderRefusal([1, 2, 1, 2], true)).toBeNull();
+    expect(seatOrderRefusal(rotateSeats([1, 2, 1, 2], 1), true)).toBeNull();
+  });
+
+  it("takes any order when the format does not alternate, or in a classic party", () => {
+    expect(seatOrderRefusal([1, 1, 2, 2], false)).toBeNull();
+    expect(seatOrderRefusal([null, null, null], true)).toBeNull();
   });
 });

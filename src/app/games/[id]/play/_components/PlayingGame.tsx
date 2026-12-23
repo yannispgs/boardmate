@@ -21,6 +21,7 @@ import {
 } from "@/lib/game/stage";
 import { stopsAtRoundEnd } from "@/lib/game/stop-condition";
 import { type StopOffer, stopOffer } from "@/lib/game/stop-offer";
+import { formatFor } from "@/lib/game/team-mode";
 import { isFinalTurn, turnsPerRound, undoableTurn } from "@/lib/game/turn";
 import { turnDurationForRound } from "@/lib/game/turn-schedule";
 import { useFaq } from "@/lib/hooks/use-faq";
@@ -648,7 +649,12 @@ export function PlayingGame({
         gameId={game.id}
         boardgame={game.boardgame}
         turnsPlayed={game.turns.length}
-        seats={namedPlayers(game)}
+        seats={game.players.map(p => ({
+          id: p.playerId,
+          name: p.player.name,
+          team: p.team,
+        }))}
+        alternate={seatsAlternate(game)}
         onSaved={play.reload}
       />
 
@@ -658,6 +664,18 @@ export function PlayingGame({
           that may be open when the table stops the clock to argue. */}
       <DimVeil veil={veil} elapsedS={timer.elapsedS} />
     </div>
+  );
+}
+
+/** Whether this party seats its teams turn about, as its format asks. */
+function seatsAlternate(game: PopulatedGame): boolean {
+  if (game.mode !== "teams") {
+    return false;
+  }
+
+  return (
+    formatFor(game.boardgame.teamFormats, game.players.length)
+      ?.alternateSeats ?? false
   );
 }
 
