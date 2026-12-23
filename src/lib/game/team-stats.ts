@@ -3,9 +3,10 @@ import type {
   GameId,
   GameStatsRecord,
   PlayerId,
+  WinCondition,
 } from "@/lib/domain";
 
-import { teamLabel } from "./team-mode";
+import { seatsByTeam, teamLabel } from "./team-mode";
 import { WORST_SCORES_KEPT } from "./worst-scores";
 
 /**
@@ -81,16 +82,34 @@ function oldestFirst<T extends TeamParty>(
     });
 }
 
+type Seat = TeamParty["players"][number];
+
 /** A party's seats grouped by team, team order. Seats with no team left out. */
-function teamsOf(party: TeamParty): TeamParty["players"][] {
-  const byTeam = new Map<number, TeamParty["players"]>();
-  for (const p of party.players) {
-    if (p.team === null) {
-      continue;
-    }
-    byTeam.set(p.team, [...(byTeam.get(p.team) ?? []), p]);
-  }
-  return [...byTeam.entries()].sort(([a], [b]) => a - b).map(([, m]) => m);
+function teamsOf(party: TeamParty): Seat[][] {
+  return seatsByTeam(party.players).map(t => t.members);
+}
+
+/**
+ * Whether `value` takes the record from `best` on a game won by `direction`:
+ * strictly better only, so on a tie the record stays where it was.
+ */
+function beats(
+  value: number,
+  best: number,
+  direction: WinCondition["type"],
+): boolean {
+  return direction === "lowest" ? value < best : value > best;
+}
+
+/** Every two members of a team, each pair in the order of their names. */
+function teammatePairs(members: readonly Seat[]): Array<[Seat, Seat]> {
+  return members.flatMap((a, i) =>
+    members
+      .slice(i + 1)
+      .map(
+        b => (byName(a.name, b.name) <= 0 ? [a, b] : [b, a]) as [Seat, Seat],
+      ),
+  );
 }
 
 function byNameOrder(members: TeamParty["players"]): TeamParty["players"] {
@@ -132,26 +151,19 @@ export function teamPlayerTallies(
 export function bestDuos(records: readonly TeamParty[]): TeamDuo[] {
   const duos = new Map<string, TeamDuo>();
   for (const party of teamParties(records)) {
-    for (const members of teamsOf(party)) {
-      for (let i = 0; i < members.length; i++) {
-        for (let j = i + 1; j < members.length; j++) {
-          const pair = [members[i], members[j]].sort((a, b) =>
-            byName(a.name, b.name),
-          );
-          const key = pair.map(p => p.playerId).join("|");
-          const entry = duos.get(key) ?? {
-            members: [pair[0].playerId, pair[1].playerId],
-            names: [pair[0].name, pair[1].name],
-            played: 0,
-            won: 0,
-          };
-          entry.played += 1;
-          // Both flagged, as each one's own tally reads it: a duo never
-          // counts a win one of its two does not.
-          entry.won += pair[0].isWinner && pair[1].isWinner ? 1 : 0;
-          duos.set(key, entry);
-        }
-      }
+    for (const [a, b] of teamsOf(party).flatMap(teammatePairs)) {
+      const key = `${a.playerId}|${b.playerId}`;
+      const entry = duos.get(key) ?? {
+        members: [a.playerId, b.playerId],
+        names: [a.name, b.name],
+        played: 0,
+        won: 0,
+      };
+      entry.played += 1;
+      // Both flagged, as each one's own tally reads it: a duo never counts a
+      // win one of its two does not.
+      entry.won += a.isWinner && b.isWinner ? 1 : 0;
+      duos.set(key, entry);
     }
   }
   return [...duos.values()].sort(
@@ -164,13 +176,15 @@ export function bestDuos(records: readonly TeamParty[]): TeamDuo[] {
 }
 
 /**
- * « Plus grand score d'équipe » on a game: the highest team total of its
- * parties in teams. A team none of whose members was scored has no total. On
+ * The best team total of a game's parties in teams: the highest (« Plus grand
+ * score d'équipe »), or the lowest on a game won by the lowest (« Meilleur
+ * score d'équipe »). A team none of whose members was scored has no total. On
  * a tie, the oldest party keeps the record. Null with no such party.
  */
 export function teamScoreRecord(
   records: readonly TeamParty[],
   boardgameId: BoardgameId,
+  direction: WinCondition["type"] = "highest",
 ): TeamScoreRecord | null {
   let best: TeamScoreRecord | null = null;
   for (const party of oldestFirst(records, boardgameId)) {
@@ -180,7 +194,7 @@ export function teamScoreRecord(
         continue;
       }
       const total = scored.reduce((sum, m) => sum + (m.score ?? 0), 0);
-      if (best === null || total > best.total) {
+      if (best === null || beats(total, best.total, direction)) {
         const ordered = byNameOrder(members);
         best = {
           total,
@@ -196,19 +210,25 @@ export function teamScoreRecord(
 }
 
 /**
- * « Plus grand score individuel en équipe » on a game: the highest single
- * score made in one of its parties in teams, with the team it was made in. On
- * a tie, the oldest party keeps the record. Null with no such party.
+ * The best single score made in one of a game's parties in teams, with the
+ * team it was made in: the highest (« Plus grand score individuel en équipe »),
+ * or the lowest on a game won by the lowest (« Meilleur score individuel en
+ * équipe »). On a tie, the oldest party keeps the record. Null with no such
+ * party.
  */
 export function teamIndividualRecord(
   records: readonly TeamParty[],
   boardgameId: BoardgameId,
+  direction: WinCondition["type"] = "highest",
 ): TeamIndividualRecord | null {
   let best: TeamIndividualRecord | null = null;
   for (const party of oldestFirst(records, boardgameId)) {
     for (const members of teamsOf(party)) {
       for (const m of members) {
-        if (m.score === null || (best !== null && m.score <= best.score)) {
+        if (
+          m.score === null ||
+          (best !== null && !beats(m.score, best.score, direction))
+        ) {
           continue;
         }
         best = {

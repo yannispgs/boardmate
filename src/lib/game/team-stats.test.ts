@@ -110,6 +110,29 @@ describe("teamScoreRecord", () => {
     ]);
     expect(teamScoreRecord([unscored], SYMBIOSE)).toBeNull();
   });
+
+  it("is the lowest team total on a game won by the lowest", () => {
+    expect(teamScoreRecord(records, SYMBIOSE, "lowest")).toEqual({
+      total: 131,
+      members: ["Lucie", "Rémi"],
+      memberIds: [l, r],
+      gameId: "dec21",
+      endedAt: "2026-12-21T20:00:00Z",
+    });
+  });
+
+  it("keeps the oldest party on a tie for the lowest", () => {
+    const later131 = party("later131", "2026-12-23T20:00:00Z", [
+      [y, 1, 100, true],
+      [l, 2, 31, false],
+      [lu, 1, 100, true],
+      [r, 2, 100, false],
+    ]);
+
+    expect(
+      teamScoreRecord([later131, ...records], SYMBIOSE, "lowest")?.gameId,
+    ).toBe("dec21");
+  });
 });
 
 describe("teamIndividualRecord", () => {
@@ -138,6 +161,29 @@ describe("teamIndividualRecord", () => {
   it("is null with no party in teams on that game", () => {
     expect(teamIndividualRecord([], SYMBIOSE)).toBeNull();
     expect(teamIndividualRecord(records, OTHER)).toBeNull();
+  });
+
+  it("is the lowest single score on a game won by the lowest", () => {
+    expect(teamIndividualRecord(records, SYMBIOSE, "lowest")).toEqual({
+      score: 53,
+      player: "Rémi",
+      team: "Lucie + Rémi",
+      gameId: "dec21",
+      endedAt: "2026-12-21T20:00:00Z",
+    });
+  });
+
+  it("keeps the oldest party on a tie for the lowest", () => {
+    const again = party("again", "2026-12-23T20:00:00Z", [
+      [y, 1, 53, true],
+      [l, 2, 100, false],
+      [lu, 1, 100, true],
+      [r, 2, 100, false],
+    ]);
+
+    expect(
+      teamIndividualRecord([again, ...records], SYMBIOSE, "lowest")?.gameId,
+    ).toBe("dec21");
   });
 });
 

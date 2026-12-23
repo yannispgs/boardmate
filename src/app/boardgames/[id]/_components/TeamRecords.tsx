@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import type { BoardgameId, GameStatsRecord } from "@/lib/domain";
+import type { ScoreDirection } from "@/lib/game/scoring";
 import { teamLabel } from "@/lib/game/team-mode";
 import { teamIndividualRecord, teamScoreRecord } from "@/lib/game/team-stats";
 
@@ -11,6 +12,24 @@ function onDate(endedAt: string | null): string {
     : `le ${new Date(endedAt).toLocaleDateString("fr-FR")}`;
 }
 
+/** The two marks' names: « plus grand » where the highest wins, else « meilleur ». */
+function recordLabels(direction: ScoreDirection): {
+  team: string;
+  individual: string;
+} {
+  if (direction === "lowest") {
+    return {
+      team: "Meilleur score d'équipe",
+      individual: "Meilleur score individuel en équipe",
+    };
+  }
+
+  return {
+    team: "Plus grand score d'équipe",
+    individual: "Plus grand score individuel en équipe",
+  };
+}
+
 /**
  * The « En équipe » rubric of a game's records: its parties in teams count in
  * no individual mark, so they hold two of their own — the best team total and
@@ -19,13 +38,17 @@ function onDate(endedAt: string | null): string {
  */
 export function TeamRecords({
   boardgameId,
+  direction,
   teamRecords,
 }: Readonly<{
   boardgameId: BoardgameId;
+  /** Which end of the scores wins: the records follow it. */
+  direction: ScoreDirection;
   teamRecords: readonly GameStatsRecord[];
 }>) {
-  const team = teamScoreRecord(teamRecords, boardgameId);
-  const individual = teamIndividualRecord(teamRecords, boardgameId);
+  const team = teamScoreRecord(teamRecords, boardgameId, direction);
+  const individual = teamIndividualRecord(teamRecords, boardgameId, direction);
+  const labels = recordLabels(direction);
 
   if (team === null && individual === null) {
     return null;
@@ -42,7 +65,7 @@ export function TeamRecords({
       <ul className="flex flex-col divide-y divide-black/15 dark:divide-white/15">
         {team === null ? null : (
           <TeamRecordLine
-            label="Plus grand score d'équipe"
+            label={labels.team}
             holder={teamLabel(team.members)}
             detail={onDate(team.endedAt)}
             value={team.total}
@@ -51,7 +74,7 @@ export function TeamRecords({
         )}
         {individual === null ? null : (
           <TeamRecordLine
-            label="Plus grand score individuel en équipe"
+            label={labels.individual}
             holder={individual.player}
             detail={[`avec ${individual.team}`, onDate(individual.endedAt)]
               .filter(Boolean)

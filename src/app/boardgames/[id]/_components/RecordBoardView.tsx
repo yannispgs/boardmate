@@ -8,6 +8,7 @@ import { OptionPicker } from "@/components/OptionPicker";
 import type { Boardgame } from "@/lib/domain";
 import type { BoardRow, RecordEntry } from "@/lib/game/record-board";
 import { recordBoard } from "@/lib/game/record-board";
+import { scoreDirectionOf } from "@/lib/game/scoring";
 import { useGameStats } from "@/lib/hooks/use-game-stats";
 import { RecordDetailDialog } from "./RecordDetailDialog";
 import { RecordRowList } from "./RecordRowList";
@@ -56,7 +57,11 @@ export function RecordBoardView({
   }
 
   const teams = (
-    <TeamRecords boardgameId={boardgame.id} teamRecords={teamRecords} />
+    <TeamRecords
+      boardgameId={boardgame.id}
+      direction={scoreDirectionOf(boardgame.scoring)}
+      teamRecords={teamRecords}
+    />
   );
 
   if (board.metrics.length === 0) {
