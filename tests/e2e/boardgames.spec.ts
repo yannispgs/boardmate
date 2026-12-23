@@ -385,6 +385,40 @@ test("edits a boardgame with a logo without touching it", async ({ page }) => {
   }
 });
 
+test.describe("on a phone-sized screen", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("keeps the team formats and the score sheet within the screen width", async ({
+    page,
+  }) => {
+    await page.goto("/boardgames");
+    await page.getByRole("link", { name: "+ Ajouter un jeu" }).click();
+    await page.getByLabel("Nom du jeu").fill("E2E Largeur");
+    await page.getByLabel("Ce jeu se joue avec des points").check();
+    await page.getByLabel("Décompte des points").selectOption("categories");
+    await page.getByLabel("Se joue aussi par équipes").check();
+    await page.getByRole("button", { name: "+ Format", exact: true }).click();
+    await page.getByText("Détail des catégories", { exact: true }).click();
+    await page.getByRole("button", { name: "+ Champ", exact: true }).click();
+    await page.getByPlaceholder("Nom du champ").fill("Pommes de pin");
+    await page.getByRole("button", { name: "+ Section" }).click();
+    await page.getByPlaceholder("Nom de la section").fill("Cartes");
+    await page.getByRole("button", { name: "+ Champ dans la section" }).click();
+    await page.getByPlaceholder("Nom du champ").last().fill("Soleil");
+
+    await expect(
+      page.getByLabel("Rappel en mode équipe").first(),
+    ).toBeVisible();
+
+    const widths = await page.evaluate(() => ({
+      scroll: document.documentElement.scrollWidth,
+      inner: window.innerWidth,
+    }));
+
+    expect(widths.scroll).toBeLessThanOrEqual(widths.inner);
+  });
+});
+
 test("declares a team format and a team note", async ({ page }) => {
   const name = `E2E Equipe ${Date.now().toString(36)}`;
 

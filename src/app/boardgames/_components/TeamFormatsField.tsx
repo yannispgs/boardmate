@@ -89,7 +89,7 @@ export function TeamFormatsField({
                 min={2}
                 value={f.players}
                 onChange={e => replace(i, { players: e.target.value })}
-                className={fieldClass}
+                className={`${fieldClass} w-full min-w-0`}
               />
             </label>
             <label className="flex min-w-0 flex-1 flex-col gap-1 text-xs text-zinc-500">
@@ -99,7 +99,7 @@ export function TeamFormatsField({
                 min={2}
                 value={f.teams}
                 onChange={e => replace(i, { teams: e.target.value })}
-                className={fieldClass}
+                className={`${fieldClass} w-full min-w-0`}
               />
             </label>
             <button

@@ -792,7 +792,7 @@ export function BoardgameForm({
 
       {/* Everything about the turns, in one place: who plays when, how many
           tours, and what the play screen measures of them. */}
-      <fieldset className="flex flex-col gap-3 rounded-lg border border-black/10 p-3 dark:border-white/10">
+      <fieldset className="flex min-w-0 flex-col gap-3 rounded-lg border border-black/10 p-3 dark:border-white/10">
         <legend className="px-1 text-xs text-zinc-500">Tours</legend>
         <Field
           label="Mode de jeu"
@@ -1069,7 +1069,7 @@ export function BoardgameForm({
         )}
       </Field>
 
-      <fieldset className="flex flex-col gap-2 rounded-lg border border-black/10 p-3 dark:border-white/10">
+      <fieldset className="flex min-w-0 flex-col gap-2 rounded-lg border border-black/10 p-3 dark:border-white/10">
         <legend className="px-1 text-xs text-zinc-500">Dés</legend>
         <label className="flex items-center gap-2 text-sm">
           <input
@@ -1155,7 +1155,7 @@ export function BoardgameForm({
         </div>
       )}
 
-      <fieldset className="flex flex-col gap-2 rounded-lg border border-black/10 p-3 dark:border-white/10">
+      <fieldset className="flex min-w-0 flex-col gap-2 rounded-lg border border-black/10 p-3 dark:border-white/10">
         <legend className="px-1 text-xs text-zinc-500">Score</legend>
         <label className="flex items-center gap-2 text-sm">
           <input
