@@ -568,6 +568,22 @@ describe("boardgameOptions", () => {
   it("offers nothing when no game has been played", () => {
     expect(boardgameOptions([])).toEqual([]);
   });
+
+  it("also offers a game played only in teams, once", () => {
+    const symbiose = "bg-symbiose" as BoardgameId;
+    const inTeams = {
+      ...game2,
+      boardgameId: symbiose,
+      boardgameName: "Symbiose",
+      mode: "teams",
+    } as GameStatsRecord;
+    const catanInTeams = { ...game1, mode: "teams" } as GameStatsRecord;
+
+    expect(boardgameOptions([game1], [inTeams, catanInTeams])).toEqual([
+      { id: CATAN, name: "Catan" },
+      { id: symbiose, name: "Symbiose" },
+    ]);
+  });
 });
 
 describe("coPlayerOptions", () => {

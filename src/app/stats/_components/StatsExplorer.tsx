@@ -83,6 +83,7 @@ export function StatsExplorer() {
       {tab === "joueurs" ? (
         <PlayersTab
           records={records}
+          teamRecords={teamRecords}
           presentIds={presentIds}
           setPresentIds={setPresentIds}
           droppedIds={droppedIds}

@@ -1100,3 +1100,87 @@ test("a team game shows in the team section and the team records", async ({
     });
   }
 });
+
+test("a game played only in teams can be unticked out of the team section", async ({
+  page,
+}) => {
+  const admin = adminClient();
+  const stamp = Date.now().toString(36);
+  const scoring = {
+    timing: "final",
+    entry: "total",
+    winCondition: { type: "highest" },
+  } as const;
+  const classicName = `E2E Classique ${stamp}`;
+  const teamsName = `E2E Que en équipes ${stamp}`;
+  const classicId = await seedBoardgame(admin, {
+    name: classicName,
+    minPlayers: 2,
+    maxPlayers: 5,
+    scoring,
+  });
+  const teamsId = await seedBoardgame(admin, {
+    name: teamsName,
+    minPlayers: 2,
+    maxPlayers: 5,
+    scoring,
+    teamFormats: TEAM_FORMATS,
+  });
+  const players = await seedPlayers(4);
+  const [a, b] = players;
+  const idOf = await playerIds(players);
+  const games: string[] = [];
+
+  try {
+    // A classic duel on one game, a party in teams — and nothing else — on
+    // the other.
+    games.push(
+      await seedParty(admin, classicId, [
+        { playerId: idOf(a), score: 30, isWinner: true },
+        { playerId: idOf(b), score: 20, isWinner: false },
+      ]),
+    );
+    games.push(
+      await seedParty(
+        admin,
+        teamsId,
+        inTeams(idOf, players, [105, 78, 62, 53]).map((s, seat) => ({
+          ...s,
+          isWinner: seat % 2 === 0,
+        })),
+        { mode: "teams" },
+      ),
+    );
+
+    await page.goto("/stats");
+    await expect(page.getByText("Classement des joueurs")).toBeVisible();
+    const section = page.getByRole("region", { name: "En équipe" });
+    const best = section.getByRole("listitem").filter({ hasText: teamsName });
+    await expect(best).toContainText("167 pts");
+
+    // The game played only in teams is on offer, and unticking it takes it
+    // out of the section while the classic ranking stays as it was.
+    const kept = page.getByRole("button", {
+      name: "Ouvrir la liste : Jeux pris en compte",
+      exact: true,
+    });
+    await kept.click();
+    await page.getByRole("button", { name: teamsName, exact: true }).click();
+    await kept.click();
+    await expect(best).toHaveCount(0);
+    await expect(
+      section.getByRole("row").filter({
+        has: page.getByRole("rowheader", { name: a, exact: true }),
+      }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("listitem").filter({ hasText: a }).first(),
+    ).toBeVisible();
+  } finally {
+    await dropSeeded(admin, {
+      games,
+      boardgames: [classicId, teamsId],
+      playerNames: players,
+    });
+  }
+});

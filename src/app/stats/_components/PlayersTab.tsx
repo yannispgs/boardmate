@@ -25,12 +25,18 @@ import { PlayerRankingTable } from "./PlayerRankingTable";
  */
 export function PlayersTab({
   records,
+  teamRecords,
   presentIds,
   setPresentIds,
   droppedIds,
   setDroppedIds,
 }: Readonly<{
   records: GameStatsRecord[];
+  /**
+   * The parties played in teams: only their games are read here, so that one
+   * played only in teams can be unticked out of the « En équipe » section.
+   */
+  teamRecords: readonly GameStatsRecord[];
   /**
    * The presence filter, held by the page: the « En équipe » section under
    * the tab narrows to the same players.
@@ -47,7 +53,12 @@ export function PlayersTab({
   const [detailId, setDetailId] = useState<PlayerId | null>(null);
   const { boardgames } = useBoardgames();
 
-  const games = useMemo(() => boardgameOptions(records), [records]);
+  // A game played only in teams is on offer too: unticking it changes nothing
+  // here (it has no classic party) but takes it out of « En équipe ».
+  const games = useMemo(
+    () => boardgameOptions(records, teamRecords),
+    [records, teamRecords],
+  );
 
   // Everything downstream reads this rather than `records`: the ranking, the
   // players the presence filter offers, and the detail behind a player.

@@ -362,13 +362,18 @@ export function filterRecords(
  * The boardgames these records cover, sorted by name — which is not the same
  * list as the library: a game nobody has finished a party of has nothing to
  * add to, or take away from, the figures a filter is narrowing.
+ *
+ * `teamRecords`, when given, add the games played in teams: a game played only
+ * that way counts in no individual figure, but the « En équipe » section still
+ * reads it, so a filter feeding that section must be able to leave it out.
  */
 export function boardgameOptions(
-  records: GameStatsRecord[],
+  records: readonly GameStatsRecord[],
+  teamRecords: readonly GameStatsRecord[] = [],
 ): Array<{ id: BoardgameId; name: string }> {
   const names = new Map<BoardgameId, string>();
 
-  for (const g of records) {
+  for (const g of [...records, ...teamRecords]) {
     names.set(g.boardgameId, g.boardgameName);
   }
 
