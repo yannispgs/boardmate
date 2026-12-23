@@ -25,6 +25,7 @@ import { composeConfigFields, composeGoals } from "@/lib/game/extensions";
 import { DEFAULT_STAGE_LABEL } from "@/lib/game/finished-setup";
 import { type FunnelBoard, funnelBoard } from "@/lib/game/funnel-board";
 import { type StagePick, stageCalendar } from "@/lib/game/stage";
+import { formatFor } from "@/lib/game/team-mode";
 import { tracksPlayerTurns } from "@/lib/game/turn-time";
 import { type WinTargetView, winTargetView } from "@/lib/game/win-target";
 import { useConfigs } from "@/lib/hooks/use-configs";
@@ -32,6 +33,8 @@ import { useExtensions } from "@/lib/hooks/use-extensions";
 import { toggled } from "@/lib/ui/selection";
 import { ExtensionPicker } from "../../_components/ExtensionPicker";
 import { FirstPlayerWheel } from "../../_components/FirstPlayerWheel";
+import { ModeChoice, TeamsBlock } from "../../_components/TeamsBlock";
+import { useTeams } from "../../_components/use-teams";
 import { BoardStep } from "./BoardStep";
 import { FunnelStep } from "./FunnelStep";
 import { RecapSummary } from "./RecapSummary";
@@ -70,9 +73,14 @@ export function RecapStep({
     extensionIds: ExtensionId[],
     scenarioByExtension: Record<ExtensionId, ExtensionScenarioId>,
     stages: GameStage[],
+    /** Each seat's team, same index as `players` — only in a game in teams. */
+    teams: number[] | undefined,
   ) => void;
 }>) {
   const { template, loading } = useConfigs(boardgame.id);
+  // Played in teams only when the game has a format for this many players.
+  const teamFormat = formatFor(boardgame.teamFormats, players.length);
+  const teamPick = useTeams(teamFormat, players, onReorderPlayers);
   const extensions = useExtensions(boardgame.id);
   const { requestConfirm, confirmDialog } = useConfirm();
   const [values, setValues] = useState<ConfigValues | null>(null);
@@ -171,11 +179,22 @@ export function RecapStep({
         fogZones.length > 0 ? (
           <HiddenMaterial zones={fogZones} className={fogDetailsClass} />
         ) : undefined,
-      onConfirm: () => onLaunch(snapshot, selectedExt, scenarioByExt, calendar),
+      onConfirm: () =>
+        onLaunch(
+          snapshot,
+          selectedExt,
+          scenarioByExt,
+          calendar,
+          teamPick.teams,
+        ),
     });
   }
 
   function handleLaunch() {
+    if (!teamPick.valid) {
+      return;
+    }
+
     const check = checkLaunch(
       active,
       scenarioByExt,
@@ -262,6 +281,7 @@ export function RecapStep({
           invalid={invalid}
           error={error}
           creating={creating}
+          blocked={!teamPick.valid}
           // A board to draw or tiles to lay means one more step before the game
           // actually starts.
           launchLabel={recapActionLabel(afterRecap[0] ?? null)}
@@ -288,6 +308,19 @@ export function RecapStep({
             ordered={tracksPlayerTurns(boardgame)}
             onDrawFirstPlayer={() => setWheelOpen(true)}
           />
+
+          {teamFormat === null ? null : (
+            <ModeChoice mode={teamPick.mode} onChange={teamPick.setMode} />
+          )}
+
+          {teamFormat !== null && teamPick.teamOf !== null ? (
+            <TeamsBlock
+              format={teamFormat}
+              players={players}
+              teamOf={teamPick.teamOf}
+              onChange={teamPick.change}
+            />
+          ) : null}
 
           {extensions.length > 0 ? (
             <ExtensionPicker
@@ -322,8 +355,13 @@ export function RecapStep({
           {wheelOpen ? (
             <FirstPlayerWheel
               players={players}
+              teams={teamPick.teams}
               onResult={ordered => {
-                onReorderPlayers(ordered);
+                // Teammates kept apart: an order that would seat them side by
+                // side is never taken (the wheel only turns the table round).
+                if (teamPick.allows(ordered)) {
+                  onReorderPlayers(ordered);
+                }
                 setWheelOpen(false);
               }}
               onClose={() => setWheelOpen(false)}
@@ -486,6 +524,7 @@ function RecapFooter({
   invalid,
   error,
   creating,
+  blocked,
   launchLabel,
   onChangeTarget,
   onLaunch,
@@ -495,6 +534,8 @@ function RecapFooter({
   invalid: string | null;
   error: string | null;
   creating: boolean;
+  /** Something above holds the launch and says why (lopsided teams). */
+  blocked: boolean;
   launchLabel: string;
   onChangeTarget: (value: number | undefined) => void;
   onLaunch: () => void;
@@ -514,7 +555,7 @@ function RecapFooter({
 
       <button
         type="button"
-        disabled={creating}
+        disabled={creating || blocked}
         onClick={onLaunch}
         className="rounded-lg bg-indigo-600 px-4 py-2 font-medium text-white transition hover:bg-indigo-500 disabled:opacity-60"
       >

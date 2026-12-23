@@ -369,6 +369,10 @@ export async function seedBoardgame(
      * for the table as a whole and belong to nobody.
      */
     phases?: ReadonlyArray<Readonly<Record<string, unknown>>>;
+    /** The tables it plays in teams at — Symbiose's `[{ players: 4, teams: 2, alternateSeats: true }]`. */
+    teamFormats?: ReadonlyArray<
+      Readonly<{ players: number; teams: number; alternateSeats: boolean }>
+    >;
   }>,
 ): Promise<string> {
   const { data, error } = await admin
@@ -381,6 +385,9 @@ export async function seedBoardgame(
       ...(fields.turnMode === undefined ? {} : { turn_mode: fields.turnMode }),
       ...(fields.stages === undefined ? {} : { stages: fields.stages }),
       ...(fields.phases === undefined ? {} : { phases: fields.phases }),
+      ...(fields.teamFormats === undefined
+        ? {}
+        : { team_formats: fields.teamFormats }),
       ...(fields.roundLimit === undefined
         ? {}
         : { round_limit: fields.roundLimit }),

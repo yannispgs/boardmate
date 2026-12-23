@@ -5,7 +5,11 @@ import { useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ErrorText } from "@/components/ErrorText";
 import type { Player, PlayerId, PopulatedGame } from "@/lib/domain";
-import { chainedGame, chainedSeats, ledBy } from "@/lib/game/chained-game";
+import {
+  chainedGame,
+  chainedSeats,
+  chainedTable,
+} from "@/lib/game/chained-game";
 import { composeConfigFields } from "@/lib/game/extensions";
 import { tracksPlayerTurns } from "@/lib/game/turn-time";
 import { useConfigs } from "@/lib/hooks/use-configs";
@@ -96,12 +100,15 @@ export function ChainPartyButton({ game }: Readonly<{ game: PopulatedGame }>) {
   }
 
   // The next party's seats, first seat first: the table as picked, or this
-  // party's, turned to whoever the wheel chose.
+  // party's, turned to whoever the wheel chose — and its teams, when this
+  // party's still fit it. Read off the very function that deals it.
   const sitting = table ?? chainedSeats(game.players, null).map(p => p.player);
-  const seated = ledBy(
-    sitting.map(p => p.id),
+  const next = chainedTable(
+    game,
     leader,
-  ).flatMap(id => sitting.filter(p => p.id === id));
+    table?.map(p => p.id),
+  );
+  const seated = next.playerIds.flatMap(id => sitting.filter(p => p.id === id));
 
   return (
     <div className="flex flex-col items-center gap-2">
@@ -124,6 +131,7 @@ export function ChainPartyButton({ game }: Readonly<{ game: PopulatedGame }>) {
               fields={fields}
               loading={loading}
               seated={seated}
+              teams={next.teams}
               onEditPlayers={() => setPicking(true)}
               onDrawFirstPlayer={() => setWheelOpen(true)}
             />
@@ -139,6 +147,7 @@ export function ChainPartyButton({ game }: Readonly<{ game: PopulatedGame }>) {
       {wheelOpen ? (
         <FirstPlayerWheel
           players={seated}
+          teams={next.teams}
           onResult={ordered => {
             setLeader(ordered[0]?.id ?? null);
             setWheelOpen(false);

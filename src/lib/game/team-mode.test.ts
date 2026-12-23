@@ -3,9 +3,14 @@ import { describe, expect, it } from "vitest";
 import type { PlayerId, TeamFormat } from "@/lib/domain";
 import {
   alternateSeats,
+  dealtTeams,
   formatFor,
   isAlternating,
+  nextTeam,
   rotateSeats,
+  seatForTeams,
+  seatingAllowed,
+  shuffledTeams,
   splitByMode,
   teamLabel,
   teamsAreValid,
@@ -121,5 +126,77 @@ describe("teamLabel / splitByMode", () => {
     expect(s.individual.map(x => x.n)).toEqual([1, 3]);
     expect(s.individual.every(x => x.mode === "classic")).toBe(true);
     expect(s.teams.map(x => x.n)).toEqual([2]);
+  });
+});
+
+describe("dealtTeams", () => {
+  it("deals the teams round the table", () => {
+    expect(dealtTeams(4, 2)).toEqual([1, 2, 1, 2]);
+    expect(dealtTeams(6, 3)).toEqual([1, 2, 3, 1, 2, 3]);
+  });
+});
+
+describe("nextTeam", () => {
+  it("moves on to the next team, round to the first", () => {
+    expect(nextTeam(1, 2)).toBe(2);
+    expect(nextTeam(2, 2)).toBe(1);
+    expect(nextTeam(2, 3)).toBe(3);
+  });
+});
+
+describe("shuffledTeams", () => {
+  it("always draws teams of equal size", () => {
+    const format = { players: 6, teams: 3, alternateSeats: false };
+    for (let k = 0; k < 20; k++) {
+      expect(teamsAreValid(format, shuffledTeams(6, 3))).toBe(true);
+    }
+  });
+
+  it("follows the random source", () => {
+    expect(shuffledTeams(4, 2, () => 0)).toEqual([2, 1, 2, 1]);
+  });
+});
+
+describe("seatForTeams", () => {
+  const format = symbiose[0];
+
+  it("reseats teammates sitting side by side", () => {
+    expect(seatForTeams(format, [y, l, lu, r], [1, 1, 2, 2])).toEqual({
+      playerIds: [y, lu, l, r],
+      teams: [1, 2, 1, 2],
+    });
+  });
+
+  it("keeps an order that already alternates, first player included", () => {
+    expect(seatForTeams(format, [l, lu, r, y], [2, 1, 2, 1])).toEqual({
+      playerIds: [l, lu, r, y],
+      teams: [2, 1, 2, 1],
+    });
+  });
+
+  it("leaves unequal teams and free seating alone", () => {
+    expect(seatForTeams(format, [y, l, lu, r], [1, 1, 1, 2]).playerIds).toEqual(
+      [y, l, lu, r],
+    );
+    const free = { ...format, alternateSeats: false };
+    expect(seatForTeams(free, [y, l, lu, r], [1, 1, 2, 2]).playerIds).toEqual([
+      y,
+      l,
+      lu,
+      r,
+    ]);
+  });
+});
+
+describe("seatingAllowed", () => {
+  const format = symbiose[0];
+
+  it("refuses teammates side by side once the teams are complete", () => {
+    expect(seatingAllowed(format, [1, 1, 2, 2])).toBe(false);
+    expect(seatingAllowed(format, [2, 1, 2, 1])).toBe(true);
+    expect(seatingAllowed(format, [1, 1, 1, 2])).toBe(true);
+    expect(
+      seatingAllowed({ ...format, alternateSeats: false }, [1, 1, 2, 2]),
+    ).toBe(true);
   });
 });

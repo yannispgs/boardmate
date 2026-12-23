@@ -41,6 +41,7 @@ export function NewGameFunnel() {
     extensionIds: ExtensionId[],
     scenarioByExtension: Record<ExtensionId, ExtensionScenarioId>,
     stages: GameStage[],
+    teams: number[] | undefined,
   ) {
     if (!boardgame) {
       return;
@@ -54,6 +55,8 @@ export function NewGameFunnel() {
         configId: config?.id ?? null,
         configValues,
         playerIds: players.map(p => p.id),
+        // Given only in a game in teams: its presence is what makes one.
+        ...(teams === undefined ? {} : { teams }),
         initialScore: initialScoreFor(boardgame.scoring),
         extensionIds,
         scenarioByExtension,

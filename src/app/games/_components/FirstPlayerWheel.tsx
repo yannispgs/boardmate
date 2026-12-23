@@ -4,19 +4,27 @@ import { Modal } from "@/components/Modal";
 import { useWheelSpin, WheelSvg } from "@/components/WheelSvg";
 import type { Player } from "@/lib/domain";
 import { rotateToFirst } from "@/lib/game/first-player-wheel";
+import { rotateSeats } from "@/lib/game/team-mode";
 
 /**
  * A spinning wheel that elects the first player. Each player gets an equal
  * segment; a press launches a decelerating spin that lands the top pointer on a
  * crypto-random winner. Confirming rotates the turn order so the winner leads.
  * Honours `prefers-reduced-motion` (the wheel jumps straight to the result).
+ *
+ * With teams at the table the order is only ever turned round, never
+ * reshuffled: everybody keeps their neighbours, so teammates seated apart stay
+ * apart.
  */
 export function FirstPlayerWheel({
   players,
+  teams,
   onResult,
   onClose,
 }: Readonly<{
   players: Player[];
+  /** Each seat's team, same index as `players`, when the table plays in teams. */
+  teams?: readonly number[];
   onResult: (ordered: Player[]) => void;
   onClose: () => void;
 }>) {
@@ -58,7 +66,11 @@ export function FirstPlayerWheel({
             <button
               type="button"
               onClick={() =>
-                onResult(rotateToFirst(players, settledIndex ?? 0))
+                onResult(
+                  teams === undefined
+                    ? rotateToFirst(players, settledIndex ?? 0)
+                    : rotateSeats(players, settledIndex ?? 0),
+                )
               }
               className="flex-1 rounded-lg bg-indigo-600 px-4 py-2 font-medium text-white transition hover:bg-indigo-500"
             >

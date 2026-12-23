@@ -130,3 +130,64 @@ export function splitByMode<T extends { mode: GameMode }>(
     teams: records.filter(r => r.mode === "teams"),
   };
 }
+
+/** Teams dealt round the table in seat order: 1, 2, …, 1, 2, … */
+export function dealtTeams(playerCount: number, teamCount: number): number[] {
+  return Array.from({ length: playerCount }, (_, i) => (i % teamCount) + 1);
+}
+
+/** The team a tap moves a player on to: the next one, round to the first. */
+export function nextTeam(team: number, teamCount: number): number {
+  return (team % teamCount) + 1;
+}
+
+/**
+ * Teams of equal size drawn at random, one number per seat. `rand` returns a
+ * fraction in [0, 1) and is injectable for tests.
+ */
+export function shuffledTeams(
+  playerCount: number,
+  teamCount: number,
+  rand: () => number = Math.random,
+): number[] {
+  const teams = dealtTeams(playerCount, teamCount);
+  for (let i = teams.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [teams[i], teams[j]] = [teams[j], teams[i]];
+  }
+  return teams;
+}
+
+/**
+ * The seats once the teams are known: reseated turn about when the format
+ * asks for it, the teams are valid and teammates still sit side by side. An
+ * order that already alternates is kept as it is, so the first player drawn
+ * stays first.
+ */
+export function seatForTeams(
+  format: TeamFormat,
+  playerIds: PlayerId[],
+  teams: number[],
+): { playerIds: PlayerId[]; teams: number[] } {
+  if (
+    !format.alternateSeats ||
+    !teamsAreValid(format, teams) ||
+    isAlternating(teams)
+  ) {
+    return { playerIds, teams };
+  }
+  return alternateSeats(playerIds, teams);
+}
+
+/**
+ * Whether the table may take `teams` in this seat order: anything in a format
+ * that does not seat the teams turn about, else only an alternating order
+ * once the teams are complete.
+ */
+export function seatingAllowed(format: TeamFormat, teams: number[]): boolean {
+  return (
+    !format.alternateSeats ||
+    !teamsAreValid(format, teams) ||
+    isAlternating(teams)
+  );
+}

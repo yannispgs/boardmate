@@ -1,6 +1,13 @@
 import { expect, test } from "@playwright/test";
 
-import { adminClient, CATAN_NAME, seedPlayers } from "./utils/supabase";
+import {
+  adminClient,
+  CATAN_NAME,
+  dropSeeded,
+  playerIds,
+  seedBoardgame,
+  seedPlayers,
+} from "./utils/supabase";
 
 /**
  * Recording an already-finished game from the Parties list (full-suite only —
@@ -635,5 +642,111 @@ test("files a party keyed in after the fact under the day it was played", async 
     }
 
     await admin.from("players").delete().in("name", names);
+  }
+});
+
+test("records a party played in teams, the history badged « Équipes »", async ({
+  page,
+}) => {
+  const admin = adminClient();
+  // Symbiose's own format — two against two at four, seated turn about — on a
+  // throwaway game, so no real sheet can move under the test.
+  const name = `E2E Symbiose ${Date.now().toString(36)}`;
+  const bgId = await seedBoardgame(admin, {
+    name,
+    minPlayers: 2,
+    maxPlayers: 4,
+    scoring: {
+      timing: "final",
+      entry: "total",
+      winCondition: { type: "highest" },
+    },
+    teamFormats: [{ players: 4, teams: 2, alternateSeats: true }],
+  });
+  const names = await seedPlayers(4);
+  const [a, b, c, d] = names;
+  let gameId: string | null = null;
+
+  try {
+    await page.goto("/games/finished");
+    await page.getByRole("button", { name, exact: true }).click();
+    for (const player of names) {
+      await page.getByRole("button", { name: player, exact: true }).click();
+    }
+
+    await expect(
+      page.getByRole("button", { name: "Classique", exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await page
+      .getByRole("button", { name: "Par équipes", exact: true })
+      .click();
+
+    // Dealt round the table: a + c against b + d.
+    const team1 = page.getByRole("group", { name: "Équipe 1", exact: true });
+    await expect(team1.getByRole("button")).toHaveText([a, c]);
+
+    // Three against one can't be filed: nothing the database would take.
+    await page
+      .getByRole("group", { name: "Équipe 2", exact: true })
+      .getByRole("button", { name: b, exact: true })
+      .click();
+    await expect(
+      page.getByText("Les équipes doivent être de même taille."),
+    ).toBeVisible();
+    await team1.getByRole("button", { name: b, exact: true }).click();
+    await expect(
+      page.getByText("Les équipes doivent être de même taille."),
+    ).toBeHidden();
+
+    await page.getByRole("spinbutton", { name: a }).fill("40");
+    await page.getByRole("spinbutton", { name: b }).fill("30");
+    await page.getByRole("spinbutton", { name: c }).fill("35");
+    await page.getByRole("spinbutton", { name: d }).fill("20");
+
+    // Every score in: the best total is picked for the table, which can change
+    // it — team 1 (75) over team 2 (50).
+    const winners = page.getByRole("group", { name: "Équipe gagnante" });
+    await expect(
+      winners.getByRole("button", { name: /Équipe 1/ }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await expect(
+      winners.getByRole("button", { name: /Équipe 2/ }),
+    ).toHaveAttribute("aria-pressed", "false");
+
+    await page.getByRole("button", { name: "Enregistrer la partie" }).click();
+    await expect(page).toHaveURL(/\/games$/);
+
+    const idOf = await playerIds(names);
+    const { data: seats } = await admin
+      .from("game_players")
+      .select("game_id, player_id, team, is_winner, games(mode)")
+      .in("player_id", names.map(idOf));
+    const rows = seats ?? [];
+
+    gameId = (rows[0]?.game_id as string | undefined) ?? null;
+    expect(
+      (rows[0]?.games as unknown as { mode: string } | undefined)?.mode,
+    ).toBe("teams");
+    const byPlayer = new Map(rows.map(r => [r.player_id, r]));
+    expect([a, b, c, d].map(n => byPlayer.get(idOf(n))?.team)).toEqual([
+      1, 2, 1, 2,
+    ]);
+    expect([a, b, c, d].map(n => byPlayer.get(idOf(n))?.is_winner)).toEqual([
+      true,
+      false,
+      true,
+      false,
+    ]);
+
+    await page.goto("/games?vue=terminees");
+    await expect(page.locator(`a[href="/games/${gameId}/play"]`)).toContainText(
+      "Équipes",
+    );
+  } finally {
+    await dropSeeded(admin, {
+      games: [gameId],
+      boardgames: [bgId],
+      playerNames: names,
+    });
   }
 });

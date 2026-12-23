@@ -26,14 +26,17 @@ import type {
   ConfigValues,
   ExtensionId,
   ExtensionScenarioId,
+  GameMode,
   GameSessionId,
   NewGame,
   PlayerId,
   ScoringSpec,
+  TeamFormat,
 } from "@/lib/domain";
 
 import { rotateToFirst } from "./first-player-wheel";
 import { initialScoreFor } from "./scoring";
+import { formatFor, seatForTeams, teamsAreValid } from "./team-mode";
 
 /** What dealing the same party again needs to know about the current one. */
 export interface ChainableGame {
@@ -41,8 +44,17 @@ export interface ChainableGame {
   boardgameId: BoardgameId;
   configId: ConfigId | null;
   configValues: ConfigValues | null;
-  boardgame: Readonly<{ scoring: ScoringSpec | null }>;
-  players: ReadonlyArray<{ playerId: PlayerId; seatOrder: number }>;
+  /** Absent → `classic`, as every party before teams. */
+  mode?: GameMode;
+  boardgame: Readonly<{
+    scoring: ScoringSpec | null;
+    teamFormats?: TeamFormat[] | null;
+  }>;
+  players: ReadonlyArray<{
+    playerId: PlayerId;
+    seatOrder: number;
+    team?: number | null;
+  }>;
   extensions: ReadonlyArray<{
     id: ExtensionId;
     scenarioId: ExtensionScenarioId | null;
@@ -98,18 +110,73 @@ export function chainedGame(
   leader: PlayerId | null = null,
   table: readonly PlayerId[] | null = null,
 ): NewGame {
-  const seats = table ?? chainedSeats(game.players, null).map(p => p.playerId);
+  const { playerIds, teams } = chainedTable(game, leader, table);
 
   return {
     sessionId: game.sessionId,
     boardgameId: game.boardgameId,
     configId: game.configId,
     configValues: game.configValues,
-    playerIds: ledBy(seats, leader),
+    playerIds,
+    ...(teams === undefined ? {} : { teams }),
     initialScore: initialScoreFor(game.boardgame.scoring),
     extensionIds: game.extensions.map(e => e.id),
     scenarioByExtension: scenarios(game.extensions),
   };
+}
+
+/**
+ * The next party's seats, first seat first, and its teams when it carries
+ * them. A party played in teams deals the same teams again as long as the
+ * table still fits them: the same players, each still in his team, teams of
+ * equal size the game has a format for. Somebody new, or somebody gone, and
+ * the next party is a classic one — the teams were drawn for another table.
+ * Teams seated turn about stay so: a table re-picked side by side is reseated
+ * before the lead is turned round.
+ */
+export function chainedTable(
+  game: ChainableGame,
+  leader: PlayerId | null = null,
+  table: readonly PlayerId[] | null = null,
+): { playerIds: PlayerId[]; teams: number[] | undefined } {
+  const seats = [
+    ...(table ?? chainedSeats(game.players, null).map(p => p.playerId)),
+  ];
+  const carried = carriedTeams(game, seats);
+
+  if (carried === null) {
+    return { playerIds: ledBy(seats, leader), teams: undefined };
+  }
+
+  const seated = seatForTeams(carried.format, seats, carried.teams);
+  const lead = leader === null ? -1 : seated.playerIds.indexOf(leader);
+
+  return {
+    playerIds: rotateToFirst(seated.playerIds, lead),
+    teams: rotateToFirst(seated.teams, lead),
+  };
+}
+
+/** This party's teams over `seats`, when they still make a valid table. */
+function carriedTeams(
+  game: ChainableGame,
+  seats: readonly PlayerId[],
+): { format: TeamFormat; teams: number[] } | null {
+  if (game.mode !== "teams") {
+    return null;
+  }
+
+  const teamOf = new Map(game.players.map(p => [p.playerId, p.team ?? null]));
+  const teams = seats.map(id => teamOf.get(id) ?? null);
+  const format = formatFor(game.boardgame.teamFormats ?? null, seats.length);
+
+  if (format === null || teams.some(t => t === null)) {
+    return null;
+  }
+
+  const complete = teams as number[];
+
+  return teamsAreValid(format, complete) ? { format, teams: complete } : null;
 }
 
 /**

@@ -264,6 +264,11 @@ export function GameCard({
                 </span>
               )}
               <RecordChip record={record} />
+              {game.mode === "teams" ? (
+                <span className="shrink-0 rounded-full bg-indigo-100 px-2 py-0.5 text-[11px] font-medium text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300">
+                  Équipes
+                </span>
+              ) : null}
             </span>
             <ExtensionBadgeList
               extensions={game.extensions}

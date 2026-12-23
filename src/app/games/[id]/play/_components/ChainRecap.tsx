@@ -3,6 +3,7 @@
 import { SummaryList, SummaryRow } from "@/components/SummaryList";
 import type { FieldSpec, Player, PopulatedGame } from "@/lib/domain";
 import { configRecap } from "@/lib/game/config-recap";
+import { teamLabel } from "@/lib/game/team-mode";
 import { tracksPlayerTurns } from "@/lib/game/turn-time";
 import { FirstPlayerDraw } from "../../../_components/FirstPlayerDraw";
 
@@ -26,6 +27,7 @@ export function ChainRecap({
   fields,
   loading,
   seated,
+  teams,
   onEditPlayers,
   onDrawFirstPlayer,
 }: Readonly<{
@@ -40,6 +42,8 @@ export function ChainRecap({
   loading: boolean;
   /** The next party's players, first seat first. */
   seated: readonly Player[];
+  /** Each seat's team, same index as `seated`, when the teams carry over. */
+  teams: readonly number[] | undefined;
   onEditPlayers: () => void;
   onDrawFirstPlayer: () => void;
 }>) {
@@ -63,6 +67,20 @@ export function ChainRecap({
         <SummaryRow label={ordered ? "Joueurs et ordre" : "Joueurs"}>
           {names.join(ordered ? " · " : ", ")}
         </SummaryRow>
+
+        {teams === undefined ? null : (
+          <SummaryRow label="Équipes">
+            {[...new Set(teams)]
+              .sort((x, y) => x - y)
+              .map(
+                team =>
+                  `Équipe ${team} : ${teamLabel(
+                    seated.filter((_, i) => teams[i] === team).map(p => p.name),
+                  )}`,
+              )
+              .join(" · ")}
+          </SummaryRow>
+        )}
 
         {game.extensions.length > 0 ? (
           <SummaryRow label="Extensions">
