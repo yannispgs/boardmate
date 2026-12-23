@@ -45,7 +45,7 @@ export interface SessionParty {
  * evening (parties, wins, averages, facts).
  */
 export function sessionParties(games: readonly GameListItem[]): SessionParty[] {
-  return splitByMode([...games]).individual.map(game => ({
+  return splitByMode(games).individual.map(game => ({
     ended: game.status === "ended",
     players: game.players,
   }));

@@ -324,7 +324,7 @@ function scoredStandings(
 export function finishedParties(
   games: readonly GameListItem[],
 ): FinishedParty[] {
-  return splitByMode([...games]).individual.map(game => ({
+  return splitByMode(games).individual.map(game => ({
     gameId: game.id,
     boardgameId: game.boardgameId,
     setup: extensionTab(game.extensions),

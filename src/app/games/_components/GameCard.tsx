@@ -247,7 +247,7 @@ export function GameCard({
     <li className="flex items-stretch gap-2">
       <Link
         href={`/games/${game.id}/play`}
-        className={`flex flex-1 items-center justify-between gap-3 rounded-xl border border-black/10 bg-white px-4 py-3 transition hover:border-indigo-400 dark:border-white/10 dark:bg-zinc-900 ${
+        className={`flex min-w-0 flex-1 items-center justify-between gap-3 rounded-xl border border-black/10 bg-white px-4 py-3 transition hover:border-indigo-400 dark:border-white/10 dark:bg-zinc-900 ${
           ended ? "opacity-60" : ""
         }`}
       >

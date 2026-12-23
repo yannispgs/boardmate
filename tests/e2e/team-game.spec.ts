@@ -811,10 +811,16 @@ test("a team game stays out of the stats and shows in the history", async ({
 
   /** A player's line of the ranking: win rate, parties, time index. */
   async function statsOf(name: string): Promise<string[]> {
-    const row = page.getByRole("listitem").filter({ hasText: name });
+    const row = page
+      .getByRole("listitem")
+      .filter({ has: page.getByRole("button", { name }) });
     await expect(row).toHaveCount(1);
 
-    return (await row.locator("span.tabular-nums").allInnerTexts()).slice(1);
+    return Promise.all(
+      ["ranking-win-rate", "ranking-games", "ranking-time"].map(id =>
+        row.getByTestId(id).innerText(),
+      ),
+    );
   }
 
   try {
@@ -859,12 +865,9 @@ test("a team game stays out of the stats and shows in the history", async ({
     expect([await statsOf(players[0]), await statsOf(players[1])]).toEqual(
       before,
     );
-    await expect(
-      page.getByRole("listitem").filter({ hasText: players[2] }),
-    ).toHaveCount(0);
-    await expect(
-      page.getByRole("listitem").filter({ hasText: players[3] }),
-    ).toHaveCount(0);
+    for (const name of players.slice(2)) {
+      await expect(page.getByRole("button", { name })).toHaveCount(0);
+    }
 
     // The history shows it, badged, with its teams named by their members.
     await page.goto("/games?vue=terminees");

@@ -1,6 +1,5 @@
 import type {
   GameMode,
-  GameStatsRecord,
   PlayerId,
   TeamFormat,
   WinCondition,
@@ -240,27 +239,12 @@ export function listedTeams(
 
 /** Splits records by game mode, losing none. */
 export function splitByMode<T extends { mode: GameMode }>(
-  records: T[],
+  records: readonly T[],
 ): { individual: T[]; teams: T[] } {
   return {
     individual: records.filter(r => r.mode !== "teams"),
     teams: records.filter(r => r.mode === "teams"),
   };
-}
-
-/**
- * The stats history as the app reads it: `records` the classic parties, the
- * only ones any individual stat may read (parties, wins, scores, records,
- * presence, turn times); `teamRecords` the parties played in teams, for the
- * team section alone.
- */
-export function statsByMode(all: GameStatsRecord[]): {
-  records: GameStatsRecord[];
-  teamRecords: GameStatsRecord[];
-} {
-  const { individual, teams } = splitByMode(all);
-
-  return { records: individual, teamRecords: teams };
 }
 
 /** Teams dealt round the table in seat order: 1, 2, …, 1, 2, … */

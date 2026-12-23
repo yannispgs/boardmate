@@ -110,6 +110,30 @@ describe("recentSummaries", () => {
     ]);
   });
 
+  it("names the winners of a team game as their team", () => {
+    const player = (name: string, team: number, isWinner: boolean) => ({
+      id: name as PlayerId,
+      name,
+      team,
+      isWinner,
+      score: null,
+    });
+    const party = {
+      ...game("t", { endedAt: "2026-12-21T23:00:00Z" }),
+      mode: "teams",
+      players: [
+        player("Lulu", 1, true),
+        player("Lucie", 2, false),
+        player("Yannou", 1, true),
+        player("Rémi", 2, false),
+      ],
+    } as GameListItem;
+
+    expect(recentSummaries([party], boardgameOf, 1, day)).toEqual([
+      { id: "t", name: "Catan", detail: "Lulu + Yannou · 2026-12-21" },
+    ]);
+  });
+
   it("falls back on the start for a game with no end recorded", () => {
     const summaries = recentSummaries(
       [

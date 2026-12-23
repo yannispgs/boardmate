@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { GameStatsRecord, PlayerId, TeamFormat } from "@/lib/domain";
+import type { PlayerId, TeamFormat } from "@/lib/domain";
 import {
   alternateSeats,
   dealtTeams,
@@ -15,7 +15,6 @@ import {
   seatingAllowed,
   shuffledTeams,
   splitByMode,
-  statsByMode,
   teamLabel,
   teamsAreValid,
   teamTotals,
@@ -160,22 +159,6 @@ describe("listedTeams", () => {
       { team: 1, label: "C", total: null, won: false },
       { team: 2, label: "A", total: null, won: false },
     ]);
-  });
-});
-
-describe("statsByMode", () => {
-  it("keeps every party played in teams out of the individual records", () => {
-    const all = [
-      { mode: "classic", gameId: "g1" },
-      { mode: "teams", gameId: "g2" },
-      { mode: "classic", gameId: "g3" },
-    ] as unknown as GameStatsRecord[];
-
-    const { records, teamRecords } = statsByMode(all);
-
-    expect(records.map(r => r.gameId)).toEqual(["g1", "g3"]);
-    expect(records.some(r => r.mode === "teams")).toBe(false);
-    expect(teamRecords.map(r => r.gameId)).toEqual(["g2"]);
   });
 });
 
