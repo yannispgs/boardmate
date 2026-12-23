@@ -508,9 +508,10 @@ test("declares a team format and a team note", async ({ page }) => {
       .select("scoring")
       .eq("name", name)
       .single();
-    expect(
-      (kept?.scoring?.sheet as Array<Record<string, unknown>>)[0].teamNote,
-    ).toBe("Plateau du coéquipier");
+    const keptSheet = (kept?.scoring?.sheet ?? []) as Array<
+      Record<string, unknown>
+    >;
+    expect(keptSheet[0]?.teamNote).toBe("Plateau du coéquipier");
 
     // Checked but with every format removed saves null as well.
     await page.getByLabel("Se joue aussi par équipes").check();
