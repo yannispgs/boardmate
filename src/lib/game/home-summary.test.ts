@@ -157,7 +157,7 @@ describe("recentSummaries", () => {
       {
         id: "t",
         name: "Catan",
-        detail: "Yannou + Lucie et Lulu + Rémi · 2026-12-22",
+        detail: "Lucie + Yannou et Lulu + Rémi · 2026-12-22",
       },
     ]);
   });

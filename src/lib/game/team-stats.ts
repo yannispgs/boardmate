@@ -97,10 +97,6 @@ function byNameOrder(members: TeamParty["players"]): TeamParty["players"] {
   return [...members].sort((a, b) => byName(a.name, b.name));
 }
 
-function sortedNames(members: TeamParty["players"]): string[] {
-  return byNameOrder(members).map(m => m.name);
-}
-
 /**
  * Every player who has played in teams: parties played, and won (a tie
  * included). Most wins first, then most parties, then by name.
@@ -185,10 +181,11 @@ export function teamScoreRecord(
       }
       const total = scored.reduce((sum, m) => sum + (m.score ?? 0), 0);
       if (best === null || total > best.total) {
+        const ordered = byNameOrder(members);
         best = {
           total,
-          members: sortedNames(members),
-          memberIds: byNameOrder(members).map(m => m.playerId),
+          members: ordered.map(m => m.name),
+          memberIds: ordered.map(m => m.playerId),
           gameId: party.gameId,
           endedAt: party.endedAt,
         };
@@ -217,7 +214,7 @@ export function teamIndividualRecord(
         best = {
           score: m.score,
           player: m.name,
-          team: teamLabel(sortedNames(members)),
+          team: teamLabel(members.map(m => m.name)),
           gameId: party.gameId,
           endedAt: party.endedAt,
         };

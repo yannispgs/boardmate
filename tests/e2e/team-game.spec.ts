@@ -362,8 +362,11 @@ test("ends a team game", async ({ page }) => {
     scoring: GRID_SCORING,
     teamFormats: TEAM_FORMATS,
   });
-  const players = await seedPlayers(4);
+  const drawn = await seedPlayers(4);
   // The 21/12 night, seated turn about: Lulu + Yannou against Lucie + Rémi.
+  // Lulu sits first but comes after Yannou alphabetically, so the team is
+  // named in another order than it sat: « Yannou + Lulu » on every screen.
+  const players = [drawn[2], drawn[1], drawn[0], drawn[3]];
   const [lulu, lucie, yannou, remi] = players;
   const idOf = await playerIds(players);
   const games: string[] = [];
@@ -432,7 +435,7 @@ test("ends a team game", async ({ page }) => {
     await expect(places.first()).toContainText(`${lucie} + ${remi} — 131`);
     await page.getByRole("button", { name: "Suivant", exact: true }).click();
     await expect(places).toHaveCount(2);
-    await expect(places.nth(0)).toContainText(`${lulu} + ${yannou} — 167`);
+    await expect(places.nth(0)).toContainText(`${yannou} + ${lulu} — 167`);
     await expect(places.nth(0)).toContainText("🏆");
     await expect(places.nth(0)).toContainText(`${yannou} 105`);
     await expect(places.nth(1)).toContainText(`${lucie} + ${remi} — 131`);
@@ -882,11 +885,13 @@ test("a team game stays out of the stats and shows in the history", async ({
     const before = [await statsOf(players[0]), await statsOf(players[1])];
     expect(before[1].slice(0, 2)).toEqual(["0%", "1"]);
 
-    // Then a party in teams the second player's team wins, with long turns.
+    // Then a party in teams the second player's team wins, with long turns —
+    // the third player seated before the first, his teammate.
+    const seated = [players[2], players[1], players[0], players[3]];
     const party = await seedParty(
       admin,
       bgId,
-      inTeams(idOf, players, [10, 60, 10, 50]).map((s, seat) => ({
+      inTeams(idOf, seated, [10, 60, 10, 50]).map((s, seat) => ({
         ...s,
         isWinner: seat % 2 === 1,
       })),
@@ -896,7 +901,7 @@ test("a team game stays out of the stats and shows in the history", async ({
     await seedTurns(
       admin,
       party,
-      players.map((p, seat) => ({
+      seated.map((p, seat) => ({
         playerId: idOf(p),
         round: 1,
         turnNo: seat + 1,
@@ -915,7 +920,8 @@ test("a team game stays out of the stats and shows in the history", async ({
       await expect(rankingRow(name)).toHaveCount(0);
     }
 
-    // The history shows it, badged, with its teams named by their members.
+    // The history shows it, badged, with its teams named by their members —
+    // alphabetically, not in the order they sat.
     await page.goto("/games?vue=terminees");
     const card = page
       .getByRole("listitem")

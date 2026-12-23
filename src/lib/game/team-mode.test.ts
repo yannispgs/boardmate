@@ -120,6 +120,18 @@ describe("teamLabel / splitByMode", () => {
   it("joins names", () => {
     expect(teamLabel(["Lulu", "Yannou"])).toBe("Lulu + Yannou");
   });
+
+  it("names the members alphabetically, French order, whatever their seats", () => {
+    expect(teamLabel(["Yannou", "Lulu"])).toBe("Lulu + Yannou");
+    expect(teamLabel(["Rémi", "Elise", "Éric"])).toBe("Elise + Éric + Rémi");
+  });
+
+  it("leaves the names it is given in their order", () => {
+    const names = ["Yannou", "Lulu"];
+    teamLabel(names);
+
+    expect(names).toEqual(["Yannou", "Lulu"]);
+  });
   it("splits without loss", () => {
     const recs = [
       { mode: "classic" as const, n: 1 },
@@ -143,7 +155,7 @@ describe("listedTeams", () => {
         { name: "Bea", team: 2, score: null, isWinner: false },
       ]),
     ).toEqual([
-      { team: 1, label: "Yannou + Lulu", total: 167, won: true },
+      { team: 1, label: "Lulu + Yannou", total: 167, won: true },
       { team: 2, label: "Arthur + Bea", total: 78, won: false },
     ]);
   });

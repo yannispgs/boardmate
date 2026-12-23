@@ -184,15 +184,19 @@ export function wholeTeams(
     .map(s => s.playerId);
 }
 
-/** A team designated by its members: "Lulu + Yannou". */
-export function teamLabel(memberNames: string[]): string {
-  return memberNames.join(" + ");
+/**
+ * A team designated by its members, alphabetically (French order): "Lulu +
+ * Yannou", wherever they sat. One rule on every screen, and the only one that
+ * names a team the same way from one party to the next.
+ */
+export function teamLabel(memberNames: readonly string[]): string {
+  return [...memberNames].sort((a, b) => a.localeCompare(b, "fr")).join(" + ");
 }
 
 /** A team of a recorded party, as a list of parties shows it. */
 export interface ListedTeam {
   team: number;
-  /** Its members by name, in seat order: "Lulu + Yannou". */
+  /** Its members by name, as {@link teamLabel} names them: "Lulu + Yannou". */
   label: string;
   /** Its members' summed score, null when none of them was scored. */
   total: number | null;
