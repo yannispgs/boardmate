@@ -184,3 +184,29 @@ set scoring = jsonb_set(
 where b.name = 'Symbiose'
   and jsonb_typeof(b.scoring -> 'sheet') = 'array'
   and jsonb_array_length(b.scoring -> 'sheet') > 0;
+
+-- The two keys were read on production, but a sheet rewritten since would make
+-- the update above change nothing without a word. Said out loud, not refused:
+-- a dev or local base may have no Symbiose at all, and the rest of the
+-- migration stands without the reminder.
+do $$
+begin
+  if exists (select 1 from public.boardgames where name = 'Symbiose')
+    and not exists (
+      select 1
+      from public.boardgames b,
+        jsonb_array_elements(
+          case
+            when jsonb_typeof(b.scoring -> 'sheet') = 'array'
+              then b.scoring -> 'sheet'
+            else '[]'::jsonb
+          end
+        ) as s(item)
+      where b.name = 'Symbiose'
+        and item ->> 'key' in ('6a718a04', '1d5563a6')
+    )
+  then
+    raise notice 'team mode: Symbiose has neither sheet key 6a718a04 nor 1d5563a6, its teamNote was not set';
+  end if;
+end
+$$;
