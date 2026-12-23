@@ -401,6 +401,18 @@ test("declares a team format and a team note", async ({ page }) => {
       .getByLabel("Rappel en mode équipe")
       .fill("Plateau du coéquipier");
 
+    await page.getByRole("button", { name: "+ Champ", exact: true }).click();
+    await page.getByPlaceholder("Nom du champ").last().fill("Bonus");
+    await page.getByLabel("Rappel en mode équipe").last().fill("   ");
+    await page.getByRole("button", { name: "+ Section" }).click();
+    await page.getByPlaceholder("Nom de la section").fill("Cartes");
+    await page.getByRole("button", { name: "+ Champ dans la section" }).click();
+    await page.getByPlaceholder("Nom du champ").last().fill("Soleil");
+    await page
+      .getByLabel("Rappel en mode équipe")
+      .nth(2)
+      .fill("Note de section");
+
     await page.getByLabel("Se joue aussi par équipes").check();
     await page.getByLabel("Joueurs", { exact: true }).fill("4");
     await page.getByLabel("Équipes", { exact: true }).fill("3");
@@ -408,7 +420,14 @@ test("declares a team format and a team note", async ({ page }) => {
     await expect(
       page.getByText("Les équipes doivent être de même taille (au moins 2)."),
     ).toBeVisible();
+    // 2 players in 2 teams is not a team mode.
+    await page.getByLabel("Joueurs", { exact: true }).fill("2");
     await page.getByLabel("Équipes", { exact: true }).fill("2");
+    await page.getByRole("button", { name: "Ajouter" }).click();
+    await expect(
+      page.getByText("Les équipes doivent être de même taille (au moins 2)."),
+    ).toBeVisible();
+    await page.getByLabel("Joueurs", { exact: true }).fill("4");
     await page
       .getByLabel("Coéquipiers en alternance autour de la table")
       .check();
@@ -435,9 +454,12 @@ test("declares a team format and a team note", async ({ page }) => {
       page.getByLabel("Coéquipiers en alternance autour de la table"),
     ).toBeChecked();
     await page.getByText("Détail des catégories", { exact: true }).click();
-    await expect(page.getByLabel("Rappel en mode équipe")).toHaveValue(
-      "Plateau du coéquipier",
-    );
+    const notes = page.getByLabel("Rappel en mode équipe");
+    await expect(notes).toHaveCount(4);
+    await expect(notes.nth(0)).toHaveValue("Plateau du coéquipier");
+    // A whitespace-only note left no key behind.
+    await expect(notes.nth(1)).toHaveValue("");
+    await expect(notes.nth(2)).toHaveValue("Note de section");
 
     await page.getByLabel("Se joue aussi par équipes").uncheck();
     await page
@@ -445,6 +467,19 @@ test("declares a team format and a team note", async ({ page }) => {
       .click();
     await expect(page.getByText("Enregistré ✓")).toBeVisible();
     expect(await saved()).toBeNull();
+
+    // Checked but with every format removed saves null as well.
+    await page.getByLabel("Se joue aussi par équipes").check();
+    await page.getByRole("button", { name: "Supprimer ce format" }).click();
+    await page
+      .getByRole("button", { name: "Enregistrer", exact: true })
+      .click();
+    await expect(page.getByText("Enregistré ✓")).toBeVisible();
+    expect(await saved()).toBeNull();
+    await page.reload();
+    await expect(
+      page.getByLabel("Se joue aussi par équipes"),
+    ).not.toBeChecked();
   } finally {
     await adminClient().from("boardgames").delete().eq("name", name);
   }

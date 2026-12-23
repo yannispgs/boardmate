@@ -173,20 +173,29 @@ function fromBoardgame(b: Boardgame): FormState {
  * sections with no label or no usable fields. Keeps every field's key, colours
  * and a section's ranking bonus intact.
  */
+function withTrimmedNote<T extends { teamNote?: string }>(item: T): T {
+  const { teamNote, ...rest } = item;
+  const note = teamNote?.trim() ?? "";
+
+  return (note === "" ? rest : { ...rest, teamNote: note }) as T;
+}
+
 function cleanSheet(sheet: ScoreSheetItem[]): ScoreSheetItem[] {
   const clean: ScoreSheetItem[] = [];
 
   for (const item of sheet) {
     if ("categories" in item) {
       const categories = item.categories
-        .map(c => ({ ...c, label: c.label.trim() }))
+        .map(c => withTrimmedNote({ ...c, label: c.label.trim() }))
         .filter(c => c.label !== "");
 
       if (item.label.trim() !== "" && categories.length > 0) {
-        clean.push({ ...item, label: item.label.trim(), categories });
+        clean.push(
+          withTrimmedNote({ ...item, label: item.label.trim(), categories }),
+        );
       }
     } else if (item.label.trim() !== "") {
-      clean.push({ ...item, label: item.label.trim() });
+      clean.push(withTrimmedNote({ ...item, label: item.label.trim() }));
     }
   }
 
@@ -278,13 +287,14 @@ function toInput(
     recMinPlayers: toNum(form.recMinPlayers),
     recMaxPlayers: toNum(form.recMaxPlayers),
     avgDurationMin: toNum(form.avgDurationMin),
-    teamFormats: form.teamPlay
-      ? form.teamFormats.map(f => ({
-          players: Number(f.players),
-          teams: Number(f.teams),
-          alternateSeats: f.alternateSeats,
-        }))
-      : null,
+    teamFormats:
+      form.teamPlay && form.teamFormats.length > 0
+        ? form.teamFormats.map(f => ({
+            players: Number(f.players),
+            teams: Number(f.teams),
+            alternateSeats: f.alternateSeats,
+          }))
+        : null,
     tags: form.tags
       .split(",")
       .map(t => t.trim())

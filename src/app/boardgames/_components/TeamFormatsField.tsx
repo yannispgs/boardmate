@@ -16,7 +16,7 @@ export const NEW_TEAM_FORMAT: TeamFormatInput = {
 export const TEAM_FORMAT_ERROR =
   "Les équipes doivent être de même taille (au moins 2).";
 
-/** Whole numbers only; teams of at least two, all the same size. */
+/** Whole numbers only; at least two teams of at least two players, all the same size. */
 export function isValidTeamFormat(f: TeamFormatInput): boolean {
   const players = Number(f.players);
   const teams = Number(f.teams);
@@ -27,7 +27,7 @@ export function isValidTeamFormat(f: TeamFormatInput): boolean {
     Number.isInteger(players) &&
     Number.isInteger(teams) &&
     teams >= 2 &&
-    players >= teams &&
+    players >= teams * 2 &&
     players % teams === 0
   );
 }
