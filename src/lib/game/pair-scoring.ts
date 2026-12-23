@@ -105,17 +105,31 @@ export function remapPiles(
   to: PlayerId[],
   piles: Record<string, number>,
 ): Record<string, number> {
-  const pairOf = (between: PlayerId[]) => [...between].sort().join("|");
-  const target = new Map(pilesFor(to).map(p => [pairOf(p.between), p.key]));
+  // Keyed by direction (left player → right player): at two players both
+  // piles sit between the same two people, and only the direction tells them
+  // apart. A pile whose pair now faces the other way falls back to the
+  // reversed key — the seating turned round — never onto a pile already used.
+  const directed = (between: PlayerId[]) => between.join("→");
+  const target = new Map(pilesFor(to).map(p => [directed(p.between), p.key]));
+  const used = new Set<string>();
   const moved: Record<string, number> = {};
-
-  for (const pile of pilesFor(from)) {
-    const key = target.get(pairOf(pile.between));
-    const value = piles[pile.key];
-
-    if (key !== undefined && value !== undefined) {
-      moved[key] = value;
+  const sources = pilesFor(from).filter(p => piles[p.key] !== undefined);
+  const place = (pile: Pile, key: string | undefined) => {
+    if (key === undefined || used.has(key)) {
+      return false;
     }
+
+    used.add(key);
+    moved[key] = piles[pile.key];
+
+    return true;
+  };
+  // Same direction first, for every pile, so a reversed match never takes a
+  // place another pile keeps as it was.
+  const rest = sources.filter(p => !place(p, target.get(directed(p.between))));
+
+  for (const pile of rest) {
+    place(pile, target.get(directed([...pile.between].reverse())));
   }
 
   return moved;

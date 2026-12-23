@@ -155,6 +155,24 @@ describe("remapPiles", () => {
     ).toEqual({ pile1: 2, pile3: 4 });
   });
 
+  it("keeps both piles of a two-player table", () => {
+    expect(remapPiles([a, b], [a, b], { pile0: 3, pile1: 5 })).toEqual({
+      pile0: 3,
+      pile1: 5,
+    });
+    // Swapped seats: each player keeps his own left and right pile.
+    expect(remapPiles([a, b], [b, a], { pile0: 3, pile1: 5 })).toEqual({
+      pile0: 5,
+      pile1: 3,
+    });
+  });
+
+  it("follows a seating turned the other way round", () => {
+    expect(
+      remapPiles([a, b, c], [a, c, b], { pile0: 1, pile1: 2, pile2: 3 }),
+    ).toEqual({ pile0: 3, pile1: 2, pile2: 1 });
+  });
+
   it("changes nothing when the seating is the same", () => {
     const piles = { pile0: 5, pile2: 7 };
 
