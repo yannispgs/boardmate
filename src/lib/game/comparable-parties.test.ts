@@ -35,6 +35,7 @@ function record(
     gameId: gameId as GameId,
     boardgameId,
     boardgameName: "—",
+    mode: "classic",
     dice: null,
     endedAt: null,
     players: Array.from({ length: seats }, (_, seat) => {
@@ -42,6 +43,7 @@ function record(
         playerId: `p-${seat}` as PlayerId,
         name: `J${seat}`,
         seatOrder: seat,
+        team: null,
         isWinner: seat === 0,
         score: null,
       };

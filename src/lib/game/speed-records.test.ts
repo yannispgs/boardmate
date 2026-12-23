@@ -77,14 +77,29 @@ function stats(over: Partial<GameStatsRecord> = {}): GameStatsRecord {
     gameId: "g-old" as GameId,
     boardgameId: GAME,
     boardgameName: "Catan",
+    mode: "classic",
     dice: null,
     endedAt: "2026-08-27T20:00:00.000Z",
     rounds: 12,
     winThreshold: 10,
     extensions: [],
     players: [
-      { playerId: ann, name: "Ann", seatOrder: 0, isWinner: false, score: 8 },
-      { playerId: bob, name: "Bob", seatOrder: 1, isWinner: true, score: 10 },
+      {
+        playerId: ann,
+        name: "Ann",
+        seatOrder: 0,
+        isWinner: false,
+        score: 8,
+        team: null,
+      },
+      {
+        playerId: bob,
+        name: "Bob",
+        seatOrder: 1,
+        isWinner: true,
+        score: 10,
+        team: null,
+      },
     ],
     turns: [
       {

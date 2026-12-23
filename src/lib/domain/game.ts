@@ -21,6 +21,13 @@ import type { TieBreakRecord } from "./tie-break";
  */
 export type GameStatus = "ongoing" | "scoring" | "ended";
 
+/**
+ * `classic`: everyone for himself, as every party was before teams. `teams`:
+ * each seat plays in a team (`GamePlayer.team`), the teams all of one size.
+ * Set at launch and never changed afterwards.
+ */
+export type GameMode = "classic" | "teams";
+
 export interface Game {
   id: GameId;
   /**
@@ -39,6 +46,8 @@ export interface Game {
    */
   configValues: ConfigValues | null;
   status: GameStatus;
+  /** Everyone for himself, or in teams — see {@link GameMode}. */
+  mode: GameMode;
   round: number;
   turn: number;
   /**
@@ -81,6 +90,8 @@ export interface GameListItem extends Game {
     name: string;
     isWinner: boolean;
     score: number | null;
+    /** The seat's team in a `teams` game, null in a `classic` one. */
+    team: number | null;
   }>;
   /** Extensions this game was played with, in application order (often empty). */
   extensions: PlayedExtension[];
@@ -104,6 +115,11 @@ export interface GamePlayer {
    * (category key → points), summed into `score`. Null otherwise.
    */
   scoreBreakdown: Record<string, number> | null;
+  /**
+   * The team this seat plays in, numbered from 1, in a `teams` game; null in a
+   * `classic` one. The database holds the two together (`guard_seat_team`).
+   */
+  team: number | null;
 }
 
 /**
@@ -374,6 +390,11 @@ export interface GameStatsRecord {
    * set by the adapter; optional so lightweight fixtures can omit it.
    */
   ladderFixed?: boolean;
+  /**
+   * Everyone for himself, or in teams. A `teams` party counts in no individual
+   * figure; it has stats of its own.
+   */
+  mode: GameMode;
   players: Array<{
     playerId: PlayerId;
     name: string;
@@ -386,6 +407,8 @@ export interface GameStatsRecord {
      * fixtures can omit it (treated the same as null).
      */
     scoreBreakdown?: Record<string, number> | null;
+    /** The seat's team in a `teams` game, null in a `classic` one. */
+    team: number | null;
   }>;
   turns: Array<{
     playerId: PlayerId;
@@ -442,6 +465,11 @@ export interface NewGame {
   /** Ordered: index = seat order / turn order. */
   playerIds: PlayerId[];
   /**
+   * Each seat's team, same index as `playerIds`. Given → a `teams` game;
+   * omitted → a `classic` one, every seat on no team.
+   */
+  teams?: number[];
+  /**
    * Score to seed every player at, for live-scored games (so none stays
    * unscored). `null`/omitted leaves scores empty (final-scored or unscored
    * games, entered at the end). See `initialScoreFor`.
@@ -487,6 +515,11 @@ export interface NewFinishedGame {
   /** Usually one player; several on a shared victory (ex æquo). */
   winnerIds: PlayerId[];
   players: FinishedGameEntry[];
+  /**
+   * Each participant's team, same index as `players`. Given → a `teams` game;
+   * omitted → a `classic` one.
+   */
+  teams?: number[];
   /** Extensions it was played with (empty when none). */
   extensionIds?: ExtensionId[];
   /** For a scenario-based extension, the scenario played. */

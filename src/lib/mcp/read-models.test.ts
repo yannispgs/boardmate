@@ -46,12 +46,14 @@ function party(
     gameId: id as GameStatsRecord["gameId"],
     boardgameId,
     boardgameName: boardgameId === CATAN ? "Catan" : "Wingspan",
+    mode: "classic",
     dice: null,
     endedAt,
     players: seats.map(([playerId, name, score, isWinner], seatOrder) => ({
       playerId,
       name,
       seatOrder,
+      team: null,
       score,
       isWinner,
     })),
@@ -208,6 +210,7 @@ describe("gameDetail", () => {
         {
           playerId: BOB,
           seatOrder: 1,
+          team: null,
           score: null,
           scoreBreakdown: null,
           isWinner: false,
@@ -216,6 +219,7 @@ describe("gameDetail", () => {
         {
           playerId: ALICE,
           seatOrder: 0,
+          team: null,
           score: 4,
           scoreBreakdown: { routes: 2, villes: 2 },
           isWinner: false,

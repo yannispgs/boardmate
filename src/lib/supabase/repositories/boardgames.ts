@@ -8,6 +8,7 @@ import type {
   NewBoardgame,
   RoundGoal,
   ScoringSpec,
+  TeamFormat,
   TurnMode,
 } from "@/lib/domain";
 import { toBoardGenerator } from "@/lib/domain";
@@ -62,6 +63,7 @@ export function toBoardgame(row: BoardgameRow): Boardgame {
     trackSeatStats: row.track_seat_stats,
     turnCountVaries: row.turn_count_varies,
     boardGenerator: toBoardGenerator(row.board_generator),
+    teamFormats: (row.team_formats as unknown as TeamFormat[] | null) ?? null,
     isActive: row.is_active,
     // Denormalized column kept up to date by a DB trigger on games.
     hasGames: row.has_games,
@@ -95,6 +97,7 @@ function toRow(input: NewBoardgame | BoardgameUpdate): BoardgameWrite {
     track_seat_stats: input.trackSeatStats,
     turn_count_varies: input.turnCountVaries,
     board_generator: input.boardGenerator,
+    team_formats: input.teamFormats as unknown as Json,
     phases: input.phases as unknown as Json,
     stages: input.stages as unknown as Json,
   });

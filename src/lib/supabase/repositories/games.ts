@@ -10,6 +10,7 @@ import type {
   Game,
   GameId,
   GameListItem,
+  GameMode,
   GamePlayer,
   GameSessionId,
   GameStage,
@@ -82,6 +83,7 @@ function toGame(row: GameRow): Game {
     configId: (row.config_id as ConfigId | null) ?? null,
     configValues: (row.config_values as ConfigValues | null) ?? null,
     status: row.status as GameStatus,
+    mode: row.mode as GameMode,
     round: row.round,
     turn: row.turn,
     stage: row.stage,
@@ -104,6 +106,7 @@ type GameListRow = GameRow & {
     seat_order: number;
     is_winner: boolean;
     score: number | null;
+    team: number | null;
     player: { id: string; name: string };
   }>;
   game_extensions: Array<{
@@ -120,6 +123,7 @@ function toGameListItem(row: GameListRow): GameListItem {
       name: gp.player.name,
       isWinner: gp.is_winner,
       score: gp.score,
+      team: gp.team,
     }));
   // Only the two names are pulled here: the list says what a game was played
   // with, it doesn't replay what the extension did to it.
@@ -166,6 +170,7 @@ type StatsRow = {
   boardgame_id: string;
   ended_at: string | null;
   round: number;
+  mode: string;
   config_values: unknown;
   boardgame: {
     name: string;
@@ -185,6 +190,7 @@ type StatsRow = {
     is_winner: boolean;
     score: number | null;
     score_breakdown: Record<string, number> | null;
+    team: number | null;
     player: { name: string } | null;
   }>;
   game_turns: Array<{
@@ -286,6 +292,7 @@ function toStatsRecord(row: StatsRow): GameStatsRecord {
     rounds: row.round,
     winThreshold: toWinThreshold(row, played),
     extensions: playedExtensions(played),
+    mode: row.mode as GameMode,
     ladderFixed: ladderFixedOn(
       (row.boardgame?.stages as StageSpec | null | undefined) ?? null,
       statsConfig(row).values,
@@ -299,6 +306,7 @@ function toStatsRecord(row: StatsRow): GameStatsRecord {
       isWinner: gp.is_winner,
       score: gp.score,
       scoreBreakdown: gp.score_breakdown ?? null,
+      team: gp.team,
     })),
     turns: row.game_turns.map(t => ({
       playerId: t.player_id as PlayerId,
@@ -345,6 +353,7 @@ type PopulatedRow = GameRow & {
     is_winner: boolean;
     score: number | null;
     score_breakdown: Record<string, number> | null;
+    team: number | null;
     player: PlayerRow;
   }>;
   game_turns: GameTurnRow[];
@@ -390,7 +399,7 @@ type PopulatedRow = GameRow & {
 
 /** Shared by the games list and by one sitting's parties — same shape either way. */
 const LIST_SELECT =
-  "*, game_players(seat_order, is_winner, score, player:players(id, name))" +
+  "*, game_players(seat_order, is_winner, score, team, player:players(id, name))" +
   ", game_extensions(extension:extensions(name, sort_order)" +
   ", scenario:extension_scenarios(name))";
 
@@ -1099,12 +1108,12 @@ export function createGameRepository(
     async listStats() {
       const { data, error } = await games()
         .select(
-          "id, boardgame_id, ended_at, round, config_values, " +
+          "id, boardgame_id, ended_at, round, mode, config_values, " +
             "boardgame:boardgames(name, dice, scoring, stages, config_templates(fields)), " +
             "config:configs(values), " +
             "game_extensions(scenario_id, " +
             "extension:extensions(*, extension_scenarios(*))), " +
-            "game_players(player_id, seat_order, is_winner, score, score_breakdown, player:players(name)), " +
+            "game_players(player_id, seat_order, is_winner, score, score_breakdown, team, player:players(name)), " +
             "game_turns(player_id, round, duration_s, pause_duration_s, overtime_s), " +
             "dice_rolls(value, created_at), " +
             "game_stages(stage, goal_key, goal_params), " +
@@ -1142,6 +1151,7 @@ export function createGameRepository(
           isWinner: gp.is_winner,
           score: gp.score,
           scoreBreakdown: gp.score_breakdown ?? null,
+          team: gp.team,
           player: toPlayer(gp.player),
         })) satisfies Array<GamePlayer & { player: Player }>;
 
@@ -1290,6 +1300,7 @@ export function createGameRepository(
           round: 1,
           turn: 1,
           status: "ongoing",
+          mode: input.teams ? "teams" : "classic",
           // Opens on its preparation: the table launches it from the play
           // screen. Left to the column's default, it would be launched now.
           play_started_at: null,
@@ -1312,6 +1323,9 @@ export function createGameRepository(
         // Seed live-scored games at the starting score so no player is ever left
         // unscored; final-scored / unscored games stay null (entered at the end).
         score: input.initialScore ?? null,
+        // Written with the seats, in one insert: the database refuses a seat
+        // whose team disagrees with the party's mode.
+        team: input.teams?.[index] ?? null,
       }));
       const { error: gpError } = await supabase
         .from("game_players")
@@ -1342,6 +1356,7 @@ export function createGameRepository(
           round: 1,
           turn: 1,
           status: "ended",
+          mode: input.teams ? "teams" : "classic",
           ended_at: input.endedAt,
           // Stamped on the evening it was played, not on the evening it was
           // typed in. Left to the column's `now()` default, a party recalled
@@ -1367,13 +1382,14 @@ export function createGameRepository(
         throw new Error(`Création de la partie terminée: ${error.message}`);
       }
 
-      const rows = input.players.map(p => ({
+      const rows = input.players.map((p, index) => ({
         game_id: game.id,
         player_id: p.playerId,
         seat_order: p.seatOrder,
         is_winner: input.winnerIds.includes(p.playerId),
         score: p.score === null ? null : Math.round(p.score),
         score_breakdown: (p.breakdown ?? null) as Json,
+        team: input.teams?.[index] ?? null,
       }));
       const { error: gpError } = await supabase
         .from("game_players")

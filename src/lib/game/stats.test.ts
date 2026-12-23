@@ -24,6 +24,7 @@ function player(
     gameId: gid,
     playerId: pid,
     seatOrder,
+    team: null,
     isWinner,
     score: null,
     scoreBreakdown: null,

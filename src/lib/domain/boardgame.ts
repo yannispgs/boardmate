@@ -112,6 +112,12 @@ export interface CategoryDef {
    * during play (Wingspan's « Objectifs de manche »).
    */
   derived?: "stageGoals";
+  /**
+   * A reminder shown under the line in a `teams` game only, for a line that
+   * counts differently there (Symbiose: the side columns score on the
+   * partner's board).
+   */
+  teamNote?: string;
 }
 
 /** A titled group of scored lines (e.g. "Animaux"), for the final scoresheet. */
@@ -133,6 +139,8 @@ export interface CategorySubsection {
    * are worth comparing.
    */
   showDetail?: boolean;
+  /** A reminder shown under the section in a `teams` game only. */
+  teamNote?: string;
 }
 
 /**
@@ -416,6 +424,17 @@ export interface MilestoneSpec {
 }
 
 /**
+ * One table this game can be played in teams at: `players` seats split into
+ * `teams` teams of `players / teams` each. `alternateSeats` seats the teams
+ * turn about (A B A B), so no partner plays right after another.
+ */
+export interface TeamFormat {
+  players: number;
+  teams: number;
+  alternateSeats: boolean;
+}
+
+/**
  * Dice this game rolls, when roll tracking is enabled. `count` dice of `sides`
  * faces each, summed — so a roll ranges `count`..`count * sides` (Catan: 2 × d6
  * → 2–12). `null` on the boardgame means no dice tracking.
@@ -520,6 +539,11 @@ export interface Boardgame {
    */
   boardGenerator: BoardGeneratorId | null;
   /**
+   * The tables this game can be played in teams at, or `null` for a game never
+   * played in teams — which is every game but Symbiose today.
+   */
+  teamFormats: TeamFormat[] | null;
+  /**
    * When false, the boardgame is hidden from selection lists but kept in the
    * database. Deactivate (instead of delete) once it has games, to preserve
    * history.
@@ -569,6 +593,8 @@ export interface NewBoardgame {
   turnCountVaries?: boolean;
   /** The generator that draws this game's board, or `null` for none. */
   boardGenerator?: BoardGeneratorId | null;
+  /** The tables it plays in teams at, or `null` — see {@link Boardgame.teamFormats}. */
+  teamFormats?: TeamFormat[] | null;
   /**
    * The phases of a stage. Only ever written to change their clocks — the rest
    * is the rulebook's, laid down by migration; build it with `withPhaseClocks`

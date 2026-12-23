@@ -47,12 +47,14 @@ function circle(
     gameId: gameId as never,
     boardgameId: "b" as never,
     boardgameName: "Splito",
+    mode: "classic",
     dice: null,
     endedAt: "2026-01-01T00:00:00Z",
     players: seats.map((seat, i) => ({
       playerId: seat.id,
       name: NAME[seat.id],
       seatOrder: i,
+      team: null,
       isWinner: seat.winner ?? false,
       score: seat.score ?? null,
       scoreBreakdown:

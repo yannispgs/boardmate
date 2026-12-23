@@ -19,6 +19,7 @@ function record(
     gameId: "g" as GameStatsRecord["gameId"],
     boardgameId: "b" as GameStatsRecord["boardgameId"],
     boardgameName: "Odin",
+    mode: "classic",
     dice: null,
     endedAt: null,
     players: [
@@ -26,6 +27,7 @@ function record(
         playerId: A,
         name: "Alice",
         seatOrder: 0,
+        team: null,
         isWinner: winner?.playerId === A,
         score: winner?.playerId === A ? winner.score : 20,
       },
@@ -33,6 +35,7 @@ function record(
         playerId: B,
         name: "Bob",
         seatOrder: 1,
+        team: null,
         isWinner: winner?.playerId === B,
         score: winner?.playerId === B ? winner.score : 20,
       },
