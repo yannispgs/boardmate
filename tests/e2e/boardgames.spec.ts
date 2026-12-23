@@ -412,6 +412,10 @@ test("declares a team format and a team note", async ({ page }) => {
       .getByLabel("Rappel en mode équipe")
       .nth(2)
       .fill("Note de section");
+    await page
+      .getByLabel("Rappel en mode équipe")
+      .nth(3)
+      .fill("Note de champ en section");
 
     await page.getByLabel("Se joue aussi par équipes").check();
     await page.getByLabel("Joueurs", { exact: true }).fill("4");
@@ -446,6 +450,20 @@ test("declares a team format and a team note", async ({ page }) => {
       { players: 4, teams: 2, alternateSeats: true },
     ]);
 
+    // The whitespace-only note left no key in the stored sheet.
+    const { data: row } = await adminClient()
+      .from("boardgames")
+      .select("scoring")
+      .eq("name", name)
+      .single();
+    const sheet = row?.scoring?.sheet as Array<Record<string, unknown>>;
+    expect(sheet).toHaveLength(3);
+    expect(sheet[0].teamNote).toBe("Plateau du coéquipier");
+    expect("teamNote" in sheet[1]).toBe(false);
+    expect(sheet[2].teamNote).toBe("Note de section");
+    const inner = sheet[2].categories as Array<Record<string, unknown>>;
+    expect(inner[0].teamNote).toBe("Note de champ en section");
+
     await page.getByRole("link", { name, exact: true }).click();
     await expect(page.getByLabel("Se joue aussi par équipes")).toBeChecked();
     await expect(page.getByLabel("Joueurs", { exact: true })).toHaveValue("4");
@@ -460,6 +478,7 @@ test("declares a team format and a team note", async ({ page }) => {
     // A whitespace-only note left no key behind.
     await expect(notes.nth(1)).toHaveValue("");
     await expect(notes.nth(2)).toHaveValue("Note de section");
+    await expect(notes.nth(3)).toHaveValue("Note de champ en section");
 
     await page.getByLabel("Se joue aussi par équipes").uncheck();
     await page
