@@ -162,28 +162,35 @@ update public.boardgames
 set team_formats = '[{"players":4,"teams":2,"alternateSeats":true}]'::jsonb
 where name = 'Symbiose';
 
+-- Only a sheet that is an array is read: the CASE decides it before the
+-- elements are, which a WHERE does not promise (its conditions run in any
+-- order). An empty sheet aggregates to null, and keeps the row as it was.
 update public.boardgames b
-set scoring = jsonb_set(
-  b.scoring,
-  '{sheet}',
-  (
-    select jsonb_agg(
-      case
-        when item ->> 'key' in ('6a718a04', '1d5563a6')
-          then item || jsonb_build_object(
-            'teamNote',
-            'En équipe, ces cartes se comptent sur le plateau du coéquipier uniquement'
-          )
-        else item
-      end
-      order by ord
-    )
-    from jsonb_array_elements(b.scoring -> 'sheet') with ordinality as s(item, ord)
+set scoring = case
+  when jsonb_typeof(b.scoring -> 'sheet') = 'array' then coalesce(
+    jsonb_set(
+      b.scoring,
+      '{sheet}',
+      (
+        select jsonb_agg(
+          case
+            when item ->> 'key' in ('6a718a04', '1d5563a6')
+              then item || jsonb_build_object(
+                'teamNote',
+                'En équipe, ces cartes se comptent sur le plateau du coéquipier uniquement'
+              )
+            else item
+          end
+          order by ord
+        )
+        from jsonb_array_elements(b.scoring -> 'sheet') with ordinality as s(item, ord)
+      )
+    ),
+    b.scoring
   )
-)
-where b.name = 'Symbiose'
-  and jsonb_typeof(b.scoring -> 'sheet') = 'array'
-  and jsonb_array_length(b.scoring -> 'sheet') > 0;
+  else b.scoring
+end
+where b.name = 'Symbiose';
 
 -- The two keys were read on production, but a sheet rewritten since would make
 -- the update above change nothing without a word. Said out loud, not refused:

@@ -25,24 +25,31 @@ drop function if exists public.guard_team_mode();
 drop trigger if exists guard_seat_team on public.game_players;
 drop function if exists public.guard_seat_team();
 
+-- Only a sheet that is an array is read: the CASE decides it before the
+-- elements are, which a WHERE does not promise (its conditions run in any
+-- order). An empty sheet aggregates to null, and keeps the row as it was.
 update public.boardgames b
-set scoring = jsonb_set(
-  b.scoring,
-  '{sheet}',
-  (
-    select jsonb_agg(
-      case
-        when item ->> 'key' in ('6a718a04', '1d5563a6') then item - 'teamNote'
-        else item
-      end
-      order by ord
-    )
-    from jsonb_array_elements(b.scoring -> 'sheet') with ordinality as s(item, ord)
+set scoring = case
+  when jsonb_typeof(b.scoring -> 'sheet') = 'array' then coalesce(
+    jsonb_set(
+      b.scoring,
+      '{sheet}',
+      (
+        select jsonb_agg(
+          case
+            when item ->> 'key' in ('6a718a04', '1d5563a6') then item - 'teamNote'
+            else item
+          end
+          order by ord
+        )
+        from jsonb_array_elements(b.scoring -> 'sheet') with ordinality as s(item, ord)
+      )
+    ),
+    b.scoring
   )
-)
-where b.name = 'Symbiose'
-  and jsonb_typeof(b.scoring -> 'sheet') = 'array'
-  and jsonb_array_length(b.scoring -> 'sheet') > 0;
+  else b.scoring
+end
+where b.name = 'Symbiose';
 
 alter table public.boardgames drop column if exists team_formats;
 alter table public.game_players drop column if exists team;
