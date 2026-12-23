@@ -105,7 +105,7 @@ describe("recentSummaries", () => {
     );
 
     expect(summaries).toEqual([
-      { id: "new", name: "Catan", detail: "Yannou & Candice · 2026-10-09" },
+      { id: "new", name: "Catan", detail: "Yannou et Candice · 2026-10-09" },
       { id: "mid", name: "Catan", detail: "2026-10-05" },
     ]);
   });
@@ -131,6 +131,34 @@ describe("recentSummaries", () => {
 
     expect(recentSummaries([party], boardgameOf, 1, day)).toEqual([
       { id: "t", name: "Catan", detail: "Lulu + Yannou · 2026-12-21" },
+    ]);
+  });
+
+  it("names tied teams with « et », as the history does", () => {
+    const player = (name: string, team: number) => ({
+      id: name as PlayerId,
+      name,
+      team,
+      isWinner: true,
+      score: null,
+    });
+    const party = {
+      ...game("t", { endedAt: "2026-12-22T23:00:00Z" }),
+      mode: "teams",
+      players: [
+        player("Yannou", 1),
+        player("Lulu", 2),
+        player("Lucie", 1),
+        player("Rémi", 2),
+      ],
+    } as GameListItem;
+
+    expect(recentSummaries([party], boardgameOf, 1, day)).toEqual([
+      {
+        id: "t",
+        name: "Catan",
+        detail: "Yannou + Lucie et Lulu + Rémi · 2026-12-22",
+      },
     ]);
   });
 

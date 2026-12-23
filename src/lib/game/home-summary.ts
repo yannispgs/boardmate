@@ -10,6 +10,7 @@ import type { GameListItem, StageSpec } from "@/lib/domain";
 
 import { gameProgress } from "./game-progress";
 import { listedTeams } from "./team-mode";
+import { formatNames } from "./tie-break";
 
 /** The two things the home page needs to know about a boardgame. */
 export interface HomeBoardgame {
@@ -92,7 +93,7 @@ export function recentSummaries(
       return {
         id: game.id,
         name: boardgameOf(game)?.name ?? UNKNOWN,
-        detail: winners.length === 0 ? day : `${winners.join(" & ")} · ${day}`,
+        detail: winners.length === 0 ? day : `${formatNames(winners)} · ${day}`,
       };
     });
 }
