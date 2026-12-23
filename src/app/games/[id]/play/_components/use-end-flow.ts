@@ -6,9 +6,11 @@ import {
   categoryOutcome,
   type EndOutcome,
   type FinalScores,
+  inTeams,
   pairOutcome,
   totalOutcome,
 } from "@/lib/game/end-outcome";
+import { scoreDirectionOf } from "@/lib/game/scoring";
 import { getGameRepository } from "@/lib/repositories";
 import {
   AlreadyEndedError,
@@ -122,6 +124,23 @@ export function useEndFlow(
   // table's thumb. A second press recorded the same party again. `busy` cannot
   // catch it: the first press is long over.
   const recorded = useRef(false);
+  const teams = game.mode === "teams";
+
+  /**
+   * The outcome as this party is played: in teams, the members' points summed
+   * and the whole best team crowned — level teams all of them, so a team party
+   * never stops on a tie-break. `direction` is the one the outcome was ranked
+   * by: a sheet or a ring of piles is always read highest-first.
+   */
+  function asPlayed(
+    ended: EndOutcome,
+    direction: "highest" | "lowest" = "highest",
+  ): EndOutcome {
+    return teams ? inTeams(ended, game.players, direction) : ended;
+  }
+
+  /** The direction a game scored on totals is read in. */
+  const totalsDirection = scoreDirectionOf(game.boardgame.scoring ?? null);
 
   /**
    * Runs one end-of-game write and says which of the three things happened.
@@ -288,10 +307,13 @@ export function useEndFlow(
     tieOpen,
     setTieOpen,
 
-    endByHand: winnerIds => end(winnerIds, undefined, handPicked(winnerIds)),
+    // In teams, several names is a team, not a shared victory to explain:
+    // the tie-break record never applies there.
+    endByHand: winnerIds =>
+      end(winnerIds, undefined, teams ? null : handPicked(winnerIds)),
 
     endWithLiveScores: (winnerIds, scores, tieBreak) =>
-      end(winnerIds, scores, tieBreak),
+      end(winnerIds, scores, teams ? null : tieBreak),
 
     // Cooperative games end on a shared outcome (all win, or none).
     endCoop: async won => {
@@ -308,36 +330,45 @@ export function useEndFlow(
         return;
       }
 
-      await reveal(categoryOutcome(sheet, values, seats(game)));
+      await reveal(asPlayed(categoryOutcome(sheet, values, seats(game))));
     },
 
-    finishPairs: piles => reveal(pairOutcome(seats(game), piles)),
+    finishPairs: piles => reveal(asPlayed(pairOutcome(seats(game), piles))),
 
     finishTotals: (scores, override) =>
       reveal(
-        totalOutcome(
-          scores,
-          game.boardgame.scoring?.winCondition ?? null,
-          override,
+        asPlayed(
+          totalOutcome(
+            scores,
+            game.boardgame.scoring?.winCondition ?? null,
+            override,
+          ),
+          totalsDirection,
         ),
       ),
 
     finishTally: request =>
       reveal(
-        request.kind === "totals"
-          ? totalOutcome(
-              request.scores,
-              game.boardgame.scoring?.winCondition ?? null,
-              null,
-            )
-          : request.outcome,
+        asPlayed(
+          request.kind === "totals"
+            ? totalOutcome(
+                request.scores,
+                game.boardgame.scoring?.winCondition ?? null,
+                null,
+              )
+            : request.outcome,
+          totalsDirection,
+        ),
       ),
 
     finishTypedTotals: async (scores, override) => {
-      const ended = totalOutcome(
-        scores,
-        game.boardgame.scoring?.winCondition ?? null,
-        override,
+      const ended = asPlayed(
+        totalOutcome(
+          scores,
+          game.boardgame.scoring?.winCondition ?? null,
+          override,
+        ),
+        totalsDirection,
       );
 
       // Leaders came out level: nothing can be recorded before the table

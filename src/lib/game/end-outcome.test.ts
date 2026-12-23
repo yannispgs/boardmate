@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import type { PlayerId, ScoreSheetItem } from "@/lib/domain";
-import { categoryOutcome, pairOutcome, totalOutcome } from "./end-outcome";
+import {
+  categoryOutcome,
+  inTeams,
+  pairOutcome,
+  teamResult,
+  totalOutcome,
+} from "./end-outcome";
 
 const id = (name: string) => name as PlayerId;
 
@@ -128,5 +134,93 @@ describe("totalOutcome", () => {
     );
 
     expect(outcome.winners).toEqual([]);
+  });
+});
+
+describe("inTeams", () => {
+  // The 21/12 night: Yannou + Lulu against Lucie + Rémi.
+  const seats = [
+    { playerId: id("yannou"), team: 1 },
+    { playerId: id("lucie"), team: 2 },
+    { playerId: id("lulu"), team: 1 },
+    { playerId: id("remi"), team: 2 },
+  ];
+  const night = (scores: number[]) =>
+    totalOutcome(
+      seats.map((s, i) => ({ playerId: s.playerId, score: scores[i] })),
+      { type: "highest" },
+      null,
+    );
+
+  it("team outcome sums members and crowns the whole team", () => {
+    const outcome = inTeams(night([105, 78, 62, 53]), seats, "highest");
+
+    expect(outcome.winners).toEqual(["yannou", "lulu"]);
+    expect(outcome.teams).toEqual([
+      { team: 1, members: ["yannou", "lulu"], total: 167, rank: 1 },
+      { team: 2, members: ["lucie", "remi"], total: 131, rank: 2 },
+    ]);
+    expect(outcome.contenders).toBeUndefined();
+  });
+
+  it("tied teams all win, no tie-break", () => {
+    // Individually level at the top too — a classic party would ask.
+    const level = night([60, 60, 40, 40]);
+    expect(level.winners).toEqual([]);
+
+    const outcome = inTeams(level, seats, "highest");
+
+    expect([...outcome.winners].sort()).toEqual(
+      ["lucie", "lulu", "remi", "yannou"].sort(),
+    );
+    expect(outcome.teams?.map(t => [t.total, t.rank])).toEqual([
+      [100, 1],
+      [100, 1],
+    ]);
+  });
+
+  it("drops the contenders of a laddered game and reads lowest-first", () => {
+    const outcome = inTeams(
+      { ...night([10, 20, 30, 5]), contenders: [id("yannou")] },
+      seats,
+      "lowest",
+    );
+
+    expect(outcome.contenders).toBeUndefined();
+    expect(outcome.winners).toEqual(["lucie", "remi"]);
+    expect(outcome.teams?.map(t => [t.team, t.rank])).toEqual([
+      [2, 1],
+      [1, 2],
+    ]);
+  });
+
+  it("leaves a party with a seat on no team as it was", () => {
+    const outcome = night([105, 78, 62, 53]);
+
+    expect(
+      inTeams(
+        outcome,
+        [...seats.slice(0, 3), { playerId: id("remi"), team: null }],
+        "highest",
+      ),
+    ).toBe(outcome);
+  });
+});
+
+describe("teamResult", () => {
+  it("counts a score not yet typed as zero", () => {
+    expect(
+      teamResult(
+        [
+          { playerId: id("a"), score: 3 },
+          { playerId: id("b"), score: null },
+        ],
+        [
+          { playerId: id("a"), team: 1 },
+          { playerId: id("b"), team: 2 },
+        ],
+        "highest",
+      )?.winners,
+    ).toEqual(["a"]);
   });
 });

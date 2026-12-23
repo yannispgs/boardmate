@@ -166,6 +166,7 @@ function EndControl({
             ])}
             readOnlyKeys={derivedKeys(finalScoring.sheet, "stageGoals")}
             grid={finalScoring.grid}
+            teamMode={game.mode === "teams"}
             aside={goalCorrection}
             onLockedCell={onGoalLineTap}
             onSubmit={flow.finishCategories}

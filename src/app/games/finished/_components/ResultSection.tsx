@@ -45,6 +45,7 @@ export function ResultSection({
   scoreEntry,
   choice,
   winnerEntry,
+  teamMode = false,
   disabled,
   onEndedAt,
   onPicks,
@@ -88,6 +89,8 @@ export function ResultSection({
    * winning team in a party played in teams. Null otherwise.
    */
   winnerEntry: ReactNode;
+  /** A party played in teams: the sheet's team reminders show. */
+  teamMode?: boolean;
   disabled: boolean;
   onEndedAt: (day: string) => void;
   onPicks: (picks: StagePick[]) => void;
@@ -138,6 +141,7 @@ export function ResultSection({
           totals={totals}
           catRaw={catRaw}
           piles={piles}
+          teamMode={teamMode}
           disabled={disabled}
           onEntryMode={onEntryMode}
           onTotal={onTotal}

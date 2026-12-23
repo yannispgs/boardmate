@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 
+import { openScoreSheet } from "./utils/end-of-game";
 import { confirmCreate, funnelToRecap } from "./utils/funnel";
 import {
   adminClient,
@@ -300,6 +301,158 @@ test("a chained party keeps the mode and the teams", async ({ page }) => {
       [idOf(c), 1],
       [idOf(d), 2],
     ]);
+  } finally {
+    await dropSeeded(admin, {
+      games,
+      boardgames: [bgId],
+      playerNames: players,
+    });
+  }
+});
+
+const TEAM_NOTE =
+  "En équipe, ces cartes se comptent sur le plateau du coéquipier uniquement";
+
+/**
+ * A mare like Symbiose's, one card per zone so a player's sheet is three
+ * boxes: the side columns carry the reminder, the centre does not.
+ */
+const GRID_SCORING = {
+  timing: "final",
+  entry: "categories",
+  winCondition: { type: "highest" },
+  sheet: [
+    { key: "left", label: "Colonne gauche", teamNote: TEAM_NOTE },
+    { key: "centre", label: "Colonnes centrales" },
+    { key: "right", label: "Colonne droite", teamNote: TEAM_NOTE },
+  ],
+  grid: {
+    rows: 1,
+    zones: [
+      { category: "left", columns: 1 },
+      { category: "centre", columns: 1 },
+      { category: "right", columns: 1 },
+    ],
+  },
+};
+
+/** The team notes on the sheet, one per distinct reminder. */
+function teamNotes(page: Page) {
+  return page.getByRole("note").filter({ hasText: TEAM_NOTE });
+}
+
+test("ends a team game", async ({ page }) => {
+  const admin = adminClient();
+  const bgId = await seedBoardgame(admin, {
+    name: `E2E Mare en équipes ${Date.now().toString(36)}`,
+    minPlayers: 2,
+    maxPlayers: 5,
+    scoring: GRID_SCORING,
+    teamFormats: TEAM_FORMATS,
+  });
+  const players = await seedPlayers(4);
+  // The 21/12 night, seated turn about: Lulu + Yannou against Lucie + Rémi.
+  const [lulu, lucie, yannou, remi] = players;
+  const idOf = await playerIds(players);
+  const games: string[] = [];
+
+  try {
+    // The same game in classic first: no reminder anywhere on the sheet.
+    const classic = await seedParty(
+      admin,
+      bgId,
+      players.map(p => ({ playerId: idOf(p), score: null })),
+      { ongoing: true },
+    );
+    games.push(classic);
+    await page.goto(`/games/${classic}/play`);
+    await openScoreSheet(page, "Compter les points");
+    await expect(page.getByTestId("score-grid")).toBeVisible();
+    await expect(page.getByText(TEAM_NOTE)).toHaveCount(0);
+
+    const party = await seedParty(
+      admin,
+      bgId,
+      players.map((p, seat) => ({
+        playerId: idOf(p),
+        score: null,
+        team: (seat % 2) + 1,
+      })),
+      { ongoing: true, mode: "teams" },
+    );
+    games.push(party);
+    await page.goto(`/games/${party}/play`);
+    await openScoreSheet(page, "Compter les points");
+
+    // The reminder names both side columns, and only them.
+    await expect(teamNotes(page)).toHaveCount(1);
+    await expect(teamNotes(page)).toContainText("Colonne gauche");
+    await expect(teamNotes(page)).toContainText("Colonne droite");
+    await expect(teamNotes(page)).not.toContainText("Colonnes centrales");
+
+    const sheets: Array<[string, number, number, number]> = [
+      [yannou, 20, 65, 20], // 105
+      [lucie, 10, 58, 10], // 78
+      [lulu, 10, 42, 10], // 62
+      [remi, 5, 43, 5], // 53
+    ];
+    for (const [name, left, centre, right] of sheets) {
+      for (const [zone, value] of [
+        ["Colonne gauche", left],
+        ["Colonnes centrales", centre],
+        ["Colonne droite", right],
+      ] as const) {
+        await page
+          .getByRole("spinbutton", { name: `${zone} 1 — ${name}` })
+          .fill(String(value));
+      }
+    }
+    await page.getByRole("button", { name: "Total final" }).click();
+
+    // Two teams, two places: the losers first, the winners last — and the
+    // reveal never stops on a tie-break.
+    await expect(page.getByText("Classement final")).toBeVisible();
+    const places = page.getByRole("listitem").filter({ hasText: " — " });
+    await page.getByRole("button", { name: "Afficher" }).click();
+    await expect(places).toHaveCount(1);
+    await expect(places.first()).toContainText(`${lucie} + ${remi} — 131`);
+    await page.getByRole("button", { name: "Suivant" }).click();
+    await expect(places).toHaveCount(2);
+    await expect(places.nth(0)).toContainText(`${lulu} + ${yannou} — 167`);
+    await expect(places.nth(0)).toContainText("🏆");
+    await expect(places.nth(0)).toContainText(`${yannou} 105`);
+    await expect(places.nth(1)).toContainText(`${lucie} + ${remi} — 131`);
+    await expect(places.nth(1)).not.toContainText("🏆");
+
+    // Recorded at once: the whole winning team, nobody else.
+    await expect
+      .poll(async () => {
+        const { data } = await admin
+          .from("game_players")
+          .select("player_id, is_winner, score")
+          .eq("game_id", party);
+
+        return (data ?? [])
+          .filter(r => r.is_winner)
+          .map(r => r.player_id)
+          .sort();
+      })
+      .toEqual([idOf(lulu), idOf(yannou)].sort());
+
+    await page.getByRole("button", { name: "Voir les scores" }).click();
+    await expect(page.getByText("Feuille de scores")).toBeVisible();
+
+    // The columns go by team, under « Équipe 1 » and « Équipe 2 », and the
+    // team's total spans its members.
+    const table = page.getByRole("table");
+    await expect(table.getByRole("columnheader")).toContainText([
+      "Équipe 1",
+      "Équipe 2",
+    ]);
+    const total = table.getByRole("row", { name: /Total équipe/ });
+    await expect(total.getByRole("cell")).toHaveText([/167/, /131/]);
+    const rank = table.getByRole("row", { name: /^Rang/ });
+    await expect(rank.getByRole("cell")).toHaveText([/🏆/, /🏆/, /^2$/, /^2$/]);
   } finally {
     await dropSeeded(admin, {
       games,

@@ -30,6 +30,7 @@ export function ScoreEntrySection({
   piles,
   readOnlyKeys,
   onLockedCell,
+  teamMode = false,
   disabled,
   onEntryMode,
   onTotal,
@@ -47,6 +48,8 @@ export function ScoreEntrySection({
   readOnlyKeys?: readonly string[];
   /** A read-only cell was tapped. */
   onLockedCell?: () => void;
+  /** A party played in teams: the sheet's team reminders show. */
+  teamMode?: boolean;
   disabled: boolean;
   onEntryMode: (mode: EntryMode) => void;
   onTotal: (id: PlayerId, text: string) => void;
@@ -77,6 +80,7 @@ export function ScoreEntrySection({
         onLockedCell={onLockedCell}
         allowNegative={scoring.allowNegative ?? false}
         grid={scoring.grid}
+        teamMode={teamMode}
         disabled={disabled}
         onTotal={onTotal}
         onCell={onCell}
@@ -97,6 +101,7 @@ function ScoreFields({
   onLockedCell,
   allowNegative,
   grid,
+  teamMode,
   disabled,
   onTotal,
   onCell,
@@ -112,6 +117,7 @@ function ScoreFields({
   allowNegative: boolean;
   /** The sheet laid out as the cards lie, when the game counts it that way. */
   grid: ScoringSpec["grid"];
+  teamMode: boolean;
   disabled: boolean;
   onTotal: (id: PlayerId, text: string) => void;
   onCell: (id: PlayerId, key: string, text: string) => void;
@@ -129,6 +135,7 @@ function ScoreFields({
           raw={catRaw}
           readOnlyKeys={readOnlyKeys}
           onLockedCell={onLockedCell}
+          teamMode={teamMode}
           disabled={disabled}
           onCell={onCell}
         />

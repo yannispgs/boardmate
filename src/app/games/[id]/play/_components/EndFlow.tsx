@@ -34,7 +34,9 @@ export function EndFlow({
   const players = namedPlayers(game);
   // The records this party takes, read once here: the reveal announces them and
   // the sheet it hands over to keeps them, so a mark never flashes past.
-  const records = useScoreRecords(game, outcome.ranking, outcome.winners);
+  const scoreRecords = useScoreRecords(game, outcome.ranking, outcome.winners);
+  // A party played in teams takes no individual record: none is announced.
+  const records = outcome.teams ? NO_RECORDS : scoreRecords;
 
   if (flow.phase === "reveal") {
     return (
@@ -69,10 +71,14 @@ export function EndFlow({
       values={outcome.values ?? {}}
       ranking={outcome.ranking}
       records={records}
+      teams={outcome.teams}
+      winners={outcome.winners}
       onDone={flow.leaveSheet}
     />
   );
 }
+
+const NO_RECORDS: ReadonlyMap<PlayerId, ScoreRecord[]> = new Map();
 
 /** The standings, and the prompt that settles leaders who came out level. */
 function Reveal({
@@ -102,6 +108,7 @@ function Reveal({
         players={players}
         winners={outcome.winners}
         records={records}
+        teams={outcome.teams}
         tieBreak={
           outcome.winners.length === 0
             ? {

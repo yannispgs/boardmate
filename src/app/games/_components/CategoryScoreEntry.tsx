@@ -24,6 +24,7 @@ export function CategoryScoreEntry({
   initial,
   readOnlyKeys,
   grid,
+  teamMode = false,
   aside,
   onLockedCell,
   onSubmit,
@@ -55,6 +56,8 @@ export function CategoryScoreEntry({
   onLockedCell?: () => void;
   /** The sheet laid out as the cards lie, when the game counts it that way. */
   grid?: ScoreGrid;
+  /** A party played in teams: the sheet's team reminders show. */
+  teamMode?: boolean;
   onSubmit: (values: Record<string, Record<string, number>>) => void;
   onCancel: () => void;
   disabled: boolean;
@@ -95,6 +98,7 @@ export function CategoryScoreEntry({
           readOnlyKeys={readOnlyKeys}
           onLockedCell={onLockedCell}
           grid={grid}
+          teamMode={teamMode}
         />
         {aside ? <div className="mt-4">{aside}</div> : null}
       </div>

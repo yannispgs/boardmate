@@ -7,6 +7,8 @@ import {
   formatFor,
   isAlternating,
   nextTeam,
+  placedTeams,
+  rankTeams,
   rotateSeats,
   seatForTeams,
   seatingAllowed,
@@ -198,5 +200,47 @@ describe("seatingAllowed", () => {
     expect(
       seatingAllowed({ ...format, alternateSeats: false }, [1, 1, 2, 2]),
     ).toBe(true);
+  });
+});
+
+describe("rankTeams", () => {
+  it("orders teams best first, level teams sharing a rank", () => {
+    const totals = [
+      { team: 1, members: [id("a")], total: 10 },
+      { team: 2, members: [id("b")], total: 30 },
+      { team: 3, members: [id("c")], total: 10 },
+    ];
+
+    expect(rankTeams(totals, "highest").map(t => [t.team, t.rank])).toEqual([
+      [2, 1],
+      [1, 2],
+      [3, 2],
+    ]);
+    expect(rankTeams(totals, "lowest").map(t => [t.team, t.rank])).toEqual([
+      [1, 1],
+      [3, 1],
+      [2, 3],
+    ]);
+  });
+});
+
+describe("placedTeams", () => {
+  const ranked = [
+    { team: 2, members: [id("b")], total: 30, rank: 1 },
+    { team: 1, members: [id("a")], total: 20, rank: 2 },
+    { team: 3, members: [id("c")], total: 10, rank: 3 },
+  ];
+
+  it("puts the crowned team first, whatever the points said", () => {
+    expect(placedTeams(ranked, [id("a")])?.map(t => [t.team, t.rank])).toEqual([
+      [1, 1],
+      [2, 2],
+      [3, 3],
+    ]);
+  });
+
+  it("keeps the ranked order when the points crowned the winners", () => {
+    expect(placedTeams(ranked, [id("b")])).toEqual(ranked);
+    expect(placedTeams(undefined, [])).toBeUndefined();
   });
 });

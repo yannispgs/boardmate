@@ -9,7 +9,7 @@ import type {
   StageScore,
   TieBreakRule,
 } from "@/lib/domain";
-import type { EndOutcome } from "@/lib/game/end-outcome";
+import { type EndOutcome, teamResult } from "@/lib/game/end-outcome";
 import { composeGoals } from "@/lib/game/extensions";
 import {
   type FinishedWinners,
@@ -168,7 +168,18 @@ function CorrectionForm({
       ? finishedWinners(scoring, players.length, entry.winnerCandidates)
       : climbChoice(climb, scoring.tieBreak ?? []);
   const previousWinners = seats.filter(s => s.isWinner).map(s => s.playerId);
+  // Played in teams: the corrected sheet crowns the whole best team — level
+  // teams all of them — and there is nothing for the table to pick.
+  const team =
+    game.mode === "teams"
+      ? teamResult(
+          players.map(p => ({ playerId: p.id, score: entry.scoreOf(p.id) })),
+          seats,
+          scoreDirectionOf(scoring),
+        )
+      : null;
   const winners =
+    team?.winners ??
     picked ??
     correctedWinners(
       choice.asked,
@@ -220,14 +231,17 @@ function CorrectionForm({
           // before would no longer add up to the corrected total.
           breakdown: entry.breakdownOf(p.id),
         })),
-        keptTieBreak(
-          game.tieBreak,
-          scoring,
-          before,
-          after,
-          previousWinners,
-          winners,
-        ),
+        // A tie-break never applies in teams.
+        team !== null
+          ? null
+          : keptTieBreak(
+              game.tieBreak,
+              scoring,
+              before,
+              after,
+              previousWinners,
+              winners,
+            ),
       );
       onSaved();
     } catch {
@@ -256,6 +270,7 @@ function CorrectionForm({
           piles={piles}
           readOnlyKeys={lockedKeys}
           onLockedCell={() => setPointed(n => n + 1)}
+          teamMode={game.mode === "teams"}
           disabled={busy}
           onEntryMode={setEntryMode}
           onTotal={(id, text) => setTotals(t => ({ ...t, [id]: text }))}
@@ -283,7 +298,7 @@ function CorrectionForm({
         onEdit={setEditedStage}
       />
 
-      {choice.asked ? (
+      {choice.asked && team === null ? (
         <WinnerChoice
           candidates={candidates}
           winners={winners}

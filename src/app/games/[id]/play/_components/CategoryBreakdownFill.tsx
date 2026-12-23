@@ -123,6 +123,7 @@ export function CategoryBreakdownFill({
         players={players}
         sheet={sheet}
         grid={scoring?.grid}
+        teamMode={game.mode === "teams"}
         raw={raw}
         disabled={busy}
         onCell={(pid, key, text) =>

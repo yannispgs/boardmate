@@ -116,6 +116,57 @@ export function teamWinners(
   return totals.filter(t => t.total === best).flatMap(t => t.members);
 }
 
+/** A team's totals with its place, 1 for the best; level teams share it. */
+export interface RankedTeam extends TeamTotal {
+  rank: number;
+}
+
+/**
+ * The teams best first (whichever end the game calls best), level teams
+ * sharing a place (1, 2, 2, 4) and keeping their team order.
+ */
+export function rankTeams(
+  totals: TeamTotal[],
+  direction: WinCondition["type"],
+): RankedTeam[] {
+  const better = (a: number, b: number) =>
+    direction === "lowest" ? a < b : a > b;
+  const sorted = [...totals].sort((a, b) =>
+    a.total === b.total ? a.team - b.team : better(a.total, b.total) ? -1 : 1,
+  );
+
+  return sorted.map(t => ({
+    ...t,
+    rank: 1 + totals.filter(o => better(o.total, t.total)).length,
+  }));
+}
+
+/**
+ * The teams of a party already recorded, placed by who was crowned: the
+ * winners' team(s) share the first place, the others follow in their ranked
+ * order. Undefined in, undefined out.
+ */
+export function placedTeams(
+  ranked: RankedTeam[] | undefined,
+  winners: readonly PlayerId[],
+): RankedTeam[] | undefined {
+  if (ranked === undefined) {
+    return undefined;
+  }
+
+  const won = (t: TeamTotal) => t.members.some(id => winners.includes(id));
+  const winning = ranked.filter(won);
+  const others = ranked.filter(t => !won(t));
+
+  return [
+    ...winning.map(t => ({ ...t, rank: 1 })),
+    ...others.map(t => ({
+      ...t,
+      rank: 1 + winning.length + others.filter(o => o.rank < t.rank).length,
+    })),
+  ];
+}
+
 /** A team designated by its members: "Lulu + Yannou". */
 export function teamLabel(memberNames: string[]): string {
   return memberNames.join(" + ");

@@ -3,7 +3,7 @@
 import { useState } from "react";
 
 import type { PlayerId, ScoreGrid, ScoreSheetItem } from "@/lib/domain";
-import { gridLines, seedCells } from "@/lib/game/score-grid";
+import { gridLines, seedCells, zoneTeamNotes } from "@/lib/game/score-grid";
 import { sheetCategories } from "@/lib/game/scoring";
 
 import type { CategoryRaw } from "./CategoryScoreGrid";
@@ -22,6 +22,7 @@ export function ScoreGridCardList({
   raw,
   onCell,
   disabled,
+  teamMode = false,
 }: Readonly<{
   players: { id: PlayerId; name: string }[];
   sheet: ScoreSheetItem[];
@@ -30,6 +31,8 @@ export function ScoreGridCardList({
   raw: CategoryRaw;
   onCell: (playerId: PlayerId, key: string, text: string) => void;
   disabled: boolean;
+  /** A party played in teams: the zones' reminders show above the cards. */
+  teamMode?: boolean;
 }>) {
   const [cells, setCells] = useState<Record<string, string[]>>(() =>
     Object.fromEntries(
@@ -53,19 +56,35 @@ export function ScoreGridCardList({
     }
   }
 
+  // The boxes carry no visible label, so a zone's reminder is said once for
+  // every card, above them, under the names of the zones it applies to.
+  const notes = teamMode ? zoneTeamNotes(grid, sheet) : [];
+
   return (
-    <ul data-testid="score-grid" className="flex flex-col gap-2">
-      {players.map(p => (
-        <ScoreGridCard
-          key={p.id}
-          player={p}
-          grid={grid}
-          labelOf={key => labels.get(key) ?? key}
-          cells={cells[p.id] ?? seedCells(grid, {})}
-          disabled={disabled}
-          onCell={(index, text) => setCell(p.id, index, text)}
-        />
+    <div className="flex flex-col gap-2">
+      {notes.map(({ labels, note }) => (
+        <div
+          key={note}
+          role="note"
+          className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs"
+        >
+          <p className="font-semibold">{labels.join(" · ")}</p>
+          <p className="text-amber-800 dark:text-amber-300">{note}</p>
+        </div>
       ))}
-    </ul>
+      <ul data-testid="score-grid" className="flex flex-col gap-2">
+        {players.map(p => (
+          <ScoreGridCard
+            key={p.id}
+            player={p}
+            grid={grid}
+            labelOf={key => labels.get(key) ?? key}
+            cells={cells[p.id] ?? seedCells(grid, {})}
+            disabled={disabled}
+            onCell={(index, text) => setCell(p.id, index, text)}
+          />
+        ))}
+      </ul>
+    </div>
   );
 }

@@ -593,6 +593,7 @@ export function FinishedGameForm() {
               />
             )
           }
+          teamMode={teamResult !== null}
           disabled={submitting}
           onEndedAt={setEndedAt}
           onPicks={next => {

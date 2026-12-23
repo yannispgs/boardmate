@@ -7,6 +7,12 @@ import {
   scoreCategories,
   winnerDirection,
 } from "./scoring";
+import {
+  type RankedTeam,
+  rankTeams,
+  teamTotals,
+  teamWinners,
+} from "./team-mode";
 import { loneLeader } from "./tie-break";
 
 /** Final scores about to be persisted, with the breakdown when there is one. */
@@ -40,6 +46,68 @@ export interface EndOutcome {
    * the others' points. Absent means everybody.
    */
   contenders?: PlayerId[];
+  /**
+   * Each team's total, best first — present only in a party played in teams,
+   * where the win goes to the whole best team (see {@link inTeams}).
+   */
+  teams?: RankedTeam[];
+}
+
+/** One seat and the team it plays in (null in a classic party). */
+export interface SeatTeam {
+  playerId: PlayerId;
+  team: number | null;
+}
+
+/**
+ * The teams' totals and who wins in a party played in teams: every member of
+ * the best team(s), level teams all winning. Null when a seat has no team — the
+ * party is not played in teams. A score not typed yet counts 0.
+ */
+export function teamResult(
+  scores: ReadonlyArray<{ playerId: PlayerId; score: number | null }>,
+  seats: readonly SeatTeam[],
+  direction: "highest" | "lowest",
+): { teams: RankedTeam[]; winners: PlayerId[] } | null {
+  if (seats.length === 0 || seats.some(s => s.team === null)) {
+    return null;
+  }
+
+  const scoreOf = new Map(scores.map(s => [s.playerId, s.score]));
+  const totals = teamTotals(
+    seats.map(s => ({
+      playerId: s.playerId,
+      team: s.team as number,
+      score: scoreOf.get(s.playerId) ?? null,
+    })),
+  );
+
+  return {
+    teams: rankTeams(totals, direction),
+    winners: teamWinners(totals, direction),
+  };
+}
+
+/**
+ * The same outcome read in teams: the members' scores summed per team, the
+ * whole best team crowned — level teams all of them, so there is never a
+ * tie-break to ask for — and no contenders, which only a classic climb has.
+ * A party with a seat on no team is returned as it was.
+ */
+export function inTeams(
+  outcome: EndOutcome,
+  seats: readonly SeatTeam[],
+  direction: "highest" | "lowest",
+): EndOutcome {
+  const result = teamResult(outcome.scores, seats, direction);
+
+  if (result === null) {
+    return outcome;
+  }
+
+  const { contenders: _classicOnly, ...rest } = outcome;
+
+  return { ...rest, winners: result.winners, teams: result.teams };
 }
 
 /** A category sheet: each player's lines summed into a total, then ranked. */

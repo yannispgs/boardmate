@@ -3,10 +3,12 @@
 import { useState } from "react";
 
 import type { PlayerId, PopulatedGame } from "@/lib/domain";
+import { teamResult } from "@/lib/game/end-outcome";
 import { ladderFinalStandings } from "@/lib/game/ladder";
 import { readPairBreakdown } from "@/lib/game/pair-scoring";
 import { scoresCorrectable } from "@/lib/game/score-correction";
 import { finalStandings, scoreDirectionOf } from "@/lib/game/scoring";
+import { placedTeams } from "@/lib/game/team-mode";
 import { useMyPermissions } from "@/lib/hooks/use-my-permissions";
 import { useRecordsOfGame } from "@/lib/hooks/use-score-records";
 import { StageDetail } from "../../../_components/StageDetail";
@@ -64,7 +66,30 @@ export function EndScorePanel({
           ladder.steps.length,
           game.ladderFixed === true,
         );
+  // Played in teams: the place is the team's, on the list as on the sheet —
+  // the recorded winners' team(s) first, the table having had the last word.
+  const teams =
+    game.mode === "teams"
+      ? placedTeams(
+          teamResult(
+            players.map(p => ({ playerId: p.id, score: p.score })),
+            game.players,
+            direction,
+          )?.teams,
+          players.filter(p => p.isWinner).map(p => p.id),
+        )
+      : undefined;
+  const teamRanking = teams
+    ? players
+        .map(p => ({
+          playerId: p.id,
+          total: p.score,
+          rank: teams.find(t => t.members.includes(p.id))?.rank ?? 0,
+        }))
+        .sort((a, b) => a.rank - b.rank)
+    : null;
   const ranking =
+    teamRanking ??
     climb ??
     finalStandings(
       players.map(p => ({
@@ -188,6 +213,8 @@ export function EndScorePanel({
               players={players.map(p => ({ id: p.id, name: p.name }))}
               values={values}
               ranking={ranking}
+              teams={teams}
+              winners={players.filter(p => p.isWinner).map(p => p.id)}
             />
           ) : null}
         </div>

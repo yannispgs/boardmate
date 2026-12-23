@@ -10,6 +10,7 @@ import {
   usableGrid,
   zoneOffset,
   zoneSize,
+  zoneTeamNotes,
 } from "./score-grid";
 
 // Symbiose's mare: left column, two centre columns, right column.
@@ -109,5 +110,35 @@ describe("seedCells", () => {
     };
 
     expect(seedCells(split, { a: "5" })).toEqual(["5", "0"]);
+  });
+});
+
+describe("zoneTeamNotes", () => {
+  const note = "En équipe, ces cartes se comptent sur le plateau du coéquipier";
+
+  it("gathers the zones sharing one reminder under their labels", () => {
+    const sheet: ScoreSheetItem[] = [
+      { key: "left", label: "Colonne gauche", teamNote: note },
+      { key: "centre", label: "Colonnes centrales" },
+      { key: "right", label: "Colonne droite", teamNote: note },
+    ];
+
+    expect(zoneTeamNotes(MARE, sheet)).toEqual([
+      { labels: ["Colonne gauche", "Colonne droite"], note },
+    ]);
+  });
+
+  it("keeps distinct reminders apart, and has none for a plain sheet", () => {
+    const sheet: ScoreSheetItem[] = [
+      { key: "left", label: "Colonne gauche", teamNote: "A" },
+      { key: "centre", label: "Colonnes centrales" },
+      { key: "right", label: "Colonne droite", teamNote: "B" },
+    ];
+
+    expect(zoneTeamNotes(MARE, sheet)).toEqual([
+      { labels: ["Colonne gauche"], note: "A" },
+      { labels: ["Colonne droite"], note: "B" },
+    ]);
+    expect(zoneTeamNotes(MARE, SHEET)).toEqual([]);
   });
 });
