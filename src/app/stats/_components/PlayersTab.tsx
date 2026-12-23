@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { type Dispatch, type SetStateAction, useMemo, useState } from "react";
 import { MultiSelectField } from "@/components/MultiSelectField";
 import { StatTile } from "@/components/StatTile";
 import type { BoardgameId, GameStatsRecord, PlayerId } from "@/lib/domain";
@@ -25,9 +25,18 @@ import { PlayerRankingTable } from "./PlayerRankingTable";
  */
 export function PlayersTab({
   records,
-}: Readonly<{ records: GameStatsRecord[] }>) {
+  presentIds,
+  setPresentIds,
+}: Readonly<{
+  records: GameStatsRecord[];
+  /**
+   * The presence filter, held by the page: the « En équipe » section under
+   * the tab narrows to the same players.
+   */
+  presentIds: string[];
+  setPresentIds: Dispatch<SetStateAction<string[]>>;
+}>) {
   const [droppedIds, setDroppedIds] = useState<BoardgameId[]>([]);
-  const [presentIds, setPresentIds] = useState<string[]>([]);
   const [detailId, setDetailId] = useState<PlayerId | null>(null);
   const { boardgames } = useBoardgames();
 

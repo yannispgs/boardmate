@@ -2,13 +2,9 @@
 
 import { useMemo } from "react";
 
-import type { GameStatsRecord } from "@/lib/domain";
+import type { GameStatsRecord, PlayerId } from "@/lib/domain";
 import { teamLabel } from "@/lib/game/team-mode";
-import {
-  bestDuos,
-  bestTeamScores,
-  teamPlayerTallies,
-} from "@/lib/game/team-stats";
+import { teamStatsFor } from "@/lib/game/team-stats";
 
 import { StatsSection } from "./StatsSection";
 
@@ -23,47 +19,59 @@ const subTitle = "text-xs font-medium text-zinc-500 dark:text-zinc-400";
  * « En équipe »: the parties played in teams, which count in no individual
  * stat, read on their own — each player's parties and wins (a tie between
  * teams is a win for all), the teammates who win together most, and each
- * game's best team score.
+ * game's best team score. Narrowed to the `picked` players (the Joueurs tab's
+ * presence filter) when there are some; a podium of duos at most.
  */
 export function TeamStatsSection({
   teamRecords,
-}: Readonly<{ teamRecords: readonly GameStatsRecord[] }>) {
-  const tallies = useMemo(() => teamPlayerTallies(teamRecords), [teamRecords]);
-  const duos = useMemo(() => bestDuos(teamRecords), [teamRecords]);
-  const scores = useMemo(() => bestTeamScores(teamRecords), [teamRecords]);
+  picked,
+}: Readonly<{
+  teamRecords: readonly GameStatsRecord[];
+  picked: readonly PlayerId[];
+}>) {
+  const { tallies, duos, scores } = useMemo(
+    () => teamStatsFor(teamRecords, picked),
+    [teamRecords, picked],
+  );
 
   return (
-    <section aria-label="En équipe">
-      <StatsSection title="En équipe">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="text-xs text-zinc-500 dark:text-zinc-400">
-              <th scope="col" className="py-1 text-left font-medium">
-                Joueur
-              </th>
-              <th scope="col" className="w-20 py-1 text-right font-medium">
-                Parties
-              </th>
-              <th scope="col" className="w-20 py-1 text-right font-medium">
-                Victoires
-              </th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-black/5 dark:divide-white/5">
-            {tallies.map(t => (
-              <tr key={t.playerId}>
-                <th
-                  scope="row"
-                  className="truncate py-1.5 text-left font-medium"
-                >
-                  {t.name}
+    <section aria-labelledby="team-stats">
+      <StatsSection id="team-stats" title="En équipe">
+        {tallies.length === 0 ? (
+          <p className="text-sm text-zinc-500 dark:text-zinc-400">
+            Aucune partie en équipe pour ces joueurs.
+          </p>
+        ) : (
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-xs text-zinc-500 dark:text-zinc-400">
+                <th scope="col" className="py-1 text-left font-medium">
+                  Joueur
                 </th>
-                <td className="py-1.5 text-right tabular-nums">{t.played}</td>
-                <td className="py-1.5 text-right tabular-nums">{t.won}</td>
+                <th scope="col" className="w-20 py-1 text-right font-medium">
+                  Parties
+                </th>
+                <th scope="col" className="w-20 py-1 text-right font-medium">
+                  Victoires
+                </th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody className="divide-y divide-black/5 dark:divide-white/5">
+              {tallies.map(t => (
+                <tr key={t.playerId}>
+                  <th
+                    scope="row"
+                    className="truncate py-1.5 text-left font-medium"
+                  >
+                    {t.name}
+                  </th>
+                  <td className="py-1.5 text-right tabular-nums">{t.played}</td>
+                  <td className="py-1.5 text-right tabular-nums">{t.won}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
 
         {duos.length === 0 ? null : (
           <div className="flex flex-col gap-1">

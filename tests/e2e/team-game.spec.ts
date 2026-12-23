@@ -80,9 +80,9 @@ test("offers the team mode only when the player count has a format", async ({
     await expect(
       page.getByText("4 · Vérifie et lance la partie"),
     ).toBeVisible();
-    await expect(page.getByRole("button", { name: "Par équipes" })).toHaveCount(
-      0,
-    );
+    await expect(
+      page.getByRole("button", { name: "Par équipes", exact: true }),
+    ).toHaveCount(0);
 
     await funnelToRecap(page, players, undefined, game.name);
     await expect(
@@ -125,7 +125,7 @@ test("splits players into alternating teams", async ({ page }) => {
       page.getByText("Les équipes doivent être de même taille."),
     ).toBeVisible();
     await expect(
-      page.getByRole("button", { name: "Créer la partie" }),
+      page.getByRole("button", { name: "Créer la partie", exact: true }),
     ).toBeDisabled();
 
     // c goes over: a + b against c + d, seated turn about.
@@ -135,7 +135,9 @@ test("splits players into alternating teams", async ({ page }) => {
     ).toBeHidden();
     await expect(seatOrder(page)).toHaveText(seatsText([a, c, b, d]));
 
-    await page.getByRole("button", { name: "Créer la partie" }).click();
+    await page
+      .getByRole("button", { name: "Créer la partie", exact: true })
+      .click();
     gameId = await confirmCreate(page);
 
     const idOf = await playerIds(players);
@@ -175,9 +177,13 @@ test("wheel keeps teammates apart", async ({ page }) => {
     await team(page, 1).getByRole("button", { name: c, exact: true }).click();
     await expect(seatOrder(page)).toHaveText(seatsText([a, c, b, d]));
 
-    await page.getByRole("button", { name: "🎡 Tirer au sort" }).click();
+    await page
+      .getByRole("button", { name: "🎡 Tirer au sort", exact: true })
+      .click();
     const wheel = page.getByRole("dialog", { name: "Roue du premier joueur" });
-    await wheel.getByRole("button", { name: "Tourner la roue" }).click();
+    await wheel
+      .getByRole("button", { name: "Tourner la roue", exact: true })
+      .click();
     const confirm = wheel.getByRole("button", { name: /commence$/ });
     const winner = ((await confirm.textContent()) ?? "")
       .replace(/\s*commence$/, "")
@@ -225,7 +231,9 @@ test("switching back to classic drops the teams", async ({ page }) => {
     await page.getByRole("button", { name: "Classique", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Équipes" })).toHaveCount(0);
 
-    await page.getByRole("button", { name: "Créer la partie" }).click();
+    await page
+      .getByRole("button", { name: "Créer la partie", exact: true })
+      .click();
     gameId = await confirmCreate(page);
 
     const created = await seatsOf(gameId);
@@ -278,7 +286,10 @@ test("a chained party keeps the mode and the teams", async ({ page }) => {
 
     await page.goto(`/games/${first}/play`);
     await page
-      .getByRole("button", { name: "Enchaîner une nouvelle partie" })
+      .getByRole("button", {
+        name: "Enchaîner une nouvelle partie",
+        exact: true,
+      })
       .click();
 
     const recap = page.getByRole("dialog");
@@ -408,16 +419,18 @@ test("ends a team game", async ({ page }) => {
           .fill(String(value));
       }
     }
-    await page.getByRole("button", { name: "Total final" }).click();
+    await page
+      .getByRole("button", { name: "Total final", exact: true })
+      .click();
 
     // Two teams, two places: the losers first, the winners last — and the
     // reveal never stops on a tie-break.
     await expect(page.getByText("Classement final")).toBeVisible();
     const places = page.getByRole("listitem").filter({ hasText: " — " });
-    await page.getByRole("button", { name: "Afficher" }).click();
+    await page.getByRole("button", { name: "Afficher", exact: true }).click();
     await expect(places).toHaveCount(1);
     await expect(places.first()).toContainText(`${lucie} + ${remi} — 131`);
-    await page.getByRole("button", { name: "Suivant" }).click();
+    await page.getByRole("button", { name: "Suivant", exact: true }).click();
     await expect(places).toHaveCount(2);
     await expect(places.nth(0)).toContainText(`${lulu} + ${yannou} — 167`);
     await expect(places.nth(0)).toContainText("🏆");
@@ -440,7 +453,9 @@ test("ends a team game", async ({ page }) => {
       })
       .toEqual([idOf(lulu), idOf(yannou)].sort());
 
-    await page.getByRole("button", { name: "Voir les scores" }).click();
+    await page
+      .getByRole("button", { name: "Voir les scores", exact: true })
+      .click();
     await expect(page.getByText("Feuille de scores")).toBeVisible();
 
     // The columns go by team, under « Équipe 1 » and « Équipe 2 », and the
@@ -515,7 +530,10 @@ test("a team game won by hand crowns whole teams", async ({ page }) => {
       exact: true,
     });
     const confirm = page.getByRole("button", { name: "Terminer", exact: true });
-    const name = page.getByRole("button", { name: "Désigner le gagnant" });
+    const name = page.getByRole("button", {
+      name: "Désigner le gagnant",
+      exact: true,
+    });
     const ask = page.getByText("Quelle équipe a gagné ?");
 
     await end.click();
@@ -598,7 +616,9 @@ test("a team race is won by the best team on the live totals", async ({
     games.push(party);
     await page.goto(`/games/${party}/play`);
 
-    await page.getByRole("button", { name: "Ouvrir les scores" }).click();
+    await page
+      .getByRole("button", { name: "Ouvrir les scores", exact: true })
+      .click();
     const field = page.getByLabel(`Score de ${a}`);
     await field.fill("10");
     await field.press("Enter");
@@ -737,7 +757,9 @@ test("a team game's finished panel wears no individual record", async ({
           requestAnimationFrame(() => requestAnimationFrame(done)),
         ),
     );
-    await page.getByRole("button", { name: "Voir le score final" }).click();
+    await page
+      .getByRole("button", { name: "Voir le score final", exact: true })
+      .click();
     await expect(
       page.getByRole("heading", { name: "Score final" }),
     ).toBeVisible();
@@ -809,11 +831,20 @@ test("a team game stays out of the stats and shows in the history", async ({
   const idOf = await playerIds(players);
   const games: string[] = [];
 
+  /**
+   * A player's line of the ranking. Its button is named after the whole line
+   * (rank, name, figures), so the name is matched on its own text, exactly.
+   */
+  const rankingRow = (name: string) =>
+    page.getByRole("listitem").filter({
+      has: page
+        .getByRole("button")
+        .filter({ has: page.getByText(name, { exact: true }) }),
+    });
+
   /** A player's line of the ranking: win rate, parties, time index. */
   async function statsOf(name: string): Promise<string[]> {
-    const row = page
-      .getByRole("listitem")
-      .filter({ has: page.getByRole("button", { name }) });
+    const row = rankingRow(name);
     await expect(row).toHaveCount(1);
 
     return Promise.all(
@@ -866,7 +897,7 @@ test("a team game stays out of the stats and shows in the history", async ({
       before,
     );
     for (const name of players.slice(2)) {
-      await expect(page.getByRole("button", { name })).toHaveCount(0);
+      await expect(rankingRow(name)).toHaveCount(0);
     }
 
     // The history shows it, badged, with its teams named by their members.
@@ -912,6 +943,9 @@ test("a team game shows in the team section and the team records", async ({
   const idOf = await playerIds(players);
   const games: string[] = [];
   const rubric = page.getByRole("region", { name: "En équipe" });
+  /** A team as the app names it: its members in French alphabetical order. */
+  const label = (...names: string[]) =>
+    [...names].sort((x, y) => x.localeCompare(y, "fr")).join(" + ");
 
   try {
     // No party in teams yet: the game's records carry no team rubric.
@@ -952,7 +986,7 @@ test("a team game shows in the team section and the team records", async ({
     const teamMark = rubric
       .getByRole("listitem")
       .filter({ hasText: "Plus grand score d'équipe" });
-    await expect(teamMark).toContainText([a, c].sort().join(" + "));
+    await expect(teamMark).toContainText(label(a, c));
     await expect(teamMark).toContainText("167 pts");
     const ownMark = rubric
       .getByRole("listitem")
@@ -960,27 +994,57 @@ test("a team game shows in the team section and the team records", async ({
     await expect(ownMark).toContainText(a);
     await expect(ownMark).toContainText("105 pts");
 
-    // The stats: the section, each player's parties and wins, the duos.
+    // A classic duel too, so that a is on offer in the presence filter.
+    games.push(
+      await seedParty(admin, bgId, [
+        { playerId: idOf(a), score: 30, isWinner: true },
+        { playerId: idOf(b), score: 20, isWinner: false },
+      ]),
+    );
+
+    // The stats: the section, each player's parties and wins.
     await page.goto("/stats");
+    await expect(page.getByText("Classement des joueurs")).toBeVisible();
     const section = page.getByRole("region", { name: "En équipe" });
     await expect(section).toBeVisible();
     const row = (player: string) =>
-      section.getByRole("row").filter({ hasText: player });
-    await expect(row(a)).toHaveText(`${a}22`);
-    await expect(row(b)).toHaveText(`${b}21`);
+      section.getByRole("row").filter({
+        has: page.getByRole("rowheader", { name: player, exact: true }),
+      });
+    // Parties, then Victoires.
+    await expect(row(a).getByRole("cell")).toHaveText(["2", "2"]);
+    await expect(row(b).getByRole("cell")).toHaveText(["2", "1"]);
+
+    // Narrowed to a by the Joueurs tab's presence filter: a's line only, the
+    // duos and the best team score that count a.
+    const presence = page.getByRole("button", {
+      name: "Ouvrir la liste : Avec les joueurs",
+      exact: true,
+    });
+    await presence.click();
+    await page.getByRole("button", { name: a, exact: true }).click();
+    await presence.click();
+    await expect(row(a)).toHaveCount(1);
+    await expect(row(b)).toHaveCount(0);
     const duos = section.getByRole("list", { name: "Meilleurs duos" });
+    await expect(duos.getByRole("listitem")).toHaveCount(2);
     await expect(
-      duos.getByRole("listitem").filter({ hasText: [a, c].sort().join(" + ") }),
+      duos.getByRole("listitem").filter({ hasText: label(a, c) }),
     ).toContainText("1 victoire sur 1 partie");
     await expect(
-      duos.getByRole("listitem").filter({ hasText: [b, d].sort().join(" + ") }),
-    ).toContainText("0 victoire sur 1 partie");
+      duos.getByRole("listitem").filter({ hasText: label(a, b) }),
+    ).toContainText("1 victoire sur 1 partie");
     await expect(
       section
         .getByRole("list", { name: "Meilleur score d'équipe" })
         .getByRole("listitem")
         .filter({ hasText: name }),
     ).toContainText("167 pts");
+
+    // The section stays under the Jeux tab, whole again there.
+    await page.getByRole("button", { name: "Jeux", exact: true }).click();
+    await expect(section).toBeVisible();
+    await expect(row(b).getByRole("cell")).toHaveText(["2", "1"]);
   } finally {
     await dropSeeded(admin, {
       games,

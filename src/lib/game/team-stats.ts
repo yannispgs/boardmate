@@ -6,6 +6,7 @@ import type {
 } from "@/lib/domain";
 
 import { teamLabel } from "./team-mode";
+import { WORST_SCORES_KEPT } from "./worst-scores";
 
 /**
  * The figures of the parties played in teams — the only place they count, as
@@ -43,6 +44,8 @@ export interface TeamScoreRecord {
   total: number;
   /** The team's members by name, alphabetically: « Lulu », « Yannou ». */
   members: string[];
+  /** The same members, by id, in the same order. */
+  memberIds: PlayerId[];
   gameId: GameId;
   endedAt: string | null;
 }
@@ -90,8 +93,12 @@ function teamsOf(party: TeamParty): TeamParty["players"][] {
   return [...byTeam.entries()].sort(([a], [b]) => a - b).map(([, m]) => m);
 }
 
+function byNameOrder(members: TeamParty["players"]): TeamParty["players"] {
+  return [...members].sort((a, b) => byName(a.name, b.name));
+}
+
 function sortedNames(members: TeamParty["players"]): string[] {
-  return members.map(m => m.name).sort(byName);
+  return byNameOrder(members).map(m => m.name);
 }
 
 /**
@@ -123,14 +130,13 @@ export function teamPlayerTallies(
 /**
  * Every pair of teammates — two players in the same team of the same party;
  * in a team of three or more, every two of its members — with their parties
- * together and the ones their team won. Most wins first, then the best win
+ * together and the ones they both won. Most wins first, then the best win
  * rate, then most parties, then by names.
  */
 export function bestDuos(records: readonly TeamParty[]): TeamDuo[] {
   const duos = new Map<string, TeamDuo>();
   for (const party of teamParties(records)) {
     for (const members of teamsOf(party)) {
-      const won = members.some(m => m.isWinner);
       for (let i = 0; i < members.length; i++) {
         for (let j = i + 1; j < members.length; j++) {
           const pair = [members[i], members[j]].sort((a, b) =>
@@ -144,7 +150,9 @@ export function bestDuos(records: readonly TeamParty[]): TeamDuo[] {
             won: 0,
           };
           entry.played += 1;
-          entry.won += won ? 1 : 0;
+          // Both flagged, as each one's own tally reads it: a duo never
+          // counts a win one of its two does not.
+          entry.won += pair[0].isWinner && pair[1].isWinner ? 1 : 0;
           duos.set(key, entry);
         }
       }
@@ -180,6 +188,7 @@ export function teamScoreRecord(
         best = {
           total,
           members: sortedNames(members),
+          memberIds: byNameOrder(members).map(m => m.playerId),
           gameId: party.gameId,
           endedAt: party.endedAt,
         };
@@ -234,4 +243,50 @@ export function bestTeamScores(records: readonly TeamParty[]): Array<{
       return record === null ? [] : [{ boardgameId, boardgameName, record }];
     })
     .sort((a, b) => byName(a.boardgameName, b.boardgameName));
+}
+
+/** How many duos the section ranks: a podium, like the other lists of /stats. */
+export const DUOS_KEPT = WORST_SCORES_KEPT;
+
+/** What the « En équipe » section shows. */
+export interface TeamStatsView {
+  tallies: TeamPlayerTally[];
+  /** The best ones, at most {@link DUOS_KEPT}. */
+  duos: TeamDuo[];
+  scores: ReturnType<typeof bestTeamScores>;
+}
+
+/**
+ * The « En équipe » section, narrowed to the players picked in the Joueurs
+ * tab's presence filter: their own lines only, and the duos and best team
+ * scores that count at least one of them. Nobody picked: everything.
+ */
+export function teamStatsFor(
+  records: readonly TeamParty[],
+  picked: readonly PlayerId[],
+): TeamStatsView {
+  const kept = (ids: readonly PlayerId[]) =>
+    picked.length === 0 || ids.some(id => picked.includes(id));
+
+  return {
+    tallies: teamPlayerTallies(records).filter(t => kept([t.playerId])),
+    duos: bestDuos(records)
+      .filter(d => kept(d.members))
+      .slice(0, DUOS_KEPT),
+    scores: bestTeamScores(records).filter(s => kept(s.record.memberIds)),
+  };
+}
+
+/**
+ * What the stats page has to show: nothing yet, only the parties in teams (no
+ * individual stat, so no tab), or the whole of it.
+ */
+export function statsContent(
+  classicCount: number,
+  teamCount: number,
+): "empty" | "teamsOnly" | "full" {
+  if (classicCount > 0) {
+    return "full";
+  }
+  return teamCount > 0 ? "teamsOnly" : "empty";
 }

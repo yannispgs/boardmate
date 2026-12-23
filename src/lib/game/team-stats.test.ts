@@ -10,9 +10,12 @@ import type {
 import {
   bestDuos,
   bestTeamScores,
+  DUOS_KEPT,
+  statsContent,
   teamIndividualRecord,
   teamPlayerTallies,
   teamScoreRecord,
+  teamStatsFor,
 } from "./team-stats";
 
 const SYMBIOSE = "symbiose" as BoardgameId;
@@ -81,6 +84,7 @@ describe("teamScoreRecord", () => {
     expect(teamScoreRecord(records, SYMBIOSE)).toEqual({
       total: 167,
       members: ["Lulu", "Yannou"],
+      memberIds: [lu, y],
       gameId: "dec21",
       endedAt: "2026-12-21T20:00:00Z",
     });
@@ -220,6 +224,24 @@ describe("bestDuos", () => {
     ]);
   });
 
+  it("counts a win only when both teammates are flagged winners", () => {
+    const split = party("split", "2026-12-20T20:00:00Z", [
+      [y, 1, 10, true],
+      [l, 2, 5, false],
+      [lu, 1, 10, false],
+      [r, 2, 5, false],
+    ]);
+    expect(bestDuos([split]).find(d => d.names[1] === "Yannou")).toMatchObject({
+      names: ["Lulu", "Yannou"],
+      played: 1,
+      won: 0,
+    });
+    // As each one's own tally reads it.
+    expect(teamPlayerTallies([split]).find(t => t.playerId === lu)?.won).toBe(
+      0,
+    );
+  });
+
   it("is empty with no party", () => {
     expect(bestDuos([])).toEqual([]);
   });
@@ -246,5 +268,45 @@ describe("bestTeamScores", () => {
       ["Autre", 9, ["Lucie"]],
       ["Symbiose", 167, ["Lulu", "Yannou"]],
     ]);
+  });
+});
+
+describe("teamStatsFor", () => {
+  const all = [...records, later167];
+
+  it("keeps everything when nobody is picked", () => {
+    const view = teamStatsFor(all, []);
+    expect(view.tallies).toHaveLength(4);
+    expect(view.duos).toEqual(bestDuos(all).slice(0, DUOS_KEPT));
+    expect(view.scores).toEqual(bestTeamScores(all));
+  });
+
+  it("narrows to the picked players and what counts one of them", () => {
+    const view = teamStatsFor(all, [r]);
+    expect(view.tallies.map(t => t.name)).toEqual(["Rémi"]);
+    expect(view.duos.map(d => d.names.join(" + "))).toEqual([
+      "Lulu + Rémi",
+      "Lucie + Rémi",
+    ]);
+    // The record is Lulu + Yannou's: nothing of Rémi's to show.
+    expect(view.scores).toEqual([]);
+    expect(teamStatsFor(all, [r, y]).scores).toHaveLength(1);
+  });
+
+  it("ranks a podium of duos at most", () => {
+    expect(bestDuos(all).length).toBeGreaterThan(DUOS_KEPT);
+    expect(teamStatsFor(all, []).duos).toHaveLength(DUOS_KEPT);
+  });
+});
+
+describe("statsContent", () => {
+  it("shows the team section alone when only teams have played", () => {
+    expect(statsContent(0, 2)).toBe("teamsOnly");
+  });
+
+  it("is empty with no party at all, full with a classic one", () => {
+    expect(statsContent(0, 0)).toBe("empty");
+    expect(statsContent(3, 0)).toBe("full");
+    expect(statsContent(3, 2)).toBe("full");
   });
 });
