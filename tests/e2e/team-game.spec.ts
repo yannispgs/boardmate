@@ -1062,6 +1062,32 @@ test("a team game shows in the team section and the team records", async ({
         .filter({ hasText: name }),
     ).toContainText("167 pts");
 
+    // The game unticked in « Jeux pris en compte »: its parties in teams leave
+    // the section too — lines, duos and best team score.
+    const kept = page.getByRole("button", {
+      name: "Ouvrir la liste : Jeux pris en compte",
+      exact: true,
+    });
+    await kept.click();
+    await page.getByRole("button", { name, exact: true }).click();
+    await kept.click();
+    await expect(row(a)).toHaveCount(0);
+    await expect(row(b)).toHaveCount(0);
+    await expect(
+      section.getByRole("listitem").filter({ hasText: label(a, c) }),
+    ).toHaveCount(0);
+    await expect(
+      section.getByRole("listitem").filter({ hasText: name }),
+    ).toHaveCount(0);
+
+    // Ticked again, it is back.
+    await kept.click();
+    await page.getByRole("button", { name, exact: true }).click();
+    await kept.click();
+    await expect(
+      section.getByRole("listitem").filter({ hasText: name }),
+    ).toContainText("167 pts");
+
     // The section stays under the Jeux tab, whole again there.
     await page.getByRole("button", { name: "Jeux", exact: true }).click();
     await expect(section).toBeVisible();

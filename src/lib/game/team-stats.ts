@@ -254,14 +254,18 @@ export interface TeamStatsView {
 }
 
 /**
- * The « En équipe » section, narrowed to the players picked in the Joueurs
- * tab's presence filter: their own lines only, and the duos and best team
- * scores that count at least one of them. Nobody picked: everything.
+ * The « En équipe » section, narrowed as the Joueurs tab narrows its ranking:
+ * the games unticked in « Jeux pris en compte » (`dropped`) leave it whole,
+ * and with players picked in the presence filter, only their own lines stay,
+ * with the duos and best team scores that count at least one of them. Nobody
+ * picked and nothing unticked: everything.
  */
 export function teamStatsFor(
-  records: readonly TeamParty[],
+  allRecords: readonly TeamParty[],
   picked: readonly PlayerId[],
+  dropped: readonly BoardgameId[] = [],
 ): TeamStatsView {
+  const records = allRecords.filter(r => !dropped.includes(r.boardgameId));
   const kept = (ids: readonly PlayerId[]) =>
     picked.length === 0 || ids.some(id => picked.includes(id));
 

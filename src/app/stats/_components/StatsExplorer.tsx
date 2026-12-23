@@ -4,7 +4,7 @@ import { useState } from "react";
 
 import { ErrorText } from "@/components/ErrorText";
 import { TabButton, tabBarClass } from "@/components/TabButton";
-import type { PlayerId } from "@/lib/domain";
+import type { BoardgameId, PlayerId } from "@/lib/domain";
 import { statsContent } from "@/lib/game/team-stats";
 import { useGameStats } from "@/lib/hooks/use-game-stats";
 import { GamesTab } from "./GamesTab";
@@ -20,13 +20,15 @@ type Tab = "joueurs" | "jeux";
  *
  * The parties played in teams stay out of both and have their « En équipe »
  * section under whichever tab is open — on its own while they are all there
- * is. It narrows to the players of the Joueurs tab's presence filter, which is
- * why the page holds that filter; leaving the tab clears it, as it always has.
+ * is. It follows the Joueurs tab's two filters — the games left out of
+ * « Jeux pris en compte » and the players of the presence filter — which is
+ * why the page holds them; leaving the tab clears them, as it always has.
  */
 export function StatsExplorer() {
   const { records, teamRecords, loading, error } = useGameStats();
   const [tab, setTab] = useState<Tab>("joueurs");
   const [presentIds, setPresentIds] = useState<string[]>([]);
+  const [droppedIds, setDroppedIds] = useState<BoardgameId[]>([]);
 
   if (loading) {
     return <p className="text-sm text-zinc-500">Chargement…</p>;
@@ -52,6 +54,7 @@ export function StatsExplorer() {
       <TeamStatsSection
         teamRecords={teamRecords}
         picked={presentIds as PlayerId[]}
+        dropped={droppedIds}
       />
     );
 
@@ -63,6 +66,7 @@ export function StatsExplorer() {
   function open(next: Tab) {
     setTab(next);
     setPresentIds([]);
+    setDroppedIds([]);
   }
 
   return (
@@ -81,6 +85,8 @@ export function StatsExplorer() {
           records={records}
           presentIds={presentIds}
           setPresentIds={setPresentIds}
+          droppedIds={droppedIds}
+          setDroppedIds={setDroppedIds}
         />
       ) : (
         <GamesTab records={records} />

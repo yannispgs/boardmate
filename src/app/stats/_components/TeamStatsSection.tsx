@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 
-import type { GameStatsRecord, PlayerId } from "@/lib/domain";
+import type { BoardgameId, GameStatsRecord, PlayerId } from "@/lib/domain";
 import { teamLabel } from "@/lib/game/team-mode";
 import { teamStatsFor } from "@/lib/game/team-stats";
 
@@ -19,19 +19,22 @@ const subTitle = "text-xs font-medium text-zinc-500 dark:text-zinc-400";
  * « En équipe »: the parties played in teams, which count in no individual
  * stat, read on their own — each player's parties and wins (a tie between
  * teams is a win for all), the teammates who win together most, and each
- * game's best team score. Narrowed to the `picked` players (the Joueurs tab's
- * presence filter) when there are some; a podium of duos at most.
+ * game's best team score. Narrowed as the Joueurs tab is: the `dropped`
+ * games left out, and the `picked` players (its presence filter) when there
+ * are some; a podium of duos at most.
  */
 export function TeamStatsSection({
   teamRecords,
   picked,
+  dropped,
 }: Readonly<{
   teamRecords: readonly GameStatsRecord[];
   picked: readonly PlayerId[];
+  dropped: readonly BoardgameId[];
 }>) {
   const { tallies, duos, scores } = useMemo(
-    () => teamStatsFor(teamRecords, picked),
-    [teamRecords, picked],
+    () => teamStatsFor(teamRecords, picked, dropped),
+    [teamRecords, picked, dropped],
   );
 
   return (

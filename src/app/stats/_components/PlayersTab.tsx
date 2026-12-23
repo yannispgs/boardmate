@@ -27,6 +27,8 @@ export function PlayersTab({
   records,
   presentIds,
   setPresentIds,
+  droppedIds,
+  setDroppedIds,
 }: Readonly<{
   records: GameStatsRecord[];
   /**
@@ -35,8 +37,13 @@ export function PlayersTab({
    */
   presentIds: string[];
   setPresentIds: Dispatch<SetStateAction<string[]>>;
+  /**
+   * The games unticked in « Jeux pris en compte », held by the page too: they
+   * leave the « En équipe » section as well.
+   */
+  droppedIds: BoardgameId[];
+  setDroppedIds: Dispatch<SetStateAction<BoardgameId[]>>;
 }>) {
-  const [droppedIds, setDroppedIds] = useState<BoardgameId[]>([]);
   const [detailId, setDetailId] = useState<PlayerId | null>(null);
   const { boardgames } = useBoardgames();
 

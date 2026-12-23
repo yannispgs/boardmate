@@ -297,6 +297,30 @@ describe("teamStatsFor", () => {
     expect(bestDuos(all).length).toBeGreaterThan(DUOS_KEPT);
     expect(teamStatsFor(all, []).duos).toHaveLength(DUOS_KEPT);
   });
+
+  it("leaves out the games unticked in « Jeux pris en compte »", () => {
+    const elsewhere = party(
+      "elsewhere",
+      "2026-12-24T20:00:00Z",
+      [
+        [y, 1, 10, false],
+        [r, 2, 30, true],
+      ],
+      OTHER,
+    );
+    const view = teamStatsFor([...all, elsewhere], [], [SYMBIOSE]);
+
+    expect(view.tallies.map(t => [t.name, t.played, t.won])).toEqual([
+      ["Rémi", 1, 1],
+      ["Yannou", 1, 0],
+    ]);
+    expect(view.duos).toEqual([]);
+    expect(view.scores.map(s => s.boardgameId)).toEqual([OTHER]);
+  });
+
+  it("keeps every game when none is unticked", () => {
+    expect(teamStatsFor(all, [], [])).toEqual(teamStatsFor(all, []));
+  });
 });
 
 describe("statsContent", () => {
