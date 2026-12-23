@@ -397,6 +397,9 @@ test("declares a team format and a team note", async ({ page }) => {
     await page.getByText("Détail des catégories", { exact: true }).click();
     await page.getByRole("button", { name: "+ Champ", exact: true }).click();
     await page.getByPlaceholder("Nom du champ").fill("Colonne gauche");
+    // A game never played in teams has no use for a team reminder.
+    await expect(page.getByLabel("Rappel en mode équipe")).toHaveCount(0);
+    await page.getByLabel("Se joue aussi par équipes").check();
     await page
       .getByLabel("Rappel en mode équipe")
       .fill("Plateau du coéquipier");
@@ -417,7 +420,6 @@ test("declares a team format and a team note", async ({ page }) => {
       .nth(3)
       .fill("Note de champ en section");
 
-    await page.getByLabel("Se joue aussi par équipes").check();
     await page.getByLabel("Joueurs", { exact: true }).fill("4");
     await page.getByLabel("Équipes", { exact: true }).fill("3");
     await page.getByRole("button", { name: "Ajouter" }).click();
@@ -494,11 +496,21 @@ test("declares a team format and a team note", async ({ page }) => {
     await expect(notes.nth(3)).toHaveValue("Note de champ en section");
 
     await page.getByLabel("Se joue aussi par équipes").uncheck();
+    await expect(notes).toHaveCount(0);
     await page
       .getByRole("button", { name: "Enregistrer", exact: true })
       .click();
     await expect(page.getByText("Enregistré ✓")).toBeVisible();
     expect(await saved()).toBeNull();
+    // Hidden, not dropped: the notes stay on the sheet.
+    const { data: kept } = await adminClient()
+      .from("boardgames")
+      .select("scoring")
+      .eq("name", name)
+      .single();
+    expect(
+      (kept?.scoring?.sheet as Array<Record<string, unknown>>)[0].teamNote,
+    ).toBe("Plateau du coéquipier");
 
     // Checked but with every format removed saves null as well.
     await page.getByLabel("Se joue aussi par équipes").check();

@@ -1265,6 +1265,7 @@ export function BoardgameForm({
                     value={sheet}
                     onChange={setSheet}
                     usage={categoryUsage}
+                    teams={form.teamPlay}
                   />
                 </div>
               </details>
