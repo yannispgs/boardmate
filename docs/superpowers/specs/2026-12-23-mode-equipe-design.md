@@ -80,8 +80,8 @@ validation. Écartée.
 - Symbiose : seulement 2v2 à 4 joueurs, coéquipiers en diagonale (jamais voisins).
 - Symbiose : en équipe, les 4 cartes à gauche et à droite du plateau se comptent
   sur le plateau du coéquipier uniquement.
-- Statistiques à part : les parties par équipes ne comptent pas dans les stats
-  individuelles.
+- Statistiques à part : les parties par équipes ne comptent dans aucune stat
+  individuelle (parties jouées, présence et durées de tour comprises).
 - Approche A.
 
 ## Conception (mes choix, à valider)
@@ -147,14 +147,15 @@ alternance autour de la table »). L'éditeur de feuille de score gagne le champ
 
 ### Statistiques
 
-- Toutes les stats individuelles qui lisent victoires ou scores excluent les
-  parties `teams` : `player-recap`, `score-records`, `speed-records`,
+- Toutes les stats individuelles excluent les parties `teams` : `player-recap`, `score-records`, `speed-records`,
   `ladder-records`, `session-stats`, `session-facts`, `neighbour-stats`,
   `tally-averages`, `home-summary`, `worst-scores`, `position-index` et les hooks
   qui les alimentent, ainsi que les modèles lus par le serveur MCP
   (`src/lib/mcp/read-models.ts`).
-- Les durées de tour restent comptées (la règle d'équipe ne change pas le rythme
-  de jeu). *(Mon choix.)*
+- **Tout** est exclu des stats individuelles, y compris le nombre de parties
+  jouées (par joueur, par jeu, par soirée), la présence et les durées de tour
+  (décision du propriétaire, 2026-12-23). Une partie par équipes n'apparaît que
+  dans la section « En équipe » et dans l'historique.
 - Section « En équipe » sur la page Statistiques : par joueur, parties et
   victoires en équipe ; par jeu, meilleur total d'équipe ; meilleurs duos
   (victoires ensemble / parties ensemble).
