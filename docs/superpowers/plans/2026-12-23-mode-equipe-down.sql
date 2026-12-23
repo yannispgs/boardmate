@@ -1,13 +1,16 @@
 -- Way back from supabase/migrations/20261223120000_team_mode.sql — not a
 -- migration, run by hand only if the team mode has to come out.
 --
--- Puts the base back exactly as it stood: the two guards gone, the three
+-- Puts the base back exactly as it stood: the three guards gone, the three
 -- columns dropped (teams parties then read as classic ones, their seats on no
 -- team), and the « En équipe » reminder taken off Symbiose's sheet, every
 -- other line untouched. Delete the migration's row from
 -- supabase_migrations.schema_migrations afterwards so it can run again.
 
 begin;
+
+drop trigger if exists freeze_game_mode on public.games;
+drop function if exists public.freeze_game_mode();
 
 drop trigger if exists guard_team_mode on public.games;
 drop function if exists public.guard_team_mode();

@@ -34,9 +34,13 @@ comment on column public.boardgames.team_formats is
   'the teams turn about. Null when the game is never played in teams.';
 
 -- A seat's team agrees with its party's mode: on a team in a `teams` party,
--- on none in a `classic` one. Held for every writer, the service role
--- included — a half-teamed party reads as nonsense in the stats whoever wrote
--- it. Definer, so the party's mode is read whatever the writer may see.
+-- on none in a `classic` one. And it is set once, with the seat: the teams are
+-- frozen from the launch, so an update that changes a team is refused — a
+-- swap would unbalance a party already recorded. Held for every writer, the
+-- service role included — a half-teamed party reads as nonsense in the stats
+-- whoever wrote it; a one-off script reclassifying parties disables the
+-- trigger inside its own transaction. Definer, so the party's mode is read
+-- whatever the writer may see.
 create or replace function public.guard_seat_team()
   returns trigger
   language plpgsql
@@ -46,6 +50,14 @@ as $$
 declare
   v_mode text;
 begin
+  if tg_op = 'UPDATE' then
+    if new.team is distinct from old.team then
+      raise exception 'team mode: a seat''s team is set once, at launch';
+    end if;
+
+    return new;
+  end if;
+
   select g.mode into v_mode from public.games g where g.id = new.game_id;
 
   -- An unknown game is the foreign key's to refuse.
@@ -68,6 +80,25 @@ $$;
 create trigger guard_seat_team
   before insert or update of team on public.game_players
   for each row execute function public.guard_seat_team();
+
+-- A party's mode is set once, at launch, like its teams: switching it would
+-- leave its seats on the wrong side of `guard_seat_team`.
+create or replace function public.freeze_game_mode()
+  returns trigger
+  language plpgsql
+  security invoker
+  set search_path to ''
+as $$
+begin
+  raise exception 'team mode: a game''s mode is set once, at launch';
+end;
+$$;
+
+create trigger freeze_game_mode
+  before update of mode on public.games
+  for each row
+  when (old.mode is distinct from new.mode)
+  execute function public.freeze_game_mode();
 
 -- A `teams` party goes into the books only whole: every seat on a team, at
 -- least two teams, all of one size. Checked as it ends (`end_game` writes the

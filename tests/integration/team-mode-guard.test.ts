@@ -9,11 +9,13 @@ import {
   serviceClient,
   type TestUser,
 } from "./client";
+import { localSql } from "./db";
 
 /**
  * The database's own guard on parties played in teams: whatever the app sends,
- * a seat's team agrees with the party's mode, and a teams party is only ever
- * recorded with every seat on a team and teams of one size.
+ * a seat's team agrees with the party's mode, mode and teams are set once, at
+ * launch, and a teams party is only ever recorded with every seat on a team
+ * and teams of one size.
  */
 
 const CATAN_ID = "78047bc0-5293-4787-be48-ba7339d48c2d" as BoardgameId;
@@ -71,24 +73,21 @@ describe("team mode guard", () => {
   });
 
   it("refuses to record a teams party with a seat on no team", async () => {
-    // A seat can't be left off a team once the party is in teams, so the hole
-    // is dug the other way round: the seats first, the mode after.
-    const game = await repo().create({
-      boardgameId: CATAN_ID,
-      configId: null,
-      playerIds,
-    });
-    gameIds.push(game.id);
-    const { error } = await serviceClient()
-      .from("games")
-      .update({ mode: "teams" })
-      .eq("id", game.id);
-    expect(error).toBeNull();
+    // No writer can leave a seat of a teams party off a team, so the hole is
+    // dug the way a one-off script would: the seat guard switched off for the
+    // length of one transaction.
+    const id = await teamsGame([1, 2, 1, 2]);
+    localSql(`
+      begin;
+      alter table public.game_players disable trigger guard_seat_team;
+      update public.game_players set team = null
+       where game_id = '${id}' and player_id = '${playerIds[3]}';
+      alter table public.game_players enable trigger guard_seat_team;
+      commit;
+    `);
 
-    await expect(repo().end(game.id, [playerIds[0]])).rejects.toThrow(
-      /team mode/,
-    );
-    expect((await repo().getPopulated(game.id))?.status).toBe("ongoing");
+    await expect(repo().end(id, [playerIds[0]])).rejects.toThrow(/team mode/);
+    expect((await repo().getPopulated(id))?.status).toBe("ongoing");
   });
 
   it("refuses to record teams of unequal sizes", async () => {
@@ -136,5 +135,56 @@ describe("team mode guard", () => {
       .eq("game_id", id)
       .eq("player_id", playerIds[0]);
     expect(error?.message).toMatch(/team mode/);
+  });
+
+  it("refuses to switch a party's mode once it is set", async () => {
+    const classic = await repo().create({
+      boardgameId: CATAN_ID,
+      configId: null,
+      playerIds,
+    });
+    gameIds.push(classic.id);
+    const teams = await teamsGame([1, 2, 1, 2]);
+
+    for (const [id, mode] of [
+      [classic.id, "teams"],
+      [teams, "classic"],
+    ] as const) {
+      const { error } = await serviceClient()
+        .from("games")
+        .update({ mode })
+        .eq("id", id);
+      expect(error?.message).toMatch(/team mode/);
+    }
+
+    // Writing the mode it already has changes nothing, and is let through.
+    const { error } = await serviceClient()
+      .from("games")
+      .update({ mode: "teams" })
+      .eq("id", teams);
+    expect(error).toBeNull();
+  });
+
+  it("refuses to move a seat to another team, even once the party is over", async () => {
+    const id = await teamsGame([1, 2, 1, 2]);
+
+    const { error } = await serviceClient()
+      .from("game_players")
+      .update({ team: 2 })
+      .eq("game_id", id)
+      .eq("player_id", playerIds[0]);
+    expect(error?.message).toMatch(/team mode/);
+
+    await repo().end(id, [playerIds[0], playerIds[2]]);
+
+    const { error: afterEnd } = await serviceClient()
+      .from("game_players")
+      .update({ team: 1 })
+      .eq("game_id", id)
+      .eq("player_id", playerIds[1]);
+    expect(afterEnd?.message).toMatch(/team mode/);
+
+    const seats = (await repo().getPopulated(id))?.players.map(p => p.team);
+    expect(seats).toEqual([1, 2, 1, 2]);
   });
 });
