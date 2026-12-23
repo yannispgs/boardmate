@@ -1,15 +1,17 @@
 "use client";
 
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 
 import { ErrorText } from "@/components/ErrorText";
 import { TabButton, tabBarClass } from "@/components/TabButton";
-import type { BoardgameId, PlayerId } from "@/lib/domain";
+import type { BoardgameId, GameStatsRecord, PlayerId } from "@/lib/domain";
 import { statsContent } from "@/lib/game/team-stats";
 import { useGameStats } from "@/lib/hooks/use-game-stats";
 import { GamesTab } from "./GamesTab";
 import { PlayersTab } from "./PlayersTab";
+import { StatsFilterFields } from "./StatsFilters";
 import { TeamStatsSection } from "./TeamStatsSection";
+import { type StatsFilterState, useStatsFilters } from "./use-stats-filters";
 
 type Tab = "joueurs" | "jeux";
 
@@ -20,7 +22,8 @@ type Tab = "joueurs" | "jeux";
  *
  * The parties played in teams stay out of both and have their « En équipe »
  * section under whichever tab is open — on its own while they are all there
- * is. It follows the Joueurs tab's two filters — the games left out of
+ * is, under the same two filters then, with no tab around them. It follows
+ * the Joueurs tab's two filters — the games left out of
  * « Jeux pris en compte » and the players of the presence filter — which is
  * why the page holds them; leaving the tab clears them, as it always has.
  */
@@ -58,9 +61,23 @@ export function StatsExplorer() {
       />
     );
 
-  // Only parties in teams so far: they make no individual stat, so no tab.
+  // Only parties in teams so far: they make no individual stat, so no tab —
+  // but the section still narrows by the games and the players, as it does
+  // under the Joueurs tab.
   if (content === "teamsOnly") {
-    return teams;
+    return (
+      <TeamsOnlyStats
+        teamRecords={teamRecords}
+        state={{
+          presentIds,
+          setPresentIds,
+          droppedIds,
+          setDroppedIds,
+        }}
+      >
+        {teams}
+      </TeamsOnlyStats>
+    );
   }
 
   function open(next: Tab) {
@@ -97,3 +114,28 @@ export function StatsExplorer() {
     </div>
   );
 }
+
+/**
+ * A page of parties in teams only: « Jeux pris en compte » and « Avec les
+ * joueurs » over the « En équipe » section, which they narrow.
+ */
+function TeamsOnlyStats({
+  teamRecords,
+  state,
+  children,
+}: Readonly<{
+  teamRecords: readonly GameStatsRecord[];
+  state: StatsFilterState;
+  children: ReactNode;
+}>) {
+  const filters = useStatsFilters(NO_RECORDS, teamRecords, state);
+
+  return (
+    <div className="flex flex-col gap-6">
+      <StatsFilterFields filters={filters} state={state} />
+      {children}
+    </div>
+  );
+}
+
+const NO_RECORDS: readonly GameStatsRecord[] = [];

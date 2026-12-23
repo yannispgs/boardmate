@@ -5,6 +5,7 @@ import {
   boardgameOptions,
   computeGlobalStats,
   coPlayerOptions,
+  playersScope,
 } from "./global-stats";
 
 const CATAN = "bg-catan" as BoardgameId;
@@ -649,5 +650,57 @@ describe("coPlayerOptions", () => {
 
   it("always includes the selected players themselves", () => {
     expect(names([DAN])).toEqual(["Bob", "Dan"]);
+  });
+});
+
+describe("playersScope", () => {
+  const SYMBIOSE = "bg-symbiose" as BoardgameId;
+  const inTeams = {
+    ...game2,
+    gameId: "t1",
+    boardgameId: SYMBIOSE,
+    boardgameName: "Symbiose",
+    mode: "teams",
+  } as GameStatsRecord;
+  const records = [game1, game2];
+  const games = boardgameOptions(records, [inTeams]);
+
+  it("ranks the classic parties of the games left ticked", () => {
+    const scope = playersScope(records, [inTeams], games, [WINGSPAN]);
+
+    expect(scope.state).toBe("ranking");
+    expect(scope.kept).toEqual([game1]);
+    expect(scope.presenceBase).toEqual([game1]);
+  });
+
+  it("says nothing is ticked once every game is unticked", () => {
+    const scope = playersScope(records, [inTeams], games, [
+      CATAN,
+      WINGSPAN,
+      SYMBIOSE,
+    ]);
+
+    expect(scope.state).toBe("nothingTicked");
+    expect(scope.kept).toEqual([]);
+  });
+
+  it("has no classic party to rank when only a game played in teams is left ticked", () => {
+    const scope = playersScope(records, [inTeams], games, [CATAN, WINGSPAN]);
+
+    expect(scope.state).toBe("noClassic");
+    expect(scope.kept).toEqual([]);
+    // The presence filter then reads the parties in teams it still narrows.
+    expect(scope.presenceBase).toEqual([inTeams]);
+  });
+
+  it("has no classic party to rank on a page of parties in teams only", () => {
+    const scope = playersScope([], [inTeams], [games[1]], []);
+
+    expect(scope.state).toBe("noClassic");
+    expect(scope.presenceBase).toEqual([inTeams]);
+  });
+
+  it("has nothing to rank, and nothing unticked, with no game at all", () => {
+    expect(playersScope([], [], [], []).state).toBe("noClassic");
   });
 });

@@ -1265,10 +1265,146 @@ test("a game played only in teams can be unticked out of the team section", asyn
     await expect(
       page.getByRole("listitem").filter({ hasText: a }).first(),
     ).toBeVisible();
+
+    // Only the game played in teams ticked — every classic game out: the
+    // ranking has nothing to rank and says so, while the section keeps it.
+    await kept.click();
+    await page
+      .getByRole("button", { name: "Tout décocher", exact: true })
+      .click();
+    await page.getByRole("button", { name: teamsName, exact: true }).click();
+    await kept.click();
+    await expect(
+      page.getByText(
+        "Aucune partie classique dans les jeux cochés : le classement est vide.",
+      ),
+    ).toBeVisible();
+    await expect(page.getByText("Classement des joueurs")).toHaveCount(0);
+    await expect(page.getByText("Aucun jeu sélectionné.")).toHaveCount(0);
+    await expect(best).toContainText("167 pts");
+    await expect(page.getByText("Avec les joueurs")).toBeVisible();
   } finally {
     await dropSeeded(admin, {
       games,
       boardgames: [classicId, teamsId],
+      playerNames: players,
+    });
+  }
+});
+
+test("a page of parties in teams only still filters its team section", async ({
+  page,
+}) => {
+  const admin = adminClient();
+  const stamp = Date.now().toString(36);
+  const scoring = {
+    timing: "final",
+    entry: "total",
+    winCondition: { type: "highest" },
+  } as const;
+  const firstName = `E2E Équipes A ${stamp}`;
+  const secondName = `E2E Équipes B ${stamp}`;
+  const boardgames = await Promise.all(
+    [firstName, secondName].map(name =>
+      seedBoardgame(admin, {
+        name,
+        minPlayers: 2,
+        maxPlayers: 5,
+        scoring,
+        teamFormats: TEAM_FORMATS,
+      }),
+    ),
+  );
+  const players = await seedPlayers(8);
+  const idOf = await playerIds(players);
+  const firstTable = players.slice(0, 4);
+  const secondTable = players.slice(4);
+  const games: string[] = [];
+
+  try {
+    for (const [index, table] of [firstTable, secondTable].entries()) {
+      games.push(
+        await seedParty(
+          admin,
+          boardgames[index],
+          inTeams(idOf, table, [105, 78, 62, 53]).map((s, seat) => ({
+            ...s,
+            isWinner: seat % 2 === 0,
+          })),
+          { mode: "teams" },
+        ),
+      );
+    }
+
+    // Every other finished party left out of what the page reads: the base
+    // holds classic parties from other journeys, and this page is the one a
+    // table that has only ever played in teams sees.
+    await page.route("**/rest/v1/games?*", async route => {
+      const url = decodeURIComponent(route.request().url());
+
+      if (!url.includes("game_phases(")) {
+        await route.continue();
+
+        return;
+      }
+
+      const response = await route.fetch();
+      const rows = (await response.json()) as Array<{
+        mode: string;
+        boardgame_id: string;
+      }>;
+
+      await route.fulfill({
+        response,
+        json: rows.filter(
+          r => r.mode === "teams" && boardgames.includes(r.boardgame_id),
+        ),
+      });
+    });
+
+    await page.goto("/stats");
+    const section = page.getByRole("region", { name: "En équipe" });
+    const bestOf = (name: string) =>
+      section.getByRole("listitem").filter({ hasText: name });
+    await expect(bestOf(firstName)).toContainText("167 pts");
+    await expect(bestOf(secondName)).toContainText("167 pts");
+    // No individual stat, so no tab — but the two filters are there.
+    await expect(
+      page.getByRole("button", { name: "Joueurs", exact: true }),
+    ).toHaveCount(0);
+    await expect(page.getByText("Classement des joueurs")).toHaveCount(0);
+
+    // « Jeux pris en compte »: the second game unticked leaves the section.
+    const keptGames = page.getByRole("button", {
+      name: "Ouvrir la liste : Jeux pris en compte",
+      exact: true,
+    });
+    await keptGames.click();
+    await page.getByRole("button", { name: secondName, exact: true }).click();
+    await keptGames.click();
+    await expect(bestOf(secondName)).toHaveCount(0);
+    await expect(bestOf(firstName)).toBeVisible();
+
+    // Back in, then « Avec les joueurs »: someone of the second table only.
+    await keptGames.click();
+    await page.getByRole("button", { name: secondName, exact: true }).click();
+    await keptGames.click();
+    await expect(bestOf(secondName)).toBeVisible();
+    const withPlayers = page.getByRole("button", {
+      name: "Ouvrir la liste : Avec les joueurs",
+      exact: true,
+    });
+    await withPlayers.click();
+    await page
+      .getByRole("button", { name: secondTable[0], exact: true })
+      .click();
+    await withPlayers.click();
+    await expect(bestOf(firstName)).toHaveCount(0);
+    await expect(bestOf(secondName)).toBeVisible();
+  } finally {
+    await dropSeeded(admin, {
+      games,
+      boardgames,
       playerNames: players,
     });
   }

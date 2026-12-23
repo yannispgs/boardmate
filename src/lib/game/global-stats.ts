@@ -468,3 +468,72 @@ export function computeGlobalStats(
     players,
   };
 }
+
+/**
+ * The records left once the unticked boardgames are taken out of `games`.
+ *
+ * 🔑 An empty list of ids means « no criterion » to {@link filterRecords}, i.e.
+ * every game — the exact opposite of what unticking the last one asks for.
+ * Nothing kept has to be spelled out here, or the screen would announce
+ * « Aucun » above a full ranking.
+ */
+export function keptRecords(
+  records: readonly GameStatsRecord[],
+  games: ReadonlyArray<{ id: BoardgameId }>,
+  droppedIds: readonly BoardgameId[],
+): GameStatsRecord[] {
+  const keptIds = games
+    .filter(game => !droppedIds.includes(game.id))
+    .map(game => game.id);
+
+  if (keptIds.length === 0) {
+    return [];
+  }
+
+  return filterRecords([...records], { boardgameIds: keptIds });
+}
+
+/** What the players' ranking can show for the games left ticked. */
+export interface PlayersScope {
+  /**
+   * `nothingTicked`: every game unticked. `noClassic`: games still ticked, but
+   * none with a classic party — only games played in teams, or a page that
+   * has nothing else. `ranking`: classic parties to rank.
+   */
+  state: "nothingTicked" | "noClassic" | "ranking";
+  /** The classic parties of the games left ticked: what the ranking reads. */
+  kept: GameStatsRecord[];
+  /**
+   * What the presence filter offers its players from: the classic parties
+   * kept, or — with none to rank — the parties in teams it still narrows.
+   */
+  presenceBase: GameStatsRecord[];
+}
+
+/**
+ * The scope of the Joueurs tab's figures once « Jeux pris en compte » has
+ * dropped `droppedIds` out of `games` (the classic games and the games played
+ * in teams together).
+ */
+export function playersScope(
+  records: readonly GameStatsRecord[],
+  teamRecords: readonly GameStatsRecord[],
+  games: ReadonlyArray<{ id: BoardgameId }>,
+  droppedIds: readonly BoardgameId[],
+): PlayersScope {
+  const kept = keptRecords(records, games, droppedIds);
+
+  if (games.length > 0 && droppedIds.length === games.length) {
+    return { state: "nothingTicked", kept, presenceBase: kept };
+  }
+
+  if (kept.length === 0) {
+    return {
+      state: "noClassic",
+      kept,
+      presenceBase: keptRecords(teamRecords, games, droppedIds),
+    };
+  }
+
+  return { state: "ranking", kept, presenceBase: kept };
+}
