@@ -29,7 +29,7 @@ export function formatFor(
  * first), so a second one for the same count would never be offered.
  */
 export function repeatedPlayerCount(counts: readonly number[]): number | null {
-  return counts.find((count, i) => counts.indexOf(count, i + 1) !== -1) ?? null;
+  return counts.find((count, i) => counts.includes(count, i + 1)) ?? null;
 }
 
 /**
@@ -97,18 +97,41 @@ export function rotateSeats<T>(seats: T[], first: number): T[] {
   return [...seats.slice(shift), ...seats.slice(0, shift)];
 }
 
+/** One team of a party: its number and its seats, in seat order. */
+export interface SeatedTeam<T> {
+  team: number;
+  members: T[];
+}
+
+/**
+ * A party's seats grouped by team, sorted by team number, each team keeping
+ * its seat order. Seats with no team are left out.
+ */
+export function seatsByTeam<T extends { team: number | null }>(
+  seats: readonly T[],
+): SeatedTeam<T>[] {
+  const byTeam = new Map<number, T[]>();
+  for (const seat of seats) {
+    if (seat.team === null) {
+      continue;
+    }
+    byTeam.set(seat.team, [...(byTeam.get(seat.team) ?? []), seat]);
+  }
+
+  return [...byTeam.entries()]
+    .sort(([a], [b]) => a - b)
+    .map(([team, members]) => ({ team, members }));
+}
+
 /** Each team's members and summed score, sorted by team; no score counts 0. */
 export function teamTotals(
   players: Array<{ playerId: PlayerId; team: number; score: number | null }>,
 ): TeamTotal[] {
-  const byTeam = new Map<number, TeamTotal>();
-  for (const p of players) {
-    const entry = byTeam.get(p.team) ?? { team: p.team, members: [], total: 0 };
-    entry.members.push(p.playerId);
-    entry.total += p.score ?? 0;
-    byTeam.set(p.team, entry);
-  }
-  return [...byTeam.values()].sort((a, b) => a.team - b.team);
+  return seatsByTeam(players).map(({ team, members }) => ({
+    team,
+    members: members.map(m => m.playerId),
+    total: members.reduce((sum, m) => sum + (m.score ?? 0), 0),
+  }));
 }
 
 /** Every member of the best team(s); tied teams all win. */
@@ -140,9 +163,14 @@ export function rankTeams(
 ): RankedTeam[] {
   const better = (a: number, b: number) =>
     direction === "lowest" ? a < b : a > b;
-  const sorted = [...totals].sort((a, b) =>
-    a.total === b.total ? a.team - b.team : better(a.total, b.total) ? -1 : 1,
-  );
+  const order = (a: TeamTotal, b: TeamTotal) => {
+    if (a.total === b.total) {
+      return a.team - b.team;
+    }
+
+    return better(a.total, b.total) ? -1 : 1;
+  };
+  const sorted = [...totals].sort(order);
 
   return sorted.map(t => ({
     ...t,
@@ -224,30 +252,16 @@ export function listedTeams(
     isWinner: boolean;
   }>,
 ): ListedTeam[] {
-  const byTeam = new Map<
-    number,
-    { names: string[]; total: number | null; won: boolean }
-  >();
-  for (const p of players) {
-    if (p.team === null) {
-      continue;
-    }
-    const entry = byTeam.get(p.team) ?? { names: [], total: null, won: false };
-    entry.names.push(p.name);
-    if (p.score !== null) {
-      entry.total = (entry.total ?? 0) + p.score;
-    }
-    entry.won = entry.won || p.isWinner;
-    byTeam.set(p.team, entry);
-  }
-  return [...byTeam.entries()]
-    .sort(([a], [b]) => a - b)
-    .map(([team, e]) => ({
+  return seatsByTeam(players).map(({ team, members }) => {
+    const scores = members.flatMap(m => (m.score === null ? [] : [m.score]));
+
+    return {
       team,
-      label: teamLabel(e.names),
-      total: e.total,
-      won: e.won,
-    }));
+      label: teamLabel(members.map(m => m.name)),
+      total: scores.length === 0 ? null : scores.reduce((a, b) => a + b, 0),
+      won: members.some(m => m.isWinner),
+    };
+  });
 }
 
 /** Splits records by game mode, losing none. */

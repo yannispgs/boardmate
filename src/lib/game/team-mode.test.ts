@@ -14,6 +14,7 @@ import {
   rotateSeats,
   seatForTeams,
   seatingAllowed,
+  seatsByTeam,
   shuffledTeams,
   splitByMode,
   teamLabel,
@@ -316,5 +317,26 @@ describe("repeatedPlayerCount", () => {
   it("is null when every format has its own player count", () => {
     expect(repeatedPlayerCount([4, 6, 8])).toBeNull();
     expect(repeatedPlayerCount([])).toBeNull();
+  });
+});
+
+describe("seatsByTeam", () => {
+  it("groups seats by team number, each in seat order, teamless seats out", () => {
+    const seats = [
+      { id: "a", team: 2 },
+      { id: "b", team: null },
+      { id: "c", team: 1 },
+      { id: "d", team: 2 },
+      { id: "e", team: 1 },
+    ];
+
+    expect(seatsByTeam(seats)).toEqual([
+      { team: 1, members: [seats[2], seats[4]] },
+      { team: 2, members: [seats[0], seats[3]] },
+    ]);
+  });
+
+  it("is empty with no seat on a team", () => {
+    expect(seatsByTeam([{ team: null }])).toEqual([]);
   });
 });

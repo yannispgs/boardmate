@@ -91,6 +91,20 @@ export function teamResult(
 }
 
 /**
+ * The outcome crowned in teams: `winners` and `teams` set, and no contenders,
+ * which only a classic climb has.
+ */
+function crownedInTeams(
+  outcome: EndOutcome,
+  winners: PlayerId[],
+  teams: RankedTeam[],
+): EndOutcome {
+  const { contenders: _classicOnly, ...rest } = outcome;
+
+  return { ...rest, winners, teams };
+}
+
+/**
  * The same outcome read in teams: the members' scores summed per team, the
  * whole best team crowned — level teams all of them, so there is never a
  * tie-break to ask for — and no contenders, which only a classic climb has.
@@ -107,9 +121,7 @@ export function inTeams(
     return outcome;
   }
 
-  const { contenders: _classicOnly, ...rest } = outcome;
-
-  return { ...rest, winners: result.winners, teams: result.teams };
+  return crownedInTeams(outcome, result.winners, result.teams);
 }
 
 /**
@@ -133,13 +145,12 @@ export function climbInTeams(
   }
 
   const winners = wholeTeams(crowned, seats);
-  const { contenders: _classicOnly, ...rest } = outcome;
 
-  return {
-    ...rest,
+  return crownedInTeams(
+    outcome,
     winners,
-    teams: placedTeams(result.teams, winners) ?? result.teams,
-  };
+    placedTeams(result.teams, winners) ?? result.teams,
+  );
 }
 
 /** A category sheet: each player's lines summed into a total, then ranked. */
