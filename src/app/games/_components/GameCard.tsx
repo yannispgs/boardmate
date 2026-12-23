@@ -9,6 +9,7 @@ import type { GameListItem, PlayerId } from "@/lib/domain";
 import type { GameProgress } from "@/lib/game/game-progress";
 import { progressSummary } from "@/lib/game/game-progress";
 import type { ScoreRecord } from "@/lib/game/score-records";
+import { listedTeams } from "@/lib/game/team-mode";
 import { formatNames } from "@/lib/game/tie-break";
 import { RecordChip } from "./RecordChip";
 import { StatusBadge } from "./StatusBadge";
@@ -226,7 +227,18 @@ export function GameCard({
   const winnerOutcome =
     winners.length === 0 ? "" : `🏆 ${winnerLabel}${scoreLabel}`;
   const coopOutcome = coopWon ? "🎉 Victoire" : "😔 Défaite";
-  const outcome = coop ? coopOutcome : winnerOutcome;
+  // A party played in teams is won by a team, named by its members, with the
+  // team's total; level teams share the win.
+  const teams = game.mode === "teams" ? listedTeams(game.players) : null;
+  const winningTeams = teams?.filter(t => t.won) ?? [];
+  const teamTotal = winningTeams[0]?.total ?? null;
+  const teamOutcome =
+    winningTeams.length === 0
+      ? ""
+      : `🏆 ${formatNames(winningTeams.map(t => t.label))}${
+          teamTotal === null ? "" : ` (${teamTotal} pts)`
+        }`;
+  const outcome = coop ? coopOutcome : teams ? teamOutcome : winnerOutcome;
   // A finished game has no "current" player to emphasise, and neither has a game
   // that never moved one.
   const current = ended || !tracksTurns ? null : game.currentPlayerId;
@@ -274,6 +286,11 @@ export function GameCard({
               extensions={game.extensions}
               baseName={boardgameName}
             />
+            {teams ? (
+              <span className="mt-0.5 text-xs text-zinc-600 dark:text-zinc-300">
+                {teams.map(t => t.label).join(" · ")}
+              </span>
+            ) : null}
             <span className="mt-0.5 text-xs text-zinc-500">
               {ended ? null : (
                 <>

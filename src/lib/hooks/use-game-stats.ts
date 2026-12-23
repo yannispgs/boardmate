@@ -3,10 +3,14 @@
 import { useCallback, useEffect, useState } from "react";
 
 import type { GameStatsRecord } from "@/lib/domain";
+import { statsByMode } from "@/lib/game/team-mode";
 import { getGameRepository } from "@/lib/repositories";
 
 interface UseGameStats {
+  /** The classic parties: the only ones an individual stat may read. */
   records: GameStatsRecord[];
+  /** The parties played in teams, for the team section alone. */
+  teamRecords: GameStatsRecord[];
   loading: boolean;
   error: string | null;
 }
@@ -14,16 +18,23 @@ interface UseGameStats {
 /**
  * Loads every finished game reduced for cross-game aggregation (the global
  * stats page) and keeps it in sync with Realtime game changes.
+ *
+ * Split by mode on the way in: a party played in teams enters no individual
+ * stat (wins, scores, records, parties played, presence, turn times), so every
+ * consumer reading `records` sees the classic parties only.
  */
 export function useGameStats(): UseGameStats {
   const repo = getGameRepository();
-  const [records, setRecords] = useState<GameStatsRecord[]>([]);
+  const [stats, setStats] = useState<{
+    records: GameStatsRecord[];
+    teamRecords: GameStatsRecord[];
+  }>({ records: [], teamRecords: [] });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     try {
-      setRecords(await repo.listStats());
+      setStats(statsByMode(await repo.listStats()));
       setError(null);
     } catch {
       setError("Impossible de charger les statistiques.");
@@ -41,5 +52,5 @@ export function useGameStats(): UseGameStats {
     return unsubscribe;
   }, [repo, refresh]);
 
-  return { records, loading, error };
+  return { ...stats, loading, error };
 }

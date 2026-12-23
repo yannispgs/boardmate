@@ -84,6 +84,11 @@ export function usePlayerRecaps(
   const { records, loading } = useGameStats();
 
   return useMemo(() => {
+    // A party played in teams is no individual evening to measure a player by.
+    if (game.mode === "teams") {
+      return { recaps: [], byTable: false, loading };
+    }
+
     const tonight = tonightOf(game);
     const history = records.map(partyOf);
     const names = new Map<PlayerId, string>(

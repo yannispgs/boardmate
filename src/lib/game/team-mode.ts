@@ -1,5 +1,6 @@
 import type {
   GameMode,
+  GameStatsRecord,
   PlayerId,
   TeamFormat,
   WinCondition,
@@ -189,6 +190,54 @@ export function teamLabel(memberNames: string[]): string {
   return memberNames.join(" + ");
 }
 
+/** A team of a recorded party, as a list of parties shows it. */
+export interface ListedTeam {
+  team: number;
+  /** Its members by name, in seat order: "Lulu + Yannou". */
+  label: string;
+  /** Its members' summed score, null when none of them was scored. */
+  total: number | null;
+  won: boolean;
+}
+
+/**
+ * The teams of a recorded party, by team number: who was in each, its total
+ * and whether it won. Seats with no team are left out.
+ */
+export function listedTeams(
+  players: ReadonlyArray<{
+    name: string;
+    team: number | null;
+    score: number | null;
+    isWinner: boolean;
+  }>,
+): ListedTeam[] {
+  const byTeam = new Map<
+    number,
+    { names: string[]; total: number | null; won: boolean }
+  >();
+  for (const p of players) {
+    if (p.team === null) {
+      continue;
+    }
+    const entry = byTeam.get(p.team) ?? { names: [], total: null, won: false };
+    entry.names.push(p.name);
+    if (p.score !== null) {
+      entry.total = (entry.total ?? 0) + p.score;
+    }
+    entry.won = entry.won || p.isWinner;
+    byTeam.set(p.team, entry);
+  }
+  return [...byTeam.entries()]
+    .sort(([a], [b]) => a - b)
+    .map(([team, e]) => ({
+      team,
+      label: teamLabel(e.names),
+      total: e.total,
+      won: e.won,
+    }));
+}
+
 /** Splits records by game mode, losing none. */
 export function splitByMode<T extends { mode: GameMode }>(
   records: T[],
@@ -197,6 +246,21 @@ export function splitByMode<T extends { mode: GameMode }>(
     individual: records.filter(r => r.mode !== "teams"),
     teams: records.filter(r => r.mode === "teams"),
   };
+}
+
+/**
+ * The stats history as the app reads it: `records` the classic parties, the
+ * only ones any individual stat may read (parties, wins, scores, records,
+ * presence, turn times); `teamRecords` the parties played in teams, for the
+ * team section alone.
+ */
+export function statsByMode(all: GameStatsRecord[]): {
+  records: GameStatsRecord[];
+  teamRecords: GameStatsRecord[];
+} {
+  const { individual, teams } = splitByMode(all);
+
+  return { records: individual, teamRecords: teams };
 }
 
 /** Teams dealt round the table in seat order: 1, 2, …, 1, 2, … */

@@ -19,7 +19,8 @@ export function useExtraRecords(game: PopulatedGame): ExtraRecordTaken[] {
   const { records } = useGameStats();
   const extras = game.boardgame.scoring?.extraRecords ?? [];
 
-  if (extras.length === 0) {
+  // A party played in teams takes no individual record.
+  if (extras.length === 0 || game.mode === "teams") {
     return [];
   }
 

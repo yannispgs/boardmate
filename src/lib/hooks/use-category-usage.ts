@@ -13,6 +13,9 @@ import { getGameRepository } from "@/lib/repositories";
  * Empty while a boardgame is being created (`null`): nothing can have been
  * recorded against a game that does not exist yet, and the editor then needs no
  * round trip at all.
+ *
+ * Parties played in teams are counted on purpose: this is no stat but what a
+ * deletion would bury, and their points under a key are buried all the same.
  */
 export function useCategoryUsage(
   boardgameId: BoardgameId | null,

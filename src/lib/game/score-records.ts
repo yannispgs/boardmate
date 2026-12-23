@@ -22,6 +22,7 @@ import { extensionTab } from "./extensions";
 import type { ScoreDirection } from "./scoring";
 import { winnerDirection } from "./scoring";
 import { tracksSpeedRecord } from "./speed-records";
+import { splitByMode } from "./team-mode";
 
 /**
  * Whether a single score is worth **crowning** on this game at all. Two things
@@ -316,11 +317,14 @@ function scoredStandings(
   return standings;
 }
 
-/** The finished games of the list, reduced to what a record needs of them. */
+/**
+ * The finished games of the list, reduced to what a record needs of them. A
+ * party played in teams is left out: it holds no individual record.
+ */
 export function finishedParties(
   games: readonly GameListItem[],
 ): FinishedParty[] {
-  return games.map(game => ({
+  return splitByMode([...games]).individual.map(game => ({
     gameId: game.id,
     boardgameId: game.boardgameId,
     setup: extensionTab(game.extensions),

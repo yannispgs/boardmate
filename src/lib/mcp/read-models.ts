@@ -16,6 +16,7 @@ import type {
 import type { Player } from "@/lib/domain/player";
 import { normalizeSearch, searchByName } from "@/lib/game/player-search";
 import { scoreDirectionOf } from "@/lib/game/scoring";
+import { splitByMode } from "@/lib/game/team-mode";
 
 /** Minutes, to one decimal: what a duration is asked in. */
 function minutes(seconds: number): number {
@@ -96,9 +97,17 @@ function bestOf(
   );
 }
 
-/** The parties of `records` a given player sat at. */
+/**
+ * The parties that count in individual stats: a party played in teams counts
+ * in none (parties, wins, scores, times), whatever the caller passes in.
+ */
+function individual(records: GameStatsRecord[]): GameStatsRecord[] {
+  return splitByMode(records).individual;
+}
+
+/** The individual parties of `records` a given player sat at. */
 function partiesOf(records: GameStatsRecord[], playerId: string) {
-  return records.flatMap(record => {
+  return individual(records).flatMap(record => {
     const seat = record.players.find(p => p.playerId === playerId);
 
     return seat ? [{ record, seat }] : [];
@@ -120,7 +129,9 @@ export function boardgameSummary(
     kind: boardgame.kind,
     minPlayers: boardgame.minPlayers,
     maxPlayers: boardgame.maxPlayers,
-    endedParties: records.filter(r => r.boardgameId === boardgame.id).length,
+    endedParties: individual(records).filter(
+      r => r.boardgameId === boardgame.id,
+    ).length,
   };
 }
 
@@ -143,12 +154,14 @@ export function gameSummary(
   return {
     id: game.id,
     boardgame: boardgameNames.get(game.boardgameId) ?? null,
+    mode: game.mode,
     status: game.status,
     startedAt: game.startedAt,
     endedAt: game.endedAt,
     extensions: game.extensions.map(e => e.name),
     players: game.players.map(p => ({
       name: p.name,
+      team: p.team,
       score: p.score,
       winner: p.isWinner,
     })),
@@ -162,6 +175,7 @@ export function gameDetail(game: PopulatedGame) {
   return {
     id: game.id,
     boardgame: game.boardgame.name,
+    mode: game.mode,
     status: game.status,
     startedAt: game.startedAt,
     endedAt: game.endedAt,
@@ -177,6 +191,7 @@ export function gameDetail(game: PopulatedGame) {
         return {
           name: p.player.name,
           seat: p.seatOrder + 1,
+          team: p.team,
           score: p.score,
           scoreBreakdown: p.scoreBreakdown,
           winner: p.isWinner,
@@ -255,7 +270,9 @@ export function boardgameStats(
   boardgame: Boardgame,
   records: GameStatsRecord[],
 ) {
-  const parties = records.filter(r => r.boardgameId === boardgame.id);
+  const parties = individual(records).filter(
+    r => r.boardgameId === boardgame.id,
+  );
   const seats = parties.flatMap(record =>
     record.players.map(seat => ({ record, seat })),
   );

@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import type { PlayerId, TeamFormat } from "@/lib/domain";
+import type { GameStatsRecord, PlayerId, TeamFormat } from "@/lib/domain";
 import {
   alternateSeats,
   dealtTeams,
   formatFor,
   isAlternating,
+  listedTeams,
   nextTeam,
   placedTeams,
   rankTeams,
@@ -14,6 +15,7 @@ import {
   seatingAllowed,
   shuffledTeams,
   splitByMode,
+  statsByMode,
   teamLabel,
   teamsAreValid,
   teamTotals,
@@ -129,6 +131,51 @@ describe("teamLabel / splitByMode", () => {
     expect(s.individual.map(x => x.n)).toEqual([1, 3]);
     expect(s.individual.every(x => x.mode === "classic")).toBe(true);
     expect(s.teams.map(x => x.n)).toEqual([2]);
+  });
+});
+
+describe("listedTeams", () => {
+  it("names each team by its members, with its total and whether it won", () => {
+    expect(
+      listedTeams([
+        { name: "Yannou", team: 1, score: 105, isWinner: true },
+        { name: "Arthur", team: 2, score: 78, isWinner: false },
+        { name: "Lulu", team: 1, score: 62, isWinner: true },
+        { name: "Bea", team: 2, score: null, isWinner: false },
+      ]),
+    ).toEqual([
+      { team: 1, label: "Yannou + Lulu", total: 167, won: true },
+      { team: 2, label: "Arthur + Bea", total: 78, won: false },
+    ]);
+  });
+
+  it("gives no total to a team nobody scored, and ignores seats with no team", () => {
+    expect(
+      listedTeams([
+        { name: "A", team: 2, score: null, isWinner: false },
+        { name: "B", team: null, score: 3, isWinner: true },
+        { name: "C", team: 1, score: null, isWinner: false },
+      ]),
+    ).toEqual([
+      { team: 1, label: "C", total: null, won: false },
+      { team: 2, label: "A", total: null, won: false },
+    ]);
+  });
+});
+
+describe("statsByMode", () => {
+  it("keeps every party played in teams out of the individual records", () => {
+    const all = [
+      { mode: "classic", gameId: "g1" },
+      { mode: "teams", gameId: "g2" },
+      { mode: "classic", gameId: "g3" },
+    ] as unknown as GameStatsRecord[];
+
+    const { records, teamRecords } = statsByMode(all);
+
+    expect(records.map(r => r.gameId)).toEqual(["g1", "g3"]);
+    expect(records.some(r => r.mode === "teams")).toBe(false);
+    expect(teamRecords.map(r => r.gameId)).toEqual(["g2"]);
   });
 });
 

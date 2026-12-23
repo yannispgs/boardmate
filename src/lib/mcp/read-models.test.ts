@@ -177,17 +177,21 @@ describe("summaries", () => {
       startedAt: "2026-11-01T19:00:00Z",
       endedAt: "2026-11-01T20:00:00Z",
       extensions: [{ name: "Marins" }],
-      players: [{ id: ALICE, name: "Alice", score: 10, isWinner: true }],
+      mode: "classic",
+      players: [
+        { id: ALICE, name: "Alice", score: 10, isWinner: true, team: null },
+      ],
     } as unknown as GameListItem;
 
     expect(gameSummary(item, new Map([[CATAN, "Catan"]]))).toEqual({
       id: "g1",
       boardgame: "Catan",
+      mode: "classic",
       status: "ended",
       startedAt: "2026-11-01T19:00:00Z",
       endedAt: "2026-11-01T20:00:00Z",
       extensions: ["Marins"],
-      players: [{ name: "Alice", score: 10, winner: true }],
+      players: [{ name: "Alice", team: null, score: 10, winner: true }],
     });
     expect(gameSummary(item, new Map()).boardgame).toBeNull();
   });
@@ -240,6 +244,7 @@ describe("gameDetail", () => {
       {
         name: "Alice",
         seat: 1,
+        team: null,
         score: 4,
         scoreBreakdown: { routes: 2, villes: 2 },
         winner: false,
@@ -250,6 +255,7 @@ describe("gameDetail", () => {
       {
         name: "Bob",
         seat: 2,
+        team: null,
         score: null,
         scoreBreakdown: null,
         winner: false,
@@ -462,5 +468,102 @@ describe("boardgameStats", () => {
       bestScores: [],
       players: [],
     });
+  });
+});
+
+describe("a party played in teams", () => {
+  // Alice and Bob win a Catan party together, against no one we track.
+  const teamParty: GameStatsRecord = {
+    ...party(
+      "g4",
+      CATAN,
+      "2026-11-22T20:00:00Z",
+      [
+        [ALICE, "Alice", 500, true],
+        [BOB, "Bob", 400, true],
+      ],
+      [
+        [ALICE, 9999],
+        [BOB, 9999],
+      ],
+    ),
+    mode: "teams",
+  };
+  const withTeams = [...records, teamParty];
+  const boardgames = [catan];
+
+  it("changes no player's parties, wins or records", () => {
+    expect(playerSummary(alice, withTeams)).toEqual(
+      playerSummary(alice, records),
+    );
+    expect(playerStats(alice, withTeams, boardgames)).toEqual(
+      playerStats(alice, records, boardgames),
+    );
+  });
+
+  it("changes no game's parties, scores or winners", () => {
+    expect(boardgameSummary(catan, withTeams)).toEqual(
+      boardgameSummary(catan, records),
+    );
+    expect(boardgameStats(catan, withTeams)).toEqual(
+      boardgameStats(catan, records),
+    );
+  });
+
+  it("is listed with its mode and each player's team", () => {
+    const item = {
+      id: "g4",
+      boardgameId: CATAN,
+      mode: "teams",
+      status: "ended",
+      startedAt: "2026-11-22T19:00:00Z",
+      endedAt: "2026-11-22T20:00:00Z",
+      extensions: [],
+      players: [
+        { id: ALICE, name: "Alice", score: 500, isWinner: true, team: 1 },
+        { id: BOB, name: "Bob", score: 400, isWinner: false, team: 2 },
+      ],
+    } as unknown as GameListItem;
+
+    expect(gameSummary(item, new Map([[CATAN, "Catan"]]))).toMatchObject({
+      mode: "teams",
+      players: [
+        { name: "Alice", team: 1 },
+        { name: "Bob", team: 2 },
+      ],
+    });
+  });
+
+  it("gives its mode and each seat's team in detail", () => {
+    const game = {
+      id: "g4",
+      boardgame: { name: "Catan" },
+      mode: "teams",
+      status: "ended",
+      startedAt: null,
+      endedAt: null,
+      round: 1,
+      extensions: [],
+      winThreshold: null,
+      tieBreak: null,
+      currentPlayerId: null,
+      players: [
+        {
+          playerId: ALICE,
+          seatOrder: 0,
+          team: 2,
+          score: 1,
+          scoreBreakdown: null,
+          isWinner: true,
+          player: { name: "Alice" },
+        },
+      ],
+      turns: [],
+    } as unknown as PopulatedGame;
+
+    const detail = gameDetail(game);
+
+    expect(detail.mode).toBe("teams");
+    expect(detail.players[0].team).toBe(2);
   });
 });

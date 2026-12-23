@@ -21,15 +21,17 @@ export function SessionStats({
   /** Which end of the score wins, so a place is the game's own idea of one. */
   direction: ScoreDirection;
 }>) {
-  const played = games.filter(game => game.status === "ended");
+  // A party played in teams enters no individual figure of the evening.
+  const parties = sessionParties(games);
+  const played = parties.filter(party => party.ended);
 
   // One party is not an evening, and an evening whose first deal is still on
   // the table has nothing to average yet.
-  if (games.length < 2 || played.length === 0) {
+  if (parties.length < 2 || played.length === 0) {
     return null;
   }
 
-  const stats = sessionStanding(sessionParties(games), direction);
+  const stats = sessionStanding(parties, direction);
 
   return (
     <section className="flex w-full max-w-sm flex-col gap-3">

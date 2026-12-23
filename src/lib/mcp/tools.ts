@@ -88,6 +88,7 @@ export const TOOLS = {
     title: "Parties",
     description:
       "Liste les parties, les plus récentes d'abord : jeu, dates, joueurs, scores et vainqueurs. " +
+      "« mode » vaut « teams » pour une partie par équipes, chaque joueur portant alors son « team ». " +
       "Filtrable par jeu et par joueur. Pour le détail d'une partie, utiliser get_game.",
     inputSchema: z.object({
       status: z
@@ -145,7 +146,8 @@ export const TOOLS = {
     title: "Stats d'un joueur",
     description:
       "Le bilan d'un joueur sur les parties terminées : victoires, taux de victoire, " +
-      "et jeu par jeu meilleur score, score moyen, temps moyen par tour.",
+      "et jeu par jeu meilleur score, score moyen, temps moyen par tour. " +
+      "Les parties par équipes n'y entrent pas.",
     inputSchema: z.object({ player: playerArg }),
     async run({ player }, repos) {
       const [players, records, boardgames] = await Promise.all([
@@ -166,7 +168,7 @@ export const TOOLS = {
     title: "Stats d'un jeu",
     description:
       "Le bilan d'un jeu sur ses parties terminées : durée moyenne, score gagnant moyen, " +
-      "meilleurs scores, et victoires de chaque joueur.",
+      "meilleurs scores, et victoires de chaque joueur. Les parties par équipes n'y entrent pas.",
     inputSchema: z.object({ boardgame: boardgameArg }),
     async run({ boardgame }, repos) {
       const [boardgames, records] = await Promise.all([

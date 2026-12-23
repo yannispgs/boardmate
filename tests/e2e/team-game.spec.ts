@@ -9,6 +9,7 @@ import {
   seedBoardgame,
   seedParty,
   seedPlayers,
+  seedTurns,
 } from "./utils/supabase";
 
 /**
@@ -780,6 +781,104 @@ test("a team game's finished panel wears no individual record", async ({
     await expect(
       page.getByText("Record de la plus petite victoire"),
     ).toHaveCount(0);
+  } finally {
+    await dropSeeded(admin, {
+      games,
+      boardgames: [bgId],
+      playerNames: players,
+    });
+  }
+});
+
+test("a team game stays out of the stats and shows in the history", async ({
+  page,
+}) => {
+  const admin = adminClient();
+  const bgId = await seedBoardgame(admin, {
+    name: `E2E Stats en équipes ${Date.now().toString(36)}`,
+    minPlayers: 2,
+    maxPlayers: 5,
+    scoring: {
+      timing: "final",
+      entry: "total",
+      winCondition: { type: "highest" },
+    },
+    teamFormats: TEAM_FORMATS,
+  });
+  const players = await seedPlayers(4);
+  const idOf = await playerIds(players);
+  const games: string[] = [];
+
+  /** A player's line of the ranking: win rate, parties, time index. */
+  async function statsOf(name: string): Promise<string[]> {
+    const row = page.getByRole("listitem").filter({ hasText: name });
+    await expect(row).toHaveCount(1);
+
+    return (await row.locator("span.tabular-nums").allInnerTexts()).slice(1);
+  }
+
+  try {
+    // A classic duel the first player wins over the second.
+    games.push(
+      await seedParty(admin, bgId, [
+        { playerId: idOf(players[0]), score: 30, isWinner: true },
+        { playerId: idOf(players[1]), score: 20, isWinner: false },
+      ]),
+    );
+    await page.goto("/stats");
+    await expect(page.getByText("Classement des joueurs")).toBeVisible();
+    const before = [await statsOf(players[0]), await statsOf(players[1])];
+    expect(before[1].slice(0, 2)).toEqual(["0%", "1"]);
+
+    // Then a party in teams the second player's team wins, with long turns.
+    const party = await seedParty(
+      admin,
+      bgId,
+      inTeams(idOf, players, [10, 60, 10, 50]).map((s, seat) => ({
+        ...s,
+        isWinner: seat % 2 === 1,
+      })),
+      { mode: "teams" },
+    );
+    games.push(party);
+    await seedTurns(
+      admin,
+      party,
+      players.map((p, seat) => ({
+        playerId: idOf(p),
+        round: 1,
+        turnNo: seat + 1,
+        durationS: 900,
+      })),
+    );
+
+    // The winning member's parties and wins are what they were, the loser's
+    // too, and the two who only played in teams have no line at all.
+    await page.reload();
+    await expect(page.getByText("Classement des joueurs")).toBeVisible();
+    expect([await statsOf(players[0]), await statsOf(players[1])]).toEqual(
+      before,
+    );
+    await expect(
+      page.getByRole("listitem").filter({ hasText: players[2] }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("listitem").filter({ hasText: players[3] }),
+    ).toHaveCount(0);
+
+    // The history shows it, badged, with its teams named by their members.
+    await page.goto("/games?vue=terminees");
+    const card = page
+      .getByRole("listitem")
+      .filter({ hasText: `${players[0]} + ${players[2]}` });
+    await expect(card).toHaveCount(1);
+    await expect(card.getByText("Équipes", { exact: true })).toBeVisible();
+    await expect(card).toContainText(
+      `${players[0]} + ${players[2]} · ${players[1]} + ${players[3]}`,
+    );
+    await expect(card).toContainText(
+      `🏆 ${players[1]} + ${players[3]} (110 pts)`,
+    );
   } finally {
     await dropSeeded(admin, {
       games,
