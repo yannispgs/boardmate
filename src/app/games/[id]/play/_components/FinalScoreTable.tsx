@@ -128,7 +128,7 @@ function SheetTable({
           <thead>
             {teams ? (
               <tr>
-                <th aria-hidden />
+                <td />
                 {teams.map(t => (
                   <th
                     key={t.team}

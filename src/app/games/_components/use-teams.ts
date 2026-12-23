@@ -21,7 +21,7 @@ function teamsKey(
 ): string {
   const table = players
     .map(p => p.id)
-    .sort()
+    .sort((a, b) => a.localeCompare(b))
     .join("|");
   const shape =
     format === null

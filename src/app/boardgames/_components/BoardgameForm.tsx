@@ -24,6 +24,7 @@ import {
   type TurnMode,
   type WinCondition,
 } from "@/lib/domain";
+import { newEditorKey } from "@/lib/game/editor-key";
 import {
   roundLimitsFromInputs,
   roundLimitTables,
@@ -35,7 +36,7 @@ import { useCategoryUsage } from "@/lib/hooks/use-category-usage";
 import { RoundLimitByPlayersField } from "./RoundLimitByPlayersField";
 import { ScoreSheetEditor } from "./ScoreSheetEditor";
 import {
-  NEW_TEAM_FORMAT,
+  newTeamFormat,
   type TeamFormatInput,
   TeamFormatsField,
   teamFormatsError,
@@ -141,6 +142,7 @@ function fromBoardgame(b: Boardgame): FormState {
     ),
     teamPlay: b.teamFormats !== null,
     teamFormats: (b.teamFormats ?? []).map(f => ({
+      id: newEditorKey(),
       players: String(f.players),
       teams: String(f.teams),
       alternateSeats: f.alternateSeats,
@@ -482,6 +484,29 @@ async function validateLogoUrl(
 }
 
 /**
+ * The logo to save: the one already shown, unless a link is being typed — then
+ * that link, checked again (none when the field was emptied).
+ */
+async function resolveLogo(
+  current: string | null,
+  typingUrl: boolean,
+  typed: string,
+): Promise<{ ok: true; url: string | null } | { ok: false; reason: string }> {
+  if (!typingUrl) {
+    return { ok: true, url: current };
+  }
+
+  const url = typed.trim();
+  if (url === "") {
+    return { ok: true, url: null };
+  }
+
+  const result = await validateLogoUrl(url);
+
+  return result.ok ? { ok: true, url } : { ok: false, reason: result.reason };
+}
+
+/**
  * The add / edit boardgame form. Descriptive fields first (name, players,
  * duration, tags, logo), the scoring block last. `initial` null = creation.
  * `onSubmit` receives the built input and the id being edited (or null).
@@ -629,21 +654,18 @@ export function BoardgameForm({
       // Resolve the logo. An untouched existing logo keeps its value as-is (no
       // re-validation — its Storage URL isn't a plain fetchable link). While
       // editing in URL mode, (re)validate the pasted link before saving.
-      let resolvedLogo = logoUrl;
-      if (logoEditing && logoSource === "url") {
-        const url = logoUrlInput.trim();
-        if (url === "") {
-          resolvedLogo = null;
-        } else {
-          const result = await validateLogoUrl(url);
-          if (!result.ok) {
-            setFormError(result.reason);
-            setSubmitting(false);
-            return;
-          }
-          resolvedLogo = url;
-        }
+      const logo = await resolveLogo(
+        logoUrl,
+        logoEditing && logoSource === "url",
+        logoUrlInput,
+      );
+      if (!logo.ok) {
+        setFormError(logo.reason);
+        setSubmitting(false);
+
+        return;
       }
+
       // On create the parent navigates away; on edit it stays, so re-enable the
       // button for further tweaks.
       const scoring = formToScoring(
@@ -652,7 +674,7 @@ export function BoardgameForm({
         tieBreak,
         initial?.scoring ?? null,
       );
-      await onSubmit(toInput(form, resolvedLogo, scoring), initial?.id ?? null);
+      await onSubmit(toInput(form, logo.url, scoring), initial?.id ?? null);
       setSubmitting(false);
     } catch {
       setFormError(
@@ -821,12 +843,12 @@ export function BoardgameForm({
                 teamPlay: e.target.checked,
                 teamFormats:
                   e.target.checked && form.teamFormats.length === 0
-                    ? [NEW_TEAM_FORMAT]
+                    ? [newTeamFormat()]
                     : form.teamFormats,
               })
             }
           />
-          Se joue aussi par équipes
+          <span>Se joue aussi par équipes</span>
         </label>
         {form.teamPlay ? (
           <TeamFormatsField

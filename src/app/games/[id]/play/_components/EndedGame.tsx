@@ -90,6 +90,43 @@ function Outcome({
 }
 
 /**
+ * Who the banner crowns. Usually one player, several on a shared victory (an
+ * ex æquo no rule separated). In teams the winning team is crowned — named by
+ * its members, with its total — and level teams are named one after the
+ * other: a team winning whole is no shared victory between its members.
+ */
+function winnerHeadline(game: PopulatedGame): {
+  names: string;
+  score: number | null;
+  shared: boolean;
+} {
+  if (game.mode === "teams") {
+    const won = listedTeams(
+      game.players.map(p => ({
+        name: p.player.name,
+        team: p.team,
+        score: p.score,
+        isWinner: p.isWinner,
+      })),
+    ).filter(t => t.won);
+
+    return {
+      names: formatNames(won.map(t => t.label)),
+      score: won[0]?.total ?? null,
+      shared: false,
+    };
+  }
+
+  const winners = game.players.filter(p => p.isWinner);
+
+  return {
+    names: formatNames(winners.map(w => w.player.name)),
+    score: winners[0]?.score ?? null,
+    shared: winners.length > 1,
+  };
+}
+
+/**
  * The finished-game screen: a winner banner filling the view, then the two
  * readings of the evening below ({@link EndRecapTabs}). A button scrolls them
  * into view so the reward (who won) stays front and centre while the numbers
@@ -107,28 +144,10 @@ export function EndedGame({
   const statsRef = useRef<HTMLDivElement>(null);
   const [scoreOpen, setScoreOpen] = useState(false);
   const teams = game.mode === "teams";
-  // Usually one, several on a shared victory (an ex æquo no rule separated).
-  const winners = game.players.filter(p => p.isWinner);
-  // In teams the winning team is crowned — named by its members, with its
-  // total — and level teams are named one after the other: a team winning
-  // whole is no shared victory between its members.
-  const wonTeams = teams
-    ? listedTeams(
-        game.players.map(p => ({
-          name: p.player.name,
-          team: p.team,
-          score: p.score,
-          isWinner: p.isWinner,
-        })),
-      ).filter(t => t.won)
-    : [];
-  const winnerNames = teams
-    ? formatNames(wonTeams.map(t => t.label))
-    : formatNames(winners.map(w => w.player.name));
-  const winnerScore = teams
-    ? (wonTeams[0]?.total ?? null)
-    : (winners[0]?.score ?? null);
-  const shared = !teams && winners.length > 1;
+  const headline = winnerHeadline(game);
+  const winnerNames = headline.names;
+  const winnerScore = headline.score;
+  const shared = headline.shared;
   // The game's record, if this party still holds it — announced here as well as
   // worn on the score sheet, so it isn't only found by opening the sheet.
   const records = useRecordsOfGame(game);

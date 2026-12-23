@@ -8,7 +8,11 @@ import { ladderFinalStandings } from "@/lib/game/ladder";
 import { readPairBreakdown } from "@/lib/game/pair-scoring";
 import { scoresCorrectable } from "@/lib/game/score-correction";
 import type { ScoreRecord } from "@/lib/game/score-records";
-import { finalStandings, scoreDirectionOf } from "@/lib/game/scoring";
+import {
+  finalStandings,
+  type ScoreDirection,
+  scoreDirectionOf,
+} from "@/lib/game/scoring";
 import { placedTeams } from "@/lib/game/team-mode";
 import { useMyPermissions } from "@/lib/hooks/use-my-permissions";
 import { useRecordsOfGame } from "@/lib/hooks/use-score-records";
@@ -52,6 +56,64 @@ function ClassicScorePanel(props: ScorePanelProps) {
   return <ScorePanelBody {...props} records={records} />;
 }
 
+/** The seats as the panel reads them: id, score, and whether crowned. */
+type PanelSeat = Readonly<{ id: PlayerId; score: number; isWinner: boolean }>;
+
+/** Phase 10: the climb ranks the table, the points only separate climbers. */
+function climbStandings(game: PopulatedGame, players: readonly PanelSeat[]) {
+  const ladder = game.boardgame.stages?.ladder;
+
+  if (ladder === undefined) {
+    return null;
+  }
+
+  return ladderFinalStandings(
+    players.map(p => p.id),
+    players.filter(p => p.isWinner).map(p => p.id),
+    game.stageScores,
+    ladder.steps.length,
+    game.ladderFixed === true,
+  );
+}
+
+/**
+ * Played in teams: the place is the team's, on the list as on the sheet — the
+ * recorded winners' team(s) first, the table having had the last word. Null in
+ * a classic party.
+ */
+function teamStandings(
+  game: PopulatedGame,
+  players: readonly PanelSeat[],
+  direction: ScoreDirection,
+) {
+  if (game.mode !== "teams") {
+    return null;
+  }
+
+  const teams = placedTeams(
+    teamResult(
+      players.map(p => ({ playerId: p.id, score: p.score })),
+      game.players,
+      direction,
+    )?.teams,
+    players.filter(p => p.isWinner).map(p => p.id),
+  );
+
+  if (teams === undefined) {
+    return null;
+  }
+
+  const ranking = players
+    .map(p => ({
+      playerId: p.id,
+      total: p.score,
+      rank: teams.find(t => t.members.includes(p.id))?.rank ?? 0,
+    }))
+    .sort((a, b) => a.rank - b.rank);
+
+  return { teams, ranking };
+}
+
 function ScorePanelBody({
   game,
   onClose,
@@ -80,40 +142,11 @@ function ScorePanelBody({
   // 2nd place down.
   // Phase 10: the climb ranks the table, the points only separate climbers.
   const ladder = game.boardgame.stages?.ladder;
-  const climb =
-    ladder === undefined
-      ? null
-      : ladderFinalStandings(
-          players.map(p => p.id),
-          players.filter(p => p.isWinner).map(p => p.id),
-          game.stageScores,
-          ladder.steps.length,
-          game.ladderFixed === true,
-        );
-  // Played in teams: the place is the team's, on the list as on the sheet —
-  // the recorded winners' team(s) first, the table having had the last word.
-  const teams =
-    game.mode === "teams"
-      ? placedTeams(
-          teamResult(
-            players.map(p => ({ playerId: p.id, score: p.score })),
-            game.players,
-            direction,
-          )?.teams,
-          players.filter(p => p.isWinner).map(p => p.id),
-        )
-      : undefined;
-  const teamRanking = teams
-    ? players
-        .map(p => ({
-          playerId: p.id,
-          total: p.score,
-          rank: teams.find(t => t.members.includes(p.id))?.rank ?? 0,
-        }))
-        .sort((a, b) => a.rank - b.rank)
-    : null;
+  const climb = climbStandings(game, players);
+  const inTeams = teamStandings(game, players, direction);
+  const teams = inTeams?.teams;
   const ranking =
-    teamRanking ??
+    inTeams?.ranking ??
     climb ??
     finalStandings(
       players.map(p => ({

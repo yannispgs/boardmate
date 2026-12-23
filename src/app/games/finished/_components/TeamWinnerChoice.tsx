@@ -31,10 +31,9 @@ export function TeamWinnerChoice({
     <div className="flex flex-col gap-2 rounded-xl border border-amber-500/30 bg-amber-500/[0.06] p-3">
       <span className="text-sm font-semibold">Quelle équipe a gagné ?</span>
 
-      <div
-        role="group"
+      <fieldset
         aria-label="Équipe gagnante"
-        className="flex flex-col gap-2"
+        className="flex min-w-0 flex-col gap-2"
       >
         {totals.map(t => {
           const pressed = won.includes(t);
@@ -61,7 +60,7 @@ export function TeamWinnerChoice({
             </button>
           );
         })}
-      </div>
+      </fieldset>
 
       {won.length > 1 ? (
         <p className="text-xs text-amber-700 dark:text-amber-400">

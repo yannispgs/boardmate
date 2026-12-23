@@ -6,6 +6,7 @@ import type {
   MilestoneClaim,
   PlayerId,
   PopulatedGame,
+  ScoreSheetItem,
   ScoringSpec,
   StageScore,
 } from "@/lib/domain";
@@ -108,7 +109,6 @@ function EndControl({
   const players = namedPlayers(game);
   const scoring = game.boardgame.scoring;
   const finalScoring = scoring?.timing === "final" ? scoring : null;
-  const milestones = game.boardgame.milestones;
 
   // Cooperative games end on a shared outcome, not by picking a winner.
   if (game.boardgame.kind === "cooperative") {
@@ -155,16 +155,12 @@ function EndControl({
           <CategoryScoreEntry
             players={players}
             sheet={finalScoring.sheet}
-            initial={mergePrefill([
-              milestones === null
-                ? {}
-                : milestonePrefill(milestones, milestoneClaims),
-              stageGoalPrefill(
-                finalScoring.sheet,
-                players.map(p => p.id),
-                stageScores,
-              ),
-            ])}
+            initial={categoryPrefill(
+              game,
+              finalScoring.sheet,
+              milestoneClaims,
+              stageScores,
+            )}
             readOnlyKeys={derivedKeys(finalScoring.sheet, "stageGoals")}
             grid={finalScoring.grid}
             teamMode={game.mode === "teams"}
@@ -216,7 +212,7 @@ function EndControl({
   return (
     <WinnerPicker
       players={players}
-      teams={game.mode === "teams" ? pickableTeams(game) : undefined}
+      teams={pickableTeams(game)}
       stopped={stopped}
       onPick={flow.endByHand}
       disabled={disabled}
@@ -228,8 +224,37 @@ function EndControl({
   );
 }
 
-/** The teams of a party played in teams, as the hand picker offers them. */
-function pickableTeams(game: PopulatedGame): PickableTeam[] {
+/**
+ * What the category sheet opens with: the milestones taken during play and the
+ * manche goals already scored, both counted by the app.
+ */
+function categoryPrefill(
+  game: PopulatedGame,
+  sheet: ScoreSheetItem[],
+  milestoneClaims: MilestoneClaim[],
+  stageScores: StageScore[],
+) {
+  const milestones = game.boardgame.milestones;
+
+  return mergePrefill([
+    milestones === null ? {} : milestonePrefill(milestones, milestoneClaims),
+    stageGoalPrefill(
+      sheet,
+      game.players.map(p => p.playerId),
+      stageScores,
+    ),
+  ]);
+}
+
+/**
+ * The teams of a party played in teams, as the hand picker offers them;
+ * undefined in a classic party, which the picker reads player by player.
+ */
+function pickableTeams(game: PopulatedGame): PickableTeam[] | undefined {
+  if (game.mode !== "teams") {
+    return undefined;
+  }
+
   const named = namedPlayers(game);
 
   return teamTotals(

@@ -20,10 +20,9 @@ export function ModeChoice({
   onChange,
 }: Readonly<{ mode: GameMode; onChange: (mode: GameMode) => void }>) {
   return (
-    <div
-      role="group"
+    <fieldset
       aria-label="Mode de jeu"
-      className="flex gap-1 rounded-lg border border-black/10 p-1 dark:border-white/10"
+      className="flex min-w-0 gap-1 rounded-lg border border-black/10 p-1 dark:border-white/10"
     >
       <button
         type="button"
@@ -41,7 +40,7 @@ export function ModeChoice({
       >
         Par équipes
       </button>
-    </div>
+    </fieldset>
   );
 }
 
@@ -93,11 +92,10 @@ export function TeamsBlock({
         }}
       >
         {numbers.map(n => (
-          <div
+          <fieldset
             key={n}
-            role="group"
             aria-label={`Équipe ${n}`}
-            className="flex flex-col gap-1.5 rounded-xl border border-black/10 bg-black/[0.02] p-2 dark:border-white/10 dark:bg-white/[0.02]"
+            className="flex min-w-0 flex-col gap-1.5 rounded-xl border border-black/10 bg-black/[0.02] p-2 dark:border-white/10 dark:bg-white/[0.02]"
           >
             <span className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">
               Équipe {n}
@@ -120,7 +118,7 @@ export function TeamsBlock({
                   {p.name}
                 </button>
               ))}
-          </div>
+          </fieldset>
         ))}
       </div>
 

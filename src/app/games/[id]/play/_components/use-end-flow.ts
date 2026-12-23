@@ -145,6 +145,13 @@ export function useEndFlow(
   /** The direction a game scored on totals is read in. */
   const totalsDirection = scoreDirectionOf(game.boardgame.scoring ?? null);
 
+  /** A climb as this party is played: its crowned climbers rank it, not points. */
+  function climbAsPlayed(climbed: EndOutcome): EndOutcome {
+    return teams
+      ? climbInTeams(climbed, game.players, totalsDirection)
+      : climbed;
+  }
+
   /**
    * Runs one end-of-game write and says which of the three things happened.
    *
@@ -392,10 +399,7 @@ export function useEndFlow(
               ),
               totalsDirection,
             )
-          : // A climb: its points do not rank it, its crowned climbers do.
-            teams
-            ? climbInTeams(request.outcome, game.players, totalsDirection)
-            : request.outcome,
+          : climbAsPlayed(request.outcome),
       ),
 
     finishTypedTotals: async (scores, override) => {

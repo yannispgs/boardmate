@@ -301,8 +301,17 @@ function TeamReveal({
         onClick={() => (done ? onDone() : setShown(s => s + 1))}
         className="rounded-lg bg-indigo-600 px-6 py-3 font-semibold text-white transition hover:bg-indigo-500"
       >
-        {!done ? (shown === 0 ? "Afficher" : "Suivant") : "Voir les scores"}
+        {revealLabel(done, shown)}
       </button>
     </div>
   );
+}
+
+/** The reveal button: « Afficher », then « Suivant », then the scores. */
+function revealLabel(done: boolean, shown: number): string {
+  if (done) {
+    return "Voir les scores";
+  }
+
+  return shown === 0 ? "Afficher" : "Suivant";
 }

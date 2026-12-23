@@ -1,19 +1,21 @@
 "use client";
 
+import { newEditorKey } from "@/lib/game/editor-key";
 import { repeatedPlayerCount } from "@/lib/game/team-mode";
 
 /** One team format as typed: strings, so a half-typed number is not rewritten. */
 export interface TeamFormatInput {
+  /** The row's own key in the editor, never saved. */
+  id: string;
   players: string;
   teams: string;
   alternateSeats: boolean;
 }
 
-export const NEW_TEAM_FORMAT: TeamFormatInput = {
-  players: "",
-  teams: "2",
-  alternateSeats: false,
-};
+/** A blank format row, with a key of its own. */
+export function newTeamFormat(): TeamFormatInput {
+  return { id: newEditorKey(), players: "", teams: "2", alternateSeats: false };
+}
 
 const TEAM_FORMAT_ERROR =
   "Les équipes doivent être de même taille (au moins 2).";
@@ -78,8 +80,7 @@ export function TeamFormatsField({
   return (
     <div className="flex flex-col gap-3 pl-6">
       {formats.map((f, i) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: formats carry no id; one is identified by where it sits.
-        <div key={`format-${i}`} className="flex flex-col gap-2">
+        <div key={f.id} className="flex flex-col gap-2">
           <div className="flex items-end gap-3">
             <label className="flex min-w-0 flex-1 flex-col gap-1 text-xs text-zinc-500">
               <span>Joueurs</span>
@@ -116,13 +117,13 @@ export function TeamFormatsField({
               checked={f.alternateSeats}
               onChange={e => replace(i, { alternateSeats: e.target.checked })}
             />
-            Coéquipiers en alternance autour de la table
+            <span>Coéquipiers en alternance autour de la table</span>
           </label>
         </div>
       ))}
       <button
         type="button"
-        onClick={() => onChange([...formats, NEW_TEAM_FORMAT])}
+        onClick={() => onChange([...formats, newTeamFormat()])}
         className={`${addBtn} self-start`}
       >
         + Format

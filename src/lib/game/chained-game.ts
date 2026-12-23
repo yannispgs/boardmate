@@ -170,7 +170,7 @@ function carriedTeams(
   const teams = seats.map(id => teamOf.get(id) ?? null);
   const format = formatFor(game.boardgame.teamFormats ?? null, seats.length);
 
-  if (format === null || teams.some(t => t === null)) {
+  if (format === null || teams.includes(null)) {
     return null;
   }
 

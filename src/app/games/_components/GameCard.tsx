@@ -9,7 +9,7 @@ import type { GameListItem, PlayerId } from "@/lib/domain";
 import type { GameProgress } from "@/lib/game/game-progress";
 import { progressSummary } from "@/lib/game/game-progress";
 import type { ScoreRecord } from "@/lib/game/score-records";
-import { listedTeams } from "@/lib/game/team-mode";
+import { type ListedTeam, listedTeams } from "@/lib/game/team-mode";
 import { formatNames } from "@/lib/game/tie-break";
 import { RecordChip } from "./RecordChip";
 import { StatusBadge } from "./StatusBadge";
@@ -159,6 +159,49 @@ function InlinePlayOrder({
   );
 }
 
+/** « 🏆 Lulu + Yannou (167 pts) », or nothing when nobody is named. */
+function trophy(names: string[], total: number | null): string {
+  if (names.length === 0) {
+    return "";
+  }
+
+  const points = total === null ? "" : ` (${total} pts)`;
+
+  return `🏆 ${formatNames(names)}${points}`;
+}
+
+/**
+ * How a finished game opens its line: the table's shared result on a
+ * cooperative game; a party played in teams by its winning team(s), named by
+ * their members, with the team's total (level teams share the win); else the
+ * winner(s) — several on an ex æquo no rule separated — and their score.
+ */
+function outcomeOf(
+  game: GameListItem,
+  coop: boolean,
+  teams: ListedTeam[] | null,
+): string {
+  if (coop) {
+    return game.players.some(p => p.isWinner) ? "🎉 Victoire" : "😔 Défaite";
+  }
+
+  if (teams !== null) {
+    const won = teams.filter(t => t.won);
+
+    return trophy(
+      won.map(t => t.label),
+      won[0]?.total ?? null,
+    );
+  }
+
+  const winners = game.players.filter(p => p.isWinner);
+
+  return trophy(
+    winners.map(w => w.name),
+    winners[0]?.score ?? null,
+  );
+}
+
 /**
  * One game in the list: the boardgame logo, name, start date and player count,
  * linking to the play screen. The date reveals the full timestamp on hover, and
@@ -215,30 +258,8 @@ export function GameCard({
   const ended = game.status === "ended";
   const count = game.players.length;
   const currentPlayer = game.players.find(p => p.id === game.currentPlayerId);
-  // Usually one, several on a shared victory (an ex æquo no rule separated).
-  const winners = game.players.filter(p => p.isWinner);
-  const winnerLabel = formatNames(winners.map(w => w.name));
-  const winnerScore = winners[0]?.score ?? null;
-  // Cooperative games win or lose as a group (some player `isWinner`, or none).
-  const coopWon = game.players.some(p => p.isWinner);
-  // How a finished game opens its line: the table's shared result on a
-  // cooperative game, else the winner(s) and their score.
-  const scoreLabel = winnerScore === null ? "" : ` (${winnerScore} pts)`;
-  const winnerOutcome =
-    winners.length === 0 ? "" : `🏆 ${winnerLabel}${scoreLabel}`;
-  const coopOutcome = coopWon ? "🎉 Victoire" : "😔 Défaite";
-  // A party played in teams is won by a team, named by its members, with the
-  // team's total; level teams share the win.
   const teams = game.mode === "teams" ? listedTeams(game.players) : null;
-  const winningTeams = teams?.filter(t => t.won) ?? [];
-  const teamTotal = winningTeams[0]?.total ?? null;
-  const teamOutcome =
-    winningTeams.length === 0
-      ? ""
-      : `🏆 ${formatNames(winningTeams.map(t => t.label))}${
-          teamTotal === null ? "" : ` (${teamTotal} pts)`
-        }`;
-  const outcome = coop ? coopOutcome : teams ? teamOutcome : winnerOutcome;
+  const outcome = outcomeOf(game, coop, teams);
   // A finished game has no "current" player to emphasise, and neither has a game
   // that never moved one.
   const current = ended || !tracksTurns ? null : game.currentPlayerId;
