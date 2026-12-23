@@ -4,13 +4,16 @@ import { useRef, useState } from "react";
 import type { PlayerId, PopulatedGame, TieBreakRecord } from "@/lib/domain";
 import {
   categoryOutcome,
+  climbInTeams,
   type EndOutcome,
   type FinalScores,
   inTeams,
   pairOutcome,
+  teamResult,
   totalOutcome,
 } from "@/lib/game/end-outcome";
 import { scoreDirectionOf } from "@/lib/game/scoring";
+import { wholeTeams } from "@/lib/game/team-mode";
 import { getGameRepository } from "@/lib/repositories";
 import {
   AlreadyEndedError,
@@ -307,13 +310,24 @@ export function useEndFlow(
     tieOpen,
     setTieOpen,
 
-    // In teams, several names is a team, not a shared victory to explain:
-    // the tie-break record never applies there.
+    // In teams a team wins whole — picking from every team is a shared win —
+    // and several names is a team, not a tie-break to record.
     endByHand: winnerIds =>
-      end(winnerIds, undefined, teams ? null : handPicked(winnerIds)),
+      teams
+        ? end(wholeTeams(winnerIds, game.players), undefined, null)
+        : end(winnerIds, undefined, handPicked(winnerIds)),
 
+    // In teams the live totals crown the best team, whoever reached the
+    // target: the same rule as every other team ending, no tie-break.
     endWithLiveScores: (winnerIds, scores, tieBreak) =>
-      end(winnerIds, scores, teams ? null : tieBreak),
+      teams
+        ? end(
+            teamResult(scores, game.players, LIVE_DIRECTION)?.winners ??
+              winnerIds,
+            scores,
+            null,
+          )
+        : end(winnerIds, scores, tieBreak),
 
     // Cooperative games end on a shared outcome (all win, or none).
     endCoop: async won => {
@@ -349,16 +363,19 @@ export function useEndFlow(
 
     finishTally: request =>
       reveal(
-        asPlayed(
-          request.kind === "totals"
-            ? totalOutcome(
+        request.kind === "totals"
+          ? asPlayed(
+              totalOutcome(
                 request.scores,
                 game.boardgame.scoring?.winCondition ?? null,
                 null,
-              )
+              ),
+              totalsDirection,
+            )
+          : // A climb: its points do not rank it, its crowned climbers do.
+            teams
+            ? climbInTeams(request.outcome, game.players, totalsDirection)
             : request.outcome,
-          totalsDirection,
-        ),
       ),
 
     finishTypedTotals: async (scores, override) => {
@@ -427,6 +444,12 @@ export function useEndFlow(
     leaveSheet: toRecap,
   };
 }
+
+/**
+ * The way live totals are read: the race is won on the most points, as the
+ * target-reached prompt reads them (`LiveScoreSection`).
+ */
+export const LIVE_DIRECTION = "highest";
 
 function seats(game: PopulatedGame): PlayerId[] {
   return game.players.map(p => p.playerId);

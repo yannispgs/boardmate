@@ -20,6 +20,7 @@ export function LiveEndPrompt({
   note,
   defaultWinnerIds,
   tieBreak,
+  teams,
   onEnd,
   onCancel,
   disabled,
@@ -31,6 +32,11 @@ export function LiveEndPrompt({
   defaultWinnerIds: PlayerId[];
   /** What settled the tie, when the game ended level. Null otherwise. */
   tieBreak: TieBreakRecord | null;
+  /**
+   * A party played in teams: the teams' live totals are shown, and the best
+   * team wins whole — level teams all of them. Nothing to pick by hand.
+   */
+  teams?: Array<{ team: number; label: string; total: number; won: boolean }>;
   onEnd: (winnerIds: PlayerId[]) => void;
   onCancel: () => void;
   disabled: boolean;
@@ -62,8 +68,36 @@ export function LiveEndPrompt({
         </p>
       ) : null}
 
+      {teams ? (
+        <ul className="mt-4 flex flex-col gap-2">
+          {teams.map(t => (
+            <li
+              key={t.team}
+              className={`flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm ${
+                t.won
+                  ? "border-amber-500 bg-amber-500/10 font-semibold"
+                  : "border-black/10 dark:border-white/10"
+              }`}
+            >
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="text-xs font-normal text-zinc-500 dark:text-zinc-400">
+                  Équipe {t.team}
+                </span>
+                <span className="truncate">
+                  {t.won ? "🏆 " : ""}
+                  {t.label}
+                </span>
+              </span>
+              <span className="tabular-nums text-zinc-500 dark:text-zinc-400">
+                {t.total} pts
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
       <ul className="mt-4 flex flex-col gap-2">
-        {players.map(p => {
+        {(teams ? [] : players).map(p => {
           const isWinner = winnerIds.includes(p.id);
 
           return (

@@ -167,6 +167,23 @@ export function placedTeams(
   ];
 }
 
+/**
+ * Every member of each team one of `picked` plays in, in seat order: a team
+ * wins whole, and picking from every team is a shared win.
+ */
+export function wholeTeams(
+  picked: readonly PlayerId[],
+  seats: ReadonlyArray<{ playerId: PlayerId; team: number | null }>,
+): PlayerId[] {
+  const teams = new Set(
+    seats.filter(s => picked.includes(s.playerId)).map(s => s.team),
+  );
+
+  return seats
+    .filter(s => s.team !== null && teams.has(s.team))
+    .map(s => s.playerId);
+}
+
 /** A team designated by its members: "Lulu + Yannou". */
 export function teamLabel(memberNames: string[]): string {
   return memberNames.join(" + ");

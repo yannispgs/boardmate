@@ -26,6 +26,7 @@ import {
   type StageEntry,
   stageFinalScores,
 } from "./stage-tally";
+import { type RankedTeam, wholeTeams } from "./team-mode";
 
 /**
  * Whether a finished party's scores can be corrected at all: every scored game
@@ -256,4 +257,37 @@ export function correctedWinners(
   }
 
   return previous.filter(id => candidates.includes(id));
+}
+
+/**
+ * {@link correctedWinners} for a party played in teams, team for player. One
+ * team alone on top of the corrected sheet is crowned, as a lone leader is,
+ * whoever the table had picked before. Level teams are asked about: the teams
+ * crowned before and still level stay crowned — and when none of them is, every
+ * level team wins, the team mode's own rule for a tie, until the table picks.
+ */
+export function correctedTeamWinners(
+  teams: readonly RankedTeam[],
+  previous: readonly PlayerId[],
+): { asked: boolean; candidates: RankedTeam[]; preselected: PlayerId[] } {
+  const candidates = teams.filter(t => t.rank === 1);
+  const all = candidates.flatMap(t => t.members);
+
+  if (candidates.length <= 1) {
+    return { asked: false, candidates, preselected: all };
+  }
+
+  const seats = candidates.flatMap(t =>
+    t.members.map(playerId => ({ playerId, team: t.team })),
+  );
+  const kept = wholeTeams(
+    previous.filter(id => all.includes(id)),
+    seats,
+  );
+
+  return {
+    asked: true,
+    candidates,
+    preselected: kept.length > 0 ? kept : all,
+  };
 }

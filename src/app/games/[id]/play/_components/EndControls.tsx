@@ -17,6 +17,7 @@ import {
   winnerDirection,
 } from "@/lib/game/scoring";
 import { stageGoalPrefill } from "@/lib/game/stage";
+import { teamLabel, teamTotals } from "@/lib/game/team-mode";
 import { loneLeader } from "@/lib/game/tie-break";
 import { completingScore, totalSumError } from "@/lib/game/total-sum";
 import { toggled } from "@/lib/ui/selection";
@@ -215,6 +216,7 @@ function EndControl({
   return (
     <WinnerPicker
       players={players}
+      teams={game.mode === "teams" ? pickableTeams(game) : undefined}
       stopped={stopped}
       onPick={flow.endByHand}
       disabled={disabled}
@@ -226,8 +228,33 @@ function EndControl({
   );
 }
 
+/** The teams of a party played in teams, as the hand picker offers them. */
+function pickableTeams(game: PopulatedGame): PickableTeam[] {
+  const named = namedPlayers(game);
+
+  return teamTotals(
+    game.players.flatMap(p =>
+      p.team === null ? [] : [{ playerId: p.playerId, team: p.team, score: 0 }],
+    ),
+  ).map(t => ({
+    team: t.team,
+    members: t.members,
+    label: teamLabel(
+      t.members.map(id => named.find(p => p.id === id)?.name ?? ""),
+    ),
+  }));
+}
+
+interface PickableTeam {
+  team: number;
+  members: PlayerId[];
+  /** « Lulu + Yannou ». */
+  label: string;
+}
+
 function WinnerPicker({
   players,
+  teams,
   stopped,
   onPick,
   disabled,
@@ -237,6 +264,11 @@ function WinnerPicker({
   onOpenChange,
 }: Readonly<{
   players: { id: PlayerId; name: string }[];
+  /**
+   * A party played in teams: teams are offered instead of players, picking
+   * one crowns all its members, picking every team is a shared win.
+   */
+  teams?: PickableTeam[];
   stopped: boolean;
   onPick: (ids: PlayerId[]) => void;
   disabled: boolean;
@@ -263,13 +295,51 @@ function WinnerPicker({
     );
   }
 
+  const toggleTeam = (members: PlayerId[]) => {
+    setPicked(ids =>
+      members.every(id => ids.includes(id))
+        ? ids.filter(id => !members.includes(id))
+        : [...ids, ...members.filter(id => !ids.includes(id))],
+    );
+  };
+
   return (
     <div className="flex w-full max-w-xs flex-col gap-2 rounded-xl border border-black/10 p-4 dark:border-white/10">
-      <p className="text-sm font-semibold">Qui a gagné ?</p>
-      <p className="text-xs text-zinc-500 dark:text-zinc-400">
-        Plusieurs noms = victoire partagée.
+      <p className="text-sm font-semibold">
+        {teams ? "Quelle équipe a gagné ?" : "Qui a gagné ?"}
       </p>
-      {players.map(p => {
+      <p className="text-xs text-zinc-500 dark:text-zinc-400">
+        {teams
+          ? "Toutes les équipes = victoire partagée."
+          : "Plusieurs noms = victoire partagée."}
+      </p>
+      {teams?.map(t => {
+        const won = t.members.every(id => picked.includes(id));
+
+        return (
+          <button
+            key={t.team}
+            type="button"
+            aria-pressed={won}
+            disabled={disabled}
+            onClick={() => toggleTeam(t.members)}
+            className={`flex flex-col rounded-lg border px-3 py-2 text-left transition disabled:opacity-60 ${
+              won
+                ? "border-amber-500 bg-amber-500/10 font-semibold"
+                : "border-black/10 hover:border-indigo-400 dark:border-white/10"
+            }`}
+          >
+            <span className="text-xs text-zinc-500 dark:text-zinc-400">
+              Équipe {t.team}
+            </span>
+            <span>
+              {won ? "🏆 " : ""}
+              {t.label}
+            </span>
+          </button>
+        );
+      })}
+      {(teams ? [] : players).map(p => {
         const isWinner = picked.includes(p.id);
 
         return (

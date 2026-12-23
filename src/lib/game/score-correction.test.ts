@@ -9,6 +9,7 @@ import type {
 } from "@/lib/domain";
 import {
   changedStages,
+  correctedTeamWinners,
   correctedWinners,
   correctionSeed,
   correctsByStage,
@@ -318,5 +319,53 @@ describe("correctedWinners", () => {
     expect(correctedWinners(true, [], [id("a")], [id("b"), id("c")])).toEqual(
       [],
     );
+  });
+});
+
+describe("correctedTeamWinners", () => {
+  const team = (n: number, members: string[], total: number, rank: number) => ({
+    team: n,
+    members: members.map(id),
+    total,
+    rank,
+  });
+
+  it("one best team on the corrected sheet is crowned, as a lone leader is", () => {
+    // The table had crowned team 2 by hand; the points now name team 1 alone —
+    // classic crowns a lone leader over the old pick too.
+    expect(
+      correctedTeamWinners(
+        [team(1, ["a", "c"], 50, 1), team(2, ["b", "d"], 40, 2)],
+        [id("b"), id("d")],
+      ),
+    ).toEqual({
+      asked: false,
+      candidates: [team(1, ["a", "c"], 50, 1)],
+      preselected: ["a", "c"],
+    });
+  });
+
+  it("level teams are asked, the team crowned before still crowned", () => {
+    const level = [team(1, ["a", "c"], 45, 1), team(2, ["b", "d"], 45, 1)];
+
+    expect(correctedTeamWinners(level, [id("b"), id("d")])).toEqual({
+      asked: true,
+      candidates: level,
+      preselected: ["b", "d"],
+    });
+  });
+
+  it("level teams none of whom was crowned before all win until picked", () => {
+    const level = [
+      team(1, ["a"], 45, 1),
+      team(2, ["b"], 45, 1),
+      team(3, ["c"], 10, 3),
+    ];
+
+    expect(correctedTeamWinners(level, [id("c")])).toEqual({
+      asked: true,
+      candidates: level.slice(0, 2),
+      preselected: ["a", "b"],
+    });
   });
 });

@@ -18,6 +18,7 @@ import {
   teamsAreValid,
   teamTotals,
   teamWinners,
+  wholeTeams,
 } from "./team-mode";
 
 const id = (name: string) => name as PlayerId;
@@ -242,5 +243,23 @@ describe("placedTeams", () => {
   it("keeps the ranked order when the points crowned the winners", () => {
     expect(placedTeams(ranked, [id("b")])).toEqual(ranked);
     expect(placedTeams(undefined, [])).toBeUndefined();
+  });
+});
+
+describe("wholeTeams", () => {
+  const seats = [
+    { playerId: y, team: 1 },
+    { playerId: l, team: 2 },
+    { playerId: lu, team: 1 },
+    { playerId: r, team: 2 },
+  ];
+
+  it("crowns every member of a team one of them was picked from", () => {
+    expect(wholeTeams([lu], seats)).toEqual([y, lu]);
+  });
+
+  it("picking from every team is a shared win, nobody twice", () => {
+    expect(wholeTeams([y, lu, r], seats)).toEqual([y, l, lu, r]);
+    expect(wholeTeams([], seats)).toEqual([]);
   });
 });

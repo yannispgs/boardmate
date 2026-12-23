@@ -461,3 +461,325 @@ test("ends a team game", async ({ page }) => {
     });
   }
 });
+
+/** A four-seat party in teams, seated turn about: seats 0 and 2 against 1 and 3. */
+function inTeams(
+  idOf: (name: string) => string,
+  players: readonly string[],
+  scores: ReadonlyArray<number | null> = [null, null, null, null],
+) {
+  return players.map((p, seat) => ({
+    playerId: idOf(p),
+    score: scores[seat] ?? null,
+    team: (seat % 2) + 1,
+  }));
+}
+
+async function winnersOf(gameId: string): Promise<string[]> {
+  const { data } = await adminClient()
+    .from("game_players")
+    .select("player_id, is_winner")
+    .eq("game_id", gameId);
+
+  return (data ?? [])
+    .filter(r => r.is_winner)
+    .map(r => r.player_id)
+    .sort();
+}
+
+test("a team game won by hand crowns whole teams", async ({ page }) => {
+  const admin = adminClient();
+  // Nothing scored: the table names the winner.
+  const bgId = await seedBoardgame(admin, {
+    name: `E2E Équipes sans score ${Date.now().toString(36)}`,
+    minPlayers: 2,
+    maxPlayers: 5,
+    teamFormats: TEAM_FORMATS,
+  });
+  const players = await seedPlayers(4);
+  const [a, b, c, d] = players;
+  const idOf = await playerIds(players);
+  const games: string[] = [];
+
+  try {
+    const party = await seedParty(admin, bgId, inTeams(idOf, players), {
+      ongoing: true,
+      mode: "teams",
+    });
+    games.push(party);
+    await page.goto(`/games/${party}/play`);
+
+    const end = page.getByRole("button", {
+      name: "Terminer la partie",
+      exact: true,
+    });
+    const confirm = page.getByRole("button", { name: "Terminer", exact: true });
+    const name = page.getByRole("button", { name: "Désigner le gagnant" });
+    const ask = page.getByText("Quelle équipe a gagné ?");
+
+    await end.click();
+    await expect(confirm.or(ask)).toBeVisible();
+    if (!(await ask.isVisible())) {
+      await confirm.click();
+      await name.click();
+    }
+
+    // Teams are offered, not players.
+    // Named « Équipe N » and its members, a 🏆 joining once picked.
+    const team1 = page.getByRole("button", {
+      name: new RegExp(`^Équipe 1 (🏆 )?${a} \\+ ${c}$`),
+    });
+    const team2 = page.getByRole("button", {
+      name: new RegExp(`^Équipe 2 (🏆 )?${b} \\+ ${d}$`),
+    });
+    await expect(team1).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: a, exact: true }),
+    ).toHaveCount(0);
+
+    await team2.click();
+    await expect(team2).toHaveAttribute("aria-pressed", "true");
+    await page.getByRole("button", { name: "Terminer", exact: true }).click();
+
+    await expect
+      .poll(() => winnersOf(party))
+      .toEqual([idOf(b), idOf(d)].sort());
+  } finally {
+    await dropSeeded(admin, {
+      games,
+      boardgames: [bgId],
+      playerNames: players,
+    });
+  }
+});
+
+test("a team race is won by the best team on the live totals", async ({
+  page,
+}) => {
+  const admin = adminClient();
+  const bgId = await seedBoardgame(admin, {
+    name: `E2E Course en équipes ${Date.now().toString(36)}`,
+    minPlayers: 2,
+    maxPlayers: 5,
+    roundLimit: null,
+    scoring: {
+      timing: "live",
+      entry: "total",
+      stopCondition: { type: "scoreTarget", field: "pointsToWin" },
+      winCondition: { type: "highest" },
+    },
+    teamFormats: TEAM_FORMATS,
+  });
+  await admin.from("config_templates").insert({
+    boardgame_id: bgId,
+    fields: [
+      {
+        key: "pointsToWin",
+        label: "Points pour gagner",
+        type: "integer",
+        default: 10,
+      },
+    ],
+  });
+  const players = await seedPlayers(4);
+  const [a, b, c, d] = players;
+  const idOf = await playerIds(players);
+  const games: string[] = [];
+
+  try {
+    // a will reach the target, but b + d are ahead as a team: 15 against 10.
+    const party = await seedParty(
+      admin,
+      bgId,
+      inTeams(idOf, players, [0, 8, 0, 7]),
+      { ongoing: true, mode: "teams", configValues: { pointsToWin: 10 } },
+    );
+    games.push(party);
+    await page.goto(`/games/${party}/play`);
+
+    await page.getByRole("button", { name: "Ouvrir les scores" }).click();
+    const field = page.getByLabel(`Score de ${a}`);
+    await field.fill("10");
+    await field.press("Enter");
+
+    const dialog = page.getByRole("dialog", { name: "Fin de partie" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole("listitem")).toHaveText([
+      new RegExp(`Équipe 1${a} \\+ ${c}10 pts`),
+      new RegExp(`Équipe 2🏆 ${b} \\+ ${d}15 pts`),
+    ]);
+    await dialog.getByRole("button", { name: "Terminer", exact: true }).click();
+
+    await expect
+      .poll(() => winnersOf(party))
+      .toEqual([idOf(b), idOf(d)].sort());
+  } finally {
+    await admin.from("config_templates").delete().eq("boardgame_id", bgId);
+    await dropSeeded(admin, {
+      games,
+      boardgames: [bgId],
+      playerNames: players,
+    });
+  }
+});
+
+test("a team note shows under a line and under a section", async ({ page }) => {
+  const admin = adminClient();
+  const bgId = await seedBoardgame(admin, {
+    name: `E2E Feuille en équipes ${Date.now().toString(36)}`,
+    minPlayers: 2,
+    maxPlayers: 5,
+    scoring: {
+      timing: "final",
+      entry: "categories",
+      winCondition: { type: "highest" },
+      sheet: [
+        {
+          label: "Animaux",
+          teamNote: "Rappel de section",
+          categories: [
+            { key: "bears", label: "Ours" },
+            { key: "foxes", label: "Renards", teamNote: "Rappel de ligne" },
+          ],
+        },
+        { key: "cones", label: "Pommes de pin" },
+      ],
+    },
+    teamFormats: TEAM_FORMATS,
+  });
+  const players = await seedPlayers(4);
+  const idOf = await playerIds(players);
+  const games: string[] = [];
+
+  try {
+    const classic = await seedParty(
+      admin,
+      bgId,
+      players.map(p => ({ playerId: idOf(p), score: null })),
+      { ongoing: true },
+    );
+    games.push(classic);
+    await page.goto(`/games/${classic}/play`);
+    await openScoreSheet(page, "Compter les points");
+    await expect(page.getByText("Total final")).toBeVisible();
+    await expect(page.getByRole("note")).toHaveCount(0);
+
+    const party = await seedParty(admin, bgId, inTeams(idOf, players), {
+      ongoing: true,
+      mode: "teams",
+    });
+    games.push(party);
+    await page.goto(`/games/${party}/play`);
+    await openScoreSheet(page, "Compter les points");
+
+    await expect(page.getByRole("note")).toHaveText([
+      "Rappel de section",
+      "Rappel de ligne",
+    ]);
+    // The line's reminder sits right after its cells, before the next line.
+    const line = page.getByRole("note").filter({ hasText: "Rappel de ligne" });
+    const foxes = page.getByLabel(`Renards — ${players[3]}`);
+    const cones = page.getByLabel(`Pommes de pin — ${players[0]}`);
+    const [noteBox, foxBox, coneBox] = await Promise.all([
+      line.boundingBox(),
+      foxes.boundingBox(),
+      cones.boundingBox(),
+    ]);
+    expect(noteBox?.y ?? 0).toBeGreaterThan(foxBox?.y ?? Infinity);
+    expect(noteBox?.y ?? Infinity).toBeLessThan(coneBox?.y ?? 0);
+  } finally {
+    await dropSeeded(admin, {
+      games,
+      boardgames: [bgId],
+      playerNames: players,
+    });
+  }
+});
+
+test("a team game's finished panel wears no individual record", async ({
+  page,
+}) => {
+  const admin = adminClient();
+  const bgId = await seedBoardgame(admin, {
+    name: `E2E Records en équipes ${Date.now().toString(36)}`,
+    minPlayers: 2,
+    maxPlayers: 5,
+    scoring: {
+      timing: "final",
+      entry: "total",
+      winCondition: { type: "highest" },
+    },
+    teamFormats: TEAM_FORMATS,
+  });
+  const players = await seedPlayers(4);
+  const idOf = await playerIds(players);
+  const games: string[] = [];
+  // Any record badge: a personal best (PB) or the game's record (WR).
+  const badges = page.getByText(/^(⭐ )?(WR|PB)\d*$/);
+
+  /**
+   * Opens a finished party's score panel once the history its records are
+   * read against has arrived and been drawn — so a badge that is absent is
+   * absent, not still on its way.
+   */
+  async function openPanel(gameId: string) {
+    const history = page.waitForResponse(
+      r => r.url().includes("/rest/v1/games") && r.url().includes("game_turns"),
+    );
+    await page.goto(`/games/${gameId}/play`);
+    await history;
+    await page.evaluate(
+      () =>
+        new Promise(done =>
+          requestAnimationFrame(() => requestAnimationFrame(done)),
+        ),
+    );
+    await page.getByRole("button", { name: "Voir le score final" }).click();
+    await expect(
+      page.getByRole("heading", { name: "Score final" }),
+    ).toBeVisible();
+  }
+
+  const classicTable = (scores: number[]) =>
+    players.map((p, seat) => ({
+      playerId: idOf(p),
+      score: scores[seat],
+      isWinner: seat === 0,
+    }));
+
+  try {
+    // The control: a classic party beating an earlier one wears its marks.
+    games.push(await seedParty(admin, bgId, classicTable([50, 30, 20, 10])));
+    const classic = await seedParty(
+      admin,
+      bgId,
+      classicTable([90, 30, 20, 10]),
+    );
+    games.push(classic);
+    await openPanel(classic);
+    await expect(badges.first()).toBeVisible();
+
+    // A team party scoring higher still: no record worn on its panel.
+    const party = await seedParty(
+      admin,
+      bgId,
+      inTeams(idOf, players, [120, 30, 20, 10]).map((s, seat) => ({
+        ...s,
+        isWinner: seat % 2 === 0,
+      })),
+      { mode: "teams" },
+    );
+    games.push(party);
+    await openPanel(party);
+    await expect(page.getByText("120", { exact: true }).first()).toBeVisible();
+    await expect(badges).toHaveCount(0);
+    // Nor announced on the finished screen behind it.
+    await expect(page.getByText("Record du jeu battu")).toHaveCount(0);
+  } finally {
+    await dropSeeded(admin, {
+      games,
+      boardgames: [bgId],
+      playerNames: players,
+    });
+  }
+});

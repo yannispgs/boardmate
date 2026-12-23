@@ -113,7 +113,8 @@ export function EndedGame({
   // The game's record, if this party still holds it — announced here as well as
   // worn on the score sheet, so it isn't only found by opening the sheet.
   const records = useRecordsOfGame(game);
-  const record = worldRecordOf(records);
+  // A party played in teams holds no individual record to announce.
+  const record = game.mode === "teams" ? null : worldRecordOf(records);
   // The other mark a party can leave: having reached the target in fewer laps
   // than anyone else on the same course. Only a race towards a score has one.
   const speed = useSpeedRecord(game);

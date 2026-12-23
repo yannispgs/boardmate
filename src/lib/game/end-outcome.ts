@@ -8,10 +8,12 @@ import {
   winnerDirection,
 } from "./scoring";
 import {
+  placedTeams,
   type RankedTeam,
   rankTeams,
   teamTotals,
   teamWinners,
+  wholeTeams,
 } from "./team-mode";
 import { loneLeader } from "./tie-break";
 
@@ -108,6 +110,36 @@ export function inTeams(
   const { contenders: _classicOnly, ...rest } = outcome;
 
   return { ...rest, winners: result.winners, teams: result.teams };
+}
+
+/**
+ * A climb (Phase 10) read in teams. The points only separate climbers there,
+ * so summing them would rank teams by something the game does not: the win
+ * goes to the whole team of whoever the climb crowned — of every climber
+ * still level at the top, when it crowned nobody, so a team party never asks
+ * for a tie-break. The teams are placed accordingly, the crowned first.
+ */
+export function climbInTeams(
+  outcome: EndOutcome,
+  seats: readonly SeatTeam[],
+  direction: "highest" | "lowest",
+): EndOutcome {
+  const result = teamResult(outcome.scores, seats, direction);
+  const crowned =
+    outcome.winners.length > 0 ? outcome.winners : (outcome.contenders ?? []);
+
+  if (result === null || crowned.length === 0) {
+    return inTeams(outcome, seats, direction);
+  }
+
+  const winners = wholeTeams(crowned, seats);
+  const { contenders: _classicOnly, ...rest } = outcome;
+
+  return {
+    ...rest,
+    winners,
+    teams: placedTeams(result.teams, winners) ?? result.teams,
+  };
 }
 
 /** A category sheet: each player's lines summed into a total, then ranked. */

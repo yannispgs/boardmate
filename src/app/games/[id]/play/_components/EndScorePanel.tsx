@@ -7,6 +7,7 @@ import { teamResult } from "@/lib/game/end-outcome";
 import { ladderFinalStandings } from "@/lib/game/ladder";
 import { readPairBreakdown } from "@/lib/game/pair-scoring";
 import { scoresCorrectable } from "@/lib/game/score-correction";
+import type { ScoreRecord } from "@/lib/game/score-records";
 import { finalStandings, scoreDirectionOf } from "@/lib/game/scoring";
 import { placedTeams } from "@/lib/game/team-mode";
 import { useMyPermissions } from "@/lib/hooks/use-my-permissions";
@@ -26,15 +27,38 @@ import { TieBreakRecap } from "./TieBreakRecap";
  * category game recorded with only totals offers, instead, to add that detail
  * here.
  */
-export function EndScorePanel({
-  game,
-  onClose,
-  onReload,
-}: Readonly<{
+export function EndScorePanel(props: ScorePanelProps) {
+  // A party played in teams holds no individual record: none is read, and no
+  // badge worn.
+  return props.game.mode === "teams" ? (
+    <ScorePanelBody {...props} records={NO_RECORDS} />
+  ) : (
+    <ClassicScorePanel {...props} />
+  );
+}
+
+type ScorePanelProps = Readonly<{
   game: PopulatedGame;
   onClose: () => void;
   onReload: () => void;
-}>) {
+}>;
+
+const NO_RECORDS: ReadonlyMap<PlayerId, ScoreRecord[]> = new Map();
+
+/** A classic party: the records it took, still worn long after the reveal. */
+function ClassicScorePanel(props: ScorePanelProps) {
+  const records = useRecordsOfGame(props.game);
+
+  return <ScorePanelBody {...props} records={records} />;
+}
+
+function ScorePanelBody({
+  game,
+  onClose,
+  onReload,
+  records,
+}: ScorePanelProps &
+  Readonly<{ records: ReadonlyMap<PlayerId, ScoreRecord[]> }>) {
   const scoring = game.boardgame.scoring;
   const sheet =
     scoring?.entry === "categories" ? (scoring.sheet ?? null) : null;
@@ -103,9 +127,6 @@ export function EndScorePanel({
   const ordered = [...players].sort(
     (a, b) => (rankOf(a.id)?.rank ?? 0) - (rankOf(b.id)?.rank ?? 0),
   );
-  // The records this party took, so they are still there when the score is
-  // looked up again long after the reveal that announced them.
-  const records = useRecordsOfGame(game);
 
   // The per-category breakdown is only available when every player has one
   // stored (a total-only game, or a category game recorded without detail, has

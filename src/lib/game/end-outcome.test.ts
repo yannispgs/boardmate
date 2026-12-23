@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { PlayerId, ScoreSheetItem } from "@/lib/domain";
 import {
   categoryOutcome,
+  climbInTeams,
   inTeams,
   pairOutcome,
   teamResult,
@@ -222,5 +223,53 @@ describe("teamResult", () => {
         "highest",
       )?.winners,
     ).toEqual(["a"]);
+  });
+});
+
+describe("climbInTeams", () => {
+  const seats = [
+    { playerId: id("yannou"), team: 1 },
+    { playerId: id("lucie"), team: 2 },
+    { playerId: id("lulu"), team: 1 },
+    { playerId: id("remi"), team: 2 },
+  ];
+  // A climb (Phase 10): the fewest points only separate climbers, so the raw
+  // points are no way to rank teams — whoever the climb crowns is.
+  const climb = (winners: string[], contenders?: string[]) => ({
+    ...totalOutcome(
+      [
+        { playerId: id("yannou"), score: 90 },
+        { playerId: id("lucie"), score: 10 },
+        { playerId: id("lulu"), score: 80 },
+        { playerId: id("remi"), score: 20 },
+      ],
+      { type: "lowest" },
+      null,
+    ),
+    winners: winners.map(id),
+    ...(contenders ? { contenders: contenders.map(id) } : {}),
+  });
+
+  it("crowns the whole team of the climber the climb crowned", () => {
+    const outcome = climbInTeams(climb(["yannou"]), seats, "lowest");
+
+    expect(outcome.winners).toEqual(["yannou", "lulu"]);
+    // First place to the crowned team, though its points are the most.
+    expect(outcome.teams?.map(t => [t.team, t.rank])).toEqual([
+      [1, 1],
+      [2, 2],
+    ]);
+    expect(outcome.contenders).toBeUndefined();
+  });
+
+  it("level climbers from two teams share the win, no tie-break", () => {
+    const outcome = climbInTeams(
+      climb([], ["yannou", "remi"]),
+      seats,
+      "lowest",
+    );
+
+    expect(outcome.winners).toEqual(["yannou", "lucie", "lulu", "remi"]);
+    expect(outcome.teams?.every(t => t.rank === 1)).toBe(true);
   });
 });
