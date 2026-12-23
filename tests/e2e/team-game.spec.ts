@@ -890,3 +890,102 @@ test("a team game stays out of the stats and shows in the history", async ({
     });
   }
 });
+
+test("a team game shows in the team section and the team records", async ({
+  page,
+}) => {
+  const admin = adminClient();
+  const name = `E2E Section équipes ${Date.now().toString(36)}`;
+  const bgId = await seedBoardgame(admin, {
+    name,
+    minPlayers: 2,
+    maxPlayers: 5,
+    scoring: {
+      timing: "final",
+      entry: "total",
+      winCondition: { type: "highest" },
+    },
+    teamFormats: TEAM_FORMATS,
+  });
+  const players = await seedPlayers(4);
+  const [a, b, c, d] = players;
+  const idOf = await playerIds(players);
+  const games: string[] = [];
+  const rubric = page.getByRole("region", { name: "En équipe" });
+
+  try {
+    // No party in teams yet: the game's records carry no team rubric.
+    await page.goto(`/boardgames/${bgId}/records`);
+    await expect(page.getByText("Non attribué").first()).toBeVisible();
+    await expect(rubric).toHaveCount(0);
+
+    // a + c 167 against b + d 131, then a + b 150 against c + d 150 — a tie,
+    // which both teams win.
+    games.push(
+      await seedParty(
+        admin,
+        bgId,
+        inTeams(idOf, players, [105, 78, 62, 53]).map((s, seat) => ({
+          ...s,
+          isWinner: seat % 2 === 0,
+        })),
+        { mode: "teams", endedAt: "2026-12-21T20:00:00Z" },
+      ),
+    );
+    games.push(
+      await seedParty(
+        admin,
+        bgId,
+        [a, c, b, d].map((p, seat) => ({
+          playerId: idOf(p),
+          score: [80, 90, 70, 60][seat],
+          team: (seat % 2) + 1,
+          isWinner: true,
+        })),
+        { mode: "teams", endedAt: "2026-12-22T20:00:00Z" },
+      ),
+    );
+
+    // The game's records: the best team total and the best single score.
+    await page.reload();
+    await expect(rubric).toBeVisible();
+    const teamMark = rubric
+      .getByRole("listitem")
+      .filter({ hasText: "Plus grand score d'équipe" });
+    await expect(teamMark).toContainText([a, c].sort().join(" + "));
+    await expect(teamMark).toContainText("167 pts");
+    const ownMark = rubric
+      .getByRole("listitem")
+      .filter({ hasText: "Plus grand score individuel en équipe" });
+    await expect(ownMark).toContainText(a);
+    await expect(ownMark).toContainText("105 pts");
+
+    // The stats: the section, each player's parties and wins, the duos.
+    await page.goto("/stats");
+    const section = page.getByRole("region", { name: "En équipe" });
+    await expect(section).toBeVisible();
+    const row = (player: string) =>
+      section.getByRole("row").filter({ hasText: player });
+    await expect(row(a)).toHaveText(`${a}22`);
+    await expect(row(b)).toHaveText(`${b}21`);
+    const duos = section.getByRole("list", { name: "Meilleurs duos" });
+    await expect(
+      duos.getByRole("listitem").filter({ hasText: [a, c].sort().join(" + ") }),
+    ).toContainText("1 victoire sur 1 partie");
+    await expect(
+      duos.getByRole("listitem").filter({ hasText: [b, d].sort().join(" + ") }),
+    ).toContainText("0 victoire sur 1 partie");
+    await expect(
+      section
+        .getByRole("list", { name: "Meilleur score d'équipe" })
+        .getByRole("listitem")
+        .filter({ hasText: name }),
+    ).toContainText("167 pts");
+  } finally {
+    await dropSeeded(admin, {
+      games,
+      boardgames: [bgId],
+      playerNames: players,
+    });
+  }
+});

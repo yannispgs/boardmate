@@ -1,0 +1,250 @@
+import { describe, expect, it } from "vitest";
+
+import type {
+  BoardgameId,
+  GameId,
+  GameStatsRecord,
+  PlayerId,
+} from "@/lib/domain";
+
+import {
+  bestDuos,
+  bestTeamScores,
+  teamIndividualRecord,
+  teamPlayerTallies,
+  teamScoreRecord,
+} from "./team-stats";
+
+const SYMBIOSE = "symbiose" as BoardgameId;
+const OTHER = "other" as BoardgameId;
+
+const NAMES: Record<string, string> = {
+  y: "Yannou",
+  l: "Lucie",
+  lu: "Lulu",
+  r: "Rémi",
+};
+const [y, l, lu, r] = ["y", "l", "lu", "r"] as PlayerId[];
+
+/** A party in teams: seats in order, each [player, team, score, won]. */
+function party(
+  id: string,
+  endedAt: string,
+  seats: Array<[PlayerId, number, number | null, boolean]>,
+  boardgameId = SYMBIOSE,
+): GameStatsRecord {
+  return {
+    gameId: id as GameId,
+    boardgameId,
+    boardgameName: boardgameId === SYMBIOSE ? "Symbiose" : "Autre",
+    endedAt,
+    mode: "teams",
+    players: seats.map(([playerId, team, score, isWinner], seatOrder) => ({
+      playerId,
+      name: NAMES[playerId],
+      seatOrder,
+      team,
+      score,
+      isWinner,
+    })),
+  } as GameStatsRecord;
+}
+
+/** The party of 21/12: Yannou + Lulu 167 against Lucie + Rémi 131. */
+const dec21 = party("dec21", "2026-12-21T20:00:00Z", [
+  [y, 1, 105, true],
+  [l, 2, 78, false],
+  [lu, 1, 62, true],
+  [r, 2, 53, false],
+]);
+
+/** Yannou + Lucie 150 against Lulu + Rémi 150: both teams win. */
+const tied = party("tied", "2026-12-22T20:00:00Z", [
+  [y, 1, 80, true],
+  [lu, 2, 90, true],
+  [l, 1, 70, true],
+  [r, 2, 60, true],
+]);
+
+/** A later 167 by Lulu + Yannou again — level with the record, not above. */
+const later167 = party("later", "2026-12-23T20:00:00Z", [
+  [lu, 1, 67, true],
+  [l, 2, 50, false],
+  [y, 1, 100, true],
+  [r, 2, 40, false],
+]);
+
+const records = [dec21, tied];
+
+describe("teamScoreRecord", () => {
+  it("is the best team total, its members by name", () => {
+    expect(teamScoreRecord(records, SYMBIOSE)).toEqual({
+      total: 167,
+      members: ["Lulu", "Yannou"],
+      gameId: "dec21",
+      endedAt: "2026-12-21T20:00:00Z",
+    });
+  });
+
+  it("stays with the oldest party on a tie", () => {
+    expect(teamScoreRecord([later167, ...records], SYMBIOSE)?.gameId).toBe(
+      "dec21",
+    );
+  });
+
+  it("is null with no party in teams on that game", () => {
+    expect(teamScoreRecord([], SYMBIOSE)).toBeNull();
+    expect(teamScoreRecord(records, OTHER)).toBeNull();
+  });
+
+  it("ignores a team none of whose members was scored", () => {
+    const unscored = party("unscored", "2026-12-20T20:00:00Z", [
+      [y, 1, null, true],
+      [l, 2, null, false],
+      [lu, 1, null, true],
+      [r, 2, null, false],
+    ]);
+    expect(teamScoreRecord([unscored], SYMBIOSE)).toBeNull();
+  });
+});
+
+describe("teamIndividualRecord", () => {
+  it("is the best single score of a party in teams, with its team", () => {
+    expect(teamIndividualRecord(records, SYMBIOSE)).toEqual({
+      score: 105,
+      player: "Yannou",
+      team: "Lulu + Yannou",
+      gameId: "dec21",
+      endedAt: "2026-12-21T20:00:00Z",
+    });
+  });
+
+  it("stays with the oldest party on a tie", () => {
+    const again = party("again", "2026-12-23T20:00:00Z", [
+      [r, 1, 105, true],
+      [l, 2, 10, false],
+      [lu, 1, 1, true],
+      [y, 2, 2, false],
+    ]);
+    expect(teamIndividualRecord([again, ...records], SYMBIOSE)?.gameId).toBe(
+      "dec21",
+    );
+  });
+
+  it("is null with no party in teams on that game", () => {
+    expect(teamIndividualRecord([], SYMBIOSE)).toBeNull();
+    expect(teamIndividualRecord(records, OTHER)).toBeNull();
+  });
+});
+
+describe("teamPlayerTallies", () => {
+  it("counts every party in teams, a tie as a win", () => {
+    const tallies = teamPlayerTallies(records);
+    expect(tallies.find(t => t.playerId === y)).toEqual({
+      playerId: y,
+      name: "Yannou",
+      played: 2,
+      won: 2,
+    });
+    expect(tallies.find(t => t.playerId === l)).toMatchObject({
+      played: 2,
+      won: 1,
+    });
+  });
+
+  it("ranks by wins, then parties, then name", () => {
+    expect(teamPlayerTallies(records).map(t => t.name)).toEqual([
+      "Lulu",
+      "Yannou",
+      "Lucie",
+      "Rémi",
+    ]);
+  });
+
+  it("is empty with no party", () => {
+    expect(teamPlayerTallies([])).toEqual([]);
+  });
+});
+
+describe("bestDuos", () => {
+  it("puts Lulu + Yannou first", () => {
+    const duos = bestDuos([...records, later167]);
+    expect(duos[0]).toEqual({
+      members: [lu, y],
+      names: ["Lulu", "Yannou"],
+      played: 2,
+      won: 2,
+    });
+  });
+
+  it("only pairs teammates", () => {
+    const duos = bestDuos([dec21]);
+    expect(duos.map(d => d.names.join(" + "))).toEqual([
+      "Lulu + Yannou",
+      "Lucie + Rémi",
+    ]);
+  });
+
+  it("pairs every two members of a larger team", () => {
+    const three = party("three", "2026-12-20T20:00:00Z", [
+      [y, 1, 1, true],
+      [l, 1, 1, true],
+      [lu, 1, 1, true],
+      [r, 2, 1, false],
+    ]);
+    expect(bestDuos([three]).map(d => d.names.join(" + "))).toEqual([
+      "Lucie + Lulu",
+      "Lucie + Yannou",
+      "Lulu + Yannou",
+    ]);
+  });
+
+  it("ranks by wins, then win rate, then parties", () => {
+    // Lulu + Yannou win dec21, then Lucie + Rémi beat them twice: 2 wins of
+    // 3 against 1 of 3.
+    const lr = (id: string, at: string) =>
+      party(id, at, [
+        [l, 1, 10, true],
+        [y, 2, 1, false],
+        [r, 1, 10, true],
+        [lu, 2, 1, false],
+      ]);
+    const duos = bestDuos([
+      dec21,
+      lr("a", "2026-12-22T00:00:00Z"),
+      lr("b", "2026-12-23T00:00:00Z"),
+    ]);
+    expect(duos.map(d => [d.names.join(" + "), d.won, d.played])).toEqual([
+      ["Lucie + Rémi", 2, 3],
+      ["Lulu + Yannou", 1, 3],
+    ]);
+  });
+
+  it("is empty with no party", () => {
+    expect(bestDuos([])).toEqual([]);
+  });
+});
+
+describe("bestTeamScores", () => {
+  it("gives each game its best team score, by game name", () => {
+    const other = party(
+      "o",
+      "2026-12-22T00:00:00Z",
+      [
+        [y, 1, 5, false],
+        [l, 2, 9, true],
+      ],
+      OTHER,
+    );
+    expect(
+      bestTeamScores([...records, other]).map(b => [
+        b.boardgameName,
+        b.record.total,
+        b.record.members,
+      ]),
+    ).toEqual([
+      ["Autre", 9, ["Lucie"]],
+      ["Symbiose", 167, ["Lulu", "Yannou"]],
+    ]);
+  });
+});

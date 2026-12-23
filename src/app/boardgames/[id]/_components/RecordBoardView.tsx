@@ -11,6 +11,7 @@ import { recordBoard } from "@/lib/game/record-board";
 import { useGameStats } from "@/lib/hooks/use-game-stats";
 import { RecordDetailDialog } from "./RecordDetailDialog";
 import { RecordRowList } from "./RecordRowList";
+import { TeamRecords } from "./TeamRecords";
 
 /** The cell whose per-player detail is open, with what it takes to name it. */
 interface OpenCell {
@@ -28,7 +29,8 @@ function nothingTracked(name: string): string {
  * The records of one game: a tab per set of extensions, a line per table size,
  * and in each the marks standing — or « non attribué » where nobody has played
  * yet, which is the point of enumerating the grid rather than listing what has
- * been achieved.
+ * been achieved. The parties played in teams hold marks of their own, in an
+ * « En équipe » rubric under the board, shown only once there is one.
  */
 export function RecordBoardView({
   boardgame,
@@ -38,7 +40,7 @@ export function RecordBoardView({
   /** The extensions the game declares, in their own order. */
   extensions: string[];
 }>) {
-  const { records, loading, error } = useGameStats();
+  const { records, teamRecords, loading, error } = useGameStats();
   const [tabKey, setTabKey] = useState("");
   const [open, setOpen] = useState<OpenCell | null>(null);
 
@@ -53,11 +55,18 @@ export function RecordBoardView({
     return <p className="text-sm text-red-600 dark:text-red-400">{error}</p>;
   }
 
+  const teams = (
+    <TeamRecords boardgameId={boardgame.id} teamRecords={teamRecords} />
+  );
+
   if (board.metrics.length === 0) {
     return (
-      <p className="text-sm text-zinc-500 dark:text-zinc-400">
-        {nothingTracked(boardgame.name)}
-      </p>
+      <div className="flex flex-col gap-4">
+        <p className="text-sm text-zinc-500 dark:text-zinc-400">
+          {nothingTracked(boardgame.name)}
+        </p>
+        {teams}
+      </div>
     );
   }
 
@@ -107,6 +116,8 @@ export function RecordBoardView({
           onOpen={(row, entry) => setOpen({ row, entry, tabLabel: tab.label })}
         />
       </ListState>
+
+      {teams}
 
       {open === null ? null : (
         <RecordDetailDialog
