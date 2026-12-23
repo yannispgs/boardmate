@@ -708,6 +708,8 @@ test("a team game's finished panel wears no individual record", async ({
       timing: "final",
       entry: "total",
       winCondition: { type: "highest" },
+      // The smallest win: the team party's second winner (20) would take it.
+      extraRecords: ["lowestWin"],
     },
     teamFormats: TEAM_FORMATS,
   });
@@ -775,6 +777,9 @@ test("a team game's finished panel wears no individual record", async ({
     await expect(badges).toHaveCount(0);
     // Nor announced on the finished screen behind it.
     await expect(page.getByText("Record du jeu battu")).toHaveCount(0);
+    await expect(
+      page.getByText("Record de la plus petite victoire"),
+    ).toHaveCount(0);
   } finally {
     await dropSeeded(admin, {
       games,

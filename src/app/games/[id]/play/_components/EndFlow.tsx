@@ -20,7 +20,7 @@ import type { EndFlowState } from "./use-end-flow";
 export function EndFlow(props: EndFlowProps) {
   // A party played in teams takes no individual record: none is read, none
   // announced.
-  return props.outcome.teams ? (
+  return props.game.mode === "teams" ? (
     <EndScreens {...props} records={NO_RECORDS} />
   ) : (
     <ClassicEndFlow {...props} />
