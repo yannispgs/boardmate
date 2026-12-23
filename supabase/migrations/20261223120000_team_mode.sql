@@ -8,25 +8,53 @@
 -- Non-destructive: every party already in the books is `classic`, every seat
 -- on no team, every boardgame offers no team format. The way back is
 -- docs/superpowers/plans/2026-12-23-mode-equipe-down.sql.
+--
+-- Re-runnable: every column, constraint and trigger is guarded, every function
+-- replaced, and the data updates write the same values twice over.
 
 alter table public.games
-  add column mode text not null default 'classic'
-    check (mode in ('classic', 'teams'));
+  add column if not exists mode text not null default 'classic';
+
+-- Named as Postgres names an inline check, so a base that ran the first version
+-- of this migration is recognised as already constrained.
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint
+     where conrelid = 'public.games'::regclass and conname = 'games_mode_check'
+  ) then
+    alter table public.games
+      add constraint games_mode_check check (mode in ('classic', 'teams'));
+  end if;
+end
+$$;
 
 comment on column public.games.mode is
   '''classic'' (everyone for himself) or ''teams'' (every seat on a team, '
   'game_players.team). Set at launch, never changed.';
 
 alter table public.game_players
-  add column team smallint null
-    check (team is null or team >= 1);
+  add column if not exists team smallint null;
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint
+     where conrelid = 'public.game_players'::regclass
+       and conname = 'game_players_team_check'
+  ) then
+    alter table public.game_players
+      add constraint game_players_team_check check (team is null or team >= 1);
+  end if;
+end
+$$;
 
 comment on column public.game_players.team is
   'The team this seat played in, numbered from 1, for a ''teams'' game; null '
   'in a ''classic'' one (guard_seat_team).';
 
 alter table public.boardgames
-  add column team_formats jsonb null;
+  add column if not exists team_formats jsonb null;
 
 comment on column public.boardgames.team_formats is
   'The tables this game can be played in teams at — [{ "players", "teams", '
@@ -77,6 +105,11 @@ begin
 end;
 $$;
 
+-- A trigger function, never called directly: nobody needs to execute it (a
+-- trigger fires whatever its writer's EXECUTE right).
+revoke execute on function public.guard_seat_team() from public, anon, authenticated;
+
+drop trigger if exists guard_seat_team on public.game_players;
 create trigger guard_seat_team
   before insert or update of team on public.game_players
   for each row execute function public.guard_seat_team();
@@ -94,6 +127,7 @@ begin
 end;
 $$;
 
+drop trigger if exists freeze_game_mode on public.games;
 create trigger freeze_game_mode
   before update of mode on public.games
   for each row
@@ -146,6 +180,9 @@ begin
 end;
 $$;
 
+revoke execute on function public.guard_team_mode() from public, anon, authenticated;
+
+drop trigger if exists guard_team_mode on public.games;
 create trigger guard_team_mode
   before update of status on public.games
   for each row
