@@ -1405,6 +1405,8 @@ describe("games adapter — parties played in teams", () => {
     const populated = await repo().getPopulated(finished.id);
 
     expect(populated?.players.map(p => p.team)).toEqual([1, 2, 1, 2]);
+    // A whole team wins together: that is no ex æquo to break.
+    expect(populated?.tieBreak).toBeNull();
 
     const record = (await repo().listStats()).find(
       r => r.gameId === finished.id,

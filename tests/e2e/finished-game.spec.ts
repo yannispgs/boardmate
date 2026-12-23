@@ -756,10 +756,25 @@ test("records a party played in teams, the history badged « Équipes »", async
       [3, 2, 20, false],
     ]);
 
+    // A team wins whole: no ex æquo between its members is recorded…
+    const { data: game } = await admin
+      .from("games")
+      .select("tie_break")
+      .eq("id", gameId as string)
+      .single();
+    expect(game?.tie_break).toBeNull();
+
     await page.goto("/games?vue=terminees");
     await expect(page.locator(`a[href="/games/${gameId}/play"]`)).toContainText(
       "Équipes",
     );
+
+    // …nor shown: the finished screen crowns the team, with its total.
+    await page.goto(`/games/${gameId}/play`);
+    await expect(page.getByText("Partie terminée !")).toBeVisible();
+    await expect(page.getByText(`${a} + ${b}`, { exact: true })).toBeVisible();
+    await expect(page.getByText("avec 70 points")).toBeVisible();
+    await expect(page.getByText(/Victoire partagée/)).toHaveCount(0);
   } finally {
     await dropSeeded(admin, {
       games: [gameId],

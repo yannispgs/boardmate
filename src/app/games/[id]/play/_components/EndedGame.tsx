@@ -11,6 +11,7 @@ import { playedExtensions } from "@/lib/game/extensions";
 import type { RecapScope, RecapWhose } from "@/lib/game/player-recap";
 import { hasComparablePast } from "@/lib/game/player-recap";
 import { worldRecordOf } from "@/lib/game/score-records";
+import { listedTeams } from "@/lib/game/team-mode";
 import { formatNames } from "@/lib/game/tie-break";
 import { hasPlayStats } from "@/lib/game/turn-time";
 import { useExtraRecords } from "@/lib/hooks/use-extra-records";
@@ -105,17 +106,34 @@ export function EndedGame({
 }>) {
   const statsRef = useRef<HTMLDivElement>(null);
   const [scoreOpen, setScoreOpen] = useState(false);
+  const teams = game.mode === "teams";
   // Usually one, several on a shared victory (an ex æquo no rule separated).
   const winners = game.players.filter(p => p.isWinner);
-  const winnerNames = formatNames(winners.map(w => w.player.name));
-  const winnerScore = winners[0]?.score ?? null;
-  const shared = winners.length > 1;
+  // In teams the winning team is crowned — named by its members, with its
+  // total — and level teams are named one after the other: a team winning
+  // whole is no shared victory between its members.
+  const wonTeams = teams
+    ? listedTeams(
+        game.players.map(p => ({
+          name: p.player.name,
+          team: p.team,
+          score: p.score,
+          isWinner: p.isWinner,
+        })),
+      ).filter(t => t.won)
+    : [];
+  const winnerNames = teams
+    ? formatNames(wonTeams.map(t => t.label))
+    : formatNames(winners.map(w => w.player.name));
+  const winnerScore = teams
+    ? (wonTeams[0]?.total ?? null)
+    : (winners[0]?.score ?? null);
+  const shared = !teams && winners.length > 1;
   // The game's record, if this party still holds it — announced here as well as
   // worn on the score sheet, so it isn't only found by opening the sheet.
   const records = useRecordsOfGame(game);
   // A party played in teams holds no individual record to announce — neither
   // the game's record nor the extra ones, which name a player too.
-  const teams = game.mode === "teams";
   const record = teams ? null : worldRecordOf(records);
   // The other mark a party can leave: having reached the target in fewer laps
   // than anyone else on the same course. Only a race towards a score has one.

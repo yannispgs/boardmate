@@ -795,9 +795,24 @@ test("a team game's finished panel wears no individual record", async ({
       { mode: "teams" },
     );
     games.push(party);
+    // Even a shared tie-break left on the row by some other writer is no
+    // ex æquo between teammates.
+    await admin
+      .from("games")
+      .update({
+        tie_break: {
+          tied: [idOf(players[0]), idOf(players[2])],
+          steps: [],
+          shared: true,
+        },
+      })
+      .eq("id", party)
+      .throwOnError();
     await openPanel(party);
     await expect(page.getByText("120", { exact: true }).first()).toBeVisible();
     await expect(badges).toHaveCount(0);
+    await expect(page.getByText(/Victoire partagée/)).toHaveCount(0);
+    await expect(page.getByText(/ont terminé à égalité/)).toHaveCount(0);
     // Nor announced on the finished screen behind it.
     await expect(page.getByText("Record du jeu battu")).toHaveCount(0);
     await expect(

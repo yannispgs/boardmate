@@ -1371,8 +1371,9 @@ export function createGameRepository(
           // invention that every average would then take at face value.
           started_at: input.endedAt,
           // A shared victory entered after the fact has no rule trail, but the
-          // score recap still needs to know the game ended on an ex æquo.
-          tie_break: (input.winnerIds.length > 1
+          // score recap still needs to know the game ended on an ex æquo. A
+          // team wins as one, though: its members are no tie to record.
+          tie_break: (!input.teams && input.winnerIds.length > 1
             ? { tied: input.winnerIds, steps: [], shared: true }
             : null) as Json,
         })

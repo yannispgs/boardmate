@@ -209,7 +209,9 @@ function ScorePanelBody({
         fixed={game.ladderFixed === true}
       />
 
-      {game.tieBreak ? (
+      {/* A team wins whole: its members are no ex æquo, whoever wrote the
+          row. */}
+      {game.tieBreak && game.mode !== "teams" ? (
         <TieBreakRecap
           record={game.tieBreak}
           nameOf={id => players.find(p => p.id === id)?.name ?? "Joueur"}

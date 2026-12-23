@@ -229,13 +229,27 @@ export function useEndFlow(
     }
   }
 
+  /**
+   * The tie-break a finished game is written with: none in teams, whatever
+   * the ending — a team wins whole, so its members are no ex æquo, and level
+   * teams all win without any rule to apply.
+   */
+  const recordedTie = (tieBreak: TieBreakRecord | null) =>
+    teams ? null : tieBreak;
+
   /** Records the finished game; false when the screen must not move on. */
   async function persist(
     ended: EndOutcome,
     tieBreak: TieBreakRecord | null,
   ): Promise<boolean> {
     const written = await recordEnd(() =>
-      repo.end(game.id, ended.winners, ended.scores, tieBreak, closingTurn()),
+      repo.end(
+        game.id,
+        ended.winners,
+        ended.scores,
+        recordedTie(tieBreak),
+        closingTurn(),
+      ),
     );
 
     return written === "done";
@@ -263,7 +277,13 @@ export function useEndFlow(
     tieBreak: TieBreakRecord | null,
   ) {
     await recordOnce(async () => {
-      await repo.end(game.id, winnerIds, scores, tieBreak, closingTurn());
+      await repo.end(
+        game.id,
+        winnerIds,
+        scores,
+        recordedTie(tieBreak),
+        closingTurn(),
+      );
       await play.reload();
     });
   }
@@ -275,7 +295,7 @@ export function useEndFlow(
         game.id,
         ended.winners,
         ended.scores,
-        tieBreak,
+        recordedTie(tieBreak),
         closingTurn(),
       );
       await play.reload();
