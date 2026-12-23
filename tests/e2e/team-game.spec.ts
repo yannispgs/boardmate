@@ -956,7 +956,10 @@ test("a team game stays out of the stats and shows in the history", {
 
     return Promise.all(
       ["ranking-win-rate", "ranking-games", "ranking-time"].map(id =>
-        row.getByTestId(id).innerText(),
+        row
+          .getByTestId(id)
+          .textContent()
+          .then(text => text ?? ""),
       ),
     );
   }
