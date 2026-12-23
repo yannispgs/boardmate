@@ -316,6 +316,41 @@ describe("bestTeamScores", () => {
     ]);
   });
 
+  it("leaves out a game none of whose teams was scored", () => {
+    const unscored = party(
+      "u",
+      "2026-12-22T00:00:00Z",
+      [
+        [y, 1, null, true],
+        [l, 2, null, false],
+      ],
+      OTHER,
+    );
+
+    expect(bestTeamScores([unscored])).toEqual([]);
+  });
+
+  it("ranks an undated party after the dated ones, so it loses a tie", () => {
+    const undated = {
+      ...party("n", "2026-12-20T00:00:00Z", [
+        [lu, 1, 4, true],
+        [r, 2, 1, false],
+      ]),
+      endedAt: null,
+    };
+    const dated = party("d", "2026-12-21T00:00:00Z", [
+      [y, 1, 4, true],
+      [l, 2, 1, false],
+    ]);
+
+    expect(teamScoreRecord([undated, dated], SYMBIOSE)?.members).toEqual([
+      "Yannou",
+    ]);
+    expect(teamScoreRecord([dated, undated], SYMBIOSE)?.members).toEqual([
+      "Yannou",
+    ]);
+  });
+
   it("keeps the lowest team total on a game won by the lowest score", () => {
     const lowest = (record: GameStatsRecord): GameStatsRecord => ({
       ...record,

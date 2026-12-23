@@ -69,12 +69,12 @@ export function alternateSeats(
   }
   const seated: PlayerId[] = [];
   const seatedTeams: number[] = [];
+  // Every queue holds `size` players (checked above): each round seats one
+  // player of each team.
   for (let round = 0; round < size; round++) {
     queues.forEach((queue, q) => {
-      if (round < queue.length) {
-        seated.push(queue[round]);
-        seatedTeams.push(numbers[q]);
-      }
+      seated.push(queue[round]);
+      seatedTeams.push(numbers[q]);
     });
   }
   return { playerIds: seated, teams: seatedTeams };
@@ -183,6 +183,14 @@ export function rankTeams(
  * winners' team(s) share the first place, the others follow in their ranked
  * order. Undefined in, undefined out.
  */
+export function placedTeams(
+  ranked: RankedTeam[],
+  winners: readonly PlayerId[],
+): RankedTeam[];
+export function placedTeams(
+  ranked: RankedTeam[] | undefined,
+  winners: readonly PlayerId[],
+): RankedTeam[] | undefined;
 export function placedTeams(
   ranked: RankedTeam[] | undefined,
   winners: readonly PlayerId[],

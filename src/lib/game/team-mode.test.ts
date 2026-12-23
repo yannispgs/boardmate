@@ -93,6 +93,15 @@ describe("isAlternating / rotateSeats", () => {
   it("rotates so that first comes first", () => {
     expect(rotateSeats(["a", "b", "c"], 1)).toEqual(["b", "c", "a"]);
   });
+
+  it("reads a table of fewer than two seats as alternating", () => {
+    expect(isAlternating([])).toBe(true);
+    expect(isAlternating([1])).toBe(true);
+  });
+
+  it("turns an empty table into an empty table", () => {
+    expect(rotateSeats([], 2)).toEqual([]);
+  });
 });
 
 describe("teamTotals / teamWinners", () => {

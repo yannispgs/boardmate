@@ -190,11 +190,11 @@ export function teamScoreRecord(
   let best: TeamScoreRecord | null = null;
   for (const party of oldestFirst(records, boardgameId)) {
     for (const members of teamsOf(party)) {
-      const scored = members.filter(m => m.score !== null);
-      if (scored.length === 0) {
+      const scores = members.flatMap(m => (m.score === null ? [] : [m.score]));
+      if (scores.length === 0) {
         continue;
       }
-      const total = scored.reduce((sum, m) => sum + (m.score ?? 0), 0);
+      const total = scores.reduce((sum, score) => sum + score, 0);
       if (best === null || beats(total, best.total, direction)) {
         const ordered = byNameOrder(members);
         best = {

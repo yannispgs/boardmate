@@ -272,4 +272,19 @@ describe("climbInTeams", () => {
     expect(outcome.winners).toEqual(["yannou", "lucie", "lulu", "remi"]);
     expect(outcome.teams?.every(t => t.rank === 1)).toBe(true);
   });
+
+  it("falls back on the team totals when the climb crowned nobody", () => {
+    const outcome = climb([]);
+
+    expect(climbInTeams(outcome, seats, "lowest")).toEqual(
+      inTeams(outcome, seats, "lowest"),
+    );
+  });
+
+  it("leaves a table with an unteamed seat as the climb read it", () => {
+    const outcome = climb(["yannou"]);
+    const unteamed = seats.map((s, i) => (i === 0 ? { ...s, team: null } : s));
+
+    expect(climbInTeams(outcome, unteamed, "lowest")).toEqual(outcome);
+  });
 });

@@ -146,11 +146,7 @@ export function climbInTeams(
 
   const winners = wholeTeams(crowned, seats);
 
-  return crownedInTeams(
-    outcome,
-    winners,
-    placedTeams(result.teams, winners) ?? result.teams,
-  );
+  return crownedInTeams(outcome, winners, placedTeams(result.teams, winners));
 }
 
 /** A category sheet: each player's lines summed into a total, then ranked. */

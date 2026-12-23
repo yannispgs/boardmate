@@ -285,6 +285,24 @@ describe("chainedGame in teams", () => {
     ]);
   });
 
+  it("deals a classic party from lopsided, unnumbered or formatless teams", () => {
+    const lopsided = teamGame({
+      players: ids.map((playerId, seatOrder) => ({
+        playerId,
+        seatOrder,
+        team: seatOrder === 3 ? 2 : 1,
+      })),
+    });
+    const unnumbered = teamGame({
+      players: ids.map((playerId, seatOrder) => ({ playerId, seatOrder })),
+    });
+    const formatless = teamGame({ boardgame: { scoring: PAPAYOO } });
+
+    expect(chainedGame(lopsided).teams).toBeUndefined();
+    expect(chainedGame(unnumbered).teams).toBeUndefined();
+    expect(chainedGame(formatless).teams).toBeUndefined();
+  });
+
   it("carries no teams from a classic party", () => {
     expect("teams" in chainedGame(game())).toBe(false);
   });
