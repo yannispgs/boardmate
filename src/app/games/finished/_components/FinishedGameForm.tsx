@@ -38,6 +38,7 @@ import {
   type MancheMode,
   patchManche,
 } from "@/lib/game/ladder-finished";
+import { remapPiles } from "@/lib/game/pair-scoring";
 import { type StagePick, stageGoalPrefill } from "@/lib/game/stage";
 import {
   formatFor,
@@ -57,7 +58,7 @@ import {
   type FinishedEntry,
   finishedEntry,
 } from "../../_components/finished-entry";
-import { ModeChoice, TeamsBlock } from "../../_components/TeamsBlock";
+import { TeamSetup } from "../../_components/TeamsBlock";
 import { useTeams } from "../../_components/use-teams";
 import { BetMancheGrid } from "./BetMancheGrid";
 import { BoardgamePicker } from "./BoardgamePicker";
@@ -231,14 +232,27 @@ export function FinishedGameForm() {
     selected,
   );
   // Played in teams only when the game has a format for this many players.
-  // Reseating the teams turn about moves the piles' places, as a toggle does.
+  // Seating the teams turn about moves players, never what was entered for
+  // them: scores are kept by player, and a shared pile follows the two players
+  // it sits between for as long as they stay neighbours.
   const teamFormat = boardgame
     ? formatFor(boardgame.teamFormats, selected.length)
     : null;
-  const teamPick = useTeams(teamFormat, selected, reseated => {
-    setPiles({});
-    setSelected(reseated);
-  });
+  const teamPick = useTeams(
+    boardgame?.id ?? "",
+    teamFormat,
+    selected,
+    reseated => {
+      setPiles(p =>
+        remapPiles(
+          selected.map(s => s.id),
+          reseated.map(s => s.id),
+          p,
+        ),
+      );
+      setSelected(reseated);
+    },
+  );
   const teamResult =
     teamPick.teams === undefined
       ? null
@@ -503,28 +517,15 @@ export function FinishedGameForm() {
         />
       ) : null}
 
-      {boardgame && teamFormat !== null ? (
+      {teamFormat === null ? null : (
         <section className={sectionClass}>
-          <ModeChoice
-            mode={teamPick.mode}
-            onChange={mode => {
-              setWinnerIds(null);
-              teamPick.setMode(mode);
-            }}
+          <TeamSetup
+            pick={teamPick}
+            players={selected}
+            onTouched={() => setWinnerIds(null)}
           />
-          {teamPick.teamOf === null ? null : (
-            <TeamsBlock
-              format={teamFormat}
-              players={selected}
-              teamOf={teamPick.teamOf}
-              onChange={next => {
-                setWinnerIds(null);
-                teamPick.change(next);
-              }}
-            />
-          )}
         </section>
-      ) : null}
+      )}
 
       {boardgame && selected.length >= 2 ? (
         <ResultSection

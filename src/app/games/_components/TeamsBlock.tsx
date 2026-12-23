@@ -3,6 +3,7 @@
 import type { GameMode, Player, PlayerId, TeamFormat } from "@/lib/domain";
 import { randomFraction } from "@/lib/game/first-player-wheel";
 import { nextTeam, shuffledTeams, teamsAreValid } from "@/lib/game/team-mode";
+import type { TeamPick } from "./use-teams";
 
 /** The hint shown, and the launch held, while the teams are lopsided. */
 export const UNEQUAL_TEAMS = "Les équipes doivent être de même taille.";
@@ -136,5 +137,49 @@ export function TeamsBlock({
         </p>
       )}
     </section>
+  );
+}
+
+/**
+ * The mode choice and, in teams, the teams themselves — the one way both the
+ * launch recap and the finished-game form ask for them. Renders nothing for a
+ * game with no format at this table. `onTouched` runs before any change, for
+ * what the caller has to forget when the teams move (a winner already picked).
+ */
+export function TeamSetup({
+  pick,
+  players,
+  onTouched,
+}: Readonly<{
+  pick: TeamPick;
+  /** The table in seat order. */
+  players: Player[];
+  onTouched?: () => void;
+}>) {
+  if (pick.format === null) {
+    return null;
+  }
+
+  return (
+    <>
+      <ModeChoice
+        mode={pick.mode}
+        onChange={mode => {
+          onTouched?.();
+          pick.setMode(mode);
+        }}
+      />
+      {pick.teamOf === null ? null : (
+        <TeamsBlock
+          format={pick.format}
+          players={players}
+          teamOf={pick.teamOf}
+          onChange={next => {
+            onTouched?.();
+            pick.change(next);
+          }}
+        />
+      )}
+    </>
   );
 }

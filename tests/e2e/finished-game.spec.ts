@@ -685,6 +685,12 @@ test("records a party played in teams, the history badged « Équipes »", async
     const team1 = page.getByRole("group", { name: "Équipe 1", exact: true });
     await expect(team1.getByRole("button")).toHaveText([a, c]);
 
+    // The scores go in first, before the teams are settled.
+    await page.getByRole("spinbutton", { name: a }).fill("40");
+    await page.getByRole("spinbutton", { name: b }).fill("30");
+    await page.getByRole("spinbutton", { name: c }).fill("35");
+    await page.getByRole("spinbutton", { name: d }).fill("20");
+
     // Three against one can't be filed: nothing the database would take.
     await page
       .getByRole("group", { name: "Équipe 2", exact: true })
@@ -693,18 +699,25 @@ test("records a party played in teams, the history badged « Équipes »", async
     await expect(
       page.getByText("Les équipes doivent être de même taille."),
     ).toBeVisible();
-    await team1.getByRole("button", { name: b, exact: true }).click();
+    await expect(
+      page.getByRole("button", { name: "Enregistrer la partie" }),
+    ).toBeDisabled();
+
+    // c goes over: a + b against c + d, reseated turn about (a, c, b, d) —
+    // and every score stays with its player.
+    await team1.getByRole("button", { name: c, exact: true }).click();
     await expect(
       page.getByText("Les équipes doivent être de même taille."),
     ).toBeHidden();
-
-    await page.getByRole("spinbutton", { name: a }).fill("40");
-    await page.getByRole("spinbutton", { name: b }).fill("30");
-    await page.getByRole("spinbutton", { name: c }).fill("35");
-    await page.getByRole("spinbutton", { name: d }).fill("20");
+    // The sheet lists the new seats, each holding its own player's score.
+    await expect(page.getByRole("spinbutton").nth(1)).toHaveAccessibleName(c);
+    await expect(page.getByRole("spinbutton", { name: a })).toHaveValue("40");
+    await expect(page.getByRole("spinbutton", { name: b })).toHaveValue("30");
+    await expect(page.getByRole("spinbutton", { name: c })).toHaveValue("35");
+    await expect(page.getByRole("spinbutton", { name: d })).toHaveValue("20");
 
     // Every score in: the best total is picked for the table, which can change
-    // it — team 1 (75) over team 2 (50).
+    // it — team 1 (70) over team 2 (55).
     const winners = page.getByRole("group", { name: "Équipe gagnante" });
     await expect(
       winners.getByRole("button", { name: /Équipe 1/ }),
@@ -719,7 +732,9 @@ test("records a party played in teams, the history badged « Équipes »", async
     const idOf = await playerIds(names);
     const { data: seats } = await admin
       .from("game_players")
-      .select("game_id, player_id, team, is_winner, games(mode)")
+      .select(
+        "game_id, player_id, seat_order, team, score, is_winner, games(mode)",
+      )
       .in("player_id", names.map(idOf));
     const rows = seats ?? [];
 
@@ -728,14 +743,17 @@ test("records a party played in teams, the history badged « Équipes »", async
       (rows[0]?.games as unknown as { mode: string } | undefined)?.mode,
     ).toBe("teams");
     const byPlayer = new Map(rows.map(r => [r.player_id, r]));
-    expect([a, b, c, d].map(n => byPlayer.get(idOf(n))?.team)).toEqual([
-      1, 2, 1, 2,
-    ]);
-    expect([a, b, c, d].map(n => byPlayer.get(idOf(n))?.is_winner)).toEqual([
-      true,
-      false,
-      true,
-      false,
+    expect(
+      [a, c, b, d].map(n => {
+        const row = byPlayer.get(idOf(n));
+
+        return [row?.seat_order, row?.team, row?.score, row?.is_winner];
+      }),
+    ).toEqual([
+      [0, 1, 40, true],
+      [1, 2, 35, false],
+      [2, 1, 30, true],
+      [3, 2, 20, false],
     ]);
 
     await page.goto("/games?vue=terminees");

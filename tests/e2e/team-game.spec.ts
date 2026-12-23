@@ -6,6 +6,7 @@ import {
   dropSeeded,
   playerIds,
   seedBoardgame,
+  seedParty,
   seedPlayers,
 } from "./utils/supabase";
 
@@ -233,6 +234,76 @@ test("switching back to classic drops the teams", async ({ page }) => {
     await dropSeeded(adminClient(), {
       games: [gameId],
       boardgames: [game.id],
+      playerNames: players,
+    });
+  }
+});
+
+test("a chained party keeps the mode and the teams", async ({ page }) => {
+  const admin = adminClient();
+  const name = `E2E Équipes enchaînées ${Date.now().toString(36)}`;
+  const bgId = await seedBoardgame(admin, {
+    name,
+    minPlayers: 3,
+    maxPlayers: 5,
+    isChainable: true,
+    scoring: {
+      timing: "final",
+      entry: "total",
+      winCondition: { type: "highest" },
+    },
+    teamFormats: TEAM_FORMATS,
+  });
+  const players = await seedPlayers(4);
+  const [a, b, c, d] = players;
+  const idOf = await playerIds(players);
+  const games: Array<string | null> = [];
+
+  try {
+    // A party just played in teams: a + c against b + d, seated turn about.
+    const first = await seedParty(
+      admin,
+      bgId,
+      players.map((player, seat) => ({
+        playerId: idOf(player),
+        score: 10 * (seat + 1),
+        isWinner: seat % 2 === 1,
+        team: (seat % 2) + 1,
+      })),
+      { mode: "teams" },
+    );
+    games.push(first);
+
+    await page.goto(`/games/${first}/play`);
+    await page
+      .getByRole("button", { name: "Enchaîner une nouvelle partie" })
+      .click();
+
+    const recap = page.getByRole("dialog");
+    await expect(
+      recap.getByText(`Équipe 1 : ${a} + ${c} · Équipe 2 : ${b} + ${d}`),
+    ).toBeVisible();
+
+    await recap.getByRole("button", { name: "Enchaîner", exact: true }).click();
+    await expect(page).not.toHaveURL(new RegExp(`/games/${first}/play$`));
+    await expect(page).toHaveURL(/\/games\/[0-9a-f-]+\/play$/);
+
+    const next = page.url().match(/games\/([0-9a-f-]+)\/play/)?.[1] ?? "";
+    games.push(next);
+
+    const dealt = await seatsOf(next);
+
+    expect(dealt.mode).toBe("teams");
+    expect(dealt.seats.map(s => [s.player_id, s.team])).toEqual([
+      [idOf(a), 1],
+      [idOf(b), 2],
+      [idOf(c), 1],
+      [idOf(d), 2],
+    ]);
+  } finally {
+    await dropSeeded(admin, {
+      games,
+      boardgames: [bgId],
       playerNames: players,
     });
   }

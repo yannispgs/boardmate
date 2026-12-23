@@ -9,24 +9,46 @@ import {
   teamsAreValid,
 } from "@/lib/game/team-mode";
 
-/** Who is at the table, whatever the seats: the teams belong to that table. */
-function tableKey(players: readonly Player[]): string {
-  return players
+/**
+ * What the teams were drawn for: this game, in this format, at this table
+ * whatever the seats. Change any of them and the teams no longer mean anything
+ * — a team number past the new format's count would hide its player.
+ */
+function teamsKey(
+  scope: string,
+  format: TeamFormat | null,
+  players: readonly Player[],
+): string {
+  const table = players
     .map(p => p.id)
     .sort()
     .join("|");
+  const shape =
+    format === null
+      ? "none"
+      : `${format.players}/${format.teams}/${format.alternateSeats}`;
+
+  return `${scope}#${shape}#${table}`;
 }
+
+/** Whether two seatings put the same players in the same seats. */
+function sameSeats(a: readonly PlayerId[], b: readonly PlayerId[]): boolean {
+  return a.length === b.length && a.every((id, i) => id === b[i]);
+}
+
+export type TeamPick = ReturnType<typeof useTeams>;
 
 /**
  * The mode and teams of a table about to be played or recorded. The teams are
- * forgotten as soon as somebody joins or leaves — they were drawn for another
- * table — and the mode falls back to « Classique » whenever the game has no
- * format for the number of players.
+ * forgotten as soon as the game (`scope`), its format or the players at the
+ * table change — they were drawn for another table — and the mode falls back
+ * to « Classique » whenever the game has no format for the number of players.
  *
  * `onReseat` receives the table reseated turn about, when the format wants the
  * teams to alternate and a change of teams left teammates side by side.
  */
 export function useTeams(
+  scope: string,
   format: TeamFormat | null,
   players: Player[],
   onReseat: (players: Player[]) => void,
@@ -36,7 +58,7 @@ export function useTeams(
     teamOf: Record<PlayerId, number>;
   } | null>(null);
 
-  const key = tableKey(players);
+  const key = teamsKey(scope, format, players);
   const teamOf = format !== null && state?.key === key ? state.teamOf : null;
   const mode: GameMode = teamOf === null ? "classic" : "teams";
   const teams = teamOf === null ? undefined : players.map(p => teamOf[p.id]);
@@ -57,7 +79,7 @@ export function useTeams(
       ids.map(id => next[id]),
     );
 
-    if (seated.playerIds !== ids) {
+    if (!sameSeats(seated.playerIds, ids)) {
       onReseat(
         seated.playerIds.flatMap(id => players.filter(p => p.id === id)),
       );
@@ -87,5 +109,5 @@ export function useTeams(
     );
   }
 
-  return { mode, teamOf, teams, valid, change, setMode, allows };
+  return { format, mode, teamOf, teams, valid, change, setMode, allows };
 }

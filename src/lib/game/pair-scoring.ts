@@ -94,6 +94,33 @@ export function scorePiles(
   return scores;
 }
 
+/**
+ * The piles entered for one seating, carried over to another seating of the
+ * same players: a pile follows the two players it sits between, wherever they
+ * now sit. A pile whose two players are no longer neighbours has no place left
+ * and is dropped — it was never counted at this table.
+ */
+export function remapPiles(
+  from: PlayerId[],
+  to: PlayerId[],
+  piles: Record<string, number>,
+): Record<string, number> {
+  const pairOf = (between: PlayerId[]) => [...between].sort().join("|");
+  const target = new Map(pilesFor(to).map(p => [pairOf(p.between), p.key]));
+  const moved: Record<string, number> = {};
+
+  for (const pile of pilesFor(from)) {
+    const key = target.get(pairOf(pile.between));
+    const value = piles[pile.key];
+
+    if (key !== undefined && value !== undefined) {
+      moved[key] = value;
+    }
+  }
+
+  return moved;
+}
+
 /** How many of the circle's piles are still unfilled. */
 export function pilesRemaining(
   seats: PlayerId[],

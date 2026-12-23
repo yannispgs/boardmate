@@ -33,7 +33,7 @@ import { useExtensions } from "@/lib/hooks/use-extensions";
 import { toggled } from "@/lib/ui/selection";
 import { ExtensionPicker } from "../../_components/ExtensionPicker";
 import { FirstPlayerWheel } from "../../_components/FirstPlayerWheel";
-import { ModeChoice, TeamsBlock } from "../../_components/TeamsBlock";
+import { TeamSetup } from "../../_components/TeamsBlock";
 import { useTeams } from "../../_components/use-teams";
 import { BoardStep } from "./BoardStep";
 import { FunnelStep } from "./FunnelStep";
@@ -80,7 +80,12 @@ export function RecapStep({
   const { template, loading } = useConfigs(boardgame.id);
   // Played in teams only when the game has a format for this many players.
   const teamFormat = formatFor(boardgame.teamFormats, players.length);
-  const teamPick = useTeams(teamFormat, players, onReorderPlayers);
+  const teamPick = useTeams(
+    boardgame.id,
+    teamFormat,
+    players,
+    onReorderPlayers,
+  );
   const extensions = useExtensions(boardgame.id);
   const { requestConfirm, confirmDialog } = useConfirm();
   const [values, setValues] = useState<ConfigValues | null>(null);
@@ -309,18 +314,7 @@ export function RecapStep({
             onDrawFirstPlayer={() => setWheelOpen(true)}
           />
 
-          {teamFormat === null ? null : (
-            <ModeChoice mode={teamPick.mode} onChange={teamPick.setMode} />
-          )}
-
-          {teamFormat !== null && teamPick.teamOf !== null ? (
-            <TeamsBlock
-              format={teamFormat}
-              players={players}
-              teamOf={teamPick.teamOf}
-              onChange={teamPick.change}
-            />
-          ) : null}
+          <TeamSetup pick={teamPick} players={players} />
 
           {extensions.length > 0 ? (
             <ExtensionPicker
@@ -355,7 +349,6 @@ export function RecapStep({
           {wheelOpen ? (
             <FirstPlayerWheel
               players={players}
-              teams={teamPick.teams}
               onResult={ordered => {
                 // Teammates kept apart: an order that would seat them side by
                 // side is never taken (the wheel only turns the table round).

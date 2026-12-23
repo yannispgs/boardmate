@@ -147,7 +147,6 @@ export function ChainPartyButton({ game }: Readonly<{ game: PopulatedGame }>) {
       {wheelOpen ? (
         <FirstPlayerWheel
           players={seated}
-          teams={next.teams}
           onResult={ordered => {
             setLeader(ordered[0]?.id ?? null);
             setWheelOpen(false);
