@@ -1,6 +1,13 @@
 -- Way back from supabase/migrations/20261223120000_team_mode.sql — not a
 -- migration, run by hand only if the team mode has to come out.
 --
+-- ⚠️ READ FIRST — it rewrites history. Every party played in teams becomes a
+-- classic party with several winners (the whole winning team, flagged
+-- is_winner), and so COUNTS AGAIN in the individual stats: win rates,
+-- rankings, records, the home page — exactly what the team mode keeps them
+-- out of. Before running it, export the `mode = 'teams'` games (and their
+-- game_players rows) or delete them, or knowingly accept that consequence.
+--
 -- Puts the base back exactly as it stood: the three guards gone, the three
 -- columns dropped (teams parties then read as classic ones, their seats on no
 -- team), and the « En équipe » reminder taken off Symbiose's sheet, every
