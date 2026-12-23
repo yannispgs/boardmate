@@ -21,7 +21,8 @@ import { WORST_SCORES_KEPT } from "./worst-scores";
 type TeamParty = Pick<
   GameStatsRecord,
   "gameId" | "boardgameId" | "boardgameName" | "endedAt" | "mode" | "players"
->;
+> &
+  Partial<Pick<GameStatsRecord, "scoreDirection">>;
 
 /** One player's parties in teams, and how many his team won. */
 export interface TeamPlayerTally {
@@ -250,13 +251,15 @@ export function bestTeamScores(records: readonly TeamParty[]): Array<{
   boardgameName: string;
   record: TeamScoreRecord;
 }> {
-  const games = new Map<BoardgameId, string>();
+  const games = new Map<BoardgameId, TeamParty>();
   for (const party of teamParties(records)) {
-    games.set(party.boardgameId, party.boardgameName);
+    games.set(party.boardgameId, party);
   }
-  return [...games.entries()]
-    .flatMap(([boardgameId, boardgameName]) => {
-      const record = teamScoreRecord(records, boardgameId);
+
+  return [...games.values()]
+    .flatMap(({ boardgameId, boardgameName, scoreDirection }) => {
+      const record = teamScoreRecord(records, boardgameId, scoreDirection);
+
       return record === null ? [] : [{ boardgameId, boardgameName, record }];
     })
     .sort((a, b) => byName(a.boardgameName, b.boardgameName));

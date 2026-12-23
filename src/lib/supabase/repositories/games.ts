@@ -41,6 +41,7 @@ import {
 import { activeSeat, generationOver } from "@/lib/game/generation";
 import { ladderFixedOn } from "@/lib/game/ladder";
 import { draftingOn } from "@/lib/game/phase";
+import { scoreDirectionOf } from "@/lib/game/scoring";
 import { scheduledPosition, stageHoldSeconds } from "@/lib/game/stage";
 import { advanceTurn as nextTurnState } from "@/lib/game/turn";
 import { turnScheduleFrom } from "@/lib/game/turn-schedule";
@@ -293,6 +294,9 @@ function toStatsRecord(row: StatsRow): GameStatsRecord {
     winThreshold: toWinThreshold(row, played),
     extensions: playedExtensions(played),
     mode: row.mode as GameMode,
+    scoreDirection: scoreDirectionOf(
+      (row.boardgame?.scoring as ScoringSpec | null | undefined) ?? null,
+    ),
     ladderFixed: ladderFixedOn(
       (row.boardgame?.stages as StageSpec | null | undefined) ?? null,
       statsConfig(row).values,

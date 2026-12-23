@@ -315,6 +315,36 @@ describe("bestTeamScores", () => {
       ["Symbiose", 167, ["Lulu", "Yannou"]],
     ]);
   });
+
+  it("keeps the lowest team total on a game won by the lowest score", () => {
+    const lowest = (record: GameStatsRecord): GameStatsRecord => ({
+      ...record,
+      scoreDirection: "lowest",
+    });
+    const first = party(
+      "o1",
+      "2026-12-20T00:00:00Z",
+      [
+        [y, 1, 5, true],
+        [l, 2, 9, false],
+      ],
+      OTHER,
+    );
+    const second = party(
+      "o2",
+      "2026-12-22T00:00:00Z",
+      [
+        [lu, 1, 12, false],
+        [r, 2, 5, true],
+      ],
+      OTHER,
+    );
+    const best = bestTeamScores([lowest(first), lowest(second)]);
+
+    expect(best.map(b => [b.record.total, b.record.members])).toEqual([
+      [5, ["Yannou"]],
+    ]);
+  });
 });
 
 describe("teamStatsFor", () => {

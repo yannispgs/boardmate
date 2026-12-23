@@ -1,4 +1,4 @@
-import type { Boardgame, DiceSpec } from "./boardgame";
+import type { Boardgame, DiceSpec, WinCondition } from "./boardgame";
 import type { Config, ConfigValues } from "./config";
 import type { Extension, PlayedExtension } from "./extensions";
 import type {
@@ -395,6 +395,12 @@ export interface GameStatsRecord {
    * figure; it has stats of its own.
    */
   mode: GameMode;
+  /**
+   * Which end of the scores wins on this boardgame, read off its scoring
+   * (`highest` for an unscored one). Always set by the adapter; optional so
+   * lightweight fixtures can omit it (treated as `highest`).
+   */
+  scoreDirection?: WinCondition["type"];
   players: Array<{
     playerId: PlayerId;
     name: string;
