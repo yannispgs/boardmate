@@ -37,6 +37,9 @@ describe("teamsAreValid", () => {
     expect(teamsAreValid(f, [1, 2, 1, 2])).toBe(true);
     expect(teamsAreValid(f, [1, 1, 1, 2])).toBe(false);
     expect(teamsAreValid(f, [1, 2, 3, 1])).toBe(false);
+    expect(teamsAreValid(f, [1, 2, 1])).toBe(false);
+    expect(teamsAreValid(f, [0, 1, 0, 1])).toBe(false);
+    expect(teamsAreValid(f, [1, 3, 1, 3])).toBe(false);
   });
 });
 
@@ -52,6 +55,9 @@ describe("alternateSeats", () => {
       playerIds: [y, l, lu, r],
       teams: [1, 2, 1, 2],
     });
+  });
+  it("throws on unequal teams", () => {
+    expect(() => alternateSeats([y, l, lu], [1, 2, 1])).toThrow();
   });
   it("handles three teams", () => {
     expect(
@@ -113,6 +119,7 @@ describe("teamLabel / splitByMode", () => {
     ];
     const s = splitByMode(recs);
     expect(s.individual.map(x => x.n)).toEqual([1, 3]);
+    expect(s.individual.every(x => x.mode === "classic")).toBe(true);
     expect(s.teams.map(x => x.n)).toEqual([2]);
   });
 });

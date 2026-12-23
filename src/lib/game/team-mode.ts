@@ -43,7 +43,8 @@ export function teamsAreValid(format: TeamFormat, teams: number[]): boolean {
 /**
  * Reseats players so teams alternate around the table: team 1's first member,
  * team 2's first member, … then each team's next member, keeping each team's
- * internal order. Expects equal-size teams.
+ * internal order. Throws when the teams are not of equal size (callers check
+ * with {@link teamsAreValid} first).
  */
 export function alternateSeats(
   playerIds: PlayerId[],
@@ -54,6 +55,9 @@ export function alternateSeats(
     playerIds.filter((_, i) => teams[i] === team),
   );
   const size = Math.max(0, ...queues.map(q => q.length));
+  if (queues.some(q => q.length !== size)) {
+    throw new Error("alternateSeats: teams must be of equal size");
+  }
   const seated: PlayerId[] = [];
   const seatedTeams: number[] = [];
   for (let round = 0; round < size; round++) {
