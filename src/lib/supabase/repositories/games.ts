@@ -1055,14 +1055,24 @@ export function createGameRepository(
    * Writes what hangs off a game row just created, and takes the row back if
    * any of it is refused: a game the database turned down (a seat on the
    * wrong team, an unknown player…) must not linger as an empty card in the
-   * history. The original error is what the caller hears.
+   * history. The original error is what the caller hears — with a note when
+   * the row could not be taken back either (no right to delete), so an empty
+   * card left behind is never a silent one.
    */
   async function orDropGame<T>(gameId: string, write: () => Promise<T>) {
     try {
       return await write();
     } catch (error) {
-      await games().delete().eq("id", gameId);
-      throw error;
+      // Asked back, as a delete RLS refuses removes nothing without erring.
+      const { data } = await games().delete().eq("id", gameId).select("id");
+      if (data?.length) {
+        throw error;
+      }
+
+      throw new Error(
+        `${(error as Error).message} (la partie vide n'a pas pu être retirée)`,
+        { cause: error },
+      );
     }
   }
 

@@ -1461,6 +1461,56 @@ describe("games adapter — parties played in teams", () => {
     expect(left).toEqual([]);
   });
 
+  it("says so when the refused game could not be taken back either", async () => {
+    // Allowed to open a party but not to delete one: the row stays, and the
+    // caller must hear it on top of the original refusal.
+    const service = serviceClient();
+    const opener = await createTestUser({ admin: false });
+    const { data: role } = await service
+      .from("roles")
+      .insert({
+        key: `no-delete-${Date.now().toString(36)}`,
+        label: "Sans suppression",
+      })
+      .select("id")
+      .single();
+    const roleId = role?.id as string;
+    await service.from("role_permissions").insert(
+      ["games.read", "games.create"].map(key => ({
+        role_id: roleId,
+        permission_key: key,
+      })),
+    );
+    await service
+      .from("user_roles")
+      .insert({ user_id: opener.id, role_id: roleId });
+    const before = new Set(
+      ((await service.from("games").select("id")).data ?? []).map(g => g.id),
+    );
+
+    try {
+      await expect(
+        createGameRepository(authedClient(opener.accessToken)).create({
+          boardgameId: CATAN_ID,
+          configId: null,
+          playerIds: table,
+          teams: [1, 2, 1, null] as unknown as number[],
+        }),
+      ).rejects.toThrow(
+        /^Ajout des joueurs: team mode.*la partie vide n'a pas pu être retirée/,
+      );
+    } finally {
+      const left = (
+        (await service.from("games").select("id")).data ?? []
+      ).filter(g => !before.has(g.id));
+      for (const g of left) {
+        gameIds.push(g.id as GameId);
+      }
+      await deleteTestUser(opener.id);
+      await service.from("roles").delete().eq("id", roleId);
+    }
+  });
+
   it("records a classic game typed in afterwards when none is given", async () => {
     const finished = await repo().createFinished({
       boardgameId: CATAN_ID,
