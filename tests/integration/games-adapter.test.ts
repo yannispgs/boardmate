@@ -1420,6 +1420,47 @@ describe("games adapter — parties played in teams", () => {
     ).toEqual([1, 2, 1, 2]);
   });
 
+  it("leaves no game behind when the seats of a teams game are refused", async () => {
+    const admin = serviceClient();
+    const before = new Set(
+      ((await admin.from("games").select("id")).data ?? []).map(g => g.id),
+    );
+    // A seat without a team in a teams game: the database refuses the seats.
+    const refused = [1, 2, 1, null] as unknown as number[];
+
+    await expect(
+      repo().create({
+        boardgameId: CATAN_ID,
+        configId: null,
+        playerIds: table,
+        teams: refused,
+      }),
+    ).rejects.toThrow(/Ajout des joueurs: team mode/);
+    await expect(
+      repo().createFinished({
+        boardgameId: CATAN_ID,
+        endedAt: new Date().toISOString(),
+        winnerIds: [table[0], table[2]],
+        players: table.map((playerId, seatOrder) => ({
+          playerId,
+          seatOrder,
+          score: 10 - seatOrder,
+          breakdown: null,
+        })),
+        teams: refused,
+      }),
+    ).rejects.toThrow(/Ajout des joueurs: team mode/);
+
+    const left = ((await admin.from("games").select("id")).data ?? []).filter(
+      g => !before.has(g.id),
+    );
+    for (const g of left) {
+      gameIds.push(g.id as GameId);
+    }
+
+    expect(left).toEqual([]);
+  });
+
   it("records a classic game typed in afterwards when none is given", async () => {
     const finished = await repo().createFinished({
       boardgameId: CATAN_ID,

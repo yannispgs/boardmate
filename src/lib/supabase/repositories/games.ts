@@ -1051,6 +1051,21 @@ export function createGameRepository(
     }
   }
 
+  /**
+   * Writes what hangs off a game row just created, and takes the row back if
+   * any of it is refused: a game the database turned down (a seat on the
+   * wrong team, an unknown player…) must not linger as an empty card in the
+   * history. The original error is what the caller hears.
+   */
+  async function orDropGame<T>(gameId: string, write: () => Promise<T>) {
+    try {
+      return await write();
+    } catch (error) {
+      await games().delete().eq("id", gameId);
+      throw error;
+    }
+  }
+
   /** The extensions a game was played with, and the scenario each was played on. */
   async function insertExtensions(
     gameId: string,
@@ -1327,21 +1342,23 @@ export function createGameRepository(
         // whose team disagrees with the party's mode.
         team: input.teams?.[index] ?? null,
       }));
-      const { error: gpError } = await supabase
-        .from("game_players")
-        .insert(rows);
-      if (gpError) {
-        throw new Error(`Ajout des joueurs: ${gpError.message}`);
-      }
+      await orDropGame(game.id, async () => {
+        const { error: gpError } = await supabase
+          .from("game_players")
+          .insert(rows);
+        if (gpError) {
+          throw new Error(`Ajout des joueurs: ${gpError.message}`);
+        }
 
-      // The whole calendar is written at launch: its stages' lengths follow
-      // from the four goal tiles, which are laid out before anybody plays.
-      await insertStages(game.id, input.stages ?? []);
-      await insertExtensions(
-        game.id,
-        input.extensionIds ?? [],
-        input.scenarioByExtension ?? {},
-      );
+        // The whole calendar is written at launch: its stages' lengths follow
+        // from the four goal tiles, which are laid out before anybody plays.
+        await insertStages(game.id, input.stages ?? []);
+        await insertExtensions(
+          game.id,
+          input.extensionIds ?? [],
+          input.scenarioByExtension ?? {},
+        );
+      });
 
       return toGame(game);
     },
@@ -1392,23 +1409,25 @@ export function createGameRepository(
         score_breakdown: (p.breakdown ?? null) as Json,
         team: input.teams?.[index] ?? null,
       }));
-      const { error: gpError } = await supabase
-        .from("game_players")
-        .insert(rows);
-      if (gpError) {
-        throw new Error(`Ajout des joueurs: ${gpError.message}`);
-      }
+      await orDropGame(game.id, async () => {
+        const { error: gpError } = await supabase
+          .from("game_players")
+          .insert(rows);
+        if (gpError) {
+          throw new Error(`Ajout des joueurs: ${gpError.message}`);
+        }
 
-      // A game played away from the app leaves the same trail as one played in
-      // it, when the table remembers that much: what it was played with, and
-      // what each manche's goal paid.
-      await insertExtensions(
-        game.id,
-        input.extensionIds ?? [],
-        input.scenarioByExtension ?? {},
-      );
-      await insertStages(game.id, input.stages ?? []);
-      await insertStageScores(game.id, input.stageScores ?? []);
+        // A game played away from the app leaves the same trail as one played
+        // in it, when the table remembers that much: what it was played with,
+        // and what each manche's goal paid.
+        await insertExtensions(
+          game.id,
+          input.extensionIds ?? [],
+          input.scenarioByExtension ?? {},
+        );
+        await insertStages(game.id, input.stages ?? []);
+        await insertStageScores(game.id, input.stageScores ?? []);
+      });
 
       return toGame(game);
     },
