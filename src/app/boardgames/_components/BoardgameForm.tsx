@@ -506,6 +506,15 @@ async function resolveLogo(
   return result.ok ? { ok: true, url } : { ok: false, reason: result.reason };
 }
 
+/** What stops the team formats from being saved, when the game is played in teams. */
+function teamPlayError(form: FormState): string | null {
+  if (!form.teamPlay) {
+    return null;
+  }
+
+  return teamFormatsError(form.teamFormats);
+}
+
 /**
  * The add / edit boardgame form. Descriptive fields first (name, players,
  * duration, tags, logo), the scoring block last. `initial` null = creation.
@@ -642,7 +651,7 @@ export function BoardgameForm({
     if (form.name.trim() === "") {
       return;
     }
-    const teamError = form.teamPlay ? teamFormatsError(form.teamFormats) : null;
+    const teamError = teamPlayError(form);
 
     if (teamError) {
       setFormError(teamError);
