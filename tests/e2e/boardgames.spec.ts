@@ -435,6 +435,19 @@ test("declares a team format and a team note", async ({ page }) => {
     await page
       .getByLabel("Coéquipiers en alternance autour de la table")
       .check();
+    // A second format for the same player count would never be offered.
+    await page.getByRole("button", { name: "+ Format", exact: true }).click();
+    await page.getByLabel("Joueurs", { exact: true }).last().fill("4");
+    await page.getByRole("button", { name: "Ajouter" }).click();
+    await expect(
+      page.getByText(
+        "Un seul format par nombre de joueurs : il y en a deux pour 4 joueurs.",
+      ),
+    ).toBeVisible();
+    await page
+      .getByRole("button", { name: "Supprimer ce format", exact: true })
+      .last()
+      .click();
     await page.getByRole("button", { name: "Ajouter" }).click();
     await expect(page.getByText(name, { exact: true })).toBeVisible();
 

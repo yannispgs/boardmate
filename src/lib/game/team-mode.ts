@@ -24,6 +24,15 @@ export function formatFor(
 }
 
 /**
+ * The first player count that two formats share, or null when each has its
+ * own. A game offers one format per player count ({@link formatFor} takes the
+ * first), so a second one for the same count would never be offered.
+ */
+export function repeatedPlayerCount(counts: readonly number[]): number | null {
+  return counts.find((count, i) => counts.indexOf(count, i + 1) !== -1) ?? null;
+}
+
+/**
  * Whether `teams` (one team number per player) fits the format: every team
  * 1..`format.teams` has exactly `players / teams` members.
  */

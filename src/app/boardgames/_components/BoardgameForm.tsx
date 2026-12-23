@@ -35,11 +35,10 @@ import { useCategoryUsage } from "@/lib/hooks/use-category-usage";
 import { RoundLimitByPlayersField } from "./RoundLimitByPlayersField";
 import { ScoreSheetEditor } from "./ScoreSheetEditor";
 import {
-  isValidTeamFormat,
   NEW_TEAM_FORMAT,
-  TEAM_FORMAT_ERROR,
   type TeamFormatInput,
   TeamFormatsField,
+  teamFormatsError,
 } from "./TeamFormatsField";
 import { TieBreakEditor } from "./TieBreakEditor";
 
@@ -618,8 +617,10 @@ export function BoardgameForm({
     if (form.name.trim() === "") {
       return;
     }
-    if (form.teamPlay && !form.teamFormats.every(isValidTeamFormat)) {
-      setFormError(TEAM_FORMAT_ERROR);
+    const teamError = form.teamPlay ? teamFormatsError(form.teamFormats) : null;
+
+    if (teamError) {
+      setFormError(teamError);
       return;
     }
     setSubmitting(true);

@@ -10,6 +10,7 @@ import {
   nextTeam,
   placedTeams,
   rankTeams,
+  repeatedPlayerCount,
   rotateSeats,
   seatForTeams,
   seatingAllowed,
@@ -303,5 +304,17 @@ describe("wholeTeams", () => {
   it("picking from every team is a shared win, nobody twice", () => {
     expect(wholeTeams([y, lu, r], seats)).toEqual([y, l, lu, r]);
     expect(wholeTeams([], seats)).toEqual([]);
+  });
+});
+
+describe("repeatedPlayerCount", () => {
+  it("names the first player count given to two formats", () => {
+    expect(repeatedPlayerCount([4, 6, 8, 6, 4])).toBe(4);
+    expect(repeatedPlayerCount([6, 6])).toBe(6);
+  });
+
+  it("is null when every format has its own player count", () => {
+    expect(repeatedPlayerCount([4, 6, 8])).toBeNull();
+    expect(repeatedPlayerCount([])).toBeNull();
   });
 });
