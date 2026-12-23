@@ -1,6 +1,6 @@
 # Mode « par équipes » — conception
 
-Date : 2026-12-23 · Branche `feat/mode-equipe` · Retours prod `bd04fc1b…` et `257a66fc…` (21/12)
+Date : 2026-12-23 · **Validé par le propriétaire le 2026-12-23** · Branche `feat/mode-equipe` · Retours prod `bd04fc1b…` et `257a66fc…` (21/12)
 
 ## Intention
 
@@ -160,6 +160,20 @@ alternance autour de la table »). L'éditeur de feuille de score gagne le champ
   victoires en équipe ; par jeu, meilleur total d'équipe ; meilleurs duos
   (victoires ensemble / parties ensemble).
 - L'historique des parties affiche un badge « Équipes » et les équipes.
+
+### Records en équipe (demande du propriétaire, 2026-12-23)
+
+Sur la page des records d'un jeu, une rubrique « En équipe », calculée sur les
+seules parties par équipes de ce jeu :
+
+- **Plus grand score d'équipe** : le plus haut total d'équipe, avec ses membres,
+  la date et la partie.
+- **Plus grand score individuel en équipe** : le plus haut score d'un seul joueur
+  dans une partie par équipes, avec le joueur, son équipe et la partie.
+
+En cas d'égalité, la plus ancienne partie garde le record (*mon choix*, comme un
+record qui n'est battu que s'il est dépassé). Ces records n'entrent pas dans les
+records individuels.
 
 ### Reclassification de la partie du 21/12
 
