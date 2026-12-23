@@ -384,3 +384,68 @@ test("edits a boardgame with a logo without touching it", async ({ page }) => {
     }
   }
 });
+
+test("declares a team format and a team note", async ({ page }) => {
+  const name = `E2E Equipe ${Date.now().toString(36)}`;
+
+  try {
+    await page.goto("/boardgames");
+    await page.getByRole("link", { name: "+ Ajouter un jeu" }).click();
+    await page.getByLabel("Nom du jeu").fill(name);
+    await page.getByLabel("Ce jeu se joue avec des points").check();
+    await page.getByLabel("Décompte des points").selectOption("categories");
+    await page.getByText("Détail des catégories", { exact: true }).click();
+    await page.getByRole("button", { name: "+ Champ", exact: true }).click();
+    await page.getByPlaceholder("Nom du champ").fill("Colonne gauche");
+    await page
+      .getByLabel("Rappel en mode équipe")
+      .fill("Plateau du coéquipier");
+
+    await page.getByLabel("Se joue aussi par équipes").check();
+    await page.getByLabel("Joueurs", { exact: true }).fill("4");
+    await page.getByLabel("Équipes", { exact: true }).fill("3");
+    await page.getByRole("button", { name: "Ajouter" }).click();
+    await expect(
+      page.getByText("Les équipes doivent être de même taille (au moins 2)."),
+    ).toBeVisible();
+    await page.getByLabel("Équipes", { exact: true }).fill("2");
+    await page
+      .getByLabel("Coéquipiers en alternance autour de la table")
+      .check();
+    await page.getByRole("button", { name: "Ajouter" }).click();
+    await expect(page.getByText(name, { exact: true })).toBeVisible();
+
+    const saved = async () =>
+      (
+        await adminClient()
+          .from("boardgames")
+          .select("team_formats")
+          .eq("name", name)
+          .single()
+      ).data?.team_formats;
+    expect(await saved()).toEqual([
+      { players: 4, teams: 2, alternateSeats: true },
+    ]);
+
+    await page.getByRole("link", { name, exact: true }).click();
+    await expect(page.getByLabel("Se joue aussi par équipes")).toBeChecked();
+    await expect(page.getByLabel("Joueurs", { exact: true })).toHaveValue("4");
+    await expect(page.getByLabel("Équipes", { exact: true })).toHaveValue("2");
+    await expect(
+      page.getByLabel("Coéquipiers en alternance autour de la table"),
+    ).toBeChecked();
+    await page.getByText("Détail des catégories", { exact: true }).click();
+    await expect(page.getByLabel("Rappel en mode équipe")).toHaveValue(
+      "Plateau du coéquipier",
+    );
+
+    await page.getByLabel("Se joue aussi par équipes").uncheck();
+    await page
+      .getByRole("button", { name: "Enregistrer", exact: true })
+      .click();
+    await expect(page.getByText("Enregistré ✓")).toBeVisible();
+    expect(await saved()).toBeNull();
+  } finally {
+    await adminClient().from("boardgames").delete().eq("name", name);
+  }
+});

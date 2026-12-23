@@ -120,6 +120,8 @@ export function ScoreSheetEditor({
             icon={item.icon}
             onLabel={label => replace(i, { ...item, label })}
             onIcon={icon => replace(i, { ...item, icon })}
+            teamNote={item.teamNote}
+            onTeamNote={note => replace(i, withTeamNote(item, note))}
             onMove={direction => moveAt(i, direction)}
             canUp={i > 0}
             canDown={i < value.length - 1}
@@ -171,6 +173,31 @@ function ScoredLines({
   );
 }
 
+/** « Rappel en mode équipe » : an empty note leaves the key out altogether. */
+function withTeamNote<T extends { teamNote?: string }>(
+  item: T,
+  note: string,
+): T {
+  const { teamNote: _previous, ...rest } = item;
+
+  return (note === "" ? rest : { ...rest, teamNote: note }) as T;
+}
+
+function TeamNoteInput({
+  value,
+  onChange,
+}: Readonly<{ value: string | undefined; onChange: (note: string) => void }>) {
+  return (
+    <input
+      value={value ?? ""}
+      onChange={e => onChange(e.target.value)}
+      placeholder="Rappel en mode équipe"
+      aria-label="Rappel en mode équipe"
+      className={`${input} basis-full`}
+    />
+  );
+}
+
 /**
  * One scored line: a label input, its symbol, the reorder controls and a remove
  * control.
@@ -180,6 +207,8 @@ function FieldRow({
   icon,
   onLabel,
   onIcon,
+  teamNote,
+  onTeamNote,
   onMove,
   canUp,
   canDown,
@@ -188,6 +217,8 @@ function FieldRow({
 }: Readonly<{
   label: string;
   icon: string | undefined;
+  teamNote: string | undefined;
+  onTeamNote: (note: string) => void;
   onLabel: (label: string) => void;
   onIcon: (icon: CategoryIconId | undefined) => void;
   onMove: (direction: MoveDirection) => void;
@@ -214,6 +245,7 @@ function FieldRow({
       >
         Suppr.
       </button>
+      <TeamNoteInput value={teamNote} onChange={onTeamNote} />
     </div>
   );
 }
@@ -276,6 +308,11 @@ function SectionRow({
         </button>
       </div>
 
+      <TeamNoteInput
+        value={section.teamNote}
+        onChange={note => onChange(withTeamNote(section, note))}
+      />
+
       <div className="flex flex-col gap-2 pl-3">
         {fields.map((def, j) => (
           <FieldRow
@@ -284,6 +321,8 @@ function SectionRow({
             icon={def.icon}
             onLabel={label => replaceField(j, { ...def, label })}
             onIcon={icon => replaceField(j, { ...def, icon })}
+            teamNote={def.teamNote}
+            onTeamNote={note => replaceField(j, withTeamNote(def, note))}
             onMove={direction => moveField(j, direction)}
             canUp={j > 0}
             canDown={j < fields.length - 1}

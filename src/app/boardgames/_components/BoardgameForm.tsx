@@ -34,6 +34,13 @@ import { cleanTieBreakRules } from "@/lib/game/tie-break-rules";
 import { useCategoryUsage } from "@/lib/hooks/use-category-usage";
 import { RoundLimitByPlayersField } from "./RoundLimitByPlayersField";
 import { ScoreSheetEditor } from "./ScoreSheetEditor";
+import {
+  isValidTeamFormat,
+  NEW_TEAM_FORMAT,
+  TEAM_FORMAT_ERROR,
+  type TeamFormatInput,
+  TeamFormatsField,
+} from "./TeamFormatsField";
 import { TieBreakEditor } from "./TieBreakEditor";
 
 interface FormState {
@@ -47,6 +54,9 @@ interface FormState {
   roundLimit: string;
   // Tours for a given number of players, where they differ (empty = roundLimit).
   roundLimitByPlayers: Record<number, string>;
+  // Played in teams too; the formats the box allows, as typed.
+  teamPlay: boolean;
+  teamFormats: TeamFormatInput[];
   tags: string;
   // Sequential turns, or everyone-plays-at-once (Splito).
   turnMode: TurnMode;
@@ -90,6 +100,8 @@ const EMPTY: FormState = {
   avgDurationMin: "",
   roundLimit: "",
   roundLimitByPlayers: {},
+  teamPlay: false,
+  teamFormats: [],
   tags: "",
   turnMode: "sequential",
   timed: true,
@@ -128,6 +140,12 @@ function fromBoardgame(b: Boardgame): FormState {
         String(limit),
       ]),
     ),
+    teamPlay: b.teamFormats !== null,
+    teamFormats: (b.teamFormats ?? []).map(f => ({
+      players: String(f.players),
+      teams: String(f.teams),
+      alternateSeats: f.alternateSeats,
+    })),
     tags: b.tags.join(", "),
     turnMode: b.turnMode,
     timed: b.timed,
@@ -260,6 +278,13 @@ function toInput(
     recMinPlayers: toNum(form.recMinPlayers),
     recMaxPlayers: toNum(form.recMaxPlayers),
     avgDurationMin: toNum(form.avgDurationMin),
+    teamFormats: form.teamPlay
+      ? form.teamFormats.map(f => ({
+          players: Number(f.players),
+          teams: Number(f.teams),
+          alternateSeats: f.alternateSeats,
+        }))
+      : null,
     tags: form.tags
       .split(",")
       .map(t => t.trim())
@@ -583,6 +608,10 @@ export function BoardgameForm({
     if (form.name.trim() === "") {
       return;
     }
+    if (form.teamPlay && !form.teamFormats.every(isValidTeamFormat)) {
+      setFormError(TEAM_FORMAT_ERROR);
+      return;
+    }
     setSubmitting(true);
     setFormError(null);
     try {
@@ -770,6 +799,31 @@ export function BoardgameForm({
             />
           ) : null}
         </div>
+
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={form.teamPlay}
+            onChange={e =>
+              setForm({
+                ...form,
+                teamPlay: e.target.checked,
+                teamFormats:
+                  e.target.checked && form.teamFormats.length === 0
+                    ? [NEW_TEAM_FORMAT]
+                    : form.teamFormats,
+              })
+            }
+          />
+          Se joue aussi par équipes
+        </label>
+        {form.teamPlay ? (
+          <TeamFormatsField
+            formats={form.teamFormats}
+            fieldClass={field}
+            onChange={teamFormats => setForm({ ...form, teamFormats })}
+          />
+        ) : null}
 
         <label className="flex items-center gap-2 text-sm">
           <input
