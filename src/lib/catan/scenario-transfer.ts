@@ -18,8 +18,7 @@ import type { ScenarioSpec } from "./scenario-spec";
 export type ImportRefusal = "empty" | "not-json" | "not-a-scenario";
 
 export type ScenarioImport =
-  | { ok: true; spec: ScenarioSpec }
-  | { ok: false; refusal: ImportRefusal };
+  { ok: true; spec: ScenarioSpec } | { ok: false; refusal: ImportRefusal };
 
 /**
  * A scenario's plan as plain text: the whole spec the editor writes, indented

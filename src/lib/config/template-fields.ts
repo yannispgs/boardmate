@@ -11,11 +11,7 @@ import type { FieldSpec } from "@/lib/domain";
 
 /** The field types the template editor can add (scalar leaves). */
 export type ScalarFieldType =
-  | "integer"
-  | "number"
-  | "text"
-  | "boolean"
-  | "enum";
+  "integer" | "number" | "text" | "boolean" | "enum";
 
 /** The config keys the turn-time schedule ("moniteur") reads. */
 export const MONITOR_KEYS = {

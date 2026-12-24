@@ -9,11 +9,7 @@ import type { FeedbackId } from "./ids";
  * never writes it, which is why `feedback` still has no update policy.
  */
 export type FeedbackStatus =
-  | "new"
-  | "accepted"
-  | "refused"
-  | "development"
-  | "approval";
+  "new" | "accepted" | "refused" | "development" | "approval";
 
 /** One improvement idea dropped in the "Retours" box. */
 export interface Feedback {

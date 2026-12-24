@@ -46,10 +46,7 @@ const MIN_SHARE = 0.5;
 const MIN_HISTORY = 8;
 
 export type SessionFactKind =
-  | "best-score"
-  | "win-streak"
-  | "last-streak"
-  | "threshold";
+  "best-score" | "win-streak" | "last-streak" | "threshold";
 
 export interface SessionFact {
   /** One fact per kind at most, so the panel can't say the same thing twice. */

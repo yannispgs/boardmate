@@ -33,11 +33,7 @@ export type RecapWhose = "self" | "everyone";
 
 /** The measures a party can place a player on. */
 export type MeasureKey =
-  | "score"
-  | "placement"
-  | "timeShare"
-  | "avgTurn"
-  | "speed";
+  "score" | "placement" | "timeShare" | "avgTurn" | "speed";
 
 /** A party reduced to what a recap reads on it — tonight's, or a past one. */
 export interface RecapParty {
