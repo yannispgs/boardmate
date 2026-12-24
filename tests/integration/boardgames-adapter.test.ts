@@ -66,6 +66,20 @@ describe("boardgames adapter — row ↔ domain mapping & CRUD", () => {
     ]);
     expect(wingspan?.minPlayers).toBe(1);
     expect(wingspan?.maxPlayers).toBe(5);
+
+    const everdell = byName("Everdell");
+    expect(everdell?.scoring?.timing).toBe("final");
+    expect(everdell?.scoring?.entry).toBe("categories");
+    expect(
+      everdell?.scoring?.sheet?.map(i => ("key" in i ? i.key : null)),
+    ).toEqual(["cartes", "jetonsPoint", "prosperite", "voyage", "evenements"]);
+    expect(everdell?.scoring?.tieBreak?.map(t => t.key)).toEqual([
+      "eventsAchieved",
+      "resourcesLeft",
+    ]);
+    expect(everdell?.turnCountVaries).toBe(true);
+    expect(everdell?.minPlayers).toBe(1);
+    expect(everdell?.maxPlayers).toBe(4);
   });
 
   it("maps a created row to the domain shape with defaults", async () => {
