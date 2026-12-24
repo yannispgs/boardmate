@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import type { PlayerId, TeamFormat } from "@/lib/domain";
+
+import { rotateToFirst } from "./first-player-wheel";
 import {
   alternateSeats,
   dealtTeams,
@@ -11,7 +13,6 @@ import {
   placedTeams,
   rankTeams,
   repeatedPlayerCount,
-  rotateSeats,
   seatForTeams,
   seatingAllowed,
   seatOrderRefusal,
@@ -23,6 +24,7 @@ import {
   teamTotals,
   teamWinners,
   wholeTeams,
+  withTeamNote,
 } from "./team-mode";
 
 const id = (name: string) => name as PlayerId;
@@ -81,26 +83,19 @@ describe("alternateSeats", () => {
   });
 });
 
-describe("isAlternating / rotateSeats", () => {
+describe("isAlternating", () => {
   it("stays alternating under any rotation", () => {
     for (let first = 0; first < 4; first++) {
-      expect(isAlternating(rotateSeats([1, 2, 1, 2], first))).toBe(true);
+      expect(isAlternating(rotateToFirst([1, 2, 1, 2], first))).toBe(true);
     }
   });
   it("detects neighbours of the same team", () => {
     expect(isAlternating([1, 1, 2, 2])).toBe(false);
   });
-  it("rotates so that first comes first", () => {
-    expect(rotateSeats(["a", "b", "c"], 1)).toEqual(["b", "c", "a"]);
-  });
 
   it("reads a table of fewer than two seats as alternating", () => {
     expect(isAlternating([])).toBe(true);
     expect(isAlternating([1])).toBe(true);
-  });
-
-  it("turns an empty table into an empty table", () => {
-    expect(rotateSeats([], 2)).toEqual([]);
   });
 });
 
@@ -360,11 +355,28 @@ describe("seatOrderRefusal", () => {
 
   it("takes any alternating order, a rotation included", () => {
     expect(seatOrderRefusal([1, 2, 1, 2], true)).toBeNull();
-    expect(seatOrderRefusal(rotateSeats([1, 2, 1, 2], 1), true)).toBeNull();
+    expect(seatOrderRefusal(rotateToFirst([1, 2, 1, 2], 1), true)).toBeNull();
   });
 
   it("takes any order when the format does not alternate, or in a classic party", () => {
     expect(seatOrderRefusal([1, 1, 2, 2], false)).toBeNull();
     expect(seatOrderRefusal([null, null, null], true)).toBeNull();
+  });
+});
+
+describe("withTeamNote", () => {
+  const field: { label: string; teamNote?: string } = { label: "Soleil" };
+
+  it("sets the note as typed, spaces included", () => {
+    expect(withTeamNote(field, "Plateau ")).toEqual({
+      label: "Soleil",
+      teamNote: "Plateau ",
+    });
+  });
+
+  it("leaves the key out for an empty note", () => {
+    expect(withTeamNote({ ...field, teamNote: "Plateau" }, "")).toEqual({
+      label: "Soleil",
+    });
   });
 });

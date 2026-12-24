@@ -13,6 +13,7 @@ import type { CategoryIconId } from "@/lib/game/category-icons";
 import { newEditorKey } from "@/lib/game/editor-key";
 import { type MoveDirection, moveItem } from "@/lib/game/reorder";
 import { isSubsection, sheetCategories } from "@/lib/game/scoring";
+import { withTeamNote } from "@/lib/game/team-mode";
 
 /**
  * Asks before a removal that would bury already-recorded points, and removes
@@ -184,16 +185,6 @@ function ScoredLines({
       ))}
     </ul>
   );
-}
-
-/** « Rappel en mode équipe » : an empty note leaves the key out altogether. */
-function withTeamNote<T extends { teamNote?: string }>(
-  item: T,
-  note: string,
-): T {
-  const { teamNote: _previous, ...rest } = item;
-
-  return (note === "" ? rest : { ...rest, teamNote: note }) as T;
 }
 
 function TeamNoteInput({

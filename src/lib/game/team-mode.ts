@@ -88,15 +88,6 @@ export function isAlternating(teams: number[]): boolean {
   return teams.every((t, i) => t !== teams[(i + 1) % teams.length]);
 }
 
-/** The seats turned so that the one at index `first` comes first. */
-export function rotateSeats<T>(seats: T[], first: number): T[] {
-  if (seats.length === 0) {
-    return [];
-  }
-  const shift = ((first % seats.length) + seats.length) % seats.length;
-  return [...seats.slice(shift), ...seats.slice(0, shift)];
-}
-
 /** One team of a party: its number and its seats, in seat order. */
 export interface SeatedTeam<T> {
   team: number;
@@ -362,4 +353,18 @@ export function seatOrderRefusal(
   }
 
   return isAlternating(teams as number[]) ? null : SEATS_MUST_ALTERNATE;
+}
+
+/**
+ * The item with its « Rappel en mode équipe » set to `note`, as typed. An empty
+ * note leaves the key out altogether. The editor passes what is being typed;
+ * the form trims it once, on save.
+ */
+export function withTeamNote<T extends { teamNote?: string }>(
+  item: T,
+  note: string,
+): T {
+  const { teamNote: _previous, ...rest } = item;
+
+  return (note === "" ? rest : { ...rest, teamNote: note }) as T;
 }

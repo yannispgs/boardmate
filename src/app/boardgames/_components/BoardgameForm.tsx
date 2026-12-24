@@ -31,6 +31,7 @@ import {
 } from "@/lib/game/round-limit";
 import { preserveUneditedScoring } from "@/lib/game/scoring-preserve";
 import { seatOrderMatters } from "@/lib/game/seat-stats";
+import { withTeamNote } from "@/lib/game/team-mode";
 import { cleanTieBreakRules } from "@/lib/game/tie-break-rules";
 import { useCategoryUsage } from "@/lib/hooks/use-category-usage";
 import { RoundLimitByPlayersField } from "./RoundLimitByPlayersField";
@@ -190,18 +191,16 @@ function fromBoardgame(b: Boardgame): FormState {
   };
 }
 
+/** The item with its team note trimmed: a blank note leaves no key. */
+function withTrimmedNote<T extends { teamNote?: string }>(item: T): T {
+  return withTeamNote(item, item.teamNote?.trim() ?? "");
+}
+
 /**
  * Trims labels and drops the leftovers of editing: fields with no label, and
  * sections with no label or no usable fields. Keeps every field's key, colours
  * and a section's ranking bonus intact.
  */
-function withTrimmedNote<T extends { teamNote?: string }>(item: T): T {
-  const { teamNote, ...rest } = item;
-  const note = teamNote?.trim() ?? "";
-
-  return (note === "" ? rest : { ...rest, teamNote: note }) as T;
-}
-
 function cleanSheet(sheet: ScoreSheetItem[]): ScoreSheetItem[] {
   const clean: ScoreSheetItem[] = [];
 

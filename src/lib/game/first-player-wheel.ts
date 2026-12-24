@@ -1,8 +1,12 @@
 /**
  * Pure logic for a "wheel of fortune". Like a real wheel, it spins and stops at
  * a **random angle**; the winner is simply whoever's segment sits under the top
- * pointer once it settles ({@link winningIndexAt}). {@link rotateToFirst} then
- * moves that winner to the front of a turn order for the first-player wheel.
+ * pointer once it settles ({@link winningIndexAt}).
+ *
+ * {@link rotateToFirst} turns a table round so one seat leads, everyone keeping
+ * their neighbours. It is the one rotation of the app: the first-player wheel
+ * puts its winner first with it, a chained party hands the lead on with it, and
+ * teams seated turn about stay so under it.
  */
 
 /** A uniform fraction in [0, 1), from the crypto RNG (not `Math.random`). */

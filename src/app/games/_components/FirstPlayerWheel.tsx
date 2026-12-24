@@ -3,7 +3,7 @@
 import { Modal } from "@/components/Modal";
 import { useWheelSpin, WheelSvg } from "@/components/WheelSvg";
 import type { Player } from "@/lib/domain";
-import { rotateSeats } from "@/lib/game/team-mode";
+import { rotateToFirst } from "@/lib/game/first-player-wheel";
 
 /**
  * A spinning wheel that elects the first player. Each player gets an equal
@@ -60,7 +60,9 @@ export function FirstPlayerWheel({
           <>
             <button
               type="button"
-              onClick={() => onResult(rotateSeats(players, settledIndex ?? 0))}
+              onClick={() =>
+                onResult(rotateToFirst(players, settledIndex ?? 0))
+              }
               className="flex-1 rounded-lg bg-indigo-600 px-4 py-2 font-medium text-white transition hover:bg-indigo-500"
             >
               {winner.name} commence
