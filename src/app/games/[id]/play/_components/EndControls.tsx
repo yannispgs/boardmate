@@ -335,7 +335,7 @@ function WinnerPicker({
       </p>
       <p className="text-xs text-zinc-500 dark:text-zinc-400">
         {teams
-          ? "Toutes les équipes = victoire partagée."
+          ? "Plusieurs équipes = victoire partagée."
           : "Plusieurs noms = victoire partagée."}
       </p>
       {teams?.map(t => {
