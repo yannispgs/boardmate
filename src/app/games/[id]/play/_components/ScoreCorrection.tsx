@@ -9,7 +9,7 @@ import type {
   StageScore,
   TieBreakRule,
 } from "@/lib/domain";
-import { type EndOutcome, teamResult } from "@/lib/game/end-outcome";
+import type { EndOutcome } from "@/lib/game/end-outcome";
 import { composeGoals } from "@/lib/game/extensions";
 import {
   type FinishedWinners,
@@ -18,6 +18,7 @@ import {
 import {
   type CorrectionSeed,
   changedStages,
+  correctedTeamRanking,
   correctedTeamWinners,
   correctedWinners,
   correctionSeed,
@@ -168,7 +169,7 @@ function CorrectionForm({
   );
   const { candidates, choice } = classicChoice(scoring, players, entry, climb);
   const previousWinners = seats.filter(s => s.isWinner).map(s => s.playerId);
-  const team = teamCorrection(game, seats, entry, previousWinners);
+  const team = teamCorrection(game, seats, entry, previousWinners, climb);
   const winners =
     (team && teamPick(team, picked)) ??
     picked ??
@@ -391,28 +392,31 @@ function classicChoice(
 /**
  * Played in teams, the same rules team for player: one best team on the
  * corrected sheet is crowned, level teams are asked about, keeping the team(s)
- * crowned before. Null in a classic party.
+ * crowned before. The teams are ranked as the end ranked them — a climb by its
+ * crowned climbers, anything else by summed points. Null in a classic party.
  */
 function teamCorrection(
   game: PopulatedGame,
   seats: Seat[],
   entry: FinishedEntry,
   previousWinners: PlayerId[],
+  climb: EndOutcome | null,
 ): ReturnType<typeof correctedTeamWinners> | null {
   if (game.mode !== "teams") {
     return null;
   }
 
-  const ranked = teamResult(
+  const ranked = correctedTeamRanking(
     seats.map(s => ({
       playerId: s.playerId,
       score: entry.scoreOf(s.playerId),
     })),
     seats,
     scoreDirectionOf(game.boardgame.scoring),
+    climb,
   );
 
-  return ranked ? correctedTeamWinners(ranked.teams, previousWinners) : null;
+  return ranked ? correctedTeamWinners(ranked, previousWinners) : null;
 }
 
 /**

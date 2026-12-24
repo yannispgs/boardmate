@@ -18,6 +18,12 @@ import type {
   StageScore,
   TieBreakRecord,
 } from "@/lib/domain";
+import {
+  climbInTeams,
+  type EndOutcome,
+  type SeatTeam,
+  teamResult,
+} from "./end-outcome";
 import { pilesFromBreakdowns, readPairBreakdown } from "./pair-scoring";
 import { derivedKeys, scoreDirectionOf } from "./scoring";
 import {
@@ -257,6 +263,25 @@ export function correctedWinners(
   }
 
   return previous.filter(id => candidates.includes(id));
+}
+
+/**
+ * The teams of a corrected party, ranked the way its end ranked them: on a
+ * climb (Phase 10, `climb` set) the crowned climbers' teams first, as
+ * {@link climbInTeams} placed them when the party ended; otherwise on the
+ * members' summed points. Null when a seat has no team.
+ */
+export function correctedTeamRanking(
+  scores: ReadonlyArray<{ playerId: PlayerId; score: number | null }>,
+  seats: readonly SeatTeam[],
+  direction: "highest" | "lowest",
+  climb: EndOutcome | null,
+): RankedTeam[] | null {
+  if (climb === null) {
+    return teamResult(scores, seats, direction)?.teams ?? null;
+  }
+
+  return climbInTeams(climb, seats, direction).teams ?? null;
 }
 
 /**

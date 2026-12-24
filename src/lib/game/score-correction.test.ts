@@ -7,8 +7,10 @@ import type {
   StageScore,
   TieBreakRecord,
 } from "@/lib/domain";
+import { totalOutcome } from "./end-outcome";
 import {
   changedStages,
+  correctedTeamRanking,
   correctedTeamWinners,
   correctedWinners,
   correctionSeed,
@@ -367,5 +369,57 @@ describe("correctedTeamWinners", () => {
       candidates: level.slice(0, 2),
       preselected: ["a", "b"],
     });
+  });
+});
+
+describe("correctedTeamRanking", () => {
+  const seats = [
+    { playerId: id("a"), team: 1 },
+    { playerId: id("b"), team: 2 },
+    { playerId: id("c"), team: 1 },
+    { playerId: id("d"), team: 2 },
+  ];
+  // Team 1 holds the most points (90 + 80), team 2 the fewest (10 + 20).
+  const scores = [
+    { playerId: id("a"), score: 90 },
+    { playerId: id("b"), score: 10 },
+    { playerId: id("c"), score: 80 },
+    { playerId: id("d"), score: 20 },
+  ];
+  const ranks = (teams: ReturnType<typeof correctedTeamRanking>) =>
+    teams?.map(t => [t.team, t.rank]);
+
+  it("ranks the teams on their summed points when no climb was played", () => {
+    expect(ranks(correctedTeamRanking(scores, seats, "lowest", null))).toEqual([
+      [2, 1],
+      [1, 2],
+    ]);
+  });
+
+  it("ranks a climb as the end did: the crowned climber's team first", () => {
+    // The climb crowned a, though his team holds the most points on a game
+    // won by the fewest.
+    const climb = {
+      ...totalOutcome(scores, { type: "lowest" }, null),
+      winners: [id("a")],
+    };
+
+    expect(ranks(correctedTeamRanking(scores, seats, "lowest", climb))).toEqual(
+      [
+        [1, 1],
+        [2, 2],
+      ],
+    );
+  });
+
+  it("has no ranking for a table with an unteamed seat", () => {
+    const unteamed = seats.map((s, i) => (i === 0 ? { ...s, team: null } : s));
+    const climb = {
+      ...totalOutcome(scores, { type: "lowest" }, null),
+      winners: [id("a")],
+    };
+
+    expect(correctedTeamRanking(scores, unteamed, "lowest", null)).toBeNull();
+    expect(correctedTeamRanking(scores, unteamed, "lowest", climb)).toBeNull();
   });
 });
