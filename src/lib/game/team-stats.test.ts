@@ -136,11 +136,11 @@ describe("teamScoreRecord", () => {
 });
 
 describe("teamIndividualRecord", () => {
-  it("is the best single score of a party in teams, with its team", () => {
+  it("is the best single score of a party in teams, with the teammates", () => {
     expect(teamIndividualRecord(records, SYMBIOSE)).toEqual({
       score: 105,
       player: "Yannou",
-      team: "Lulu + Yannou",
+      teammates: "Lulu",
       gameId: "dec21",
       endedAt: "2026-12-21T20:00:00Z",
     });
@@ -167,7 +167,7 @@ describe("teamIndividualRecord", () => {
     expect(teamIndividualRecord(records, SYMBIOSE, "lowest")).toEqual({
       score: 53,
       player: "Rémi",
-      team: "Lucie + Rémi",
+      teammates: "Lucie",
       gameId: "dec21",
       endedAt: "2026-12-21T20:00:00Z",
     });
@@ -384,6 +384,12 @@ describe("bestTeamScores", () => {
 
 describe("teamStatsFor", () => {
   const all = [...records, later167];
+
+  it("says why it is empty: no party on the games kept, or none of the players", () => {
+    expect(teamStatsFor(all, []).empty).toBeNull();
+    expect(teamStatsFor(all, [], [SYMBIOSE]).empty).toBe("games");
+    expect(teamStatsFor(all, ["nobody" as PlayerId]).empty).toBe("players");
+  });
 
   it("keeps everything when nobody is picked", () => {
     const view = teamStatsFor(all, []);

@@ -76,7 +76,7 @@ export function TeamRecords({
           <TeamRecordLine
             label={labels.individual}
             holder={individual.player}
-            detail={[`avec ${individual.team}`, onDate(individual.endedAt)]
+            detail={[`avec ${individual.teammates}`, onDate(individual.endedAt)]
               .filter(Boolean)
               .join(", ")}
             value={individual.score}

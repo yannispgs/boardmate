@@ -13,6 +13,12 @@ function plural(count: number, word: string): string {
   return `${count} ${word}${count > 1 ? "s" : ""}`;
 }
 
+/** Why the section has no line, said without blaming the wrong filter. */
+const EMPTY_MESSAGES = {
+  games: "Aucune partie en équipe pour ces jeux.",
+  players: "Aucune partie en équipe pour ces joueurs.",
+} as const;
+
 const subTitle = "text-xs font-medium text-zinc-500 dark:text-zinc-400";
 
 /**
@@ -32,7 +38,7 @@ export function TeamStatsSection({
   picked: readonly PlayerId[];
   dropped: readonly BoardgameId[];
 }>) {
-  const { tallies, duos, scores } = useMemo(
+  const { tallies, duos, scores, empty } = useMemo(
     () => teamStatsFor(teamRecords, picked, dropped),
     [teamRecords, picked, dropped],
   );
@@ -40,11 +46,7 @@ export function TeamStatsSection({
   return (
     <section aria-labelledby="team-stats">
       <StatsSection id="team-stats" title="En équipe">
-        {tallies.length === 0 ? (
-          <p className="text-sm text-zinc-500 dark:text-zinc-400">
-            Aucune partie en équipe pour ces joueurs.
-          </p>
-        ) : (
+        {empty === null ? (
           <table className="w-full text-sm">
             <thead>
               <tr className="text-xs text-zinc-500 dark:text-zinc-400">
@@ -74,6 +76,10 @@ export function TeamStatsSection({
               ))}
             </tbody>
           </table>
+        ) : (
+          <p className="text-sm text-zinc-500 dark:text-zinc-400">
+            {EMPTY_MESSAGES[empty]}
+          </p>
         )}
 
         {duos.length === 0 ? null : (

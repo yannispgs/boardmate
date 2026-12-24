@@ -1106,6 +1106,9 @@ test("a team game shows in the team section and the team records", async ({
       .filter({ hasText: "Plus grand score individuel en équipe" });
     await expect(ownMark).toContainText(a);
     await expect(ownMark).toContainText("105 pts");
+    // The holder is named once: the detail lists only his teammate.
+    await expect(ownMark).toContainText(`avec ${c},`);
+    await expect(ownMark).not.toContainText(label(a, c));
 
     // A classic duel too, so that a is on offer in the presence filter.
     games.push(
@@ -1404,6 +1407,17 @@ test("a page of parties in teams only still filters its team section", async ({
     await withPlayers.click();
     await expect(bestOf(firstName)).toHaveCount(0);
     await expect(bestOf(secondName)).toBeVisible();
+
+    // Every game unticked: the section blames the games, not the players.
+    await keptGames.click();
+    await page
+      .getByRole("button", { name: "Tout décocher", exact: true })
+      .click();
+    await keptGames.click();
+    await expect(
+      section.getByText("Aucune partie en équipe pour ces jeux."),
+    ).toBeVisible();
+    await expect(section.getByText("pour ces joueurs")).toHaveCount(0);
   } finally {
     await dropSeeded(admin, {
       games,

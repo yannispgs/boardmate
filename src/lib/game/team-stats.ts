@@ -56,8 +56,8 @@ export interface TeamScoreRecord {
 export interface TeamIndividualRecord {
   score: number;
   player: string;
-  /** The team it was made in: « Lulu + Yannou ». */
-  team: string;
+  /** The player's teammates in that party, by name: « Lulu ». */
+  teammates: string;
   gameId: GameId;
   endedAt: string | null;
 }
@@ -212,7 +212,7 @@ export function teamScoreRecord(
 
 /**
  * The best single score made in one of a game's parties in teams, with the
- * team it was made in: the highest (« Plus grand score individuel en équipe »),
+ * teammates it was made with: the highest (« Plus grand score individuel en équipe »),
  * or the lowest on a game won by the lowest (« Meilleur score individuel en
  * équipe »). On a tie, the oldest party keeps the record. Null with no such
  * party.
@@ -235,7 +235,7 @@ export function teamIndividualRecord(
         best = {
           score: m.score,
           player: m.name,
-          team: teamLabel(members.map(m => m.name)),
+          teammates: teamLabel(members.filter(o => o !== m).map(o => o.name)),
           gameId: party.gameId,
           endedAt: party.endedAt,
         };
@@ -274,6 +274,12 @@ export interface TeamStatsView {
   /** The best ones, at most {@link DUOS_KEPT}. */
   duos: TeamDuo[];
   scores: ReturnType<typeof bestTeamScores>;
+  /**
+   * Why there is no line to show: no party in teams on the games kept
+   * (`games`), or none of the players picked played one (`players`). Null
+   * when there are lines.
+   */
+  empty: "games" | "players" | null;
 }
 
 /**
@@ -283,6 +289,14 @@ export interface TeamStatsView {
  * with the duos and best team scores that count at least one of them. Nobody
  * picked and nothing unticked: everything.
  */
+function emptyBecause(lines: number, parties: number): TeamStatsView["empty"] {
+  if (lines > 0) {
+    return null;
+  }
+
+  return parties === 0 ? "games" : "players";
+}
+
 export function teamStatsFor(
   allRecords: readonly TeamParty[],
   picked: readonly PlayerId[],
@@ -292,12 +306,15 @@ export function teamStatsFor(
   const kept = (ids: readonly PlayerId[]) =>
     picked.length === 0 || ids.some(id => picked.includes(id));
 
+  const tallies = teamPlayerTallies(records).filter(t => kept([t.playerId]));
+
   return {
-    tallies: teamPlayerTallies(records).filter(t => kept([t.playerId])),
+    tallies,
     duos: bestDuos(records)
       .filter(d => kept(d.members))
       .slice(0, DUOS_KEPT),
     scores: bestTeamScores(records).filter(s => kept(s.record.memberIds)),
+    empty: emptyBecause(tallies.length, teamParties(records).length),
   };
 }
 
