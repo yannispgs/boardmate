@@ -68,6 +68,14 @@ export function ChainRecap({
           {names.join(ordered ? " · " : ", ")}
         </SummaryRow>
 
+        {/* A party in teams whose teams no longer fit the table is dealt
+            classic: said here, or the table finds out once it plays. */}
+        {game.mode === "teams" && teams === undefined ? (
+          <SummaryRow label="Mode">
+            Classique : la tablée a changé, les équipes ne suivent pas
+          </SummaryRow>
+        ) : null}
+
         {teams === undefined ? null : (
           <SummaryRow label="Équipes">
             {[...new Set(teams)]
