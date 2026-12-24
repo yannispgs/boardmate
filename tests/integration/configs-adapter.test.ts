@@ -153,6 +153,22 @@ describe("configs adapter — instances CRUD & jsonb round-trip", () => {
 });
 
 describe("configs adapter — template defaults", () => {
+  it("seeds Everdell's turn timer: 45 s, +3 s a turn, capped at 120 s", async () => {
+    const { data: game } = await serviceClient()
+      .from("boardgames")
+      .select("id")
+      .eq("name", "Everdell")
+      .single();
+    const template = await repo().getTemplate(game?.id as BoardgameId);
+    expect(
+      template?.fields.map(f => [f.key, f.type === "integer" && f.default]),
+    ).toEqual([
+      ["turnBaseS", 45],
+      ["turnStepS", 3],
+      ["turnMaxS", 120],
+    ]);
+  });
+
   it("rewrites the seeded field defaults and round-trips them", async () => {
     const admin = serviceClient();
     // Snapshot the raw fields so the shared template is restored afterwards.
