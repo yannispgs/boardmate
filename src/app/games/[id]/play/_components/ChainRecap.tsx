@@ -56,6 +56,11 @@ export function ChainRecap({
         return p.name;
       });
   const attributes = configRecap(fields, game.configValues);
+  // Whether anybody came or went: the teams can also drop with the same table,
+  // when the game no longer has a format for it — the reason must not lie.
+  const playing = new Set(game.players.map(p => p.playerId));
+  const tableChanged =
+    seated.length !== playing.size || seated.some(p => !playing.has(p.id));
 
   return (
     <div className="flex flex-col gap-3 text-left">
@@ -72,7 +77,9 @@ export function ChainRecap({
             classic: said here, or the table finds out once it plays. */}
         {game.mode === "teams" && teams === undefined ? (
           <SummaryRow label="Mode">
-            Classique : la tablée a changé, les équipes ne suivent pas
+            {tableChanged
+              ? "Classique : la tablée a changé, les équipes ne suivent pas"
+              : "Classique : les équipes ne suivent pas"}
           </SummaryRow>
         ) : null}
 

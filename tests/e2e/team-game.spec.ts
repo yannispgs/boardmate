@@ -502,6 +502,74 @@ test("a chained party says so when the teams no longer fit the table", async ({
   }
 });
 
+test("a chained party with the same table but no team format left says why", async ({
+  page,
+}) => {
+  const admin = adminClient();
+  const name = `E2E Équipes sans format ${Date.now().toString(36)}`;
+  const bgId = await seedBoardgame(admin, {
+    name,
+    minPlayers: 3,
+    maxPlayers: 5,
+    isChainable: true,
+    scoring: {
+      timing: "final",
+      entry: "total",
+      winCondition: { type: "highest" },
+    },
+    teamFormats: TEAM_FORMATS,
+  });
+  const players = await seedPlayers(4);
+  const idOf = await playerIds(players);
+  const games: Array<string | null> = [];
+
+  try {
+    const first = await seedParty(
+      admin,
+      bgId,
+      players.map((player, seat) => ({
+        playerId: idOf(player),
+        score: 10 * (seat + 1),
+        isWinner: seat % 2 === 1,
+        team: (seat % 2) + 1,
+      })),
+      { mode: "teams" },
+    );
+    games.push(first);
+
+    // The game sheet lost its team formats since: the same four can't be
+    // dealt in teams, and nobody moved.
+    const { error } = await admin
+      .from("boardgames")
+      .update({ team_formats: null })
+      .eq("id", bgId);
+    expect(error).toBeNull();
+
+    await page.goto(`/games/${first}/play`);
+    await page
+      .getByRole("button", {
+        name: "Enchaîner une nouvelle partie",
+        exact: true,
+      })
+      .click();
+
+    const recap = page.getByRole("dialog").first();
+
+    await expect(
+      recap.getByText("Classique : les équipes ne suivent pas", {
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect(recap.getByText(/la tablée a changé/)).toBeHidden();
+  } finally {
+    await dropSeeded(admin, {
+      games,
+      boardgames: [bgId],
+      playerNames: players,
+    });
+  }
+});
+
 const TEAM_NOTE =
   "En équipe, ces cartes se comptent sur le plateau du coéquipier uniquement";
 
