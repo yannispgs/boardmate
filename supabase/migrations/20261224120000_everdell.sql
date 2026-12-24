@@ -38,7 +38,7 @@ select
       { "key": "jetonsPoint", "label": "Jetons point" },
       { "key": "prosperite", "label": "Bonus de prospérité" },
       { "key": "voyage", "label": "Voyage" },
-      { "key": "evenements", "label": "Événements" }
+      { "key": "evenements", "label": "Événements (de base et spéciaux)" }
     ],
     "tieBreak": [
       {

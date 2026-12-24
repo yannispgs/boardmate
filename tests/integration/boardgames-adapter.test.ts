@@ -73,9 +73,13 @@ describe("boardgames adapter — row ↔ domain mapping & CRUD", () => {
     expect(
       everdell?.scoring?.sheet?.map(i => ("key" in i ? i.key : null)),
     ).toEqual(["cartes", "jetonsPoint", "prosperite", "voyage", "evenements"]);
-    expect(everdell?.scoring?.tieBreak?.map(t => t.key)).toEqual([
-      "eventsAchieved",
-      "resourcesLeft",
+    // The rulebook's order: the most events, then the most resources left —
+    // both asked of the table, the higher count winning.
+    expect(
+      everdell?.scoring?.tieBreak?.map(t => [t.key, t.source, t.direction]),
+    ).toEqual([
+      ["eventsAchieved", "ask", "highest"],
+      ["resourcesLeft", "ask", "highest"],
     ]);
     expect(everdell?.turnCountVaries).toBe(true);
     expect(everdell?.minPlayers).toBe(1);
