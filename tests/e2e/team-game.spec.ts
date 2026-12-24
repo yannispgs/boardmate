@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import { openScoreSheet } from "./utils/end-of-game";
 import { confirmCreate, confirmLaunch, funnelToRecap } from "./utils/funnel";
@@ -338,11 +338,29 @@ test("the seat order panel only saves an order that keeps teams alternating", as
   }
 });
 
-test("a chained party keeps the mode and the teams", async ({ page }) => {
+type ChainedTeamParty = {
+  players: string[];
+  idOf: (name: string) => string;
+  recap: Locator;
+  /** Deals the next party from the recap and reads its mode and seats back. */
+  chain: () => Promise<Awaited<ReturnType<typeof seatsOf>>>;
+};
+
+/**
+ * A party just played in teams — players a + c against b + d, seated turn
+ * about, on a chainable game with {@link TEAM_FORMATS} — and its chain recap
+ * open. `beforeOpen` runs once the party is seeded, before the page loads.
+ * Everything seeded, the dealt party included, is dropped afterwards.
+ */
+async function withChainedTeamParty(
+  page: Page,
+  label: string,
+  body: (party: ChainedTeamParty) => Promise<void>,
+  beforeOpen?: (party: { bgId: string }) => Promise<void>,
+): Promise<void> {
   const admin = adminClient();
-  const name = `E2E Équipes enchaînées ${Date.now().toString(36)}`;
   const bgId = await seedBoardgame(admin, {
-    name,
+    name: `E2E ${label} ${Date.now().toString(36)}`,
     minPlayers: 3,
     maxPlayers: 5,
     isChainable: true,
@@ -354,12 +372,10 @@ test("a chained party keeps the mode and the teams", async ({ page }) => {
     teamFormats: TEAM_FORMATS,
   });
   const players = await seedPlayers(4);
-  const [a, b, c, d] = players;
   const idOf = await playerIds(players);
   const games: Array<string | null> = [];
 
   try {
-    // A party just played in teams: a + c against b + d, seated turn about.
     const first = await seedParty(
       admin,
       bgId,
@@ -372,6 +388,7 @@ test("a chained party keeps the mode and the teams", async ({ page }) => {
       { mode: "teams" },
     );
     games.push(first);
+    await beforeOpen?.({ bgId });
 
     await page.goto(`/games/${first}/play`);
     await page
@@ -381,27 +398,25 @@ test("a chained party keeps the mode and the teams", async ({ page }) => {
       })
       .click();
 
-    const recap = page.getByRole("dialog");
-    await expect(
-      recap.getByText(`Équipe 1 : ${a} + ${c} · Équipe 2 : ${b} + ${d}`),
-    ).toBeVisible();
+    const recap = page.getByRole("dialog").first();
 
-    await recap.getByRole("button", { name: "Enchaîner", exact: true }).click();
-    await expect(page).not.toHaveURL(new RegExp(`/games/${first}/play$`));
-    await expect(page).toHaveURL(/\/games\/[0-9a-f-]+\/play$/);
+    await body({
+      players,
+      idOf,
+      recap,
+      chain: async () => {
+        await recap
+          .getByRole("button", { name: "Enchaîner", exact: true })
+          .click();
+        await expect(page).not.toHaveURL(new RegExp(`/games/${first}/play$`));
+        await expect(page).toHaveURL(/\/games\/[0-9a-f-]+\/play$/);
 
-    const next = page.url().match(/games\/([0-9a-f-]+)\/play/)?.[1] ?? "";
-    games.push(next);
+        const next = page.url().match(/games\/([0-9a-f-]+)\/play/)?.[1] ?? "";
+        games.push(next);
 
-    const dealt = await seatsOf(next);
-
-    expect(dealt.mode).toBe("teams");
-    expect(dealt.seats.map(s => [s.player_id, s.team])).toEqual([
-      [idOf(a), 1],
-      [idOf(b), 2],
-      [idOf(c), 1],
-      [idOf(d), 2],
-    ]);
+        return seatsOf(next);
+      },
+    });
   } finally {
     await dropSeeded(admin, {
       games,
@@ -409,165 +424,100 @@ test("a chained party keeps the mode and the teams", async ({ page }) => {
       playerNames: players,
     });
   }
+}
+
+test("a chained party keeps the mode and the teams", async ({ page }) => {
+  await withChainedTeamParty(
+    page,
+    "Équipes enchaînées",
+    async ({ players, idOf, recap, chain }) => {
+      const [a, b, c, d] = players;
+
+      await expect(
+        recap.getByText(`Équipe 1 : ${a} + ${c} · Équipe 2 : ${b} + ${d}`),
+      ).toBeVisible();
+
+      const dealt = await chain();
+
+      expect(dealt.mode).toBe("teams");
+      expect(dealt.seats.map(s => [s.player_id, s.team])).toEqual([
+        [idOf(a), 1],
+        [idOf(b), 2],
+        [idOf(c), 1],
+        [idOf(d), 2],
+      ]);
+    },
+  );
 });
 
 test("a chained party says so when the teams no longer fit the table", async ({
   page,
 }) => {
-  const admin = adminClient();
-  const name = `E2E Équipes défaites ${Date.now().toString(36)}`;
-  const bgId = await seedBoardgame(admin, {
-    name,
-    minPlayers: 3,
-    maxPlayers: 5,
-    isChainable: true,
-    scoring: {
-      timing: "final",
-      entry: "total",
-      winCondition: { type: "highest" },
+  await withChainedTeamParty(
+    page,
+    "Équipes défaites",
+    async ({ players, idOf, recap, chain }) => {
+      const [a, b, c, d] = players;
+      const picker = page.getByRole("dialog", {
+        name: "Joueurs de la prochaine partie",
+      });
+      const mode = "Classique : la tablée a changé, les équipes ne suivent pas";
+
+      // Same table: the teams carry over, nothing to warn about.
+      await expect(
+        recap.getByText(`Équipe 1 : ${a} + ${c} · Équipe 2 : ${b} + ${d}`),
+      ).toBeVisible();
+      await expect(recap.getByText(mode)).toBeHidden();
+
+      // d goes home: three players, no format, the next party is classic.
+      await page
+        .getByRole("button", { name: "👥 Modifier les joueurs", exact: true })
+        .click();
+      await picker.getByRole("button", { name: new RegExp(`^${d}`) }).click();
+      await picker
+        .getByRole("button", { name: "Valider", exact: true })
+        .click();
+      await expect(picker).toBeHidden();
+
+      await expect(recap.getByText(mode)).toBeVisible();
+      await expect(recap.getByText(/Équipe 1 :/)).toBeHidden();
+
+      const dealt = await chain();
+
+      expect(dealt.mode).toBe("classic");
+      expect(dealt.seats.map(s => [s.player_id, s.team])).toEqual([
+        [idOf(a), null],
+        [idOf(b), null],
+        [idOf(c), null],
+      ]);
     },
-    teamFormats: TEAM_FORMATS,
-  });
-  const players = await seedPlayers(4);
-  const [a, b, c, d] = players;
-  const idOf = await playerIds(players);
-  const games: Array<string | null> = [];
-
-  try {
-    const first = await seedParty(
-      admin,
-      bgId,
-      players.map((player, seat) => ({
-        playerId: idOf(player),
-        score: 10 * (seat + 1),
-        isWinner: seat % 2 === 1,
-        team: (seat % 2) + 1,
-      })),
-      { mode: "teams" },
-    );
-    games.push(first);
-
-    await page.goto(`/games/${first}/play`);
-    await page
-      .getByRole("button", {
-        name: "Enchaîner une nouvelle partie",
-        exact: true,
-      })
-      .click();
-
-    const recap = page.getByRole("dialog").first();
-    const picker = page.getByRole("dialog", {
-      name: "Joueurs de la prochaine partie",
-    });
-    const mode = "Classique : la tablée a changé, les équipes ne suivent pas";
-
-    // Same table: the teams carry over, nothing to warn about.
-    await expect(
-      recap.getByText(`Équipe 1 : ${a} + ${c} · Équipe 2 : ${b} + ${d}`),
-    ).toBeVisible();
-    await expect(recap.getByText(mode)).toBeHidden();
-
-    // d goes home: three players, no format, the next party is classic.
-    await page
-      .getByRole("button", { name: "👥 Modifier les joueurs", exact: true })
-      .click();
-    await picker.getByRole("button", { name: new RegExp(`^${d}`) }).click();
-    await picker.getByRole("button", { name: "Valider", exact: true }).click();
-    await expect(picker).toBeHidden();
-
-    await expect(recap.getByText(mode)).toBeVisible();
-    await expect(recap.getByText(/Équipe 1 :/)).toBeHidden();
-
-    await recap.getByRole("button", { name: "Enchaîner", exact: true }).click();
-    await expect(page).not.toHaveURL(new RegExp(`/games/${first}/play$`));
-    await expect(page).toHaveURL(/\/games\/[0-9a-f-]+\/play$/);
-
-    const next = page.url().match(/games\/([0-9a-f-]+)\/play/)?.[1] ?? "";
-    games.push(next);
-
-    const dealt = await seatsOf(next);
-
-    expect(dealt.mode).toBe("classic");
-    expect(dealt.seats.map(s => [s.player_id, s.team])).toEqual([
-      [idOf(a), null],
-      [idOf(b), null],
-      [idOf(c), null],
-    ]);
-  } finally {
-    await dropSeeded(admin, {
-      games,
-      boardgames: [bgId],
-      playerNames: players,
-    });
-  }
+  );
 });
 
 test("a chained party with the same table but no team format left says why", async ({
   page,
 }) => {
-  const admin = adminClient();
-  const name = `E2E Équipes sans format ${Date.now().toString(36)}`;
-  const bgId = await seedBoardgame(admin, {
-    name,
-    minPlayers: 3,
-    maxPlayers: 5,
-    isChainable: true,
-    scoring: {
-      timing: "final",
-      entry: "total",
-      winCondition: { type: "highest" },
+  await withChainedTeamParty(
+    page,
+    "Équipes sans format",
+    async ({ recap }) => {
+      await expect(
+        recap.getByText("Classique : les équipes ne suivent pas", {
+          exact: true,
+        }),
+      ).toBeVisible();
+      await expect(recap.getByText(/la tablée a changé/)).toBeHidden();
     },
-    teamFormats: TEAM_FORMATS,
-  });
-  const players = await seedPlayers(4);
-  const idOf = await playerIds(players);
-  const games: Array<string | null> = [];
-
-  try {
-    const first = await seedParty(
-      admin,
-      bgId,
-      players.map((player, seat) => ({
-        playerId: idOf(player),
-        score: 10 * (seat + 1),
-        isWinner: seat % 2 === 1,
-        team: (seat % 2) + 1,
-      })),
-      { mode: "teams" },
-    );
-    games.push(first);
-
     // The game sheet lost its team formats since: the same four can't be
     // dealt in teams, and nobody moved.
-    const { error } = await admin
-      .from("boardgames")
-      .update({ team_formats: null })
-      .eq("id", bgId);
-    expect(error).toBeNull();
-
-    await page.goto(`/games/${first}/play`);
-    await page
-      .getByRole("button", {
-        name: "Enchaîner une nouvelle partie",
-        exact: true,
-      })
-      .click();
-
-    const recap = page.getByRole("dialog").first();
-
-    await expect(
-      recap.getByText("Classique : les équipes ne suivent pas", {
-        exact: true,
-      }),
-    ).toBeVisible();
-    await expect(recap.getByText(/la tablée a changé/)).toBeHidden();
-  } finally {
-    await dropSeeded(admin, {
-      games,
-      boardgames: [bgId],
-      playerNames: players,
-    });
-  }
+    async ({ bgId }) => {
+      const { error } = await adminClient()
+        .from("boardgames")
+        .update({ team_formats: null })
+        .eq("id", bgId);
+      expect(error).toBeNull();
+    },
+  );
 });
 
 const TEAM_NOTE =
