@@ -137,6 +137,11 @@ create trigger freeze_game_mode
 -- A `teams` party goes into the books only whole: every seat on a team, at
 -- least two teams, all of one size. Checked as it ends (`end_game` writes the
 -- status), once its seats can no longer change.
+--
+-- A party entered after the fact never goes through this check: it is inserted
+-- already ended, then its players in separate requests, so no point in time
+-- would see it whole. Team balance on that path stays checked by the app (the
+-- launch form's `teamsAreValid`), by choice.
 create or replace function public.guard_team_mode()
   returns trigger
   language plpgsql
