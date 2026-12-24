@@ -372,8 +372,7 @@ export function RecapStep({
  * no config template — it is not the same thing as a refusal.
  */
 type LaunchCheck =
-  | { ok: true; values: ConfigValues | null }
-  | { ok: false; reason: string };
+  { ok: true; values: ConfigValues | null } | { ok: false; reason: string };
 
 /** Everything the recap insists on before the first turn is dealt. */
 function checkLaunch(

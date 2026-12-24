@@ -80,9 +80,7 @@ function boardCells(board: ScenarioBoardSpec): SpecCell[] {
 
 /** What holds a space, if anything — what the canvas colours it by. */
 export type CellOwner =
-  | { kind: "zone"; zone: number }
-  | { kind: "static"; tile: StaticTile }
-  | null;
+  { kind: "zone"; zone: number } | { kind: "static"; tile: StaticTile } | null;
 
 /** What holds a given space of a board. */
 export function cellOwner(board: ScenarioBoardSpec, cell: SpecCell): CellOwner {

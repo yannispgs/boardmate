@@ -44,13 +44,7 @@
  * than a fixed one — so it produces no *specific* resource.
  */
 export type CatanTerrain =
-  | "forest"
-  | "pasture"
-  | "fields"
-  | "hills"
-  | "mountains"
-  | "gold"
-  | "desert";
+  "forest" | "pasture" | "fields" | "hills" | "mountains" | "gold" | "desert";
 
 export type CatanResource = "wood" | "wool" | "grain" | "brick" | "ore";
 

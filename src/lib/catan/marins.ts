@@ -715,8 +715,7 @@ export function generateSpecBoard(
 
 /** A draw that came out, or the reason it could not. */
 export type SpecDraw =
-  | { ok: true; drawn: SpecBoard }
-  | { ok: false; reason: string };
+  { ok: true; drawn: SpecBoard } | { ok: false; reason: string };
 
 /**
  * {@link generateSpecBoard} with the throw turned into an answer. A scenario

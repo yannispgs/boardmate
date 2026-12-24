@@ -274,11 +274,7 @@ export interface ScoringSpec {
 
 /** A record a game opts into on top of the score and speed ones. */
 export type ExtraRecord =
-  | "heaviestStage"
-  | "lowestWin"
-  | "worstStage"
-  | "betsWon"
-  | "betStreak";
+  "heaviestStage" | "lowestWin" | "worstStage" | "betsWon" | "betStreak";
 
 /**
  * A game played in stages bigger than the lap of the table, and what its
