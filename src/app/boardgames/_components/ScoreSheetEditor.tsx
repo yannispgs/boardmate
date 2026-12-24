@@ -1,5 +1,7 @@
 "use client";
 
+import { createContext, useContext } from "react";
+
 import { MoveButtons } from "@/components/MoveButtons";
 import { useConfirm } from "@/components/use-confirm";
 import type {
@@ -11,6 +13,7 @@ import type { CategoryIconId } from "@/lib/game/category-icons";
 import { newEditorKey } from "@/lib/game/editor-key";
 import { type MoveDirection, moveItem } from "@/lib/game/reorder";
 import { isSubsection, sheetCategories } from "@/lib/game/scoring";
+import { withTeamNote } from "@/lib/game/team-mode";
 
 /**
  * Asks before a removal that would bury already-recorded points, and removes
@@ -19,6 +22,12 @@ import { isSubsection, sheetCategories } from "@/lib/game/scoring";
 type GuardRemoval = (item: ScoreSheetItem, remove: () => void) => void;
 
 import { CategoryIconPicker } from "./CategoryIconPicker";
+
+/**
+ * Whether the game is played in teams too: only then does a line take a team
+ * reminder. A note already written stays in the sheet while it is hidden.
+ */
+const PlayedInTeams = createContext(false);
 
 const input =
   "min-w-0 flex-1 rounded-md border border-black/15 bg-white px-2 py-1 text-sm outline-none focus:border-indigo-500 dark:border-white/15 dark:bg-zinc-900";
@@ -44,10 +53,13 @@ export function ScoreSheetEditor({
   value,
   onChange,
   usage = {},
+  teams = false,
 }: Readonly<{
   value: ScoreSheetItem[];
   onChange: (sheet: ScoreSheetItem[]) => void;
   usage?: Record<string, number>;
+  /** « Se joue aussi par équipes » is ticked: the team reminders show. */
+  teams?: boolean;
 }>) {
   const { requestConfirm, confirmDialog } = useConfirm();
 
@@ -91,65 +103,69 @@ export function ScoreSheetEditor({
   }
 
   return (
-    <div className="flex flex-col gap-2">
-      <span className="text-xs text-zinc-500">Catégories de points</span>
+    <PlayedInTeams.Provider value={teams}>
+      <div className="flex flex-col gap-2">
+        <span className="text-xs text-zinc-500">Catégories de points</span>
 
-      {value.length === 0 ? (
-        <p className="text-xs text-zinc-400">
-          Aucune catégorie. Ajoute un champ ou une section.
-        </p>
-      ) : null}
+        {value.length === 0 ? (
+          <p className="text-xs text-zinc-400">
+            Aucune catégorie. Ajoute un champ ou une section.
+          </p>
+        ) : null}
 
-      {value.map((item, i) =>
-        isSubsection(item) ? (
-          <SectionRow
-            // biome-ignore lint/suspicious/noArrayIndexKey: sections carry no stable id; a section is identified by where it sits.
-            key={`section-${i}`} // NOSONAR: same reason as the biome-ignore above.
-            section={item}
-            onChange={s => replace(i, s)}
-            onMove={direction => moveAt(i, direction)}
-            canUp={i > 0}
-            canDown={i < value.length - 1}
-            onRemove={() => guardRemoval(item, () => removeAt(i))}
-            guardRemoval={guardRemoval}
-          />
-        ) : (
-          <FieldRow
-            key={item.key}
-            label={item.label}
-            icon={item.icon}
-            onLabel={label => replace(i, { ...item, label })}
-            onIcon={icon => replace(i, { ...item, icon })}
-            onMove={direction => moveAt(i, direction)}
-            canUp={i > 0}
-            canDown={i < value.length - 1}
-            onRemove={() => guardRemoval(item, () => removeAt(i))}
-            placeholder="Nom du champ"
-          />
-        ),
-      )}
+        {value.map((item, i) =>
+          isSubsection(item) ? (
+            <SectionRow
+              // biome-ignore lint/suspicious/noArrayIndexKey: sections carry no stable id; a section is identified by where it sits.
+              key={`section-${i}`} // NOSONAR: same reason as the biome-ignore above.
+              section={item}
+              onChange={s => replace(i, s)}
+              onMove={direction => moveAt(i, direction)}
+              canUp={i > 0}
+              canDown={i < value.length - 1}
+              onRemove={() => guardRemoval(item, () => removeAt(i))}
+              guardRemoval={guardRemoval}
+            />
+          ) : (
+            <FieldRow
+              key={item.key}
+              label={item.label}
+              icon={item.icon}
+              onLabel={label => replace(i, { ...item, label })}
+              onIcon={icon => replace(i, { ...item, icon })}
+              teamNote={item.teamNote}
+              onTeamNote={note => replace(i, withTeamNote(item, note))}
+              onMove={direction => moveAt(i, direction)}
+              canUp={i > 0}
+              canDown={i < value.length - 1}
+              onRemove={() => guardRemoval(item, () => removeAt(i))}
+              placeholder="Nom du champ"
+            />
+          ),
+        )}
 
-      <div className="flex gap-2">
-        <button
-          type="button"
-          onClick={() =>
-            onChange([...value, { key: newEditorKey(), label: "" }])
-          }
-          className={addBtn}
-        >
-          + Champ
-        </button>
-        <button
-          type="button"
-          onClick={() => onChange([...value, { label: "", categories: [] }])}
-          className={addBtn}
-        >
-          + Section
-        </button>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={() =>
+              onChange([...value, { key: newEditorKey(), label: "" }])
+            }
+            className={addBtn}
+          >
+            + Champ
+          </button>
+          <button
+            type="button"
+            onClick={() => onChange([...value, { label: "", categories: [] }])}
+            className={addBtn}
+          >
+            + Section
+          </button>
+        </div>
+
+        {confirmDialog}
       </div>
-
-      {confirmDialog}
-    </div>
+    </PlayedInTeams.Provider>
   );
 }
 
@@ -171,6 +187,25 @@ function ScoredLines({
   );
 }
 
+function TeamNoteInput({
+  value,
+  onChange,
+}: Readonly<{ value: string | undefined; onChange: (note: string) => void }>) {
+  if (!useContext(PlayedInTeams)) {
+    return null;
+  }
+
+  return (
+    <input
+      value={value ?? ""}
+      onChange={e => onChange(e.target.value)}
+      placeholder="Rappel en mode équipe"
+      aria-label="Rappel en mode équipe"
+      className={`${input} basis-full`}
+    />
+  );
+}
+
 /**
  * One scored line: a label input, its symbol, the reorder controls and a remove
  * control.
@@ -180,6 +215,8 @@ function FieldRow({
   icon,
   onLabel,
   onIcon,
+  teamNote,
+  onTeamNote,
   onMove,
   canUp,
   canDown,
@@ -188,6 +225,8 @@ function FieldRow({
 }: Readonly<{
   label: string;
   icon: string | undefined;
+  teamNote: string | undefined;
+  onTeamNote: (note: string) => void;
   onLabel: (label: string) => void;
   onIcon: (icon: CategoryIconId | undefined) => void;
   onMove: (direction: MoveDirection) => void;
@@ -214,6 +253,7 @@ function FieldRow({
       >
         Suppr.
       </button>
+      <TeamNoteInput value={teamNote} onChange={onTeamNote} />
     </div>
   );
 }
@@ -276,6 +316,11 @@ function SectionRow({
         </button>
       </div>
 
+      <TeamNoteInput
+        value={section.teamNote}
+        onChange={note => onChange(withTeamNote(section, note))}
+      />
+
       <div className="flex flex-col gap-2 pl-3">
         {fields.map((def, j) => (
           <FieldRow
@@ -284,6 +329,8 @@ function SectionRow({
             icon={def.icon}
             onLabel={label => replaceField(j, { ...def, label })}
             onIcon={icon => replaceField(j, { ...def, icon })}
+            teamNote={def.teamNote}
+            onTeamNote={note => replaceField(j, withTeamNote(def, note))}
             onMove={direction => moveField(j, direction)}
             canUp={j > 0}
             canDown={j < fields.length - 1}

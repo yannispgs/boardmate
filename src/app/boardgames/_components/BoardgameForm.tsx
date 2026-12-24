@@ -24,16 +24,24 @@ import {
   type TurnMode,
   type WinCondition,
 } from "@/lib/domain";
+import { newEditorKey } from "@/lib/game/editor-key";
 import {
   roundLimitsFromInputs,
   roundLimitTables,
 } from "@/lib/game/round-limit";
 import { preserveUneditedScoring } from "@/lib/game/scoring-preserve";
 import { seatOrderMatters } from "@/lib/game/seat-stats";
+import { withTeamNote } from "@/lib/game/team-mode";
 import { cleanTieBreakRules } from "@/lib/game/tie-break-rules";
 import { useCategoryUsage } from "@/lib/hooks/use-category-usage";
 import { RoundLimitByPlayersField } from "./RoundLimitByPlayersField";
 import { ScoreSheetEditor } from "./ScoreSheetEditor";
+import {
+  newTeamFormat,
+  type TeamFormatInput,
+  TeamFormatsField,
+  teamFormatsError,
+} from "./TeamFormatsField";
 import { TieBreakEditor } from "./TieBreakEditor";
 
 interface FormState {
@@ -47,6 +55,9 @@ interface FormState {
   roundLimit: string;
   // Tours for a given number of players, where they differ (empty = roundLimit).
   roundLimitByPlayers: Record<number, string>;
+  // Played in teams too; the formats the box allows, as typed.
+  teamPlay: boolean;
+  teamFormats: TeamFormatInput[];
   tags: string;
   // Sequential turns, or everyone-plays-at-once (Splito).
   turnMode: TurnMode;
@@ -90,6 +101,8 @@ const EMPTY: FormState = {
   avgDurationMin: "",
   roundLimit: "",
   roundLimitByPlayers: {},
+  teamPlay: false,
+  teamFormats: [],
   tags: "",
   turnMode: "sequential",
   timed: true,
@@ -111,6 +124,27 @@ const EMPTY: FormState = {
   allowNegative: false,
 };
 
+/** The form's first state: the boardgame being edited, or a blank one. */
+function formStateOf(initial: Boardgame | null): FormState {
+  if (initial === null) {
+    return EMPTY;
+  }
+
+  return fromBoardgame(initial);
+}
+
+/** The saved logo shown untouched, until the user starts replacing it. */
+function keptLogoOf(
+  initial: Boardgame | null,
+  logoEditing: boolean,
+): string | null {
+  if (logoEditing) {
+    return null;
+  }
+
+  return initial?.logoUrl ?? null;
+}
+
 function fromBoardgame(b: Boardgame): FormState {
   const s = b.scoring;
 
@@ -128,6 +162,13 @@ function fromBoardgame(b: Boardgame): FormState {
         String(limit),
       ]),
     ),
+    teamPlay: b.teamFormats !== null,
+    teamFormats: (b.teamFormats ?? []).map(f => ({
+      id: newEditorKey(),
+      players: String(f.players),
+      teams: String(f.teams),
+      alternateSeats: f.alternateSeats,
+    })),
     tags: b.tags.join(", "),
     turnMode: b.turnMode,
     timed: b.timed,
@@ -150,6 +191,11 @@ function fromBoardgame(b: Boardgame): FormState {
   };
 }
 
+/** The item with its team note trimmed: a blank note leaves no key. */
+function withTrimmedNote<T extends { teamNote?: string }>(item: T): T {
+  return withTeamNote(item, item.teamNote?.trim() ?? "");
+}
+
 /**
  * Trims labels and drops the leftovers of editing: fields with no label, and
  * sections with no label or no usable fields. Keeps every field's key, colours
@@ -161,14 +207,16 @@ function cleanSheet(sheet: ScoreSheetItem[]): ScoreSheetItem[] {
   for (const item of sheet) {
     if ("categories" in item) {
       const categories = item.categories
-        .map(c => ({ ...c, label: c.label.trim() }))
+        .map(c => withTrimmedNote({ ...c, label: c.label.trim() }))
         .filter(c => c.label !== "");
 
       if (item.label.trim() !== "" && categories.length > 0) {
-        clean.push({ ...item, label: item.label.trim(), categories });
+        clean.push(
+          withTrimmedNote({ ...item, label: item.label.trim(), categories }),
+        );
       }
     } else if (item.label.trim() !== "") {
-      clean.push({ ...item, label: item.label.trim() });
+      clean.push(withTrimmedNote({ ...item, label: item.label.trim() }));
     }
   }
 
@@ -260,6 +308,14 @@ function toInput(
     recMinPlayers: toNum(form.recMinPlayers),
     recMaxPlayers: toNum(form.recMaxPlayers),
     avgDurationMin: toNum(form.avgDurationMin),
+    teamFormats:
+      form.teamPlay && form.teamFormats.length > 0
+        ? form.teamFormats.map(f => ({
+            players: Number(f.players),
+            teams: Number(f.teams),
+            alternateSeats: f.alternateSeats,
+          }))
+        : null,
     tags: form.tags
       .split(",")
       .map(t => t.trim())
@@ -448,6 +504,38 @@ async function validateLogoUrl(
 }
 
 /**
+ * The logo to save: the one already shown, unless a link is being typed — then
+ * that link, checked again (none when the field was emptied).
+ */
+async function resolveLogo(
+  current: string | null,
+  typingUrl: boolean,
+  typed: string,
+): Promise<{ ok: true; url: string | null } | { ok: false; reason: string }> {
+  if (!typingUrl) {
+    return { ok: true, url: current };
+  }
+
+  const url = typed.trim();
+  if (url === "") {
+    return { ok: true, url: null };
+  }
+
+  const result = await validateLogoUrl(url);
+
+  return result.ok ? { ok: true, url } : { ok: false, reason: result.reason };
+}
+
+/** What stops the team formats from being saved, when the game is played in teams. */
+function teamPlayError(form: FormState): string | null {
+  if (!form.teamPlay) {
+    return null;
+  }
+
+  return teamFormatsError(form.teamFormats);
+}
+
+/**
  * The add / edit boardgame form. Descriptive fields first (name, players,
  * duration, tags, logo), the scoring block last. `initial` null = creation.
  * `onSubmit` receives the built input and the id being edited (or null).
@@ -470,9 +558,7 @@ export function BoardgameForm({
   saved?: boolean;
 }>) {
   const editing = initial !== null;
-  const [form, setForm] = useState<FormState>(
-    initial ? fromBoardgame(initial) : EMPTY,
-  );
+  const [form, setForm] = useState<FormState>(() => formStateOf(initial));
   const [sheet, setSheet] = useState<ScoreSheetItem[]>(
     initial?.scoring?.sheet ?? [],
   );
@@ -498,6 +584,7 @@ export function BoardgameForm({
   const [formError, setFormError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const seatOrder = seatOrderMatters(form.turnMode);
+  const keptLogo = keptLogoOf(initial, logoEditing);
 
   // Uploads any logo image (picked file or pasted from the clipboard) to Storage
   // and previews it. `label` is what the UI shows as the chosen source.
@@ -583,27 +670,30 @@ export function BoardgameForm({
     if (form.name.trim() === "") {
       return;
     }
+    const teamError = teamPlayError(form);
+
+    if (teamError) {
+      setFormError(teamError);
+      return;
+    }
     setSubmitting(true);
     setFormError(null);
     try {
       // Resolve the logo. An untouched existing logo keeps its value as-is (no
       // re-validation — its Storage URL isn't a plain fetchable link). While
       // editing in URL mode, (re)validate the pasted link before saving.
-      let resolvedLogo = logoUrl;
-      if (logoEditing && logoSource === "url") {
-        const url = logoUrlInput.trim();
-        if (url === "") {
-          resolvedLogo = null;
-        } else {
-          const result = await validateLogoUrl(url);
-          if (!result.ok) {
-            setFormError(result.reason);
-            setSubmitting(false);
-            return;
-          }
-          resolvedLogo = url;
-        }
+      const logo = await resolveLogo(
+        logoUrl,
+        logoEditing && logoSource === "url",
+        logoUrlInput,
+      );
+      if (!logo.ok) {
+        setFormError(logo.reason);
+        setSubmitting(false);
+
+        return;
       }
+
       // On create the parent navigates away; on edit it stays, so re-enable the
       // button for further tweaks.
       const scoring = formToScoring(
@@ -612,7 +702,7 @@ export function BoardgameForm({
         tieBreak,
         initial?.scoring ?? null,
       );
-      await onSubmit(toInput(form, resolvedLogo, scoring), initial?.id ?? null);
+      await onSubmit(toInput(form, logo.url, scoring), initial?.id ?? null);
       setSubmitting(false);
     } catch {
       setFormError(
@@ -701,7 +791,7 @@ export function BoardgameForm({
 
       {/* Everything about the turns, in one place: who plays when, how many
           tours, and what the play screen measures of them. */}
-      <fieldset className="flex flex-col gap-3 rounded-lg border border-black/10 p-3 dark:border-white/10">
+      <fieldset className="flex min-w-0 flex-col gap-3 rounded-lg border border-black/10 p-3 dark:border-white/10">
         <legend className="px-1 text-xs text-zinc-500">Tours</legend>
         <Field
           label="Mode de jeu"
@@ -770,6 +860,31 @@ export function BoardgameForm({
             />
           ) : null}
         </div>
+
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={form.teamPlay}
+            onChange={e =>
+              setForm({
+                ...form,
+                teamPlay: e.target.checked,
+                teamFormats:
+                  e.target.checked && form.teamFormats.length === 0
+                    ? [newTeamFormat()]
+                    : form.teamFormats,
+              })
+            }
+          />
+          <span>Se joue aussi par équipes</span>
+        </label>
+        {form.teamPlay ? (
+          <TeamFormatsField
+            formats={form.teamFormats}
+            fieldClass={field}
+            onChange={teamFormats => setForm({ ...form, teamFormats })}
+          />
+        ) : null}
 
         <label className="flex items-center gap-2 text-sm">
           <input
@@ -953,7 +1068,7 @@ export function BoardgameForm({
         )}
       </Field>
 
-      <fieldset className="flex flex-col gap-2 rounded-lg border border-black/10 p-3 dark:border-white/10">
+      <fieldset className="flex min-w-0 flex-col gap-2 rounded-lg border border-black/10 p-3 dark:border-white/10">
         <legend className="px-1 text-xs text-zinc-500">Dés</legend>
         <label className="flex items-center gap-2 text-sm">
           <input
@@ -989,13 +1104,13 @@ export function BoardgameForm({
         ) : null}
       </fieldset>
 
-      {!logoEditing && initial?.logoUrl ? (
+      {keptLogo ? (
         <div className="flex flex-col gap-1">
           <span className="text-xs text-zinc-500">Logo</span>
           <div className="flex items-center gap-2">
             {/* biome-ignore lint/performance/noImgElement: arbitrary Storage URLs, no next/image loader configured yet */}
             <img
-              src={initial.logoUrl}
+              src={keptLogo}
               alt="Logo"
               className="h-12 w-12 shrink-0 rounded-lg object-cover"
             />
@@ -1039,7 +1154,7 @@ export function BoardgameForm({
         </div>
       )}
 
-      <fieldset className="flex flex-col gap-2 rounded-lg border border-black/10 p-3 dark:border-white/10">
+      <fieldset className="flex min-w-0 flex-col gap-2 rounded-lg border border-black/10 p-3 dark:border-white/10">
         <legend className="px-1 text-xs text-zinc-500">Score</legend>
         <label className="flex items-center gap-2 text-sm">
           <input
@@ -1200,6 +1315,7 @@ export function BoardgameForm({
                     value={sheet}
                     onChange={setSheet}
                     usage={categoryUsage}
+                    teams={form.teamPlay}
                   />
                 </div>
               </details>

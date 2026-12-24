@@ -274,6 +274,7 @@ function record(
     gameId: `g-${boardgameId}-${turns.length}` as GameStatsRecord["gameId"],
     boardgameId,
     boardgameName: "—",
+    mode: "classic",
     dice: null,
     endedAt: null,
     players: [],

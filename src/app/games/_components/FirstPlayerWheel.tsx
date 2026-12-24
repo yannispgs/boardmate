@@ -10,6 +10,9 @@ import { rotateToFirst } from "@/lib/game/first-player-wheel";
  * segment; a press launches a decelerating spin that lands the top pointer on a
  * crypto-random winner. Confirming rotates the turn order so the winner leads.
  * Honours `prefers-reduced-motion` (the wheel jumps straight to the result).
+ *
+ * The order is only ever turned round, never reshuffled: everybody keeps
+ * their neighbours, so teammates seated apart stay apart.
  */
 export function FirstPlayerWheel({
   players,

@@ -1,10 +1,17 @@
 import { expect, test } from "@playwright/test";
 
-import { adminClient, CATAN_NAME, seedPlayers } from "./utils/supabase";
+import {
+  adminClient,
+  CATAN_NAME,
+  dropSeeded,
+  playerIds,
+  seedBoardgame,
+  seedPlayers,
+} from "./utils/supabase";
 
 /**
  * Recording an already-finished game from the Parties list (full-suite only —
- * untagged). It should create an `ended` game with the entered scores and
+ * untagged, but for the party played in teams, a `@critical` journey). It should create an `ended` game with the entered scores and
  * winner — no play history — so it counts in the stats. We verify the row
  * directly, then clean it up.
  */
@@ -635,5 +642,144 @@ test("files a party keyed in after the fact under the day it was played", async 
     }
 
     await admin.from("players").delete().in("name", names);
+  }
+});
+
+test("records a party played in teams, the history badged « Équipes »", {
+  tag: "@critical",
+}, async ({ page }) => {
+  const admin = adminClient();
+  // Symbiose's own format — two against two at four, seated turn about — on a
+  // throwaway game, so no real sheet can move under the test.
+  const name = `E2E Symbiose ${Date.now().toString(36)}`;
+  const bgId = await seedBoardgame(admin, {
+    name,
+    minPlayers: 2,
+    maxPlayers: 4,
+    scoring: {
+      timing: "final",
+      entry: "total",
+      winCondition: { type: "highest" },
+    },
+    teamFormats: [{ players: 4, teams: 2, alternateSeats: true }],
+  });
+  const names = await seedPlayers(4);
+  const [a, b, c, d] = names;
+  let gameId: string | null = null;
+
+  try {
+    await page.goto("/games/finished");
+    await page.getByRole("button", { name, exact: true }).click();
+    for (const player of names) {
+      await page.getByRole("button", { name: player, exact: true }).click();
+    }
+
+    await expect(
+      page.getByRole("button", { name: "Classique", exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await page
+      .getByRole("button", { name: "Par équipes", exact: true })
+      .click();
+
+    // Dealt round the table: a + c against b + d.
+    const team1 = page.getByRole("group", { name: "Équipe 1", exact: true });
+    await expect(team1.getByRole("button")).toHaveText([a, c]);
+
+    // The scores go in first, before the teams are settled.
+    await page.getByRole("spinbutton", { name: a }).fill("40");
+    await page.getByRole("spinbutton", { name: b }).fill("30");
+    await page.getByRole("spinbutton", { name: c }).fill("35");
+    await page.getByRole("spinbutton", { name: d }).fill("20");
+
+    // Three against one can't be filed: nothing the database would take.
+    await page
+      .getByRole("group", { name: "Équipe 2", exact: true })
+      .getByRole("button", { name: b, exact: true })
+      .click();
+    await expect(
+      page.getByText("Les équipes doivent être de même taille."),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Enregistrer la partie" }),
+    ).toBeDisabled();
+
+    // c goes over: a + b against c + d, reseated turn about (a, c, b, d) —
+    // and every score stays with its player.
+    await team1.getByRole("button", { name: c, exact: true }).click();
+    await expect(
+      page.getByText("Les équipes doivent être de même taille."),
+    ).toBeHidden();
+    // The sheet lists the new seats, each holding its own player's score.
+    await expect(page.getByRole("spinbutton").nth(1)).toHaveAccessibleName(c);
+    await expect(page.getByRole("spinbutton", { name: a })).toHaveValue("40");
+    await expect(page.getByRole("spinbutton", { name: b })).toHaveValue("30");
+    await expect(page.getByRole("spinbutton", { name: c })).toHaveValue("35");
+    await expect(page.getByRole("spinbutton", { name: d })).toHaveValue("20");
+
+    // Every score in: the best total is picked for the table, which can change
+    // it — team 1 (70) over team 2 (55).
+    const winners = page.getByRole("group", { name: "Équipe gagnante" });
+    await expect(
+      winners.getByRole("button", { name: /Équipe 1/ }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await expect(
+      winners.getByRole("button", { name: /Équipe 2/ }),
+    ).toHaveAttribute("aria-pressed", "false");
+
+    await page.getByRole("button", { name: "Enregistrer la partie" }).click();
+    await expect(page).toHaveURL(/\/games$/);
+
+    const idOf = await playerIds(names);
+    const { data: seats } = await admin
+      .from("game_players")
+      .select(
+        "game_id, player_id, seat_order, team, score, is_winner, games(mode)",
+      )
+      .in("player_id", names.map(idOf));
+    const rows = seats ?? [];
+
+    gameId = (rows[0]?.game_id as string | undefined) ?? null;
+    expect(
+      (rows[0]?.games as unknown as { mode: string } | undefined)?.mode,
+    ).toBe("teams");
+    const byPlayer = new Map(rows.map(r => [r.player_id, r]));
+    expect(
+      [a, c, b, d].map(n => {
+        const row = byPlayer.get(idOf(n));
+
+        return [row?.seat_order, row?.team, row?.score, row?.is_winner];
+      }),
+    ).toEqual([
+      [0, 1, 40, true],
+      [1, 2, 35, false],
+      [2, 1, 30, true],
+      [3, 2, 20, false],
+    ]);
+
+    // A team wins whole: no ex æquo between its members is recorded…
+    const { data: game } = await admin
+      .from("games")
+      .select("tie_break")
+      .eq("id", gameId as string)
+      .single();
+    expect(game?.tie_break).toBeNull();
+
+    await page.goto("/games?vue=terminees");
+    await expect(page.locator(`a[href="/games/${gameId}/play"]`)).toContainText(
+      "Équipes",
+    );
+
+    // …nor shown: the finished screen crowns the team, with its total.
+    await page.goto(`/games/${gameId}/play`);
+    await expect(page.getByText("Partie terminée !")).toBeVisible();
+    await expect(page.getByText(`${a} + ${b}`, { exact: true })).toBeVisible();
+    await expect(page.getByText("avec 70 points")).toBeVisible();
+    await expect(page.getByText(/Victoire partagée/)).toHaveCount(0);
+  } finally {
+    await dropSeeded(admin, {
+      games: [gameId],
+      boardgames: [bgId],
+      playerNames: names,
+    });
   }
 });

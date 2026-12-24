@@ -9,6 +9,7 @@ import {
   pilesOfSeat,
   pilesRemaining,
   readPairBreakdown,
+  remapPiles,
   scorePiles,
 } from "./pair-scoring";
 
@@ -136,5 +137,45 @@ describe("pilesFromBreakdowns", () => {
     expect(pilesFromBreakdowns([{ left: 1, right: 4 }, null])).toEqual({
       pile0: 4,
     });
+  });
+});
+
+describe("remapPiles", () => {
+  const [a, b, c, d] = ["a", "b", "c", "d"] as PlayerId[];
+
+  it("keeps each pile between the same two players after a reseat", () => {
+    // a·b·c·d → a·c·b·d: only b–c (now c–b) and d–a stay neighbours.
+    expect(
+      remapPiles([a, b, c, d], [a, c, b, d], {
+        pile0: 1,
+        pile1: 2,
+        pile2: 3,
+        pile3: 4,
+      }),
+    ).toEqual({ pile1: 2, pile3: 4 });
+  });
+
+  it("keeps both piles of a two-player table", () => {
+    expect(remapPiles([a, b], [a, b], { pile0: 3, pile1: 5 })).toEqual({
+      pile0: 3,
+      pile1: 5,
+    });
+    // Swapped seats: each player keeps his own left and right pile.
+    expect(remapPiles([a, b], [b, a], { pile0: 3, pile1: 5 })).toEqual({
+      pile0: 5,
+      pile1: 3,
+    });
+  });
+
+  it("follows a seating turned the other way round", () => {
+    expect(
+      remapPiles([a, b, c], [a, c, b], { pile0: 1, pile1: 2, pile2: 3 }),
+    ).toEqual({ pile0: 3, pile1: 2, pile2: 1 });
+  });
+
+  it("changes nothing when the seating is the same", () => {
+    const piles = { pile0: 5, pile2: 7 };
+
+    expect(remapPiles([a, b, c], [a, b, c], piles)).toEqual(piles);
   });
 });

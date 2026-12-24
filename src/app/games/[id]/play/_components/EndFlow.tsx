@@ -17,24 +17,47 @@ import type { EndFlowState } from "./use-end-flow";
  * sheet — the sheet itself, laid out as it was filled in. Both hand over to the
  * finished party's own screen, so every game ends on the same one.
  */
-export function EndFlow({
-  game,
-  flow,
-  outcome,
-  stageScores,
-  disabled,
-}: Readonly<{
+export function EndFlow(props: EndFlowProps) {
+  // A party played in teams takes no individual record: none is read, none
+  // announced.
+  return props.game.mode === "teams" ? (
+    <EndScreens {...props} records={NO_RECORDS} />
+  ) : (
+    <ClassicEndFlow {...props} />
+  );
+}
+
+type EndFlowProps = Readonly<{
   game: PopulatedGame;
   flow: EndFlowState;
   outcome: EndOutcome;
   /** The manches as the board holds them, for a tie broken on the last one. */
   stageScores: StageScore[];
   disabled: boolean;
-}>) {
+}>;
+
+/** A classic party: the records it takes, read once for both screens. */
+function ClassicEndFlow(props: EndFlowProps) {
+  // Read once here: the reveal announces them and the sheet it hands over to
+  // keeps them, so a mark never flashes past.
+  const records = useScoreRecords(
+    props.game,
+    props.outcome.ranking,
+    props.outcome.winners,
+  );
+
+  return <EndScreens {...props} records={records} />;
+}
+
+function EndScreens({
+  game,
+  flow,
+  outcome,
+  stageScores,
+  disabled,
+  records,
+}: EndFlowProps & Readonly<{ records: ReadonlyMap<PlayerId, ScoreRecord[]> }>) {
   const players = namedPlayers(game);
-  // The records this party takes, read once here: the reveal announces them and
-  // the sheet it hands over to keeps them, so a mark never flashes past.
-  const records = useScoreRecords(game, outcome.ranking, outcome.winners);
 
   if (flow.phase === "reveal") {
     return (
@@ -69,10 +92,14 @@ export function EndFlow({
       values={outcome.values ?? {}}
       ranking={outcome.ranking}
       records={records}
+      teams={outcome.teams}
+      winners={outcome.winners}
       onDone={flow.leaveSheet}
     />
   );
 }
+
+const NO_RECORDS: ReadonlyMap<PlayerId, ScoreRecord[]> = new Map();
 
 /** The standings, and the prompt that settles leaders who came out level. */
 function Reveal({
@@ -102,6 +129,7 @@ function Reveal({
         players={players}
         winners={outcome.winners}
         records={records}
+        teams={outcome.teams}
         tieBreak={
           outcome.winners.length === 0
             ? {

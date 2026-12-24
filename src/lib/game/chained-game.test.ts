@@ -14,6 +14,7 @@ import {
   type ChainableGame,
   chainedGame,
   chainedSeats,
+  chainedTable,
   justEnded,
   ledBy,
 } from "./chained-game";
@@ -225,5 +226,84 @@ describe("ledBy", () => {
       { id: "b" },
       { id: "a" },
     ]);
+  });
+});
+
+describe("chainedGame in teams", () => {
+  const ids = ["a", "b", "c", "d"] as PlayerId[];
+  const [a, b, c, d] = ids;
+  const teamGame = (patch: Partial<ChainableGame> = {}) =>
+    game({
+      mode: "teams",
+      boardgame: {
+        scoring: PAPAYOO,
+        teamFormats: [{ players: 4, teams: 2, alternateSeats: true }],
+      },
+      players: ids.map((playerId, seatOrder) => ({
+        playerId,
+        seatOrder,
+        team: (seatOrder % 2) + 1,
+      })),
+      ...patch,
+    });
+
+  it("deals the same teams again", () => {
+    const next = chainedGame(teamGame());
+
+    expect(next.playerIds).toEqual([a, b, c, d]);
+    expect(next.teams).toEqual([1, 2, 1, 2]);
+  });
+
+  it("turns the teams round with the lead", () => {
+    expect(chainedGame(teamGame(), b)).toMatchObject({
+      playerIds: [b, c, d, a],
+      teams: [2, 1, 2, 1],
+    });
+  });
+
+  it("reseats teammates picked side by side, then turns to the lead", () => {
+    expect(chainedTable(teamGame(), null, [a, c, b, d])).toEqual({
+      playerIds: [a, b, c, d],
+      teams: [1, 2, 1, 2],
+    });
+    expect(chainedTable(teamGame(), d, [a, c, b, d])).toEqual({
+      playerIds: [d, a, b, c],
+      teams: [2, 1, 2, 1],
+    });
+  });
+
+  it("deals a classic party once the table no longer fits the teams", () => {
+    const e = "e" as PlayerId;
+
+    expect(chainedGame(teamGame(), null, [a, b, c, e]).teams).toBeUndefined();
+    expect(chainedGame(teamGame(), null, [a, b, c]).teams).toBeUndefined();
+    expect(chainedGame(teamGame(), null, [a, c, b, e]).playerIds).toEqual([
+      a,
+      c,
+      b,
+      e,
+    ]);
+  });
+
+  it("deals a classic party from lopsided, unnumbered or formatless teams", () => {
+    const lopsided = teamGame({
+      players: ids.map((playerId, seatOrder) => ({
+        playerId,
+        seatOrder,
+        team: seatOrder === 3 ? 2 : 1,
+      })),
+    });
+    const unnumbered = teamGame({
+      players: ids.map((playerId, seatOrder) => ({ playerId, seatOrder })),
+    });
+    const formatless = teamGame({ boardgame: { scoring: PAPAYOO } });
+
+    expect(chainedGame(lopsided).teams).toBeUndefined();
+    expect(chainedGame(unnumbered).teams).toBeUndefined();
+    expect(chainedGame(formatless).teams).toBeUndefined();
+  });
+
+  it("carries no teams from a classic party", () => {
+    expect("teams" in chainedGame(game())).toBe(false);
   });
 });

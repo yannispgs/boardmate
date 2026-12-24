@@ -115,11 +115,22 @@ export function PlayerRankingTable({
                   {i + 1}
                 </span>
                 <span className="flex-1 truncate font-medium">{p.name}</span>
-                <span className="w-14 text-right font-semibold tabular-nums text-indigo-600 dark:text-indigo-400">
+                <span
+                  data-testid="ranking-win-rate"
+                  className="w-14 text-right font-semibold tabular-nums text-indigo-600 dark:text-indigo-400"
+                >
                   {Math.round(p.winRate)}%
                 </span>
-                <span className="w-14 text-right tabular-nums">{p.games}</span>
-                <span className="w-14 text-right tabular-nums">
+                <span
+                  data-testid="ranking-games"
+                  className="w-14 text-right tabular-nums"
+                >
+                  {p.games}
+                </span>
+                <span
+                  data-testid="ranking-time"
+                  className="w-14 text-right tabular-nums"
+                >
                   {fmtIndex(p.timeIndex)}
                 </span>
               </button>

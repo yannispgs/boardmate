@@ -33,6 +33,8 @@ let user: TestUser;
 const playerIds: PlayerId[] = [];
 const gameIds: GameId[] = [];
 let configId: ConfigId;
+/** A fourth seat, for the two-against-two team parties only. */
+let fourthId: PlayerId | undefined;
 
 beforeAll(async () => {
   user = await createTestUser();
@@ -66,6 +68,9 @@ afterAll(async () => {
   }
   await admin.from("configs").delete().eq("id", configId);
   await admin.from("players").delete().in("id", playerIds);
+  if (fourthId) {
+    await admin.from("players").delete().eq("id", fourthId);
+  }
   if (user) {
     await deleteTestUser(user.id);
   }
@@ -1320,6 +1325,213 @@ describe("games adapter — bets written down donne by donne (Luz)", () => {
       cleared: false,
       hedged: true,
     });
+  });
+});
+
+describe("games adapter — parties played in teams", () => {
+  let table: PlayerId[];
+
+  beforeAll(async () => {
+    const { data } = await serviceClient()
+      .from("players")
+      .insert({ name: `P-quatre-${Date.now().toString(36)}` })
+      .select("id")
+      .single();
+    fourthId = data?.id as PlayerId;
+    table = [...playerIds, fourthId];
+  });
+
+  it("creates a teams game with one team per seat", async () => {
+    const game = await repo().create({
+      boardgameId: CATAN_ID,
+      configId: null,
+      playerIds: table,
+      teams: [1, 2, 1, 2],
+    });
+    gameIds.push(game.id);
+
+    expect(game.mode).toBe("teams");
+
+    const populated = await repo().getPopulated(game.id);
+
+    expect(populated?.mode).toBe("teams");
+    expect(populated?.players.map(p => [p.playerId, p.team])).toEqual([
+      [table[0], 1],
+      [table[1], 2],
+      [table[2], 1],
+      [table[3], 2],
+    ]);
+
+    const listed = (await repo().list()).find(g => g.id === game.id);
+
+    expect(listed?.players.map(p => p.team)).toEqual([1, 2, 1, 2]);
+  });
+
+  it("creates a classic game, every seat on no team, when none is given", async () => {
+    const game = await repo().create({
+      boardgameId: CATAN_ID,
+      configId: null,
+      playerIds: table,
+    });
+    gameIds.push(game.id);
+
+    expect(game.mode).toBe("classic");
+    const populated = await repo().getPopulated(game.id);
+
+    expect(populated?.players.map(p => p.team)).toEqual([
+      null,
+      null,
+      null,
+      null,
+    ]);
+  });
+
+  it("records a teams game typed in afterwards, and hands it to the stats as such", async () => {
+    const finished = await repo().createFinished({
+      boardgameId: CATAN_ID,
+      endedAt: new Date().toISOString(),
+      winnerIds: [table[0], table[2]],
+      players: table.map((playerId, seatOrder) => ({
+        playerId,
+        seatOrder,
+        score: 10 - seatOrder,
+        breakdown: null,
+      })),
+      teams: [1, 2, 1, 2],
+    });
+    gameIds.push(finished.id);
+
+    expect(finished.mode).toBe("teams");
+    const populated = await repo().getPopulated(finished.id);
+
+    expect(populated?.players.map(p => p.team)).toEqual([1, 2, 1, 2]);
+    // A whole team wins together: that is no ex æquo to break.
+    expect(populated?.tieBreak).toBeNull();
+
+    const record = (await repo().listStats()).find(
+      r => r.gameId === finished.id,
+    );
+
+    expect(record?.mode).toBe("teams");
+    expect(
+      [...(record?.players ?? [])]
+        .sort((a, b) => a.seatOrder - b.seatOrder)
+        .map(p => p.team),
+    ).toEqual([1, 2, 1, 2]);
+  });
+
+  it("leaves no game behind when the seats of a teams game are refused", async () => {
+    const admin = serviceClient();
+    const before = new Set(
+      ((await admin.from("games").select("id")).data ?? []).map(g => g.id),
+    );
+    // A seat without a team in a teams game: the database refuses the seats.
+    const refused = [1, 2, 1, null] as unknown as number[];
+
+    await expect(
+      repo().create({
+        boardgameId: CATAN_ID,
+        configId: null,
+        playerIds: table,
+        teams: refused,
+      }),
+    ).rejects.toThrow(/Ajout des joueurs: team mode/);
+    await expect(
+      repo().createFinished({
+        boardgameId: CATAN_ID,
+        endedAt: new Date().toISOString(),
+        winnerIds: [table[0], table[2]],
+        players: table.map((playerId, seatOrder) => ({
+          playerId,
+          seatOrder,
+          score: 10 - seatOrder,
+          breakdown: null,
+        })),
+        teams: refused,
+      }),
+    ).rejects.toThrow(/Ajout des joueurs: team mode/);
+
+    const left = ((await admin.from("games").select("id")).data ?? []).filter(
+      g => !before.has(g.id),
+    );
+    for (const g of left) {
+      gameIds.push(g.id as GameId);
+    }
+
+    expect(left).toEqual([]);
+  });
+
+  it("says so when the refused game could not be taken back either", async () => {
+    // Allowed to open a party but not to delete one: the row stays, and the
+    // caller must hear it on top of the original refusal.
+    const service = serviceClient();
+    const opener = await createTestUser({ admin: false });
+    const { data: role } = await service
+      .from("roles")
+      .insert({
+        key: `no-delete-${Date.now().toString(36)}`,
+        label: "Sans suppression",
+      })
+      .select("id")
+      .single();
+    const roleId = role?.id as string;
+    await service.from("role_permissions").insert(
+      ["games.read", "games.create"].map(key => ({
+        role_id: roleId,
+        permission_key: key,
+      })),
+    );
+    await service
+      .from("user_roles")
+      .insert({ user_id: opener.id, role_id: roleId });
+    const before = new Set(
+      ((await service.from("games").select("id")).data ?? []).map(g => g.id),
+    );
+
+    try {
+      await expect(
+        createGameRepository(authedClient(opener.accessToken)).create({
+          boardgameId: CATAN_ID,
+          configId: null,
+          playerIds: table,
+          teams: [1, 2, 1, null] as unknown as number[],
+        }),
+      ).rejects.toThrow(
+        /^Ajout des joueurs: team mode.*la partie vide n'a pas pu être retirée/,
+      );
+    } finally {
+      const left = (
+        (await service.from("games").select("id")).data ?? []
+      ).filter(g => !before.has(g.id));
+      for (const g of left) {
+        gameIds.push(g.id as GameId);
+      }
+      await deleteTestUser(opener.id);
+      await service.from("roles").delete().eq("id", roleId);
+    }
+  });
+
+  it("records a classic game typed in afterwards when none is given", async () => {
+    const finished = await repo().createFinished({
+      boardgameId: CATAN_ID,
+      endedAt: new Date().toISOString(),
+      winnerIds: [table[0]],
+      players: table.map((playerId, seatOrder) => ({
+        playerId,
+        seatOrder,
+        score: 10 - seatOrder,
+        breakdown: null,
+      })),
+    });
+    gameIds.push(finished.id);
+
+    expect(finished.mode).toBe("classic");
+    const record = (await repo().listStats()).find(
+      r => r.gameId === finished.id,
+    );
+
+    expect(record?.mode).toBe("classic");
+    expect(record?.players.map(p => p.team)).toEqual([null, null, null, null]);
   });
 });
 

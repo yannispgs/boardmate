@@ -5,6 +5,7 @@ import {
   boardgameOptions,
   computeGlobalStats,
   coPlayerOptions,
+  playersScope,
 } from "./global-stats";
 
 const CATAN = "bg-catan" as BoardgameId;
@@ -28,11 +29,26 @@ const game1: GameStatsRecord = {
   gameId: "g1" as GameStatsRecord["gameId"],
   boardgameId: CATAN,
   boardgameName: "Catan",
+  mode: "classic",
   dice: null,
   endedAt: "2026-07-01T10:00:00Z",
   players: [
-    { playerId: ALICE, name: "Alice", seatOrder: 0, isWinner: true, score: 10 },
-    { playerId: BOB, name: "Bob", seatOrder: 0, isWinner: false, score: 8 },
+    {
+      playerId: ALICE,
+      name: "Alice",
+      seatOrder: 0,
+      isWinner: true,
+      score: 10,
+      team: null,
+    },
+    {
+      playerId: BOB,
+      name: "Bob",
+      seatOrder: 0,
+      isWinner: false,
+      score: 8,
+      team: null,
+    },
   ],
   turns: [
     turn(ALICE, 1, 60, 5, 0),
@@ -48,6 +64,7 @@ const game2: GameStatsRecord = {
   gameId: "g2" as GameStatsRecord["gameId"],
   boardgameId: WINGSPAN,
   boardgameName: "Wingspan",
+  mode: "classic",
   dice: null,
   endedAt: "2026-07-02T10:00:00Z",
   players: [
@@ -55,14 +72,23 @@ const game2: GameStatsRecord = {
       playerId: ALICE,
       name: "Alice",
       seatOrder: 0,
+      team: null,
       isWinner: false,
       score: null,
     },
-    { playerId: BOB, name: "Bob", seatOrder: 0, isWinner: true, score: 90 },
+    {
+      playerId: BOB,
+      name: "Bob",
+      seatOrder: 0,
+      isWinner: true,
+      score: 90,
+      team: null,
+    },
     {
       playerId: CHLOE,
       name: "Chloé",
       seatOrder: 0,
+      team: null,
       isWinner: false,
       score: 70,
     },
@@ -178,6 +204,7 @@ describe("computeGlobalStats", () => {
       gameId: id as GameStatsRecord["gameId"],
       boardgameId,
       boardgameName: name,
+      mode: "classic",
       dice: null,
       endedAt: "2026-07-01T10:00:00Z",
       players: [
@@ -185,6 +212,7 @@ describe("computeGlobalStats", () => {
           playerId: ALICE,
           name: "Alice",
           seatOrder: 1,
+          team: null,
           isWinner: winner === ALICE,
           score: 5,
         },
@@ -192,6 +220,7 @@ describe("computeGlobalStats", () => {
           playerId: BOB,
           name: "Bob",
           seatOrder: 0,
+          team: null,
           isWinner: winner === BOB,
           score: 4,
         },
@@ -218,6 +247,7 @@ describe("computeGlobalStats", () => {
           playerId: CHLOE,
           name: "Chloé",
           seatOrder: 2,
+          team: null,
           isWinner: winner === CHLOE,
           score: 3,
         },
@@ -310,6 +340,7 @@ describe("computeGlobalStats", () => {
       gameId: "t1" as GameStatsRecord["gameId"],
       boardgameId: CATAN,
       boardgameName: "Catan",
+      mode: "classic",
       dice: null,
       endedAt: "2026-07-01T10:00:00Z",
       players: [
@@ -317,6 +348,7 @@ describe("computeGlobalStats", () => {
           playerId: ALICE,
           name: "Alice",
           seatOrder: 0,
+          team: null,
           isWinner: true,
           score: null,
         },
@@ -324,6 +356,7 @@ describe("computeGlobalStats", () => {
           playerId: BOB,
           name: "Bob",
           seatOrder: 0,
+          team: null,
           isWinner: false,
           score: null,
         },
@@ -336,6 +369,7 @@ describe("computeGlobalStats", () => {
       gameId: "t2" as GameStatsRecord["gameId"],
       boardgameId: WINGSPAN,
       boardgameName: "Wingspan",
+      mode: "classic",
       dice: null,
       endedAt: "2026-07-02T10:00:00Z",
       players: [
@@ -343,6 +377,7 @@ describe("computeGlobalStats", () => {
           playerId: ALICE,
           name: "Alice",
           seatOrder: 0,
+          team: null,
           isWinner: false,
           score: null,
         },
@@ -350,6 +385,7 @@ describe("computeGlobalStats", () => {
           playerId: BOB,
           name: "Bob",
           seatOrder: 0,
+          team: null,
           isWinner: true,
           score: null,
         },
@@ -357,6 +393,7 @@ describe("computeGlobalStats", () => {
           playerId: CHLOE,
           name: "Chloé",
           seatOrder: 0,
+          team: null,
           isWinner: false,
           score: null,
         },
@@ -430,6 +467,7 @@ describe("computeGlobalStats", () => {
       gameId: "g3" as GameStatsRecord["gameId"],
       boardgameId: CATAN,
       boardgameName: "Catan",
+      mode: "classic",
       dice: null,
       endedAt: null,
       players: [
@@ -437,6 +475,7 @@ describe("computeGlobalStats", () => {
           playerId: ALICE,
           name: "Alice",
           seatOrder: 0,
+          team: null,
           isWinner: true,
           score: null,
         },
@@ -444,6 +483,7 @@ describe("computeGlobalStats", () => {
           playerId: BOB,
           name: "Bob",
           seatOrder: 0,
+          team: null,
           isWinner: false,
           score: null,
         },
@@ -476,6 +516,7 @@ describe("computeGlobalStats", () => {
       gameId: "g4" as GameStatsRecord["gameId"],
       boardgameId: CATAN,
       boardgameName: "Catan",
+      mode: "classic",
       dice: null,
       endedAt: "2026-07-03T10:00:00Z",
       players: [
@@ -483,6 +524,7 @@ describe("computeGlobalStats", () => {
           playerId: ALICE,
           name: "Alice",
           seatOrder: 0,
+          team: null,
           isWinner: false,
           score: 7,
         },
@@ -490,6 +532,7 @@ describe("computeGlobalStats", () => {
           playerId: BOB,
           name: "Bob",
           seatOrder: 1,
+          team: null,
           isWinner: true,
           score: 12,
         },
@@ -526,6 +569,22 @@ describe("boardgameOptions", () => {
   it("offers nothing when no game has been played", () => {
     expect(boardgameOptions([])).toEqual([]);
   });
+
+  it("also offers a game played only in teams, once", () => {
+    const symbiose = "bg-symbiose" as BoardgameId;
+    const inTeams = {
+      ...game2,
+      boardgameId: symbiose,
+      boardgameName: "Symbiose",
+      mode: "teams",
+    } as GameStatsRecord;
+    const catanInTeams = { ...game1, mode: "teams" } as GameStatsRecord;
+
+    expect(boardgameOptions([game1], [inTeams, catanInTeams])).toEqual([
+      { id: CATAN, name: "Catan" },
+      { id: symbiose, name: "Symbiose" },
+    ]);
+  });
 });
 
 describe("coPlayerOptions", () => {
@@ -539,12 +598,14 @@ describe("coPlayerOptions", () => {
       gameId: id as GameStatsRecord["gameId"],
       boardgameId: CATAN,
       boardgameName: "Catan",
+      mode: "classic",
       dice: null,
       endedAt: "2026-07-01T10:00:00Z",
       players: players.map(([playerId, name]) => ({
         playerId,
         name,
         seatOrder: 0,
+        team: null,
         isWinner: false,
         score: null,
       })),
@@ -589,5 +650,57 @@ describe("coPlayerOptions", () => {
 
   it("always includes the selected players themselves", () => {
     expect(names([DAN])).toEqual(["Bob", "Dan"]);
+  });
+});
+
+describe("playersScope", () => {
+  const SYMBIOSE = "bg-symbiose" as BoardgameId;
+  const inTeams = {
+    ...game2,
+    gameId: "t1",
+    boardgameId: SYMBIOSE,
+    boardgameName: "Symbiose",
+    mode: "teams",
+  } as GameStatsRecord;
+  const records = [game1, game2];
+  const games = boardgameOptions(records, [inTeams]);
+
+  it("ranks the classic parties of the games left ticked", () => {
+    const scope = playersScope(records, [inTeams], games, [WINGSPAN]);
+
+    expect(scope.state).toBe("ranking");
+    expect(scope.kept).toEqual([game1]);
+    expect(scope.presenceBase).toEqual([game1]);
+  });
+
+  it("says nothing is ticked once every game is unticked", () => {
+    const scope = playersScope(records, [inTeams], games, [
+      CATAN,
+      WINGSPAN,
+      SYMBIOSE,
+    ]);
+
+    expect(scope.state).toBe("nothingTicked");
+    expect(scope.kept).toEqual([]);
+  });
+
+  it("has no classic party to rank when only a game played in teams is left ticked", () => {
+    const scope = playersScope(records, [inTeams], games, [CATAN, WINGSPAN]);
+
+    expect(scope.state).toBe("noClassic");
+    expect(scope.kept).toEqual([]);
+    // The presence filter then reads the parties in teams it still narrows.
+    expect(scope.presenceBase).toEqual([inTeams]);
+  });
+
+  it("has no classic party to rank on a page of parties in teams only", () => {
+    const scope = playersScope([], [inTeams], [games[1]], []);
+
+    expect(scope.state).toBe("noClassic");
+    expect(scope.presenceBase).toEqual([inTeams]);
+  });
+
+  it("has nothing to rank, and nothing unticked, with no game at all", () => {
+    expect(playersScope([], [], [], []).state).toBe("noClassic");
   });
 });

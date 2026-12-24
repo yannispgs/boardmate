@@ -189,6 +189,8 @@ export async function seedParty(
     isWinner?: boolean;
     /** How the total was made up — the two shared piles, on a pair game. */
     breakdown?: Readonly<Record<string, number>>;
+    /** The seat's team — every seat's, in a party played in teams. */
+    team?: number;
   }>,
   options: Readonly<{
     sessionId?: string;
@@ -204,6 +206,8 @@ export async function seedParty(
      * got up from. Defaults to the moment it is seeded — a party still warm.
      */
     endedAt?: string;
+    /** `"teams"` for a party played in teams (each seat then has a `team`). */
+    mode?: "classic" | "teams";
   }> = {},
 ): Promise<string> {
   const ongoing = options.ongoing === true;
@@ -220,6 +224,7 @@ export async function seedParty(
         ? {}
         : { session_id: options.sessionId }),
       ...(options.stage === undefined ? {} : { stage: options.stage }),
+      ...(options.mode === undefined ? {} : { mode: options.mode }),
       ...(options.phase === undefined ? {} : { phase: options.phase }),
       ...(options.configValues === undefined
         ? {}
@@ -237,6 +242,7 @@ export async function seedParty(
       is_winner: s.isWinner === true,
       score: s.score,
       ...(s.breakdown === undefined ? {} : { score_breakdown: s.breakdown }),
+      ...(s.team === undefined ? {} : { team: s.team }),
     })),
   );
 
@@ -369,6 +375,12 @@ export async function seedBoardgame(
      * for the table as a whole and belong to nobody.
      */
     phases?: ReadonlyArray<Readonly<Record<string, unknown>>>;
+    /** Whether a finished party offers to deal the next one. */
+    isChainable?: boolean;
+    /** The tables it plays in teams at — Symbiose's `[{ players: 4, teams: 2, alternateSeats: true }]`. */
+    teamFormats?: ReadonlyArray<
+      Readonly<{ players: number; teams: number; alternateSeats: boolean }>
+    >;
   }>,
 ): Promise<string> {
   const { data, error } = await admin
@@ -381,6 +393,12 @@ export async function seedBoardgame(
       ...(fields.turnMode === undefined ? {} : { turn_mode: fields.turnMode }),
       ...(fields.stages === undefined ? {} : { stages: fields.stages }),
       ...(fields.phases === undefined ? {} : { phases: fields.phases }),
+      ...(fields.isChainable === undefined
+        ? {}
+        : { is_chainable: fields.isChainable }),
+      ...(fields.teamFormats === undefined
+        ? {}
+        : { team_formats: fields.teamFormats }),
       ...(fields.roundLimit === undefined
         ? {}
         : { round_limit: fields.roundLimit }),

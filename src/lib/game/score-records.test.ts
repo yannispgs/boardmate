@@ -588,6 +588,32 @@ describe("finishedParties", () => {
       },
     ]);
   });
+
+  it("leaves out a party played in teams: it holds no individual record", () => {
+    const games = [
+      {
+        id: "g-1" as GameId,
+        boardgameId: GAME,
+        mode: "teams",
+        extensions: [],
+        players: [
+          { id: ann, name: "Ann", isWinner: true, score: 900, team: 1 },
+          { id: bob, name: "Bob", isWinner: false, score: 40, team: 2 },
+        ],
+      },
+      {
+        id: "g-2" as GameId,
+        boardgameId: GAME,
+        mode: "classic",
+        extensions: [],
+        players: [
+          { id: bob, name: "Bob", isWinner: true, score: 50, team: null },
+        ],
+      },
+    ] as unknown as GameListItem[];
+
+    expect(finishedParties(games).map(p => p.gameId)).toEqual(["g-2"]);
+  });
 });
 
 describe("recordLabel", () => {

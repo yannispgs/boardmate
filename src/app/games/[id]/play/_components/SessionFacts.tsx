@@ -2,6 +2,7 @@
 
 import type { GameListItem, PopulatedGame } from "@/lib/domain";
 import { MIN_PARTIES } from "@/lib/game/session-facts";
+import { sessionParties } from "@/lib/game/session-stats";
 
 import { SessionFactsPanel } from "./SessionFactsPanel";
 
@@ -23,7 +24,8 @@ export function SessionFacts({
   /** The sitting's parties, oldest first. */
   games: readonly GameListItem[];
 }>) {
-  const played = games.filter(party => party.status === "ended").length;
+  // Counted as the facts read them: a party played in teams is not one.
+  const played = sessionParties(games).filter(party => party.ended).length;
 
   // Said rather than left blank. A section that appears on the fourth party of
   // an evening and on no other looks like a bug on the first three, and the

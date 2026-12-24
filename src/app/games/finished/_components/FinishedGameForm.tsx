@@ -38,7 +38,14 @@ import {
   type MancheMode,
   patchManche,
 } from "@/lib/game/ladder-finished";
+import { remapPiles } from "@/lib/game/pair-scoring";
 import { type StagePick, stageGoalPrefill } from "@/lib/game/stage";
+import {
+  formatFor,
+  type TeamTotal,
+  teamTotals,
+  teamWinners,
+} from "@/lib/game/team-mode";
 import { useBoardgames } from "@/lib/hooks/use-boardgames";
 import { useExtensions } from "@/lib/hooks/use-extensions";
 import { useGames } from "@/lib/hooks/use-games";
@@ -51,12 +58,15 @@ import {
   type FinishedEntry,
   finishedEntry,
 } from "../../_components/finished-entry";
+import { TeamSetup } from "../../_components/TeamsBlock";
+import { useTeams } from "../../_components/use-teams";
 import { BetMancheGrid } from "./BetMancheGrid";
 import { BoardgamePicker } from "./BoardgamePicker";
 import { LadderMancheGrid } from "./LadderMancheGrid";
 import { MancheEntrySection } from "./MancheEntrySection";
 import { PlayerSeatPicker } from "./PlayerSeatPicker";
 import { ResultSection } from "./ResultSection";
+import { TeamWinnerChoice } from "./TeamWinnerChoice";
 
 /** Today where the reader is, for the default end-date field. */
 function today(): string {
@@ -99,6 +109,32 @@ function readResult(
     scoresComplete: climb.error === null,
     scoreOf: climb.scoreOf,
   };
+}
+
+/**
+ * In a party played in teams: each team's total, and who the table is offered
+ * as winners before it picks — the best team(s), once every score is in.
+ */
+function readTeams(
+  selected: Player[],
+  teams: number[],
+  scoreOf: (id: PlayerId) => number | null,
+  scoring: ScoringSpec | null,
+  scoresComplete: boolean,
+): { totals: TeamTotal[]; preselected: PlayerId[] } {
+  const totals = teamTotals(
+    selected.map((p, i) => ({
+      playerId: p.id,
+      team: teams[i],
+      score: scoreOf(p.id),
+    })),
+  );
+  const preselected =
+    scoring !== null && scoresComplete
+      ? teamWinners(totals, scoring.winCondition.type)
+      : [];
+
+  return { totals, preselected };
 }
 
 const sectionClass =
@@ -195,7 +231,47 @@ export function FinishedGameForm() {
     scoring,
     selected,
   );
-  const effectiveWinners = winnerIds ?? choice.preselected;
+  // Played in teams only when the game has a format for this many players.
+  // Seating the teams turn about moves players, never what was entered for
+  // them: scores are kept by player, and a shared pile follows the two players
+  // it sits between for as long as they stay neighbours.
+  const teamFormat = boardgame
+    ? formatFor(boardgame.teamFormats, selected.length)
+    : null;
+  const teamPick = useTeams(
+    boardgame?.id ?? "",
+    teamFormat,
+    selected,
+    reseated => {
+      setPiles(p =>
+        remapPiles(
+          selected.map(s => s.id),
+          reseated.map(s => s.id),
+          p,
+        ),
+      );
+      setSelected(reseated);
+    },
+  );
+  const teamResult =
+    teamPick.teams === undefined
+      ? null
+      : readTeams(selected, teamPick.teams, scoreOf, scoring, scoresComplete);
+  const effectiveWinners =
+    winnerIds ?? teamResult?.preselected ?? choice.preselected;
+
+  /** Lights or darkens a whole team as the winner. */
+  function toggleTeam(team: number) {
+    const members =
+      teamResult?.totals.find(t => t.team === team)?.members ?? [];
+    const won = members.every(id => effectiveWinners.includes(id));
+
+    setWinnerIds(
+      won
+        ? effectiveWinners.filter(id => !members.includes(id))
+        : [...effectiveWinners, ...members],
+    );
+  }
 
   function chooseBoardgame(b: Boardgame) {
     setBoardgame(b);
@@ -370,6 +446,7 @@ export function FinishedGameForm() {
     selected.length >= 2 &&
     scoresComplete &&
     effectiveWinners.length > 0 &&
+    teamPick.valid &&
     !submitting;
 
   async function submit() {
@@ -391,6 +468,8 @@ export function FinishedGameForm() {
           score: scoreOf(p.id),
           breakdown: climb === null ? entry.breakdownOf(p.id) : null,
         })),
+        // Given only in a party in teams: its presence is what makes one.
+        ...(teamPick.teams === undefined ? {} : { teams: teamPick.teams }),
         extensionIds,
         scenarioByExtension,
         // All or nothing: a half-remembered calendar is not recorded at all.
@@ -437,6 +516,16 @@ export function FinishedGameForm() {
           onToggle={togglePlayer}
         />
       ) : null}
+
+      {teamFormat === null ? null : (
+        <section className={sectionClass}>
+          <TeamSetup
+            pick={teamPick}
+            players={selected}
+            onTouched={() => setWinnerIds(null)}
+          />
+        </section>
+      )}
 
       {boardgame && selected.length >= 2 ? (
         <ResultSection
@@ -493,6 +582,18 @@ export function FinishedGameForm() {
             ) : null
           }
           choice={choice}
+          winnerEntry={
+            teamResult === null ? null : (
+              <TeamWinnerChoice
+                totals={teamResult.totals}
+                players={selected}
+                winners={effectiveWinners}
+                scored={scoring !== null}
+                onToggle={toggleTeam}
+              />
+            )
+          }
+          teamMode={teamResult !== null}
           disabled={submitting}
           onEndedAt={setEndedAt}
           onPicks={next => {

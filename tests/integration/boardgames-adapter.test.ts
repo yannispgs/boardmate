@@ -317,6 +317,30 @@ describe("boardgames adapter — row ↔ domain mapping & CRUD", () => {
     expect(fetched?.scoring).toEqual(scoring);
   });
 
+  it("round-trips the team formats, and plays no team format by default", async () => {
+    const created = await repo().create({ name: uniq("Symbiose-like") });
+    createdIds.push(created.id);
+
+    expect(created.teamFormats).toBeNull();
+
+    const teamFormats = [
+      { players: 4, teams: 2, alternateSeats: true },
+      { players: 6, teams: 3, alternateSeats: false },
+    ];
+    const updated = await repo().update(created.id, { teamFormats });
+    expect(updated.teamFormats).toEqual(teamFormats);
+    expect((await repo().get(created.id))?.teamFormats).toEqual(teamFormats);
+
+    const born = await repo().create({
+      name: uniq("Symbiose-born"),
+      teamFormats: [{ players: 4, teams: 2, alternateSeats: true }],
+    });
+    createdIds.push(born.id);
+    expect(born.teamFormats).toEqual([
+      { players: 4, teams: 2, alternateSeats: true },
+    ]);
+  });
+
   it("removes a boardgame that has no games", async () => {
     const created = await repo().create({ name: uniq("Throwaway") });
     const removed = await repo().get(created.id);

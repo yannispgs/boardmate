@@ -18,6 +18,8 @@ import {
 import {
   type CorrectionSeed,
   changedStages,
+  correctedTeamRanking,
+  correctedTeamWinners,
   correctedWinners,
   correctionSeed,
   correctsByStage,
@@ -34,10 +36,12 @@ import { getGameRepository } from "@/lib/repositories";
 import { toggled } from "@/lib/ui/selection";
 import {
   type EntryMode,
+  type FinishedEntry,
   finishedEntry,
 } from "../../../_components/finished-entry";
 import { ScoreEntrySection } from "../../../_components/ScoreEntrySection";
 import { WinnerChoice } from "../../../_components/WinnerChoice";
+import { TeamWinnerChoice } from "../../../finished/_components/TeamWinnerChoice";
 import { PastStageCardList } from "./PastStageCardList";
 import { ReopenedStagePrompt } from "./ReopenedStagePrompt";
 import { goalIntro } from "./stage-intro";
@@ -151,24 +155,23 @@ function CorrectionForm({
   const ended = tally?.end(stageScores) ?? null;
   const climb = ended?.kind === "outcome" ? ended.outcome : null;
 
+  // Closed by manche, the totals are the manches' sums, never typed.
+  const typed = byStage
+    ? { mode: "total" as const, totals: stageTotals(ids, stageScores) }
+    : { mode: entryMode, totals };
   const entry = finishedEntry(
     scoring,
     players,
-    byStage ? "total" : entryMode,
-    byStage ? stageTotals(ids, stageScores) : totals,
+    typed.mode,
+    typed.totals,
     shownRaw,
     piles,
   );
-  const candidates =
-    climb === null
-      ? entry.winnerCandidates
-      : players.filter(p => climb.contenders?.includes(p.id));
-  const choice =
-    climb === null
-      ? finishedWinners(scoring, players.length, entry.winnerCandidates)
-      : climbChoice(climb, scoring.tieBreak ?? []);
+  const { candidates, choice } = classicChoice(scoring, players, entry, climb);
   const previousWinners = seats.filter(s => s.isWinner).map(s => s.playerId);
+  const team = teamCorrection(game, seats, entry, previousWinners, climb);
   const winners =
+    (team && teamPick(team, picked)) ??
     picked ??
     correctedWinners(
       choice.asked,
@@ -220,14 +223,17 @@ function CorrectionForm({
           // before would no longer add up to the corrected total.
           breakdown: entry.breakdownOf(p.id),
         })),
-        keptTieBreak(
-          game.tieBreak,
-          scoring,
-          before,
-          after,
-          previousWinners,
-          winners,
-        ),
+        // A tie-break never applies in teams.
+        team !== null
+          ? null
+          : keptTieBreak(
+              game.tieBreak,
+              scoring,
+              before,
+              after,
+              previousWinners,
+              winners,
+            ),
       );
       onSaved();
     } catch {
@@ -256,6 +262,7 @@ function CorrectionForm({
           piles={piles}
           readOnlyKeys={lockedKeys}
           onLockedCell={() => setPointed(n => n + 1)}
+          teamMode={game.mode === "teams"}
           disabled={busy}
           onEntryMode={setEntryMode}
           onTotal={(id, text) => setTotals(t => ({ ...t, [id]: text }))}
@@ -283,7 +290,26 @@ function CorrectionForm({
         onEdit={setEditedStage}
       />
 
-      {choice.asked ? (
+      {team?.asked ? (
+        <TeamWinnerChoice
+          totals={team.candidates}
+          players={players}
+          winners={winners}
+          scored
+          onToggle={number => {
+            const members =
+              team.candidates.find(t => t.team === number)?.members ?? [];
+
+            setPicked(
+              members.every(id => winners.includes(id))
+                ? winners.filter(id => !members.includes(id))
+                : [...winners, ...members],
+            );
+          }}
+        />
+      ) : null}
+
+      {choice.asked && team === null ? (
         <WinnerChoice
           candidates={candidates}
           winners={winners}
@@ -337,6 +363,62 @@ function CorrectionForm({
   );
 }
 
+type Seat = PopulatedGame["players"][number];
+type Player = Seat["player"];
+
+/**
+ * Who may be crowned on the corrected sheet, and how: among the best on the
+ * sheet, or — on a laddered party — among the climb's contenders, by the climb.
+ */
+function classicChoice(
+  scoring: NonNullable<PopulatedGame["boardgame"]["scoring"]>,
+  players: Player[],
+  entry: FinishedEntry,
+  climb: EndOutcome | null,
+): { candidates: Player[]; choice: FinishedWinners } {
+  if (climb === null) {
+    return {
+      candidates: entry.winnerCandidates,
+      choice: finishedWinners(scoring, players.length, entry.winnerCandidates),
+    };
+  }
+
+  return {
+    candidates: players.filter(p => climb.contenders?.includes(p.id)),
+    choice: climbChoice(climb, scoring.tieBreak ?? []),
+  };
+}
+
+/**
+ * Played in teams, the same rules team for player: one best team on the
+ * corrected sheet is crowned, level teams are asked about, keeping the team(s)
+ * crowned before. The teams are ranked as the end ranked them — a climb by its
+ * crowned climbers, anything else by summed points. Null in a classic party.
+ */
+function teamCorrection(
+  game: PopulatedGame,
+  seats: Seat[],
+  entry: FinishedEntry,
+  previousWinners: PlayerId[],
+  climb: EndOutcome | null,
+): ReturnType<typeof correctedTeamWinners> | null {
+  if (game.mode !== "teams") {
+    return null;
+  }
+
+  const ranked = correctedTeamRanking(
+    seats.map(s => ({
+      playerId: s.playerId,
+      score: entry.scoreOf(s.playerId),
+    })),
+    seats,
+    scoreDirectionOf(game.boardgame.scoring),
+    climb,
+  );
+
+  return ranked ? correctedTeamWinners(ranked, previousWinners) : null;
+}
+
 /**
  * Who a corrected laddered party (Phase 10) is crowned by: the climb names the
  * winner when one player alone tops it on the fewest points; level, the table
@@ -354,4 +436,22 @@ function climbChoice(
     rules: settled ? [] : rules,
     tied: !settled,
   };
+}
+
+/**
+ * Who a corrected team party crowns: the lone best team outright, else the
+ * table's pick among the level teams (kept to them) or, untouched, the
+ * preselection.
+ */
+function teamPick(
+  team: ReturnType<typeof correctedTeamWinners>,
+  picked: PlayerId[] | null,
+): PlayerId[] {
+  if (!team.asked || picked === null) {
+    return team.preselected;
+  }
+
+  const level = new Set(team.candidates.flatMap(t => t.members));
+
+  return picked.filter(id => level.has(id));
 }

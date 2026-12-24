@@ -277,6 +277,7 @@ export type Database = {
           scoring: Json | null
           stages: Json | null
           tags: string[]
+          team_formats: Json | null
           track_seat_stats: boolean
           turn_count_varies: boolean
           turn_mode: string
@@ -306,6 +307,7 @@ export type Database = {
           scoring?: Json | null
           stages?: Json | null
           tags?: string[]
+          team_formats?: Json | null
           track_seat_stats?: boolean
           turn_count_varies?: boolean
           turn_mode?: string
@@ -335,6 +337,7 @@ export type Database = {
           scoring?: Json | null
           stages?: Json | null
           tags?: string[]
+          team_formats?: Json | null
           track_seat_stats?: boolean
           turn_count_varies?: boolean
           turn_mode?: string
@@ -710,6 +713,7 @@ export type Database = {
           score: number | null
           score_breakdown: Json | null
           seat_order: number
+          team: number | null
         }
         Insert: {
           game_id: string
@@ -718,6 +722,7 @@ export type Database = {
           score?: number | null
           score_breakdown?: Json | null
           seat_order: number
+          team?: number | null
         }
         Update: {
           game_id?: string
@@ -726,6 +731,7 @@ export type Database = {
           score?: number | null
           score_breakdown?: Json | null
           seat_order?: number
+          team?: number | null
         }
         Relationships: [
           {
@@ -935,6 +941,7 @@ export type Database = {
           current_player_id: string | null
           ended_at: string | null
           id: string
+          mode: string
           phase: number
           play_started_at: string | null
           round: number
@@ -954,6 +961,7 @@ export type Database = {
           current_player_id?: string | null
           ended_at?: string | null
           id?: string
+          mode?: string
           phase?: number
           play_started_at?: string | null
           round?: number
@@ -973,6 +981,7 @@ export type Database = {
           current_player_id?: string | null
           ended_at?: string | null
           id?: string
+          mode?: string
           phase?: number
           play_started_at?: string | null
           round?: number

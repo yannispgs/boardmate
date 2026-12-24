@@ -22,6 +22,7 @@
 import type { GameListItem, PlayerId } from "@/lib/domain";
 
 import { finalStandings, type ScoreDirection } from "./scoring";
+import { splitByMode } from "./team-mode";
 
 /** What the standing needs to know about one party of the sitting. */
 export interface SessionParty {
@@ -39,9 +40,12 @@ export interface SessionParty {
  * The sitting's parties as every reading of an evening wants them — one shape,
  * so the standing and the facts can never disagree on what a party is. Order is
  * carried through untouched: a run of defeats only exists in the order played.
+ *
+ * A party played in teams is left out: it enters no individual figure of the
+ * evening (parties, wins, averages, facts).
  */
 export function sessionParties(games: readonly GameListItem[]): SessionParty[] {
-  return games.map(game => ({
+  return splitByMode(games).individual.map(game => ({
     ended: game.status === "ended",
     players: game.players,
   }));

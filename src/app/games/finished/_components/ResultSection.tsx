@@ -44,6 +44,8 @@ export function ResultSection({
   candidates,
   scoreEntry,
   choice,
+  winnerEntry,
+  teamMode = false,
   disabled,
   onEndedAt,
   onPicks,
@@ -82,6 +84,13 @@ export function ResultSection({
   scoreEntry: ReactNode;
   /** What is left to settle about the winner, and what to say while asking. */
   choice: FinishedWinners;
+  /**
+   * Who won, asked the game's own way in place of the classic choice — the
+   * winning team in a party played in teams. Null otherwise.
+   */
+  winnerEntry: ReactNode;
+  /** A party played in teams: the sheet's team reminders show. */
+  teamMode?: boolean;
   disabled: boolean;
   onEndedAt: (day: string) => void;
   onPicks: (picks: StagePick[]) => void;
@@ -132,6 +141,7 @@ export function ResultSection({
           totals={totals}
           catRaw={catRaw}
           piles={piles}
+          teamMode={teamMode}
           disabled={disabled}
           onEntryMode={onEntryMode}
           onTotal={onTotal}
@@ -140,7 +150,9 @@ export function ResultSection({
         />
       ) : null}
 
-      {choice.asked ? (
+      {winnerEntry}
+
+      {winnerEntry === null && choice.asked ? (
         <WinnerChoice
           candidates={candidates}
           winners={winners}

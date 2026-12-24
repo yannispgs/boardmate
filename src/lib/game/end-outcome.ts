@@ -7,6 +7,14 @@ import {
   scoreCategories,
   winnerDirection,
 } from "./scoring";
+import {
+  placedTeams,
+  type RankedTeam,
+  rankTeams,
+  teamTotals,
+  teamWinners,
+  wholeTeams,
+} from "./team-mode";
 import { loneLeader } from "./tie-break";
 
 /** Final scores about to be persisted, with the breakdown when there is one. */
@@ -40,6 +48,105 @@ export interface EndOutcome {
    * the others' points. Absent means everybody.
    */
   contenders?: PlayerId[];
+  /**
+   * Each team's total, best first — present only in a party played in teams,
+   * where the win goes to the whole best team (see {@link inTeams}).
+   */
+  teams?: RankedTeam[];
+}
+
+/** One seat and the team it plays in (null in a classic party). */
+export interface SeatTeam {
+  playerId: PlayerId;
+  team: number | null;
+}
+
+/**
+ * The teams' totals and who wins in a party played in teams: every member of
+ * the best team(s), level teams all winning. Null when a seat has no team — the
+ * party is not played in teams. A score not typed yet counts 0.
+ */
+export function teamResult(
+  scores: ReadonlyArray<{ playerId: PlayerId; score: number | null }>,
+  seats: readonly SeatTeam[],
+  direction: "highest" | "lowest",
+): { teams: RankedTeam[]; winners: PlayerId[] } | null {
+  if (seats.length === 0 || seats.some(s => s.team === null)) {
+    return null;
+  }
+
+  const scoreOf = new Map(scores.map(s => [s.playerId, s.score]));
+  const totals = teamTotals(
+    seats.map(s => ({
+      playerId: s.playerId,
+      team: s.team as number,
+      score: scoreOf.get(s.playerId) ?? null,
+    })),
+  );
+
+  return {
+    teams: rankTeams(totals, direction),
+    winners: teamWinners(totals, direction),
+  };
+}
+
+/**
+ * The outcome crowned in teams: `winners` and `teams` set, and no contenders,
+ * which only a classic climb has.
+ */
+function crownedInTeams(
+  outcome: EndOutcome,
+  winners: PlayerId[],
+  teams: RankedTeam[],
+): EndOutcome {
+  const { contenders: _classicOnly, ...rest } = outcome;
+
+  return { ...rest, winners, teams };
+}
+
+/**
+ * The same outcome read in teams: the members' scores summed per team, the
+ * whole best team crowned — level teams all of them, so there is never a
+ * tie-break to ask for — and no contenders, which only a classic climb has.
+ * A party with a seat on no team is returned as it was.
+ */
+export function inTeams(
+  outcome: EndOutcome,
+  seats: readonly SeatTeam[],
+  direction: "highest" | "lowest",
+): EndOutcome {
+  const result = teamResult(outcome.scores, seats, direction);
+
+  if (result === null) {
+    return outcome;
+  }
+
+  return crownedInTeams(outcome, result.winners, result.teams);
+}
+
+/**
+ * A climb (Phase 10) read in teams. The points only separate climbers there,
+ * so summing them would rank teams by something the game does not: the win
+ * goes to the whole team of whoever the climb crowned — of every climber
+ * still level at the top, when it crowned nobody, so a team party never asks
+ * for a tie-break. The teams are placed accordingly, the crowned first.
+ */
+export function climbInTeams(
+  outcome: EndOutcome,
+  seats: readonly SeatTeam[],
+  direction: "highest" | "lowest",
+): EndOutcome {
+  const result = teamResult(outcome.scores, seats, direction);
+  const crowned =
+    outcome.winners.length > 0 ? outcome.winners : (outcome.contenders ?? []);
+
+  if (result === null || crowned.length === 0) {
+    return inTeams(outcome, seats, direction);
+  }
+
+  const winners = wholeTeams(crowned, seats);
+
+  return crownedInTeams(outcome, winners, placedTeams(result.teams, winners));
 }
 
 /** A category sheet: each player's lines summed into a total, then ranked. */

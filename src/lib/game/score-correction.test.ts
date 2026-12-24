@@ -7,8 +7,11 @@ import type {
   StageScore,
   TieBreakRecord,
 } from "@/lib/domain";
+import { totalOutcome } from "./end-outcome";
 import {
   changedStages,
+  correctedTeamRanking,
+  correctedTeamWinners,
   correctedWinners,
   correctionSeed,
   correctsByStage,
@@ -318,5 +321,105 @@ describe("correctedWinners", () => {
     expect(correctedWinners(true, [], [id("a")], [id("b"), id("c")])).toEqual(
       [],
     );
+  });
+});
+
+describe("correctedTeamWinners", () => {
+  const team = (n: number, members: string[], total: number, rank: number) => ({
+    team: n,
+    members: members.map(id),
+    total,
+    rank,
+  });
+
+  it("one best team on the corrected sheet is crowned, as a lone leader is", () => {
+    // The table had crowned team 2 by hand; the points now name team 1 alone —
+    // classic crowns a lone leader over the old pick too.
+    expect(
+      correctedTeamWinners(
+        [team(1, ["a", "c"], 50, 1), team(2, ["b", "d"], 40, 2)],
+        [id("b"), id("d")],
+      ),
+    ).toEqual({
+      asked: false,
+      candidates: [team(1, ["a", "c"], 50, 1)],
+      preselected: ["a", "c"],
+    });
+  });
+
+  it("level teams are asked, the team crowned before still crowned", () => {
+    const level = [team(1, ["a", "c"], 45, 1), team(2, ["b", "d"], 45, 1)];
+
+    expect(correctedTeamWinners(level, [id("b"), id("d")])).toEqual({
+      asked: true,
+      candidates: level,
+      preselected: ["b", "d"],
+    });
+  });
+
+  it("level teams none of whom was crowned before all win until picked", () => {
+    const level = [
+      team(1, ["a"], 45, 1),
+      team(2, ["b"], 45, 1),
+      team(3, ["c"], 10, 3),
+    ];
+
+    expect(correctedTeamWinners(level, [id("c")])).toEqual({
+      asked: true,
+      candidates: level.slice(0, 2),
+      preselected: ["a", "b"],
+    });
+  });
+});
+
+describe("correctedTeamRanking", () => {
+  const seats = [
+    { playerId: id("a"), team: 1 },
+    { playerId: id("b"), team: 2 },
+    { playerId: id("c"), team: 1 },
+    { playerId: id("d"), team: 2 },
+  ];
+  // Team 1 holds the most points (90 + 80), team 2 the fewest (10 + 20).
+  const scores = [
+    { playerId: id("a"), score: 90 },
+    { playerId: id("b"), score: 10 },
+    { playerId: id("c"), score: 80 },
+    { playerId: id("d"), score: 20 },
+  ];
+  const ranks = (teams: ReturnType<typeof correctedTeamRanking>) =>
+    teams?.map(t => [t.team, t.rank]);
+
+  it("ranks the teams on their summed points when no climb was played", () => {
+    expect(ranks(correctedTeamRanking(scores, seats, "lowest", null))).toEqual([
+      [2, 1],
+      [1, 2],
+    ]);
+  });
+
+  it("ranks a climb as the end did: the crowned climber's team first", () => {
+    // The climb crowned a, though his team holds the most points on a game
+    // won by the fewest.
+    const climb = {
+      ...totalOutcome(scores, { type: "lowest" }, null),
+      winners: [id("a")],
+    };
+
+    expect(ranks(correctedTeamRanking(scores, seats, "lowest", climb))).toEqual(
+      [
+        [1, 1],
+        [2, 2],
+      ],
+    );
+  });
+
+  it("has no ranking for a table with an unteamed seat", () => {
+    const unteamed = seats.map((s, i) => (i === 0 ? { ...s, team: null } : s));
+    const climb = {
+      ...totalOutcome(scores, { type: "lowest" }, null),
+      winners: [id("a")],
+    };
+
+    expect(correctedTeamRanking(scores, unteamed, "lowest", null)).toBeNull();
+    expect(correctedTeamRanking(scores, unteamed, "lowest", climb)).toBeNull();
   });
 });

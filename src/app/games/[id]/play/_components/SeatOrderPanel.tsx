@@ -24,6 +24,7 @@ export function SeatOrderPanel({
   boardgame,
   turnsPlayed,
   seats,
+  alternate,
   onSaved,
 }: Readonly<{
   gameId: GameId;
@@ -31,6 +32,8 @@ export function SeatOrderPanel({
   turnsPlayed: number;
   /** The table as it is recorded, first seat first. */
   seats: Seat[];
+  /** The party seats its teams turn about: only such an order is saved. */
+  alternate: boolean;
   /** Re-reads the game once the new order has landed. */
   onSaved: () => Promise<void>;
 }>) {
@@ -41,7 +44,14 @@ export function SeatOrderPanel({
     return null;
   }
 
-  return <SeatOrderEditor gameId={gameId} seats={seats} onSaved={onSaved} />;
+  return (
+    <SeatOrderEditor
+      gameId={gameId}
+      seats={seats}
+      alternate={alternate}
+      onSaved={onSaved}
+    />
+  );
 }
 
 /**
@@ -51,13 +61,15 @@ export function SeatOrderPanel({
 function SeatOrderEditor({
   gameId,
   seats,
+  alternate,
   onSaved,
 }: Readonly<{
   gameId: GameId;
   seats: Seat[];
+  alternate: boolean;
   onSaved: () => Promise<void>;
 }>) {
-  const edit = useSeatOrder(gameId, seats, onSaved);
+  const edit = useSeatOrder(gameId, seats, onSaved, alternate);
 
   return (
     <details className="group w-full max-w-sm">

@@ -35,6 +35,7 @@ function record(stageGoals: StageGoalRecord[]): GameStatsRecord {
     gameId: "g" as GameStatsRecord["gameId"],
     boardgameId: "b" as GameStatsRecord["boardgameId"],
     boardgameName: "Wingspan",
+    mode: "classic",
     dice: null,
     endedAt: null,
     players: [],

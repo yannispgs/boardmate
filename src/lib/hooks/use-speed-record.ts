@@ -24,6 +24,11 @@ export function useSpeedRecord(game: PopulatedGame): SpeedRecord | null {
   const stages = game.boardgame.stages;
   const winners = game.players.filter(p => p.isWinner).map(p => p.playerId);
 
+  // A party played in teams takes no individual record.
+  if (game.mode === "teams") {
+    return null;
+  }
+
   if (stages?.ladder !== undefined) {
     const run = ladderRunOf(stages, {
       gameId: game.id,

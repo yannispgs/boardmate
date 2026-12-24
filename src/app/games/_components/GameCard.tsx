@@ -9,6 +9,7 @@ import type { GameListItem, PlayerId } from "@/lib/domain";
 import type { GameProgress } from "@/lib/game/game-progress";
 import { progressSummary } from "@/lib/game/game-progress";
 import type { ScoreRecord } from "@/lib/game/score-records";
+import { type ListedTeam, listedTeams } from "@/lib/game/team-mode";
 import { formatNames } from "@/lib/game/tie-break";
 import { RecordChip } from "./RecordChip";
 import { StatusBadge } from "./StatusBadge";
@@ -158,6 +159,49 @@ function InlinePlayOrder({
   );
 }
 
+/** « 🏆 Lulu + Yannou (167 pts) », or nothing when nobody is named. */
+function trophy(names: string[], total: number | null): string {
+  if (names.length === 0) {
+    return "";
+  }
+
+  const points = total === null ? "" : ` (${total} pts)`;
+
+  return `🏆 ${formatNames(names)}${points}`;
+}
+
+/**
+ * How a finished game opens its line: the table's shared result on a
+ * cooperative game; a party played in teams by its winning team(s), named by
+ * their members, with the team's total (level teams share the win); else the
+ * winner(s) — several on an ex æquo no rule separated — and their score.
+ */
+function outcomeOf(
+  game: GameListItem,
+  coop: boolean,
+  teams: ListedTeam[] | null,
+): string {
+  if (coop) {
+    return game.players.some(p => p.isWinner) ? "🎉 Victoire" : "😔 Défaite";
+  }
+
+  if (teams !== null) {
+    const won = teams.filter(t => t.won);
+
+    return trophy(
+      won.map(t => t.label),
+      won[0]?.total ?? null,
+    );
+  }
+
+  const winners = game.players.filter(p => p.isWinner);
+
+  return trophy(
+    winners.map(w => w.name),
+    winners[0]?.score ?? null,
+  );
+}
+
 /**
  * One game in the list: the boardgame logo, name, start date and player count,
  * linking to the play screen. The date reveals the full timestamp on hover, and
@@ -214,19 +258,8 @@ export function GameCard({
   const ended = game.status === "ended";
   const count = game.players.length;
   const currentPlayer = game.players.find(p => p.id === game.currentPlayerId);
-  // Usually one, several on a shared victory (an ex æquo no rule separated).
-  const winners = game.players.filter(p => p.isWinner);
-  const winnerLabel = formatNames(winners.map(w => w.name));
-  const winnerScore = winners[0]?.score ?? null;
-  // Cooperative games win or lose as a group (some player `isWinner`, or none).
-  const coopWon = game.players.some(p => p.isWinner);
-  // How a finished game opens its line: the table's shared result on a
-  // cooperative game, else the winner(s) and their score.
-  const scoreLabel = winnerScore === null ? "" : ` (${winnerScore} pts)`;
-  const winnerOutcome =
-    winners.length === 0 ? "" : `🏆 ${winnerLabel}${scoreLabel}`;
-  const coopOutcome = coopWon ? "🎉 Victoire" : "😔 Défaite";
-  const outcome = coop ? coopOutcome : winnerOutcome;
+  const teams = game.mode === "teams" ? listedTeams(game.players) : null;
+  const outcome = outcomeOf(game, coop, teams);
   // A finished game has no "current" player to emphasise, and neither has a game
   // that never moved one.
   const current = ended || !tracksTurns ? null : game.currentPlayerId;
@@ -235,7 +268,7 @@ export function GameCard({
     <li className="flex items-stretch gap-2">
       <Link
         href={`/games/${game.id}/play`}
-        className={`flex flex-1 items-center justify-between gap-3 rounded-xl border border-black/10 bg-white px-4 py-3 transition hover:border-indigo-400 dark:border-white/10 dark:bg-zinc-900 ${
+        className={`flex min-w-0 flex-1 items-center justify-between gap-3 rounded-xl border border-black/10 bg-white px-4 py-3 transition hover:border-indigo-400 dark:border-white/10 dark:bg-zinc-900 ${
           ended ? "opacity-60" : ""
         }`}
       >
@@ -264,11 +297,21 @@ export function GameCard({
                 </span>
               )}
               <RecordChip record={record} />
+              {game.mode === "teams" ? (
+                <span className="shrink-0 rounded-full bg-indigo-100 px-2 py-0.5 text-[11px] font-medium text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300">
+                  Équipes
+                </span>
+              ) : null}
             </span>
             <ExtensionBadgeList
               extensions={game.extensions}
               baseName={boardgameName}
             />
+            {teams ? (
+              <span className="mt-0.5 text-xs text-zinc-600 dark:text-zinc-300">
+                {teams.map(t => t.label).join(" · ")}
+              </span>
+            ) : null}
             <span className="mt-0.5 text-xs text-zinc-500">
               {ended ? null : (
                 <>

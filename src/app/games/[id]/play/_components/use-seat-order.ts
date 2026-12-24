@@ -4,12 +4,15 @@ import { useState } from "react";
 
 import type { GameId, PlayerId } from "@/lib/domain";
 import { type MoveDirection, moveItem } from "@/lib/game/reorder";
+import { seatOrderRefusal } from "@/lib/game/team-mode";
 import { getGameRepository } from "@/lib/repositories";
 
 /** One seat of the table being put back in order. */
 export interface Seat {
   id: PlayerId;
   name: string;
+  /** The seat's team in a party played in teams, null in a classic one. */
+  team: number | null;
 }
 
 export interface SeatOrderEdit {
@@ -25,7 +28,11 @@ export interface SeatOrderEdit {
   move: (index: number, direction: MoveDirection) => void;
   /** Puts the table back the way it is recorded, dropping what was moved. */
   reset: () => void;
-  /** Writes the new seating; leaves it untouched on screen if it is refused. */
+  /**
+   * Writes the new seating; leaves it untouched on screen if it is refused —
+   * by the database, or here when it would seat teammates side by side on a
+   * table that alternates its teams.
+   */
   save: () => Promise<void>;
 }
 
@@ -39,6 +46,8 @@ export function useSeatOrder(
   gameId: GameId,
   recorded: Seat[],
   onSaved: () => Promise<void>,
+  /** The party seats its teams turn about: only such orders are saved. */
+  alternate = false,
 ): SeatOrderEdit {
   const repo = getGameRepository();
   const [seats, setSeats] = useState<Seat[]>(recorded);
@@ -58,6 +67,16 @@ export function useSeatOrder(
   }
 
   async function save() {
+    const refusal = seatOrderRefusal(
+      seats.map(seat => seat.team),
+      alternate,
+    );
+    if (refusal !== null) {
+      setError(refusal);
+
+      return;
+    }
+
     setError(null);
     setBusy(true);
 

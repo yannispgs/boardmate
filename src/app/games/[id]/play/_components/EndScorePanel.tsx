@@ -3,10 +3,17 @@
 import { useState } from "react";
 
 import type { PlayerId, PopulatedGame } from "@/lib/domain";
+import { teamResult } from "@/lib/game/end-outcome";
 import { ladderFinalStandings } from "@/lib/game/ladder";
 import { readPairBreakdown } from "@/lib/game/pair-scoring";
 import { scoresCorrectable } from "@/lib/game/score-correction";
-import { finalStandings, scoreDirectionOf } from "@/lib/game/scoring";
+import type { ScoreRecord } from "@/lib/game/score-records";
+import {
+  finalStandings,
+  type ScoreDirection,
+  scoreDirectionOf,
+} from "@/lib/game/scoring";
+import { placedTeams } from "@/lib/game/team-mode";
 import { useMyPermissions } from "@/lib/hooks/use-my-permissions";
 import { useRecordsOfGame } from "@/lib/hooks/use-score-records";
 import { StageDetail } from "../../../_components/StageDetail";
@@ -24,15 +31,96 @@ import { TieBreakRecap } from "./TieBreakRecap";
  * category game recorded with only totals offers, instead, to add that detail
  * here.
  */
-export function EndScorePanel({
-  game,
-  onClose,
-  onReload,
-}: Readonly<{
+export function EndScorePanel(props: ScorePanelProps) {
+  // A party played in teams holds no individual record: none is read, and no
+  // badge worn.
+  return props.game.mode === "teams" ? (
+    <ScorePanelBody {...props} records={NO_RECORDS} />
+  ) : (
+    <ClassicScorePanel {...props} />
+  );
+}
+
+type ScorePanelProps = Readonly<{
   game: PopulatedGame;
   onClose: () => void;
   onReload: () => void;
-}>) {
+}>;
+
+const NO_RECORDS: ReadonlyMap<PlayerId, ScoreRecord[]> = new Map();
+
+/** A classic party: the records it took, still worn long after the reveal. */
+function ClassicScorePanel(props: ScorePanelProps) {
+  const records = useRecordsOfGame(props.game);
+
+  return <ScorePanelBody {...props} records={records} />;
+}
+
+/** The seats as the panel reads them: id, score, and whether crowned. */
+type PanelSeat = Readonly<{ id: PlayerId; score: number; isWinner: boolean }>;
+
+/** Phase 10: the climb ranks the table, the points only separate climbers. */
+function climbStandings(game: PopulatedGame, players: readonly PanelSeat[]) {
+  const ladder = game.boardgame.stages?.ladder;
+
+  if (ladder === undefined) {
+    return null;
+  }
+
+  return ladderFinalStandings(
+    players.map(p => p.id),
+    players.filter(p => p.isWinner).map(p => p.id),
+    game.stageScores,
+    ladder.steps.length,
+    game.ladderFixed === true,
+  );
+}
+
+/**
+ * Played in teams: the place is the team's, on the list as on the sheet — the
+ * recorded winners' team(s) first, the table having had the last word. Null in
+ * a classic party.
+ */
+function teamStandings(
+  game: PopulatedGame,
+  players: readonly PanelSeat[],
+  direction: ScoreDirection,
+) {
+  if (game.mode !== "teams") {
+    return null;
+  }
+
+  const teams = placedTeams(
+    teamResult(
+      players.map(p => ({ playerId: p.id, score: p.score })),
+      game.players,
+      direction,
+    )?.teams,
+    players.filter(p => p.isWinner).map(p => p.id),
+  );
+
+  if (teams === undefined) {
+    return null;
+  }
+
+  const ranking = players
+    .map(p => ({
+      playerId: p.id,
+      total: p.score,
+      rank: teams.find(t => t.members.includes(p.id))?.rank ?? 0,
+    }))
+    .sort((a, b) => a.rank - b.rank);
+
+  return { teams, ranking };
+}
+
+function ScorePanelBody({
+  game,
+  onClose,
+  onReload,
+  records,
+}: ScorePanelProps &
+  Readonly<{ records: ReadonlyMap<PlayerId, ScoreRecord[]> }>) {
   const scoring = game.boardgame.scoring;
   const sheet =
     scoring?.entry === "categories" ? (scoring.sheet ?? null) : null;
@@ -54,17 +142,11 @@ export function EndScorePanel({
   // 2nd place down.
   // Phase 10: the climb ranks the table, the points only separate climbers.
   const ladder = game.boardgame.stages?.ladder;
-  const climb =
-    ladder === undefined
-      ? null
-      : ladderFinalStandings(
-          players.map(p => p.id),
-          players.filter(p => p.isWinner).map(p => p.id),
-          game.stageScores,
-          ladder.steps.length,
-          game.ladderFixed === true,
-        );
+  const climb = climbStandings(game, players);
+  const inTeams = teamStandings(game, players, direction);
+  const teams = inTeams?.teams;
   const ranking =
+    inTeams?.ranking ??
     climb ??
     finalStandings(
       players.map(p => ({
@@ -78,9 +160,6 @@ export function EndScorePanel({
   const ordered = [...players].sort(
     (a, b) => (rankOf(a.id)?.rank ?? 0) - (rankOf(b.id)?.rank ?? 0),
   );
-  // The records this party took, so they are still there when the score is
-  // looked up again long after the reveal that announced them.
-  const records = useRecordsOfGame(game);
 
   // The per-category breakdown is only available when every player has one
   // stored (a total-only game, or a category game recorded without detail, has
@@ -163,7 +242,9 @@ export function EndScorePanel({
         fixed={game.ladderFixed === true}
       />
 
-      {game.tieBreak ? (
+      {/* A team wins whole: its members are no ex æquo, whoever wrote the
+          row. */}
+      {game.tieBreak && game.mode !== "teams" ? (
         <TieBreakRecap
           record={game.tieBreak}
           nameOf={id => players.find(p => p.id === id)?.name ?? "Joueur"}
@@ -188,6 +269,8 @@ export function EndScorePanel({
               players={players.map(p => ({ id: p.id, name: p.name }))}
               values={values}
               ranking={ranking}
+              teams={teams}
+              winners={players.filter(p => p.isWinner).map(p => p.id)}
             />
           ) : null}
         </div>

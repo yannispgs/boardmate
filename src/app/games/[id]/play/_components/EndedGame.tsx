@@ -11,6 +11,7 @@ import { playedExtensions } from "@/lib/game/extensions";
 import type { RecapScope, RecapWhose } from "@/lib/game/player-recap";
 import { hasComparablePast } from "@/lib/game/player-recap";
 import { worldRecordOf } from "@/lib/game/score-records";
+import { listedTeams } from "@/lib/game/team-mode";
 import { formatNames } from "@/lib/game/tie-break";
 import { hasPlayStats } from "@/lib/game/turn-time";
 import { useExtraRecords } from "@/lib/hooks/use-extra-records";
@@ -89,6 +90,43 @@ function Outcome({
 }
 
 /**
+ * Who the banner crowns. Usually one player, several on a shared victory (an
+ * ex æquo no rule separated). In teams the winning team is crowned — named by
+ * its members, with its total — and level teams are named one after the
+ * other: a team winning whole is no shared victory between its members.
+ */
+function winnerHeadline(game: PopulatedGame): {
+  names: string;
+  score: number | null;
+  shared: boolean;
+} {
+  if (game.mode === "teams") {
+    const won = listedTeams(
+      game.players.map(p => ({
+        name: p.player.name,
+        team: p.team,
+        score: p.score,
+        isWinner: p.isWinner,
+      })),
+    ).filter(t => t.won);
+
+    return {
+      names: formatNames(won.map(t => t.label)),
+      score: won[0]?.total ?? null,
+      shared: false,
+    };
+  }
+
+  const winners = game.players.filter(p => p.isWinner);
+
+  return {
+    names: formatNames(winners.map(w => w.player.name)),
+    score: winners[0]?.score ?? null,
+    shared: winners.length > 1,
+  };
+}
+
+/**
  * The finished-game screen: a winner banner filling the view, then the two
  * readings of the evening below ({@link EndRecapTabs}). A button scrolls them
  * into view so the reward (who won) stays front and centre while the numbers
@@ -105,19 +143,22 @@ export function EndedGame({
 }>) {
   const statsRef = useRef<HTMLDivElement>(null);
   const [scoreOpen, setScoreOpen] = useState(false);
-  // Usually one, several on a shared victory (an ex æquo no rule separated).
-  const winners = game.players.filter(p => p.isWinner);
-  const winnerNames = formatNames(winners.map(w => w.player.name));
-  const winnerScore = winners[0]?.score ?? null;
-  const shared = winners.length > 1;
+  const teams = game.mode === "teams";
+  const headline = winnerHeadline(game);
+  const winnerNames = headline.names;
+  const winnerScore = headline.score;
+  const shared = headline.shared;
   // The game's record, if this party still holds it — announced here as well as
   // worn on the score sheet, so it isn't only found by opening the sheet.
   const records = useRecordsOfGame(game);
-  const record = worldRecordOf(records);
+  // A party played in teams holds no individual record to announce — neither
+  // the game's record nor the extra ones, which name a player too.
+  const record = teams ? null : worldRecordOf(records);
   // The other mark a party can leave: having reached the target in fewer laps
   // than anyone else on the same course. Only a race towards a score has one.
   const speed = useSpeedRecord(game);
-  const extras = useExtraRecords(game);
+  const extraRecords = useExtraRecords(game);
+  const extras = teams ? [] : extraRecords;
   // The evening this party just closed — a sitting of one for most parties,
   // which is exactly when the facts below say nothing.
   const sitting = useSessionGames(game.sessionId, game.id);

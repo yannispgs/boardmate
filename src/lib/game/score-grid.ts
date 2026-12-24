@@ -127,3 +127,34 @@ export function seedCells(
     });
   });
 }
+
+/**
+ * The team reminders of the zones (Symbiose: the side columns score on the
+ * partner's board), each said once under the labels of every zone it applies
+ * to, in the zones' order. Empty when no zone's line carries one.
+ */
+export function zoneTeamNotes(
+  grid: ScoreGrid,
+  sheet: ScoreSheetItem[],
+): Array<{ labels: string[]; note: string }> {
+  const lines = new Map(sheetCategories(sheet).map(c => [c.key, c]));
+  const notes: Array<{ labels: string[]; note: string }> = [];
+
+  for (const zone of grid.zones) {
+    const line = lines.get(zone.category);
+
+    if (!line?.teamNote) {
+      continue;
+    }
+
+    const same = notes.find(n => n.note === line.teamNote);
+
+    if (same) {
+      same.labels.push(line.label);
+    } else {
+      notes.push({ labels: [line.label], note: line.teamNote });
+    }
+  }
+
+  return notes;
+}

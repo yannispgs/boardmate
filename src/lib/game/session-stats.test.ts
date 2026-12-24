@@ -47,6 +47,18 @@ describe("sessionParties", () => {
       { ended: false, players: [{ id: BOB, name: "Bob" }] },
     ]);
   });
+
+  it("leaves out the parties played in teams, ended or not", () => {
+    const listed = [
+      { status: "ended", mode: "teams", players: [{ id: ANNE }] },
+      { status: "ended", mode: "classic", players: [{ id: BOB }] },
+      { status: "ongoing", mode: "teams", players: [{ id: CLARA }] },
+    ] as unknown as GameListItem[];
+
+    expect(sessionParties(listed)).toEqual([
+      { ended: true, players: [{ id: BOB }] },
+    ]);
+  });
 });
 
 describe("sessionStanding", () => {

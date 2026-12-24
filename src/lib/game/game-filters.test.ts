@@ -34,6 +34,7 @@ function game(
     configId: null,
     configValues: null,
     status,
+    mode: "classic",
     round: 1,
     turn: 1,
     stage: 1,
@@ -50,6 +51,7 @@ function game(
       name,
       isWinner: false,
       score: null,
+      team: null,
     })),
     extensions: [],
   };

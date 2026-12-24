@@ -9,6 +9,8 @@
 import type { GameListItem, StageSpec } from "@/lib/domain";
 
 import { gameProgress } from "./game-progress";
+import { listedTeams } from "./team-mode";
+import { formatNames } from "./tie-break";
 
 /** The two things the home page needs to know about a boardgame. */
 export interface HomeBoardgame {
@@ -79,13 +81,19 @@ export function recentSummaries(
     )
     .slice(0, limit)
     .map(game => {
-      const winners = game.players.filter(p => p.isWinner).map(p => p.name);
+      // A team game is won by a team, named by its members: « Lulu + Yannou ».
+      const winners =
+        game.mode === "teams"
+          ? listedTeams(game.players)
+              .filter(t => t.won)
+              .map(t => t.label)
+          : game.players.filter(p => p.isWinner).map(p => p.name);
       const day = formatDay(game.endedAt ?? game.startedAt);
 
       return {
         id: game.id,
         name: boardgameOf(game)?.name ?? UNKNOWN,
-        detail: winners.length === 0 ? day : `${winners.join(" & ")} · ${day}`,
+        detail: winners.length === 0 ? day : `${formatNames(winners)} · ${day}`,
       };
     });
 }

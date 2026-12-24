@@ -104,6 +104,7 @@ export function CategoryScoreGrid({
   readOnlyKeys = [],
   onLockedCell,
   grid,
+  teamMode = false,
 }: Readonly<{
   players: { id: PlayerId; name: string }[];
   sheet: ScoreSheetItem[];
@@ -126,6 +127,11 @@ export function CategoryScoreGrid({
    * card. Ignored once the sheet no longer fits it.
    */
   grid?: ScoreGrid;
+  /**
+   * A party played in teams: the lines that count differently there say so
+   * under their label (`teamNote`). Off, no reminder shows.
+   */
+  teamMode?: boolean;
 }>) {
   const cards = usableGrid(sheet, grid);
 
@@ -138,6 +144,7 @@ export function CategoryScoreGrid({
         raw={raw}
         onCell={onCell}
         disabled={disabled}
+        teamMode={teamMode}
       />
     );
   }
@@ -192,7 +199,12 @@ export function CategoryScoreGrid({
         <div className="flex flex-col gap-3">
           {sheet.map(item =>
             isSubsection(item) ? (
-              <Section key={item.label} label={item.label} gridCols={gridCols}>
+              <Section
+                key={item.label}
+                label={item.label}
+                note={teamMode ? item.teamNote : undefined}
+                gridCols={gridCols}
+              >
                 {item.categories.map(cat => (
                   <Row
                     key={cat.key}
@@ -208,6 +220,7 @@ export function CategoryScoreGrid({
                     disabled={disabled}
                     readOnly={readOnlyKeys.includes(cat.key)}
                     onLockedTap={onLockedCell}
+                    note={teamMode ? cat.teamNote : undefined}
                   />
                 ))}
               </Section>
@@ -221,6 +234,7 @@ export function CategoryScoreGrid({
                   disabled={disabled}
                   readOnly={readOnlyKeys.includes(item.key)}
                   onLockedTap={onLockedCell}
+                  note={teamMode ? item.teamNote : undefined}
                 />
               </Section>
             ),
@@ -234,18 +248,24 @@ export function CategoryScoreGrid({
 /** A framed group of scored lines (or a single standalone line). */
 function Section({
   label,
+  note,
   gridCols,
   children,
 }: Readonly<{
   label?: string;
+  /** The section's team reminder, in a party played in teams. */
+  note?: string;
   gridCols: string;
   children: React.ReactNode;
 }>) {
   return (
     <div className="rounded-lg border border-black/15 dark:border-white/15">
       {label ? (
-        <div className="border-b border-black/10 px-2 py-1 text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:border-white/10 dark:text-zinc-400">
-          <span className="sticky left-1 inline-block">{label}</span>
+        <div className="border-b border-black/10 px-2 py-1 dark:border-white/10">
+          <span className="sticky left-1 inline-block text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+            {label}
+          </span>
+          {note ? <TeamNote note={note} /> : null}
         </div>
       ) : null}
       <div
@@ -281,6 +301,18 @@ function dotStyle(colors: string[]): React.CSSProperties {
   return { background: `conic-gradient(${stops})` };
 }
 
+/** A team reminder, said under the label it belongs to. */
+function TeamNote({ note }: Readonly<{ note: string }>) {
+  return (
+    <p
+      role="note"
+      className="sticky left-1 max-w-[18rem] text-xs text-amber-700 normal-case dark:text-amber-400"
+    >
+      {note}
+    </p>
+  );
+}
+
 /** One scored line: its label then a cell per player (with a `/N` bonus badge). */
 function Row({
   category,
@@ -291,6 +323,7 @@ function Row({
   disabled,
   readOnly = false,
   onLockedTap,
+  note,
 }: Readonly<{
   category: CategoryDef;
   players: { id: PlayerId; name: string }[];
@@ -302,6 +335,8 @@ function Row({
   readOnly?: boolean;
   /** Tapped while read-only: nothing to type here, so say where instead. */
   onLockedTap?: () => void;
+  /** The line's team reminder, in a party played in teams. */
+  note?: string;
 }>) {
   const { label, colors } = category;
   const icon = categoryIconOf(category);
@@ -349,6 +384,12 @@ function Row({
           </span>
         </span>
       ))}
+      {note ? (
+        // The whole width of the line, right under its label.
+        <div style={{ gridColumn: "1 / -1" }} className="px-1">
+          <TeamNote note={note} />
+        </div>
+      ) : null}
     </>
   );
 }

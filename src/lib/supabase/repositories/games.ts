@@ -10,6 +10,7 @@ import type {
   Game,
   GameId,
   GameListItem,
+  GameMode,
   GamePlayer,
   GameSessionId,
   GameStage,
@@ -40,6 +41,7 @@ import {
 import { activeSeat, generationOver } from "@/lib/game/generation";
 import { ladderFixedOn } from "@/lib/game/ladder";
 import { draftingOn } from "@/lib/game/phase";
+import { scoreDirectionOf } from "@/lib/game/scoring";
 import { scheduledPosition, stageHoldSeconds } from "@/lib/game/stage";
 import { advanceTurn as nextTurnState } from "@/lib/game/turn";
 import { turnScheduleFrom } from "@/lib/game/turn-schedule";
@@ -82,6 +84,7 @@ function toGame(row: GameRow): Game {
     configId: (row.config_id as ConfigId | null) ?? null,
     configValues: (row.config_values as ConfigValues | null) ?? null,
     status: row.status as GameStatus,
+    mode: row.mode as GameMode,
     round: row.round,
     turn: row.turn,
     stage: row.stage,
@@ -104,6 +107,7 @@ type GameListRow = GameRow & {
     seat_order: number;
     is_winner: boolean;
     score: number | null;
+    team: number | null;
     player: { id: string; name: string };
   }>;
   game_extensions: Array<{
@@ -120,6 +124,7 @@ function toGameListItem(row: GameListRow): GameListItem {
       name: gp.player.name,
       isWinner: gp.is_winner,
       score: gp.score,
+      team: gp.team,
     }));
   // Only the two names are pulled here: the list says what a game was played
   // with, it doesn't replay what the extension did to it.
@@ -166,6 +171,7 @@ type StatsRow = {
   boardgame_id: string;
   ended_at: string | null;
   round: number;
+  mode: string;
   config_values: unknown;
   boardgame: {
     name: string;
@@ -185,6 +191,7 @@ type StatsRow = {
     is_winner: boolean;
     score: number | null;
     score_breakdown: Record<string, number> | null;
+    team: number | null;
     player: { name: string } | null;
   }>;
   game_turns: Array<{
@@ -286,6 +293,10 @@ function toStatsRecord(row: StatsRow): GameStatsRecord {
     rounds: row.round,
     winThreshold: toWinThreshold(row, played),
     extensions: playedExtensions(played),
+    mode: row.mode as GameMode,
+    scoreDirection: scoreDirectionOf(
+      (row.boardgame?.scoring as ScoringSpec | null | undefined) ?? null,
+    ),
     ladderFixed: ladderFixedOn(
       (row.boardgame?.stages as StageSpec | null | undefined) ?? null,
       statsConfig(row).values,
@@ -299,6 +310,7 @@ function toStatsRecord(row: StatsRow): GameStatsRecord {
       isWinner: gp.is_winner,
       score: gp.score,
       scoreBreakdown: gp.score_breakdown ?? null,
+      team: gp.team,
     })),
     turns: row.game_turns.map(t => ({
       playerId: t.player_id as PlayerId,
@@ -345,6 +357,7 @@ type PopulatedRow = GameRow & {
     is_winner: boolean;
     score: number | null;
     score_breakdown: Record<string, number> | null;
+    team: number | null;
     player: PlayerRow;
   }>;
   game_turns: GameTurnRow[];
@@ -390,7 +403,7 @@ type PopulatedRow = GameRow & {
 
 /** Shared by the games list and by one sitting's parties — same shape either way. */
 const LIST_SELECT =
-  "*, game_players(seat_order, is_winner, score, player:players(id, name))" +
+  "*, game_players(seat_order, is_winner, score, team, player:players(id, name))" +
   ", game_extensions(extension:extensions(name, sort_order)" +
   ", scenario:extension_scenarios(name))";
 
@@ -1042,6 +1055,31 @@ export function createGameRepository(
     }
   }
 
+  /**
+   * Writes what hangs off a game row just created, and takes the row back if
+   * any of it is refused: a game the database turned down (a seat on the
+   * wrong team, an unknown player…) must not linger as an empty card in the
+   * history. The original error is what the caller hears — with a note when
+   * the row could not be taken back either (no right to delete), so an empty
+   * card left behind is never a silent one.
+   */
+  async function orDropGame<T>(gameId: string, write: () => Promise<T>) {
+    try {
+      return await write();
+    } catch (error) {
+      // Asked back, as a delete RLS refuses removes nothing without erring.
+      const { data } = await games().delete().eq("id", gameId).select("id");
+      if (data?.length) {
+        throw error;
+      }
+
+      throw new Error(
+        `${(error as Error).message} (la partie vide n'a pas pu être retirée)`,
+        { cause: error },
+      );
+    }
+  }
+
   /** The extensions a game was played with, and the scenario each was played on. */
   async function insertExtensions(
     gameId: string,
@@ -1099,12 +1137,12 @@ export function createGameRepository(
     async listStats() {
       const { data, error } = await games()
         .select(
-          "id, boardgame_id, ended_at, round, config_values, " +
+          "id, boardgame_id, ended_at, round, mode, config_values, " +
             "boardgame:boardgames(name, dice, scoring, stages, config_templates(fields)), " +
             "config:configs(values), " +
             "game_extensions(scenario_id, " +
             "extension:extensions(*, extension_scenarios(*))), " +
-            "game_players(player_id, seat_order, is_winner, score, score_breakdown, player:players(name)), " +
+            "game_players(player_id, seat_order, is_winner, score, score_breakdown, team, player:players(name)), " +
             "game_turns(player_id, round, duration_s, pause_duration_s, overtime_s), " +
             "dice_rolls(value, created_at), " +
             "game_stages(stage, goal_key, goal_params), " +
@@ -1142,6 +1180,7 @@ export function createGameRepository(
           isWinner: gp.is_winner,
           score: gp.score,
           scoreBreakdown: gp.score_breakdown ?? null,
+          team: gp.team,
           player: toPlayer(gp.player),
         })) satisfies Array<GamePlayer & { player: Player }>;
 
@@ -1290,6 +1329,7 @@ export function createGameRepository(
           round: 1,
           turn: 1,
           status: "ongoing",
+          mode: input.teams ? "teams" : "classic",
           // Opens on its preparation: the table launches it from the play
           // screen. Left to the column's default, it would be launched now.
           play_started_at: null,
@@ -1312,22 +1352,27 @@ export function createGameRepository(
         // Seed live-scored games at the starting score so no player is ever left
         // unscored; final-scored / unscored games stay null (entered at the end).
         score: input.initialScore ?? null,
+        // Written with the seats, in one insert: the database refuses a seat
+        // whose team disagrees with the party's mode.
+        team: input.teams?.[index] ?? null,
       }));
-      const { error: gpError } = await supabase
-        .from("game_players")
-        .insert(rows);
-      if (gpError) {
-        throw new Error(`Ajout des joueurs: ${gpError.message}`);
-      }
+      await orDropGame(game.id, async () => {
+        const { error: gpError } = await supabase
+          .from("game_players")
+          .insert(rows);
+        if (gpError) {
+          throw new Error(`Ajout des joueurs: ${gpError.message}`);
+        }
 
-      // The whole calendar is written at launch: its stages' lengths follow
-      // from the four goal tiles, which are laid out before anybody plays.
-      await insertStages(game.id, input.stages ?? []);
-      await insertExtensions(
-        game.id,
-        input.extensionIds ?? [],
-        input.scenarioByExtension ?? {},
-      );
+        // The whole calendar is written at launch: its stages' lengths follow
+        // from the four goal tiles, which are laid out before anybody plays.
+        await insertStages(game.id, input.stages ?? []);
+        await insertExtensions(
+          game.id,
+          input.extensionIds ?? [],
+          input.scenarioByExtension ?? {},
+        );
+      });
 
       return toGame(game);
     },
@@ -1342,6 +1387,7 @@ export function createGameRepository(
           round: 1,
           turn: 1,
           status: "ended",
+          mode: input.teams ? "teams" : "classic",
           ended_at: input.endedAt,
           // Stamped on the evening it was played, not on the evening it was
           // typed in. Left to the column's `now()` default, a party recalled
@@ -1356,8 +1402,9 @@ export function createGameRepository(
           // invention that every average would then take at face value.
           started_at: input.endedAt,
           // A shared victory entered after the fact has no rule trail, but the
-          // score recap still needs to know the game ended on an ex æquo.
-          tie_break: (input.winnerIds.length > 1
+          // score recap still needs to know the game ended on an ex æquo. A
+          // team wins as one, though: its members are no tie to record.
+          tie_break: (!input.teams && input.winnerIds.length > 1
             ? { tied: input.winnerIds, steps: [], shared: true }
             : null) as Json,
         })
@@ -1367,31 +1414,34 @@ export function createGameRepository(
         throw new Error(`Création de la partie terminée: ${error.message}`);
       }
 
-      const rows = input.players.map(p => ({
+      const rows = input.players.map((p, index) => ({
         game_id: game.id,
         player_id: p.playerId,
         seat_order: p.seatOrder,
         is_winner: input.winnerIds.includes(p.playerId),
         score: p.score === null ? null : Math.round(p.score),
         score_breakdown: (p.breakdown ?? null) as Json,
+        team: input.teams?.[index] ?? null,
       }));
-      const { error: gpError } = await supabase
-        .from("game_players")
-        .insert(rows);
-      if (gpError) {
-        throw new Error(`Ajout des joueurs: ${gpError.message}`);
-      }
+      await orDropGame(game.id, async () => {
+        const { error: gpError } = await supabase
+          .from("game_players")
+          .insert(rows);
+        if (gpError) {
+          throw new Error(`Ajout des joueurs: ${gpError.message}`);
+        }
 
-      // A game played away from the app leaves the same trail as one played in
-      // it, when the table remembers that much: what it was played with, and
-      // what each manche's goal paid.
-      await insertExtensions(
-        game.id,
-        input.extensionIds ?? [],
-        input.scenarioByExtension ?? {},
-      );
-      await insertStages(game.id, input.stages ?? []);
-      await insertStageScores(game.id, input.stageScores ?? []);
+        // A game played away from the app leaves the same trail as one played
+        // in it, when the table remembers that much: what it was played with,
+        // and what each manche's goal paid.
+        await insertExtensions(
+          game.id,
+          input.extensionIds ?? [],
+          input.scenarioByExtension ?? {},
+        );
+        await insertStages(game.id, input.stages ?? []);
+        await insertStageScores(game.id, input.stageScores ?? []);
+      });
 
       return toGame(game);
     },
