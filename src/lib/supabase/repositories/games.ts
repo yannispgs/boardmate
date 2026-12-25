@@ -680,6 +680,7 @@ async function nextGenerationTurn(
   passing: boolean,
   phaseOut: NextPhase | undefined,
   phaseKey: string | undefined,
+  single: boolean,
 ): Promise<NextTurn> {
   const passedSeats = await passedSeatsOfStage(
     supabase,
@@ -701,12 +702,16 @@ async function nextGenerationTurn(
   // eventually rolls the generation over. Without phases, that last pass is the
   // end of the generation, exactly as it has always been.
   const paused = over && phaseOut && !phaseOut.stageEnds ? phaseOut : null;
-  const stage = over && paused === null ? game.stage + 1 : game.stage;
+  // A game played as one generation never opens a second one: its last pass
+  // stops the game from the phone (« Terminer la partie »), so nobody is left
+  // up here — reached only should a phone pass the last player out regardless.
+  const rolls = over && paused === null && !single;
+  const stage = rolls ? game.stage + 1 : game.stage;
   // A generation that rolls over is played from a clean slate: the seat is read
   // off the new stage rather than from whoever happened to end the last one, and
   // everybody is back in.
-  const fromSeat = over ? null : currentSeat;
-  const stillOut = over ? NOBODY_PASSED : passedSeats;
+  const fromSeat = rolls ? null : currentSeat;
+  const stillOut = rolls ? NOBODY_PASSED : passedSeats;
   // Nobody is up during a phase played all at once, so the marker is dropped
   // until the turns come back round.
   const seat = paused
@@ -723,16 +728,49 @@ async function nextGenerationTurn(
     phaseKey,
   );
 
+  /* c8 ignore next -- defensive: a reopened generation always has a seat */
+  const playerId = seat === null ? null : (seats[seat]?.player_id ?? null);
+
   return {
     turn: game.turn + 1,
     // Laps stop meaning anything once players start dropping out, so the round
     // follows the generation — it is what the turn timer and the score log read.
-    round: stage,
+    // A game that is one generation has nothing to follow: each player's turns
+    // are counted on their own, so the timer grows with that player's game.
+    round: single ? await ownRound(supabase, id, playerId, stage) : stage,
     stage,
     phase: paused ? paused.index : game.phase,
-    /* c8 ignore next -- defensive: a reopened generation always has a seat */
-    playerId: seat === null ? null : (seats[seat]?.player_id ?? null),
+    playerId,
   };
+}
+
+/**
+ * The turn `playerId` is about to take, counted on their own turns only — what
+ * a round is on a game played as one generation. The stage again when nobody is
+ * up, which the phone never lets happen (see {@link nextGenerationTurn}).
+ */
+async function ownRound(
+  supabase: SupabaseClient<Database>,
+  id: GameId,
+  playerId: string | null,
+  stage: number,
+): Promise<number> {
+  if (playerId === null) {
+    return stage;
+  }
+
+  const { count, error } = await supabase
+    .from("game_turns")
+    .select("id", { count: "exact", head: true })
+    .eq("game_id", id)
+    .eq("player_id", playerId);
+  /* c8 ignore next 3 -- defensive guard: a healthy count doesn't error */
+  if (error) {
+    throw new Error(`Lecture des tours du joueur: ${error.message}`);
+  }
+
+  /* c8 ignore next -- a head count always comes back with its number */
+  return (count ?? 0) + 1;
 }
 
 /**
@@ -828,6 +866,8 @@ interface Rotation {
   simultaneous: boolean;
   /** The current player is stepping out (`pass` games only). */
   passing: boolean;
+  /** A `pass` game played as one generation (see `StageSpec.single`). */
+  single: boolean;
   /** Where the phases put a generation whose players have all passed. */
   phaseOut: NextPhase | undefined;
   /** The phase the turns belong to, banked when they run out; see below. */
@@ -853,6 +893,7 @@ async function nextState(
       rotation.passing,
       rotation.phaseOut,
       rotation.phaseKey,
+      rotation.single,
     );
   }
 
@@ -1466,6 +1507,7 @@ export function createGameRepository(
         waitedSeconds?: number;
         advance?: StageAdvance;
         passing?: boolean;
+        single?: boolean;
         fromTurn?: number;
         phaseOut?: NextPhase;
         phaseKey?: string;
@@ -1519,6 +1561,7 @@ export function createGameRepository(
         advance,
         simultaneous,
         passing: opts?.passing === true,
+        single: opts?.single === true,
         phaseOut: opts?.phaseOut,
         phaseKey: opts?.phaseKey,
         rotated: nextTurnState(game.turn, perRound),

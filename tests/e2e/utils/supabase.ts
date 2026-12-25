@@ -11,6 +11,9 @@ export const CATAN_ID = "78047bc0-5293-4787-be48-ba7339d48c2d";
 /** Terraforming Mars — played in generations, and the one handing out milestones. */
 export const TERRAFORMING_MARS_NAME = "Terraforming Mars";
 
+/** Everdell — passed in and out of, but played as one generation. */
+export const EVERDELL_NAME = "Everdell";
+
 /**
  * Service-role client — **BYPASSES RLS**. Used only to seed/clean e2e fixtures
  * (players for a game), never as the app's client and never asserted against.

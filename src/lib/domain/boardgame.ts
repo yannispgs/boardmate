@@ -369,6 +369,14 @@ export interface StageSpec {
    * stops once the last one is written down.
    */
   count?: number;
+  /**
+   * A `pass` game played as one single generation, which is the game itself
+   * (Everdell: each player passes in autumn, and the game is over once the last
+   * one has). Passing takes a player out of the game for good, the last pass
+   * stops it for the points, and each player's turns are numbered on their own
+   * — the rounds of a table nobody goes round in step any more.
+   */
+  single?: boolean;
   /** How a manche is scored on a bet, for a game played on bets (Luz). */
   bet?: StageBet;
 }
