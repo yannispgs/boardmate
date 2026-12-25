@@ -156,12 +156,6 @@ export function PlayingGame({
   // the table closes itself, which have no turns to speak of (Odin).
   const stages = game.boardgame.stages;
   const generations = stages?.advance === "pass";
-  // Everyone else is out of a game played as one generation: the player up is
-  // the last one playing, and passing ends the game.
-  const lastOneIn =
-    playedInOne(stages) &&
-    game.stagePasses.filter(p => p.stage === game.stage).length ===
-      game.players.length - 1;
   const byHand = stages?.advance === "manual";
   // A game that times nothing has no play block and no turn to advance: the
   // screen is the tally board (Odin) or, with no stages either, the score sheet
@@ -354,13 +348,9 @@ export function PlayingGame({
   //
   // On a game played as one generation (Everdell) the last player still in is
   // the last one to play at all: their pass stops the game for the points, the
-  // way « Terminer la partie » does, and their turn is recorded as it closes.
+  // way « Terminer la partie » does, their turn closing it. The server tells,
+  // from the passes it holds rather than the ones this phone shows.
   function pass() {
-    if (lastOneIn) {
-      void stopper.stop();
-      return;
-    }
-
     void handleNext(true);
   }
 
