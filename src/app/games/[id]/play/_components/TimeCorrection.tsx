@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 
+import { Drawer } from "@/components/Drawer";
 import { ErrorText } from "@/components/ErrorText";
+import { OptionPicker, type PickerOption } from "@/components/OptionPicker";
 import type { GameTurnId, PopulatedGame } from "@/lib/domain";
 import { formatDuration } from "@/lib/game/format-time";
 import {
@@ -15,12 +17,69 @@ import {
   shiftedDates,
   timeCorrectable,
 } from "@/lib/game/time-correction";
+import { useMyPermissions } from "@/lib/hooks/use-my-permissions";
 import { getGameRepository } from "@/lib/repositories";
 
 type DurationMode = "total" | "turns";
 
+const MODES: PickerOption<DurationMode>[] = [
+  { value: "total", label: "Totale" },
+  { value: "turns", label: "Tour par tour" },
+];
+
 const INPUT =
   "rounded-lg border border-black/15 bg-white px-2 py-1 text-sm outline-none focus:border-indigo-500 dark:border-white/15 dark:bg-zinc-900";
+
+/**
+ * The way in, on the end screen: a discreet link, and the sheet it opens. Only
+ * for whoever may rewrite a finished party — nothing at all for anyone else.
+ */
+export function TimeCorrectionEntry({
+  game,
+  onReload,
+}: Readonly<{
+  game: PopulatedGame;
+  onReload: () => void;
+}>) {
+  const permissions = useMyPermissions();
+  const [open, setOpen] = useState(false);
+
+  if (permissions.loading || !permissions.can("games.updateDone")) {
+    return null;
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="text-sm text-zinc-500 underline-offset-2 hover:underline dark:text-zinc-400"
+      >
+        Corriger la date ou la durée
+      </button>
+
+      <Drawer
+        open={open}
+        onClose={() => setOpen(false)}
+        label="Corriger la date ou la durée"
+        side="bottom"
+      >
+        {/* Mounted only while open: reopened, it seeds itself afresh from the
+            corrected party rather than from the one it replaced. */}
+        {open ? (
+          <TimeCorrection
+            game={game}
+            onCancel={() => setOpen(false)}
+            onSaved={() => {
+              setOpen(false);
+              onReload();
+            }}
+          />
+        ) : null}
+      </Drawer>
+    </>
+  );
+}
 
 /**
  * Correcting a finished party's date and length, after a slip at the table: a
@@ -45,11 +104,14 @@ export function TimeCorrection({
 }>) {
   const seedStart = localInputOf(game.startedAt);
   const playTime = partyPlayTime(game);
+  const seedTotal = formatDuration(playTime);
+  // The game's own word for a lap — « Génération » on Terraforming Mars.
+  const roundLabel = game.boardgame.stages?.label ?? "Tour";
   const timed = timeCorrectable(game);
 
   const [start, setStart] = useState(seedStart);
   const [mode, setMode] = useState<DurationMode>("total");
-  const [total, setTotal] = useState(formatDuration(playTime));
+  const [total, setTotal] = useState(seedTotal);
   const [lengths, setLengths] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -82,6 +144,12 @@ export function TimeCorrection({
 
   function readCorrection(): Correction | "invalid" {
     if (mode === "total") {
+      // Left as recorded, the total corrects nothing — even a party whose
+      // clock read 0:00, which only its date may then be moved for.
+      if (total === seedTotal) {
+        return { turns: [], phases: [] };
+      }
+
       const seconds = parseClock(total);
 
       return seconds === null || seconds === 0
@@ -123,13 +191,12 @@ export function TimeCorrection({
     try {
       const repository = getGameRepository();
 
-      if (retime !== null) {
-        await repository.retime(game.id, retime);
-      }
-
-      if (redated) {
-        await repository.redate(game.id, shiftedDates(game, startAt));
-      }
+      // One call, one transaction: all of it lands, or none.
+      await repository.correctTime(game.id, {
+        turns: retime?.turns ?? [],
+        phases: retime?.phases ?? [],
+        dates: redated ? shiftedDates(game, startAt) : null,
+      });
 
       onSaved();
     } catch {
@@ -163,35 +230,13 @@ export function TimeCorrection({
 
       {timed ? (
         <div className="flex flex-col gap-3">
-          <div className="flex items-center justify-between gap-2">
-            <h4 className="text-sm font-semibold">Durée</h4>
-            <div
-              role="group"
-              aria-label="Corriger la durée"
-              className="flex rounded-lg border border-black/15 p-0.5 text-xs dark:border-white/15"
-            >
-              {(
-                [
-                  ["total", "Totale"],
-                  ["turns", "Tour par tour"],
-                ] as const
-              ).map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  aria-pressed={mode === key}
-                  onClick={() => setMode(key)}
-                  className={`rounded-md px-2 py-1 transition ${
-                    mode === key
-                      ? "bg-indigo-600 text-white"
-                      : "text-zinc-600 dark:text-zinc-300"
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
+          <OptionPicker
+            variant="segmented"
+            label="Durée"
+            options={MODES}
+            value={mode}
+            onChange={setMode}
+          />
 
           {mode === "total" ? (
             <div className="flex flex-col gap-1">
@@ -221,7 +266,7 @@ export function TimeCorrection({
                   }`}
                 >
                   <span>
-                    Tour {t.round} · {nameOf(t.playerId)}
+                    {roundLabel} {t.round} · {nameOf(t.playerId)}
                     {t.durationS === longest ? (
                       <span className="ms-1 text-xs text-amber-700 dark:text-amber-400">
                         le plus long
@@ -231,7 +276,7 @@ export function TimeCorrection({
                   <input
                     type="text"
                     inputMode="numeric"
-                    aria-label={`Durée du tour ${t.round} de ${nameOf(t.playerId)}`}
+                    aria-label={`Durée : ${roundLabel.toLowerCase()} ${t.round} de ${nameOf(t.playerId)}`}
                     value={lengths[t.id] ?? formatDuration(t.durationS)}
                     onChange={e =>
                       setLengths(l => ({ ...l, [t.id]: e.target.value }))
@@ -268,6 +313,7 @@ export function TimeCorrection({
         </button>
         <button
           type="button"
+          disabled={busy}
           onClick={onCancel}
           className="rounded-lg border border-black/15 px-4 py-2 text-sm transition hover:bg-black/5 dark:border-white/15 dark:hover:bg-white/5"
         >

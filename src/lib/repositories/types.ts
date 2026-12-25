@@ -449,28 +449,26 @@ export interface GameRepository {
     tieBreak?: TieBreakRecord | null,
   ): Promise<void>;
   /**
-   * Rewrites how long some turns of an ended game lasted — with the overtime
-   * that goes with each — and the phase times that bank them. Only the rows
-   * given are touched: « Temps de jeu » and every figure read off the turns
-   * follow on their own. Used to correct a finished party's length.
+   * Corrects an ended game's time in one go: how long some turns lasted — with
+   * the overtime that goes with each — the phase times that bank them, and its
+   * dates (null leaves them as they are). Only the rows given are touched:
+   * « Temps de jeu » and every figure read off the turns follow on their own.
+   * All of it lands, or none: a correction cut short never leaves half the
+   * turns scaled.
+   *
+   * @throws when the party is not ended, or a row given could not be written
+   *   (no right to) — nothing is written then.
    */
-  retime(
+  correctTime(
     id: GameId,
     correction: {
       turns: Array<{ id: GameTurnId; durationS: number; overtimeS: number }>;
       phases: Array<{ stage: number; phaseKey: string; durationS: number }>;
-    },
-  ): Promise<void>;
-  /**
-   * Moves an ended game to other dates: its start, and the launch and end that
-   * moved with it. Used to correct a party recorded on the wrong day.
-   */
-  redate(
-    id: GameId,
-    dates: {
-      startedAt: string;
-      playStartedAt: string | null;
-      endedAt: string | null;
+      dates: {
+        startedAt: string;
+        playStartedAt: string | null;
+        endedAt: string | null;
+      } | null;
     },
   ): Promise<void>;
   subscribe(onChange: () => void): Unsubscribe;

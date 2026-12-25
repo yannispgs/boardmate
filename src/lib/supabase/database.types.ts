@@ -1483,6 +1483,10 @@ export type Database = {
         }[]
       }
       close_user_sessions: { Args: { p_user_id: string }; Returns: number }
+      correct_party_time: {
+        Args: { p_dates: Json; p_game: string; p_phases: Json; p_turns: Json }
+        Returns: undefined
+      }
       current_role_simulation: {
         Args: never
         Returns: {

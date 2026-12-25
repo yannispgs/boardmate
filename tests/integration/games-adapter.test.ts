@@ -539,7 +539,7 @@ describe("games adapter — correcting a finished party's time", () => {
     return game.id;
   }
 
-  it("rewrites the turns and phase rows given, and only those", async () => {
+  it("rewrites the turns, phase rows and dates given, and only those", async () => {
     const id = await finishedWithTurns();
     // No phase on Catan: a row written by hand stands for a phased game's.
     await serviceClient()
@@ -548,9 +548,14 @@ describe("games adapter — correcting a finished party's time", () => {
     const before = await repo().getPopulated(id);
     const long = before?.turns[1];
 
-    await repo().retime(id, {
+    await repo().correctTime(id, {
       turns: [{ id: long?.id as GameTurnId, durationS: 100, overtimeS: 0 }],
       phases: [{ stage: 1, phaseKey: "draft", durationS: 45 }],
+      dates: {
+        startedAt: "2026-12-01T19:00:00.000Z",
+        playStartedAt: "2026-12-01T19:05:00.000Z",
+        endedAt: "2026-12-01T21:00:00.000Z",
+      },
     });
 
     const after = await repo().getPopulated(id);
@@ -563,18 +568,6 @@ describe("games adapter — correcting a finished party's time", () => {
     expect(after?.phaseTimes).toEqual([
       expect.objectContaining({ stage: 1, phaseKey: "draft", durationS: 45 }),
     ]);
-  });
-
-  it("moves the party's three dates", async () => {
-    const id = await finishedWithTurns();
-
-    await repo().redate(id, {
-      startedAt: "2026-12-01T19:00:00.000Z",
-      playStartedAt: "2026-12-01T19:05:00.000Z",
-      endedAt: "2026-12-01T21:00:00.000Z",
-    });
-
-    const after = await repo().getPopulated(id);
     expect(new Date(after?.startedAt ?? "").toISOString()).toBe(
       "2026-12-01T19:00:00.000Z",
     );
@@ -585,6 +578,64 @@ describe("games adapter — correcting a finished party's time", () => {
       "2026-12-01T21:00:00.000Z",
     );
     expect(after?.status).toBe("ended");
+  });
+
+  it("leaves the dates alone when none are given", async () => {
+    const id = await finishedWithTurns();
+    const before = await repo().getPopulated(id);
+
+    await repo().correctTime(id, {
+      turns: [
+        { id: before?.turns[0].id as GameTurnId, durationS: 40, overtimeS: 0 },
+      ],
+      phases: [],
+      dates: null,
+    });
+
+    const after = await repo().getPopulated(id);
+    expect(after?.turns[0].durationS).toBe(40);
+    expect(after?.startedAt).toBe(before?.startedAt);
+    expect(after?.endedAt).toBe(before?.endedAt);
+  });
+
+  it("writes nothing when one row cannot be written", async () => {
+    const id = await finishedWithTurns();
+    const before = await repo().getPopulated(id);
+
+    // The first turn is fine; the phase row does not exist — all or nothing.
+    await expect(
+      repo().correctTime(id, {
+        turns: [
+          { id: before?.turns[0].id as GameTurnId, durationS: 1, overtimeS: 0 },
+        ],
+        phases: [{ stage: 1, phaseKey: "absent", durationS: 5 }],
+        dates: null,
+      }),
+    ).rejects.toThrow("Correction du temps de la partie");
+
+    const after = await repo().getPopulated(id);
+    expect(after?.turns.map(t => t.durationS)).toEqual([30, 3000]);
+  });
+
+  it("refuses a party still being played", async () => {
+    const game = await repo().create({
+      boardgameId: CATAN_ID,
+      configId: null,
+      playerIds,
+    });
+    gameIds.push(game.id);
+    await repo().advanceTurn(game.id, 30, 0, 0, 0);
+    const live = await repo().getPopulated(game.id);
+
+    await expect(
+      repo().correctTime(game.id, {
+        turns: [
+          { id: live?.turns[0].id as GameTurnId, durationS: 1, overtimeS: 0 },
+        ],
+        phases: [],
+        dates: null,
+      }),
+    ).rejects.toThrow("Correction du temps de la partie");
   });
 });
 

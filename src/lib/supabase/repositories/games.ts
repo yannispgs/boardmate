@@ -1978,44 +1978,16 @@ export function createGameRepository(
       }
     },
 
-    async retime(id: GameId, correction) {
-      for (const turn of correction.turns) {
-        const { error } = await supabase
-          .from("game_turns")
-          .update({ duration_s: turn.durationS, overtime_s: turn.overtimeS })
-          .eq("game_id", id)
-          .eq("id", turn.id);
-        /* c8 ignore next 3 -- defensive guard: update errors surface via e2e */
-        if (error) {
-          throw new Error(`Correction de la durée du tour: ${error.message}`);
-        }
-      }
+    async correctTime(id: GameId, correction) {
+      const { error } = await supabase.rpc("correct_party_time", {
+        p_game: id,
+        p_turns: correction.turns as unknown as Json,
+        p_phases: correction.phases as unknown as Json,
+        p_dates: correction.dates as unknown as Json,
+      });
 
-      for (const phase of correction.phases) {
-        const { error } = await supabase
-          .from("game_phases")
-          .update({ duration_s: phase.durationS })
-          .eq("game_id", id)
-          .eq("stage", phase.stage)
-          .eq("phase_key", phase.phaseKey);
-        /* c8 ignore next 3 -- defensive guard: update errors surface via e2e */
-        if (error) {
-          throw new Error(`Correction du temps de phase: ${error.message}`);
-        }
-      }
-    },
-
-    async redate(id: GameId, dates) {
-      const { error } = await games()
-        .update({
-          started_at: dates.startedAt,
-          play_started_at: dates.playStartedAt,
-          ended_at: dates.endedAt,
-        })
-        .eq("id", id);
-      /* c8 ignore next 3 -- defensive guard: update errors surface via e2e */
       if (error) {
-        throw new Error(`Correction de la date: ${error.message}`);
+        throw new Error(`Correction du temps de la partie: ${error.message}`);
       }
     },
 

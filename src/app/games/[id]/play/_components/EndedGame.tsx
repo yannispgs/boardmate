@@ -29,7 +29,7 @@ import { PlayerRecapSection } from "./PlayerRecapSection";
 import { ScoreRecordBanner } from "./ScoreRecordBanner";
 import { SessionFacts } from "./SessionFacts";
 import { SpeedRecordBanner } from "./SpeedRecordBanner";
-import { TimeCorrection } from "./TimeCorrection";
+import { TimeCorrectionEntry } from "./TimeCorrection";
 import { TimerToConfigCard } from "./TimerToConfigCard";
 import { useSessionGames } from "./use-session-games";
 import { useTimerToConfig } from "./use-timer-to-config";
@@ -144,7 +144,6 @@ export function EndedGame({
 }>) {
   const statsRef = useRef<HTMLDivElement>(null);
   const [scoreOpen, setScoreOpen] = useState(false);
-  const [timeOpen, setTimeOpen] = useState(false);
   const teams = game.mode === "teams";
   const headline = winnerHeadline(game);
   const winnerNames = headline.names;
@@ -197,11 +196,6 @@ export function EndedGame({
     game,
     permissions.loading ? null : permissions.can("boardgames.updateScoring"),
   );
-
-  // A slip at the table — the wrong evening, a turn left running — is put right
-  // by whoever may rewrite a finished party.
-  const mayCorrect =
-    !permissions.loading && permissions.can("games.updateDone");
 
   const seeStats = () => {
     statsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -271,15 +265,9 @@ export function EndedGame({
             </button>
           ) : null}
 
-          {mayCorrect ? (
-            <button
-              type="button"
-              onClick={() => setTimeOpen(true)}
-              className="text-sm text-zinc-500 underline-offset-2 hover:underline dark:text-zinc-400"
-            >
-              Corriger la date ou la durée
-            </button>
-          ) : null}
+          {/* A slip at the table — the wrong evening, a turn left running —
+              put right by whoever may rewrite a finished party. */}
+          <TimeCorrectionEntry game={game} onReload={onReload} />
 
           {/* 🔑 On a table dealing party after party, dealing the next one is
               what happens nearly every time and packing up is the exception —
@@ -342,28 +330,6 @@ export function EndedGame({
           }
         />
       </div>
-
-      {mayCorrect ? (
-        <Drawer
-          open={timeOpen}
-          onClose={() => setTimeOpen(false)}
-          label="Corriger la date ou la durée"
-          side="bottom"
-        >
-          {/* Mounted only while open: reopened, it seeds itself afresh from
-              the corrected party rather than from the one it replaced. */}
-          {timeOpen ? (
-            <TimeCorrection
-              game={game}
-              onCancel={() => setTimeOpen(false)}
-              onSaved={() => {
-                setTimeOpen(false);
-                onReload();
-              }}
-            />
-          ) : null}
-        </Drawer>
-      ) : null}
 
       {hasScore ? (
         <>

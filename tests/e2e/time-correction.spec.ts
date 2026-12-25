@@ -177,9 +177,7 @@ test("offers only the date on a party added after the fact", async ({
     const form = await openCorrection(page);
 
     await expect(form.getByLabel("Début de la partie")).toBeVisible();
-    await expect(
-      form.getByRole("heading", { name: "Durée", exact: true }),
-    ).toHaveCount(0);
+    await expect(form.getByText("Durée", { exact: true })).toHaveCount(0);
     // Nothing changed yet: nothing to save.
     await expect(
       form.getByRole("button", { name: "Enregistrer la correction" }),

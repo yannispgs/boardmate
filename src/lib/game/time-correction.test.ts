@@ -154,6 +154,18 @@ describe("correctTurns", () => {
 });
 
 describe("correctTotal", () => {
+  it("leaves alone the phase rows of a game that no longer declares phases", () => {
+    const game = party(
+      [turn("a", 60), turn("b", 60)],
+      [{ stage: 1, phaseKey: "draft", durationS: 100 }],
+      null,
+    );
+    const fix = correctTotal(game, 240);
+
+    expect(fix.phases).toEqual([]);
+    expect(fix.turns.map(t => t.durationS)).toEqual([120, 120]);
+  });
+
   it("stretches every turn by the same factor", () => {
     const game = party([turn("a", 60), turn("b", 30)]);
 
@@ -270,8 +282,8 @@ describe("parseClock", () => {
     expect(parseClock(" 0:00 ")).toBe(0);
   });
 
-  it("reads a bare number as minutes", () => {
-    expect(parseClock("45")).toBe(2700);
+  it("refuses a bare number, which could be seconds as well as minutes", () => {
+    expect(parseClock("30")).toBeNull();
   });
 
   it("refuses what is no length", () => {
