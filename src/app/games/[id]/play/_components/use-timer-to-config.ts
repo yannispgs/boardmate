@@ -28,6 +28,8 @@ export interface TimerToConfig {
   /** Into a new configuration of that name, the rest of it as launched. */
   saveAs: (name: string) => Promise<void>;
   dismiss: () => void;
+  /** Drops the message of an answer the table has walked away from. */
+  clearError: () => void;
 }
 
 /** A configuration by name, or the game's default one. */
@@ -65,6 +67,7 @@ export function useTimerToConfig(
   const [error, setError] = useState<string | null>(null);
   const [savedTo, setSavedTo] = useState<SavedTo | null>(null);
   const config = game.config;
+  const configValues = game.configValues;
   const boardgameId = game.boardgameId;
 
   // Read after the first paint: storage is the browser's.
@@ -78,11 +81,13 @@ export function useTimerToConfig(
     ) {
       window.localStorage.removeItem(key);
       setOwn(null);
+
       return;
     }
 
     if (allowed !== true) {
       setOwn(null);
+
       return;
     }
 
@@ -94,7 +99,7 @@ export function useTimerToConfig(
         const fields = template?.fields ?? [];
         const fits = scheduleFits(
           fields,
-          config?.values ?? buildDefaults(fields),
+          configValues ?? config?.values ?? buildDefaults(fields),
           stored,
         );
 
@@ -112,7 +117,15 @@ export function useTimerToConfig(
     return () => {
       cancelled = true;
     };
-  }, [key, game.turnSchedule, game.endedAt, config, boardgameId, allowed]);
+  }, [
+    key,
+    game.turnSchedule,
+    game.endedAt,
+    config,
+    configValues,
+    boardgameId,
+    allowed,
+  ]);
 
   function dismiss() {
     window.localStorage.removeItem(key);
@@ -135,6 +148,7 @@ export function useTimerToConfig(
 
       if (typeof done === "object" && "refused" in done) {
         setError(done.refused);
+
         return;
       }
 
@@ -179,16 +193,21 @@ export function useTimerToConfig(
       const repo = getConfigRepository();
       const existing = await repo.list(boardgameId);
 
-      if (existing.some(c => c.name === trimmed)) {
+      const taken = trimmed.toLocaleLowerCase("fr");
+
+      // Told apart by eye on the configuration list, so not by case either.
+      if (existing.some(c => c.name.trim().toLocaleLowerCase("fr") === taken)) {
         return { refused: "Une configuration porte déjà ce nom." };
       }
 
-      // The rest of the configuration as the party was launched on it — read
-      // again, like `save`, in case it was edited meanwhile.
+      // The rest of the configuration as the party was played on it: its
+      // copy taken at launch, with whatever the recap adjusted — failing that,
+      // what it was launched on, read again.
       const base =
-        config === null
+        configValues ??
+        (config === null
           ? buildDefaults((await repo.getTemplate(boardgameId))?.fields ?? [])
-          : ((await repo.get(config.id))?.values ?? config.values);
+          : ((await repo.get(config.id))?.values ?? config.values));
 
       await repo.create({
         boardgameId,
@@ -208,5 +227,6 @@ export function useTimerToConfig(
     save,
     saveAs,
     dismiss,
+    clearError: () => setError(null),
   };
 }

@@ -302,7 +302,7 @@ test("offers the timer to the default configuration of a party launched on it", 
   }
 });
 
-test("makes a new configuration of the timer, the rest as launched", async ({
+test("makes a new configuration of the timer, the rest as played", async ({
   page,
 }) => {
   const players = await seedPlayers(CATAN_MIN_PLAYERS);
@@ -317,6 +317,20 @@ test("makes a new configuration of the timer, the rest as launched", async ({
   try {
     gameId = await endWithOwnTimer(page, players);
 
+    // The recap raised the points to win before the party started: the party
+    // was played on its copy, and that copy is what the new one starts from.
+    const { data: played } = await admin
+      .from("games")
+      .select("config_values")
+      .eq("id", gameId)
+      .single();
+
+    await admin
+      .from("games")
+      .update({ config_values: { ...played?.config_values, pointsToWin: 12 } })
+      .eq("id", gameId);
+    await page.reload();
+
     const offer = page.getByRole("region", { name: "Réglages du minuteur" });
 
     await offer.getByRole("button", { name: "Nouvelle configuration" }).click();
@@ -326,10 +340,18 @@ test("makes a new configuration of the timer, the rest as launched", async ({
     });
     const create = offer.getByRole("button", { name: "Créer" });
 
-    // A name already used by the game is refused, and nothing is written.
-    await name.fill(taken);
+    // A name already used by the game is refused, whatever its case, and
+    // nothing is written.
+    await name.fill(taken.toUpperCase());
     await create.click();
     await expect(offer).toContainText("Une configuration porte déjà ce nom.");
+
+    // Walking back from the name drops what was said about it.
+    await offer.getByRole("button", { name: "Retour" }).click();
+    await expect(offer).not.toContainText(
+      "Une configuration porte déjà ce nom.",
+    );
+    await offer.getByRole("button", { name: "Nouvelle configuration" }).click();
 
     await name.fill(`  ${created}  `);
     await create.click();
@@ -337,11 +359,11 @@ test("makes a new configuration of the timer, the rest as launched", async ({
       `Minuteur enregistré dans « ${created} »`,
     );
 
-    // The defaults the party was launched on, with the party's timer.
+    // The settings the party was played on, with the party's timer.
     await expect
       .poll(() => configValues(created))
       .toEqual({
-        pointsToWin: 10,
+        pointsToWin: 12,
         longestRoad: true,
         largestArmy: true,
         harborMaster: false,

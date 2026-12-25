@@ -85,7 +85,10 @@ export function TimerToConfigCard({
             </button>
             <button
               type="button"
-              onClick={() => setNaming(false)}
+              onClick={() => {
+                setNaming(false);
+                timer.clearError();
+              }}
               disabled={timer.busy}
               className={secondaryClass}
             >
