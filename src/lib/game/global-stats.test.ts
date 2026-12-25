@@ -136,8 +136,8 @@ describe("computeGlobalStats", () => {
 
     expect(second.name).toBe("Bob");
     expect(second.avgScore).toBe((8 + 90) / 2);
-    // Bob paused 10s in game1 only → mean 5 over 2 games.
-    expect(second.avgPauseS).toBe(5);
+    // Bob paused 10s in game1: recorded, but no figure reads it any more.
+    expect(second).not.toHaveProperty("avgPauseS");
   });
 
   it("filters by boardgame", () => {
@@ -502,7 +502,6 @@ describe("computeGlobalStats", () => {
     expect(s.avgRounds).toBe(0);
     expect(alice?.avgTurnS).toBe(0);
     expect(alice?.avgOvertimeS).toBe(0);
-    expect(alice?.avgPauseS).toBe(0);
     // No recorded time → the index has no basis.
     expect(alice?.timeIndex).toBeNull();
     expect(alice?.avgScore).toBeNull();

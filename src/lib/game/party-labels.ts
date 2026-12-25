@@ -46,11 +46,9 @@ export const PLAIN_NAMING: PartyNaming = {
  */
 const LABELS: Record<PartyFigureKey, string> = {
   playTime: "Temps de jeu",
-  totalTime: "Temps total",
   rounds: "Tours",
   avgRound: "Tour de table",
   avgTurn: "Tour moyen",
-  pauseTime: "Temps en pause",
   overtime: "Dépassement",
 };
 

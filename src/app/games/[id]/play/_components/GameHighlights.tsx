@@ -30,18 +30,6 @@ export function GameHighlights({ stats }: Readonly<{ stats: GameStats }>) {
     });
   }
 
-  if (stats.mostPaused) {
-    const plural = stats.mostPaused.count > 1 ? "s" : "";
-
-    highlights.push({
-      key: "paused",
-      icon: "⏸️",
-      label: "Le plus en pause",
-      value: formatDuration(stats.mostPaused.durationS),
-      detail: `${stats.mostPaused.name} (${stats.mostPaused.count} pause${plural})`,
-    });
-  }
-
   if (stats.mostOvertime) {
     highlights.push({
       key: "overtime",

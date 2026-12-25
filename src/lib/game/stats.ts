@@ -24,10 +24,6 @@ export interface PlayerTimeStats {
   maxS: number | null;
   /** Share of the game's total active time, 0–100 (0 when no time elapsed). */
   sharePct: number;
-  /** Seconds this player spent paused during their own turns. */
-  pauseS: number;
-  /** How many pauses (≥ 5 s) this player took during their own turns. */
-  pauseCount: number;
   /** Seconds this player took beyond the allotted duration, across their turns. */
   overtimeS: number;
 }
@@ -37,13 +33,6 @@ export interface LongestTurn {
   name: string;
   durationS: number;
   round: number;
-}
-
-export interface MostPaused {
-  playerId: PlayerId;
-  name: string;
-  durationS: number;
-  count: number;
 }
 
 export interface MostOvertime {
@@ -60,14 +49,9 @@ export interface GameStats {
   turnCount: number;
   /** Mean active seconds per round — a full table cycle (0 when no round). */
   avgRoundS: number;
-  /** Total paused seconds across the game (pauses ≥ 5 s). */
-  totalPauseS: number;
-  totalPauseCount: number;
   /** Total overtime seconds across the game (time taken beyond the limit). */
   totalOvertimeS: number;
   longestTurn: LongestTurn | null;
-  /** Player who spent the most time paused during their turns (null if none). */
-  mostPaused: MostPaused | null;
   /** Player who took the most overtime across their turns (null if none). */
   mostOvertime: MostOvertime | null;
   /** Players sorted fastest → slowest by mean turn; turn-less players last. */
@@ -107,8 +91,6 @@ export function computeGameStats({ players, turns }: StatsInput): GameStats {
       minS: turnCount > 0 ? Math.min(...durations) : null,
       maxS: turnCount > 0 ? Math.max(...durations) : null,
       sharePct: activeTotalS > 0 ? (totalS / activeTotalS) * 100 : 0,
-      pauseS: own.reduce((sum, t) => sum + t.pauseDurationS, 0),
-      pauseCount: own.reduce((sum, t) => sum + t.pauseCount, 0),
       overtimeS: own.reduce((sum, t) => sum + t.overtimeS, 0),
     };
   });
@@ -141,20 +123,6 @@ export function computeGameStats({ players, turns }: StatsInput): GameStats {
       }
     : null;
 
-  // Who spent the most time paused during their own turns (ties: first seated).
-  const topPauser = playerStats.reduce<PlayerTimeStats | null>(
-    (best, p) => (p.pauseS > (best?.pauseS ?? 0) ? p : best),
-    null,
-  );
-  const mostPaused: MostPaused | null = topPauser
-    ? {
-        playerId: topPauser.playerId,
-        name: topPauser.name,
-        durationS: topPauser.pauseS,
-        count: topPauser.pauseCount,
-      }
-    : null;
-
   // Who ran over their turn time the most (ties: first seated).
   const topOverrunner = playerStats.reduce<PlayerTimeStats | null>(
     (best, p) => (p.overtimeS > (best?.overtimeS ?? 0) ? p : best),
@@ -173,13 +141,8 @@ export function computeGameStats({ players, turns }: StatsInput): GameStats {
     rounds: figures.rounds,
     turnCount: figures.turnCount,
     avgRoundS: figures.avgRound,
-    totalPauseS: figures.pauseTime,
-    // The one table figure `partyFigures` does not carry: the recorded history
-    // keeps the paused seconds without saying how many pauses made them up.
-    totalPauseCount: turns.reduce((sum, t) => sum + t.pauseCount, 0),
     totalOvertimeS: figures.overtime,
     longestTurn,
-    mostPaused,
     mostOvertime,
     players: playerStats,
   };

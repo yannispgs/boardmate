@@ -31,8 +31,6 @@ describe("partyLabel", () => {
 
   it("leaves the party's own durations alone, phases or not", () => {
     expect(partyLabel("playTime", MARS)).toBe("Temps de jeu");
-    expect(partyLabel("totalTime", MARS)).toBe("Temps total");
-    expect(partyLabel("pauseTime", MARS)).toBe("Temps en pause");
     expect(partyLabel("overtime", MARS)).toBe("Dépassement");
   });
 });

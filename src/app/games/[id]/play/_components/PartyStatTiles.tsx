@@ -53,19 +53,6 @@ function hintsFor(
         </p>
       </>
     ),
-    totalTime: (
-      <>
-        <p>
-          Temps passé autour de la table, <strong>pauses comprises</strong> — «
-          Temps de jeu » plus « Temps en pause ».
-        </p>
-        {everyPhase}
-        <p>
-          Il n&apos;apparaît que si la table s&apos;est arrêtée au moins une
-          fois&nbsp;: sans pause, il répéterait le temps de jeu.
-        </p>
-      </>
-    ),
     rounds: (
       <>
         <p>
@@ -131,18 +118,11 @@ export interface PlainTile {
 export function PartyStatTiles({
   game,
   simultaneous,
-  pauseCount = 0,
   extra = [],
 }: Readonly<{
   game: PopulatedGame;
   /** Whether the table plays each lap at once — drops the mean player turn. */
   simultaneous: boolean;
-  /**
-   * How many times the table stopped. It gets a tile but never a bar: the
-   * recorded history keeps the paused seconds and not how many pauses made them
-   * up, so no past party could answer. Zero hides the tile.
-   */
-  pauseCount?: number;
   /** Figures particular to one panel, appended after the shared ones. */
   extra?: readonly PlainTile[];
 }>) {
@@ -191,7 +171,7 @@ export function PartyStatTiles({
 
   return (
     <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-      {measures.flatMap(m => {
+      {measures.map(m => {
         const label = partyLabel(m.key, naming);
         const hint =
           m.key === "playTime" ? (
@@ -202,7 +182,7 @@ export function PartyStatTiles({
           ) : (
             hints[m.key]
           );
-        const tile = (
+        return (
           <StatTile
             key={label}
             label={label}
@@ -213,19 +193,6 @@ export function PartyStatTiles({
             info={hint ? <InfoTip label={label}>{hint}</InfoTip> : undefined}
           />
         );
-
-        // The count belongs beside the seconds it made up, not at the end of
-        // the grid behind figures that have nothing to do with pausing.
-        return m.key === "pauseTime" && pauseCount > 0
-          ? [
-              <StatTile
-                key="Pauses"
-                label="Pauses"
-                value={String(pauseCount)}
-              />,
-              tile,
-            ]
-          : [tile];
       })}
 
       {extra.map(t => (

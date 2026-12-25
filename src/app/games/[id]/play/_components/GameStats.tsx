@@ -73,23 +73,13 @@ export function GameStats({ game }: Readonly<{ game: PopulatedGame }>) {
 
   return (
     <section className="flex flex-col gap-6">
-      <PartyStatTiles
-        game={game}
-        simultaneous={false}
-        pauseCount={stats.totalPauseCount}
-      />
+      <PartyStatTiles game={game} simultaneous={false} />
 
       <GameHighlights stats={stats} />
 
       {/* A game split into phases spends time the turn log never sees — the
           draft, the production. Its recap has to say where it went. */}
       <PhaseTimeSection game={game} stageLabel={stageLabel} />
-
-      {stats.turnCount > 0 && stats.totalPauseCount === 0 ? (
-        <p className="text-center text-sm text-zinc-400 dark:text-zinc-500">
-          Aucune pause durant la partie.
-        </p>
-      ) : null}
 
       {game.scoreEvents.length > 0 ? (
         <div className="flex flex-col gap-3">
