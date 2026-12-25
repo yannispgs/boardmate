@@ -773,7 +773,7 @@ async function nextGenerationTurn(
 /**
  * The turn `playerId` is about to take, counted on their own turns only — what
  * a round is on a game played as one generation. The stage again when nobody is
- * up, which the phone never lets happen (see {@link nextGenerationTurn}).
+ * up, which never happens: the last pass stops the game (see `advanceTurn`).
  */
 async function ownRound(
   supabase: SupabaseClient<Database>,
@@ -781,6 +781,7 @@ async function ownRound(
   playerId: string | null,
   stage: number,
 ): Promise<number> {
+  /* c8 ignore next 3 -- defensive: the last pass stops the game before this */
   if (playerId === null) {
     return stage;
   }
