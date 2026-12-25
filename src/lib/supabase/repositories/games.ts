@@ -622,6 +622,33 @@ async function nextScheduledTurn(
 }
 
 /**
+ * Whether everybody but the player up has already stepped out of the current
+ * generation — their pass then ends a game played as one generation.
+ */
+async function lastOneIn(
+  supabase: SupabaseClient<Database>,
+  id: GameId,
+  game: TurnState,
+  seats: Seat[],
+): Promise<boolean> {
+  const { data: passes, error } = await supabase
+    .from("game_stage_passes")
+    .select("player_id")
+    .eq("game_id", id)
+    .eq("stage", game.stage);
+  /* c8 ignore next 3 -- defensive guard: a healthy select doesn't error */
+  if (error) {
+    throw new Error(`Lecture des passages: ${error.message}`);
+  }
+
+  const out = new Set(passes.map(p => p.player_id));
+
+  return seats.every(
+    s => s.player_id === game.current_player_id || out.has(s.player_id),
+  );
+}
+
+/**
  * Records the pass the player who just played is making, when he is making one,
  * then reads back every seat that has stepped out of the current generation.
  *
@@ -703,8 +730,7 @@ async function nextGenerationTurn(
   // end of the generation, exactly as it has always been.
   const paused = over && phaseOut && !phaseOut.stageEnds ? phaseOut : null;
   // A game played as one generation never opens a second one: its last pass
-  // stops the game from the phone (« Terminer la partie »), so nobody is left
-  // up here — reached only should a phone pass the last player out regardless.
+  // stops the game instead (see `advanceTurn`), so nobody is ever left up here.
   const rolls = over && paused === null && !single;
   const stage = rolls ? game.stage + 1 : game.stage;
   // A generation that rolls over is played from a clean slate: the seat is read
@@ -1541,6 +1567,42 @@ export function createGameRepository(
       }
 
       const seats = await orderedSeats(supabase, id);
+
+      // The last one in passing on a game played as one generation ends it.
+      // The phone stops it itself; one that is behind the game passes instead,
+      // and is stopped here the same way — the turn closing it, nobody passed
+      // twice, and the party waiting for its points rather than for a player.
+      if (
+        opts?.single === true &&
+        opts.passing === true &&
+        (await lastOneIn(supabase, id, game, seats))
+      ) {
+        const { error: stopError } = await supabase.rpc("stop_game", {
+          p_game: id,
+          p_closing_turn: closingRow({
+            elapsedSeconds,
+            pauseCount,
+            pauseDurationSeconds,
+            overtimeSeconds,
+            turnMode: opts.turnMode ?? "sequential",
+            blockedById,
+            waitedSeconds: opts.waitedSeconds ?? 0,
+            staged: true,
+          }),
+        });
+
+        // Stopped by another phone in the meantime: the turn has moved on.
+        if (stopError?.code === "BMEND") {
+          throw new TurnMovedError();
+        }
+
+        /* c8 ignore next 3 -- defensive guard: rpc errors surface via e2e */
+        if (stopError) {
+          throw new Error(`Fin de la partie: ${stopError.message}`);
+        }
+
+        return;
+      }
 
       // A simultaneous round is one shared turn per round (no owner, optional
       // "waited on" player); a sequential turn is one per seat.

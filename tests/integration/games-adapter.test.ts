@@ -988,9 +988,9 @@ describe("games adapter — one generation for the whole game (Everdell)", () =>
     ]);
   });
 
-  // The phone stops the game on the last pass; should one pass them all out
-  // regardless, nobody comes back in for a second generation.
-  it("opens no second generation when everybody has passed", async () => {
+  // The phone stops the game on the last pass itself; one behind the game
+  // passes the last player instead, and the game is stopped all the same.
+  it("stops the game on the last pass, with no second generation", async () => {
     const game = await repo().create({
       boardgameId: everdellId,
       configId: null,
@@ -1007,9 +1007,43 @@ describe("games adapter — one generation for the whole game (Everdell)", () =>
     }
 
     const p = await repo().getPopulated(game.id);
+    expect(p?.status).toBe("scoring");
     expect(p?.stage).toBe(1);
-    expect(p?.currentPlayer).toBeNull();
-    expect(p?.round).toBe(1);
+    // The last player stays up, their turn the one closing the game — ready
+    // for « Reprendre » to hand it back.
+    expect(p?.currentPlayer?.id).toBe(playerIds[2]);
+    expect(p?.turns.map(t => t.playerId)).toEqual(playerIds);
+    expect(p?.stagePasses.map(s => s.playerId)).toEqual(playerIds.slice(0, 2));
+
+    // Taken back: the last one in is up again, still in.
+    await repo().resume(game.id);
+    const back = await repo().getPopulated(game.id);
+    expect(back?.status).toBe("ongoing");
+    expect(back?.currentPlayer?.id).toBe(playerIds[2]);
+    expect(back?.turns).toHaveLength(2);
+  });
+
+  it("refuses the last pass of a game another phone has stopped", async () => {
+    const game = await repo().create({
+      boardgameId: everdellId,
+      configId: null,
+      playerIds,
+    });
+    gameIds.push(game.id);
+
+    const pass = () => {
+      return repo().advanceTurn(game.id, 10, 0, 0, 0, {
+        advance: "pass",
+        passing: true,
+        single: true,
+      });
+    };
+
+    await pass();
+    await pass();
+    await repo().stop(game.id, null);
+
+    await expect(pass()).rejects.toBeInstanceOf(TurnMovedError);
   });
 });
 
