@@ -459,6 +459,39 @@ describe("RBAC — keys finer than CRUD", () => {
     }
   });
 
+  it("corrects a filed party's time only with games.updateDone", async () => {
+    const { done, dispose } = await gamesOnBothSidesOfTheSplit("Retime");
+    const player = await userWith(["games.read", "games.updateLive"]);
+    const archivist = await userWith(["games.read", "games.updateDone"]);
+    // Moves the filed party to `startedAt`, as `who` — nothing else written.
+    const redate = (who: typeof player, startedAt: string) =>
+      who.db.rpc("correct_party_time", {
+        p_game: done,
+        p_turns: [],
+        p_phases: [],
+        p_dates: { startedAt, playStartedAt: null, endedAt: startedAt },
+      });
+
+    try {
+      const refused = await redate(player, "2026-01-01T10:00:00.000Z");
+      expect(refused.error?.code).toBe("42501");
+
+      const corrected = await redate(archivist, "2026-01-02T10:00:00.000Z");
+      expect(corrected.error).toBeNull();
+
+      const { data } = await serviceClient()
+        .from("games")
+        .select("started_at")
+        .eq("id", done)
+        .single();
+      expect(new Date(data?.started_at ?? "").toISOString()).toBe(
+        "2026-01-02T10:00:00.000Z",
+      );
+    } finally {
+      await Promise.all([player.dispose(), archivist.dispose(), dispose()]);
+    }
+  });
+
   it("lets a player end his game with its last turn, scores and winner", async () => {
     const { live, dispose } = await gamesOnBothSidesOfTheSplit("Closing");
     const service = serviceClient();

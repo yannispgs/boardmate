@@ -34,6 +34,7 @@ import type {
   GameSessionId,
   GameStatsRecord,
   GameStatus,
+  GameTurnId,
   HeldRole,
   IncidentDetail,
   NewBoardgame,
@@ -446,6 +447,29 @@ export interface GameRepository {
       breakdown: Record<string, number> | null;
     }>,
     tieBreak?: TieBreakRecord | null,
+  ): Promise<void>;
+  /**
+   * Corrects an ended game's time in one go: how long some turns lasted — with
+   * the overtime that goes with each — the phase times that bank them, and its
+   * dates (null leaves them as they are). Only the rows given are touched:
+   * « Temps de jeu » and every figure read off the turns follow on their own.
+   * All of it lands, or none: a correction cut short never leaves half the
+   * turns scaled.
+   *
+   * @throws when the party is not ended, or a row given could not be written
+   *   (no right to) — nothing is written then.
+   */
+  correctTime(
+    id: GameId,
+    correction: {
+      turns: Array<{ id: GameTurnId; durationS: number; overtimeS: number }>;
+      phases: Array<{ stage: number; phaseKey: string; durationS: number }>;
+      dates: {
+        startedAt: string;
+        playStartedAt: string | null;
+        endedAt: string | null;
+      } | null;
+    },
   ): Promise<void>;
   subscribe(onChange: () => void): Unsubscribe;
   /**

@@ -29,6 +29,7 @@ import { PlayerRecapSection } from "./PlayerRecapSection";
 import { ScoreRecordBanner } from "./ScoreRecordBanner";
 import { SessionFacts } from "./SessionFacts";
 import { SpeedRecordBanner } from "./SpeedRecordBanner";
+import { TimeCorrectionEntry } from "./TimeCorrection";
 import { TimerToConfigCard } from "./TimerToConfigCard";
 import { useSessionGames } from "./use-session-games";
 import { useTimerToConfig } from "./use-timer-to-config";
@@ -263,6 +264,10 @@ export function EndedGame({
               Voir les statistiques ↓
             </button>
           ) : null}
+
+          {/* A slip at the table — the wrong evening, a turn left running —
+              put right by whoever may rewrite a finished party. */}
+          <TimeCorrectionEntry game={game} onReload={onReload} />
 
           {/* 🔑 On a table dealing party after party, dealing the next one is
               what happens nearly every time and packing up is the exception —

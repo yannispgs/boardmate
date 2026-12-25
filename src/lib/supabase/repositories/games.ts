@@ -1978,6 +1978,19 @@ export function createGameRepository(
       }
     },
 
+    async correctTime(id: GameId, correction) {
+      const { error } = await supabase.rpc("correct_party_time", {
+        p_game: id,
+        p_turns: correction.turns as unknown as Json,
+        p_phases: correction.phases as unknown as Json,
+        p_dates: correction.dates as unknown as Json,
+      });
+
+      if (error) {
+        throw new Error(`Correction du temps de la partie: ${error.message}`);
+      }
+    },
+
     async endCoop(id: GameId, won: boolean, closingTurn) {
       // Shared outcome: everyone wins together, or no one does.
       await endGame(
