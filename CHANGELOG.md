@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.13.0](https://github.com/yannispgs/boardmate/compare/v1.12.0...v1.13.0) (2026-12-25)
+
+
+### Features
+
+* **everdell:** « Passe » sur une seule génération ([c59f012](https://github.com/yannispgs/boardmate/commit/c59f012387c1f653ab2f93bdc013bccadadbf3d8))
+* **fin de partie:** garder le minuteur pour la configuration par défaut ou en créer une ([1a8ca7b](https://github.com/yannispgs/boardmate/commit/1a8ca7ba5002db7f55ccbeff1aef1c85833c4dbd))
+* **jeux:** Everdell ([#251](https://github.com/yannispgs/boardmate/issues/251)) ([9c55b78](https://github.com/yannispgs/boardmate/commit/9c55b784d5461e56da887f86db54b92c2427198a))
+* mode « par équipes » (XvsX), stats et records à part ([#247](https://github.com/yannispgs/boardmate/issues/247)) ([777b660](https://github.com/yannispgs/boardmate/commit/777b6602513e00b13d4da3f339dc8625e73ab408))
+* **sécurité:** journal des connexions, crochet de connexion et incidents ([#242](https://github.com/yannispgs/boardmate/issues/242)) ([4ccd254](https://github.com/yannispgs/boardmate/commit/4ccd2544c1d208ac079cfc6f1c33854476be1c14))
+* **stats:** masquer les statistiques de pause ([#252](https://github.com/yannispgs/boardmate/issues/252)) ([4c4e15d](https://github.com/yannispgs/boardmate/commit/4c4e15d33e99dccb768d5352158bff8d813ff4b4))
+
+
+### Bug Fixes
+
+* **enchaînement:** prévenir qu'une partie par équipes repart en classique ([#248](https://github.com/yannispgs/boardmate/issues/248)) ([80f4ac6](https://github.com/yannispgs/boardmate/commit/80f4ac613dd1a28567d6cd49c4d62593a38c3813))
+
 ## [1.12.0](https://github.com/yannispgs/boardmate/compare/v1.11.1...v1.12.0) (2026-12-12)
 
 
