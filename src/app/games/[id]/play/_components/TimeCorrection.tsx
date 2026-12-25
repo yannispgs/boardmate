@@ -1,0 +1,279 @@
+"use client";
+
+import { useState } from "react";
+
+import { ErrorText } from "@/components/ErrorText";
+import type { GameTurnId, PopulatedGame } from "@/lib/domain";
+import { formatDuration } from "@/lib/game/format-time";
+import {
+  type TimeCorrection as Correction,
+  correctTotal,
+  correctTurns,
+  localInputOf,
+  parseClock,
+  partyPlayTime,
+  shiftedDates,
+  timeCorrectable,
+} from "@/lib/game/time-correction";
+import { getGameRepository } from "@/lib/repositories";
+
+type DurationMode = "total" | "turns";
+
+const INPUT =
+  "rounded-lg border border-black/15 bg-white px-2 py-1 text-sm outline-none focus:border-indigo-500 dark:border-white/15 dark:bg-zinc-900";
+
+/**
+ * Correcting a finished party's date and length, after a slip at the table: a
+ * party typed in on the wrong evening, a turn nobody closed while the table went
+ * for dinner.
+ *
+ * The date moves the whole party — its launch and its end with it — so it keeps
+ * its length. The length is corrected either turn by turn, or as a total that
+ * every turn follows in proportion. A party added after the fact recorded no
+ * turn, so it has no length to correct: only its date is offered.
+ *
+ * The caller decides whether this may be offered at all (the permission).
+ */
+export function TimeCorrection({
+  game,
+  onCancel,
+  onSaved,
+}: Readonly<{
+  game: PopulatedGame;
+  onCancel: () => void;
+  onSaved: () => void;
+}>) {
+  const seedStart = localInputOf(game.startedAt);
+  const playTime = partyPlayTime(game);
+  const timed = timeCorrectable(game);
+
+  const [start, setStart] = useState(seedStart);
+  const [mode, setMode] = useState<DurationMode>("total");
+  const [total, setTotal] = useState(formatDuration(playTime));
+  const [lengths, setLengths] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const startAt = start === "" ? null : new Date(start);
+  const startValid =
+    startAt !== null &&
+    !Number.isNaN(startAt.getTime()) &&
+    startAt.getTime() <= Date.now();
+  const redated = start !== seedStart;
+
+  const correction = timed ? readCorrection() : null;
+  // Null when nothing about the length changes.
+  const retime =
+    correction !== null &&
+    correction !== "invalid" &&
+    (correction.turns.length > 0 || correction.phases.length > 0)
+      ? correction
+      : null;
+
+  const canSave =
+    !busy &&
+    startValid &&
+    correction !== "invalid" &&
+    (redated || retime !== null);
+
+  // The longest turn is where a turn left running hides: marked, so it is the
+  // first one the eye lands on.
+  const longest = game.turns.reduce((max, t) => Math.max(max, t.durationS), 0);
+
+  function readCorrection(): Correction | "invalid" {
+    if (mode === "total") {
+      const seconds = parseClock(total);
+
+      return seconds === null || seconds === 0
+        ? "invalid"
+        : correctTotal(game, seconds);
+    }
+
+    const typed = new Map<GameTurnId, number>();
+
+    for (const [id, text] of Object.entries(lengths)) {
+      const seconds = parseClock(text);
+
+      if (seconds === null) {
+        return "invalid";
+      }
+
+      typed.set(id as GameTurnId, seconds);
+    }
+
+    return correctTurns(game, typed);
+  }
+
+  function nameOf(playerId: string | null): string {
+    if (playerId === null) {
+      return "Toute la table";
+    }
+
+    return game.players.find(p => p.playerId === playerId)?.player.name ?? "—";
+  }
+
+  async function save() {
+    if (!canSave || startAt === null) {
+      return;
+    }
+
+    setBusy(true);
+    setError(null);
+
+    try {
+      const repository = getGameRepository();
+
+      if (retime !== null) {
+        await repository.retime(game.id, retime);
+      }
+
+      if (redated) {
+        await repository.redate(game.id, shiftedDates(game, startAt));
+      }
+
+      onSaved();
+    } catch {
+      setError("Impossible d'enregistrer la correction.");
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section
+      data-testid="time-correction"
+      className="flex flex-col gap-5 p-4 text-left"
+    >
+      <h3 className="text-base font-semibold">Corriger la date ou la durée</h3>
+
+      <div className="flex flex-col gap-1">
+        <label className="flex items-center justify-between gap-2 text-sm">
+          <span>Début de la partie</span>
+          <input
+            type="datetime-local"
+            value={start}
+            max={localInputOf(new Date().toISOString())}
+            onChange={e => setStart(e.target.value)}
+            className={INPUT}
+          />
+        </label>
+        <p className="text-xs text-zinc-500 dark:text-zinc-400">
+          La fin suit : la durée ne change pas.
+        </p>
+      </div>
+
+      {timed ? (
+        <div className="flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-2">
+            <h4 className="text-sm font-semibold">Durée</h4>
+            <div
+              role="group"
+              aria-label="Corriger la durée"
+              className="flex rounded-lg border border-black/15 p-0.5 text-xs dark:border-white/15"
+            >
+              {(
+                [
+                  ["total", "Totale"],
+                  ["turns", "Tour par tour"],
+                ] as const
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={mode === key}
+                  onClick={() => setMode(key)}
+                  className={`rounded-md px-2 py-1 transition ${
+                    mode === key
+                      ? "bg-indigo-600 text-white"
+                      : "text-zinc-600 dark:text-zinc-300"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {mode === "total" ? (
+            <div className="flex flex-col gap-1">
+              <label className="flex items-center justify-between gap-2 text-sm">
+                <span>Temps de jeu</span>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={total}
+                  onChange={e => setTotal(e.target.value)}
+                  aria-invalid={correction === "invalid"}
+                  className={`${INPUT} w-28 text-right tabular-nums`}
+                />
+              </label>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                Enregistré : {formatDuration(playTime)}. Chaque tour est ajusté
+                dans les mêmes proportions.
+              </p>
+            </div>
+          ) : (
+            <ul className="flex max-h-[50vh] flex-col gap-1 overflow-y-auto">
+              {game.turns.map(t => (
+                <li
+                  key={t.id}
+                  className={`flex items-center justify-between gap-2 rounded-lg px-2 py-1 text-sm ${
+                    t.durationS === longest ? "bg-amber-500/15 font-medium" : ""
+                  }`}
+                >
+                  <span>
+                    Tour {t.round} · {nameOf(t.playerId)}
+                    {t.durationS === longest ? (
+                      <span className="ms-1 text-xs text-amber-700 dark:text-amber-400">
+                        le plus long
+                      </span>
+                    ) : null}
+                  </span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    aria-label={`Durée du tour ${t.round} de ${nameOf(t.playerId)}`}
+                    value={lengths[t.id] ?? formatDuration(t.durationS)}
+                    onChange={e =>
+                      setLengths(l => ({ ...l, [t.id]: e.target.value }))
+                    }
+                    aria-invalid={
+                      lengths[t.id] !== undefined &&
+                      parseClock(lengths[t.id] ?? "") === null
+                    }
+                    className={`${INPUT} w-24 text-right tabular-nums`}
+                  />
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {correction === "invalid" ? (
+            <p className="text-xs text-red-600 dark:text-red-400">
+              Durée attendue sous la forme m:ss ou h:mm:ss.
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+
+      <ErrorText message={error} />
+
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          disabled={!canSave}
+          onClick={save}
+          className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-indigo-500 disabled:opacity-60"
+        >
+          Enregistrer la correction
+        </button>
+        <button
+          type="button"
+          onClick={onCancel}
+          className="rounded-lg border border-black/15 px-4 py-2 text-sm transition hover:bg-black/5 dark:border-white/15 dark:hover:bg-white/5"
+        >
+          Annuler
+        </button>
+      </div>
+    </section>
+  );
+}

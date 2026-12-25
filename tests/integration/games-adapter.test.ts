@@ -7,6 +7,7 @@ import type {
   ExtensionId,
   ExtensionScenarioId,
   GameId,
+  GameTurnId,
   PlayerId,
 } from "@/lib/domain";
 import {
@@ -520,6 +521,70 @@ describe("games adapter — turn rotation & time logging", () => {
 
     expect(p?.diceRolls.map(d => d.value)).toEqual([7, 11, 7]);
     expect(p?.diceRolls.every(d => typeof d.at === "string")).toBe(true);
+  });
+});
+
+describe("games adapter — correcting a finished party's time", () => {
+  async function finishedWithTurns() {
+    const game = await repo().create({
+      boardgameId: CATAN_ID,
+      configId: null,
+      playerIds,
+    });
+    gameIds.push(game.id);
+    await repo().advanceTurn(game.id, 30, 0, 0, 0);
+    await repo().advanceTurn(game.id, 3000, 1, 10, 2900);
+    await repo().end(game.id, [playerIds[0]]);
+
+    return game.id;
+  }
+
+  it("rewrites the turns and phase rows given, and only those", async () => {
+    const id = await finishedWithTurns();
+    // No phase on Catan: a row written by hand stands for a phased game's.
+    await serviceClient()
+      .from("game_phases")
+      .insert({ game_id: id, stage: 1, phase_key: "draft", duration_s: 90 });
+    const before = await repo().getPopulated(id);
+    const long = before?.turns[1];
+
+    await repo().retime(id, {
+      turns: [{ id: long?.id as GameTurnId, durationS: 100, overtimeS: 0 }],
+      phases: [{ stage: 1, phaseKey: "draft", durationS: 45 }],
+    });
+
+    const after = await repo().getPopulated(id);
+    expect(after?.turns.map(t => [t.durationS, t.overtimeS])).toEqual([
+      [30, 0],
+      [100, 0],
+    ]);
+    // The pauses were not part of the slip: they stay as recorded.
+    expect(after?.turns[1].pauseDurationS).toBe(10);
+    expect(after?.phaseTimes).toEqual([
+      expect.objectContaining({ stage: 1, phaseKey: "draft", durationS: 45 }),
+    ]);
+  });
+
+  it("moves the party's three dates", async () => {
+    const id = await finishedWithTurns();
+
+    await repo().redate(id, {
+      startedAt: "2026-12-01T19:00:00.000Z",
+      playStartedAt: "2026-12-01T19:05:00.000Z",
+      endedAt: "2026-12-01T21:00:00.000Z",
+    });
+
+    const after = await repo().getPopulated(id);
+    expect(new Date(after?.startedAt ?? "").toISOString()).toBe(
+      "2026-12-01T19:00:00.000Z",
+    );
+    expect(new Date(after?.playStartedAt ?? "").toISOString()).toBe(
+      "2026-12-01T19:05:00.000Z",
+    );
+    expect(new Date(after?.endedAt ?? "").toISOString()).toBe(
+      "2026-12-01T21:00:00.000Z",
+    );
+    expect(after?.status).toBe("ended");
   });
 });
 

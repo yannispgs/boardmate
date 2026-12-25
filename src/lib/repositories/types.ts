@@ -34,6 +34,7 @@ import type {
   GameSessionId,
   GameStatsRecord,
   GameStatus,
+  GameTurnId,
   HeldRole,
   IncidentDetail,
   NewBoardgame,
@@ -446,6 +447,31 @@ export interface GameRepository {
       breakdown: Record<string, number> | null;
     }>,
     tieBreak?: TieBreakRecord | null,
+  ): Promise<void>;
+  /**
+   * Rewrites how long some turns of an ended game lasted — with the overtime
+   * that goes with each — and the phase times that bank them. Only the rows
+   * given are touched: « Temps de jeu » and every figure read off the turns
+   * follow on their own. Used to correct a finished party's length.
+   */
+  retime(
+    id: GameId,
+    correction: {
+      turns: Array<{ id: GameTurnId; durationS: number; overtimeS: number }>;
+      phases: Array<{ stage: number; phaseKey: string; durationS: number }>;
+    },
+  ): Promise<void>;
+  /**
+   * Moves an ended game to other dates: its start, and the launch and end that
+   * moved with it. Used to correct a party recorded on the wrong day.
+   */
+  redate(
+    id: GameId,
+    dates: {
+      startedAt: string;
+      playStartedAt: string | null;
+      endedAt: string | null;
+    },
   ): Promise<void>;
   subscribe(onChange: () => void): Unsubscribe;
   /**

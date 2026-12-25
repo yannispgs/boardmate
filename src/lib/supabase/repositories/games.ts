@@ -1978,6 +1978,47 @@ export function createGameRepository(
       }
     },
 
+    async retime(id: GameId, correction) {
+      for (const turn of correction.turns) {
+        const { error } = await supabase
+          .from("game_turns")
+          .update({ duration_s: turn.durationS, overtime_s: turn.overtimeS })
+          .eq("game_id", id)
+          .eq("id", turn.id);
+        /* c8 ignore next 3 -- defensive guard: update errors surface via e2e */
+        if (error) {
+          throw new Error(`Correction de la durée du tour: ${error.message}`);
+        }
+      }
+
+      for (const phase of correction.phases) {
+        const { error } = await supabase
+          .from("game_phases")
+          .update({ duration_s: phase.durationS })
+          .eq("game_id", id)
+          .eq("stage", phase.stage)
+          .eq("phase_key", phase.phaseKey);
+        /* c8 ignore next 3 -- defensive guard: update errors surface via e2e */
+        if (error) {
+          throw new Error(`Correction du temps de phase: ${error.message}`);
+        }
+      }
+    },
+
+    async redate(id: GameId, dates) {
+      const { error } = await games()
+        .update({
+          started_at: dates.startedAt,
+          play_started_at: dates.playStartedAt,
+          ended_at: dates.endedAt,
+        })
+        .eq("id", id);
+      /* c8 ignore next 3 -- defensive guard: update errors surface via e2e */
+      if (error) {
+        throw new Error(`Correction de la date: ${error.message}`);
+      }
+    },
+
     async endCoop(id: GameId, won: boolean, closingTurn) {
       // Shared outcome: everyone wins together, or no one does.
       await endGame(
