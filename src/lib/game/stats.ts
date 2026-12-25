@@ -1,10 +1,10 @@
 /**
  * Pure end-of-game statistics, derived from the turn log and participation.
  *
- * Time/rhythm based: each turn records its active `durationS` (pauses excluded)
- * plus the pauses that happened during it (count + total paused seconds, ≥ 5 s
- * each). Score/placement stats will come once those columns exist on
- * `GamePlayer` (see `domain/game.ts`).
+ * Time/rhythm based, read off each turn's active `durationS` and overtime. The
+ * pauses a turn also records are kept for later but read by nothing here.
+ * Score/placement stats will come once those columns exist on `GamePlayer`
+ * (see `domain/game.ts`).
  */
 
 import type { GamePlayer, GameTurn, PlayerId } from "@/lib/domain";

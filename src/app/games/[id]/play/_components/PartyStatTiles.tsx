@@ -43,7 +43,7 @@ function hintsFor(
     playTime: (
       <>
         <p>
-          Temps réellement joué, <strong>pauses déduites</strong>.
+          Temps réellement joué, <strong>chrono du tour en marche</strong>.
         </p>
         {everyPhase}
         <p>
