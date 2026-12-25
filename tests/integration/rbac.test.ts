@@ -463,27 +463,20 @@ describe("RBAC — keys finer than CRUD", () => {
     const { done, dispose } = await gamesOnBothSidesOfTheSplit("Retime");
     const player = await userWith(["games.read", "games.updateLive"]);
     const archivist = await userWith(["games.read", "games.updateDone"]);
-    const dates = (startedAt: string) => ({
-      startedAt,
-      playStartedAt: null,
-      endedAt: startedAt,
-    });
+    // Moves the filed party to `startedAt`, as `who` — nothing else written.
+    const redate = (who: typeof player, startedAt: string) =>
+      who.db.rpc("correct_party_time", {
+        p_game: done,
+        p_turns: [],
+        p_phases: [],
+        p_dates: { startedAt, playStartedAt: null, endedAt: startedAt },
+      });
 
     try {
-      const refused = await player.db.rpc("correct_party_time", {
-        p_game: done,
-        p_turns: [],
-        p_phases: [],
-        p_dates: dates("2026-01-01T10:00:00.000Z"),
-      });
+      const refused = await redate(player, "2026-01-01T10:00:00.000Z");
       expect(refused.error?.code).toBe("42501");
 
-      const corrected = await archivist.db.rpc("correct_party_time", {
-        p_game: done,
-        p_turns: [],
-        p_phases: [],
-        p_dates: dates("2026-01-02T10:00:00.000Z"),
-      });
+      const corrected = await redate(archivist, "2026-01-02T10:00:00.000Z");
       expect(corrected.error).toBeNull();
 
       const { data } = await serviceClient()

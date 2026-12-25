@@ -16,6 +16,7 @@ import {
   partyPlayTime,
   shiftedDates,
   timeCorrectable,
+  turnPlace,
 } from "@/lib/game/time-correction";
 import { useMyPermissions } from "@/lib/hooks/use-my-permissions";
 import { getGameRepository } from "@/lib/repositories";
@@ -105,8 +106,10 @@ export function TimeCorrection({
   const seedStart = localInputOf(game.startedAt);
   const playTime = partyPlayTime(game);
   const seedTotal = formatDuration(playTime);
-  // The game's own word for a lap — « Génération » on Terraforming Mars.
-  const roundLabel = game.boardgame.stages?.label ?? "Tour";
+  // Each turn named as the play screen named it — « Génération 4 » on
+  // Terraforming Mars — so the one left running is found where it was.
+  const placeOf = (t: (typeof game.turns)[number]) =>
+    turnPlace(t, game.boardgame.stages, game.stages);
   const timed = timeCorrectable(game);
 
   const [start, setStart] = useState(seedStart);
@@ -266,7 +269,7 @@ export function TimeCorrection({
                   }`}
                 >
                   <span>
-                    {roundLabel} {t.round} · {nameOf(t.playerId)}
+                    {placeOf(t)} · {nameOf(t.playerId)}
                     {t.durationS === longest ? (
                       <span className="ms-1 text-xs text-amber-700 dark:text-amber-400">
                         le plus long
@@ -276,7 +279,7 @@ export function TimeCorrection({
                   <input
                     type="text"
                     inputMode="numeric"
-                    aria-label={`Durée : ${roundLabel.toLowerCase()} ${t.round} de ${nameOf(t.playerId)}`}
+                    aria-label={`Durée : ${placeOf(t)} · ${nameOf(t.playerId)}`}
                     value={lengths[t.id] ?? formatDuration(t.durationS)}
                     onChange={e =>
                       setLengths(l => ({ ...l, [t.id]: e.target.value }))

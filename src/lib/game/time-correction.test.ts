@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import type { GameTurn, GameTurnId, PhaseSpec, PhaseTime } from "@/lib/domain";
+import type {
+  GameStage,
+  GameTurn,
+  GameTurnId,
+  PhaseSpec,
+  PhaseTime,
+  StageSpec,
+} from "@/lib/domain";
 
 import {
   correctTotal,
@@ -11,6 +18,7 @@ import {
   retimedTurn,
   shiftedDates,
   timeCorrectable,
+  turnPlace,
 } from "./time-correction";
 
 function turn(
@@ -302,5 +310,41 @@ describe("localInputOf", () => {
 
     expect(local).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
     expect(new Date(local).toISOString()).toBe("2026-12-20T20:07:00.000Z");
+  });
+});
+
+describe("turnPlace", () => {
+  it("names a plain lap « Tour »", () => {
+    expect(turnPlace({ round: 7, stage: null }, null, [])).toBe("Tour 7");
+  });
+
+  it("names a game played as one generation by its own word and the round", () => {
+    const stages = {
+      label: "Tour",
+      advance: "pass",
+      single: true,
+    } as StageSpec;
+
+    expect(turnPlace({ round: 7, stage: 1 }, stages, [])).toBe("Tour 7");
+  });
+
+  it("names the generation, not the lap, on a game played in generations", () => {
+    const stages = { label: "Génération", advance: "pass" } as StageSpec;
+
+    expect(turnPlace({ round: 14, stage: 4 }, stages, [])).toBe("Génération 4");
+    expect(turnPlace({ round: 1, stage: null }, stages, [])).toBe(
+      "Génération 1",
+    );
+  });
+
+  it("names the manche and its lap on a game played to a calendar", () => {
+    const stages = { label: "Manche", advance: "schedule" } as StageSpec;
+    const calendar = [8, 7, 6, 5].map(
+      (turns, i) => ({ stage: i + 1, turns }) as GameStage,
+    );
+
+    expect(turnPlace({ round: 17, stage: null }, stages, calendar)).toBe(
+      "Manche 3 · Tour 2",
+    );
   });
 });

@@ -1,11 +1,14 @@
 import type {
+  GameStage,
   GameTurn,
   GameTurnId,
   PhaseTime,
   PopulatedGame,
+  StageSpec,
 } from "@/lib/domain";
 
 import { offTurnSeconds, turnPhase } from "./phase-stats";
+import { playedInOne, stagePosition } from "./stage";
 
 /**
  * Correcting a finished party's time, after a slip at the table: a turn nobody
@@ -215,4 +218,36 @@ export function localInputOf(iso: string): string {
   const pad = (n: number) => String(n).padStart(2, "0");
 
   return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}T${pad(at.getHours())}:${pad(at.getMinutes())}`;
+}
+
+/**
+ * Where a turn stands in the party, as the play screen named it at the time: «
+ * Tour 7 », « Génération 4 » on Terraforming Mars, « Manche 3 · Tour 2 » on a
+ * game played to a calendar — so the turn left running is found under the name
+ * the table remembers it by. A turn's `round` counts laps of the table from the
+ * start, which only a game in plain laps (or played as one generation) shows.
+ */
+export function turnPlace(
+  turn: Pick<GameTurn, "round" | "stage">,
+  stages: StageSpec | null,
+  calendar: readonly GameStage[],
+): string {
+  if (stages === null) {
+    return `Tour ${turn.round}`;
+  }
+
+  if (playedInOne(stages)) {
+    return `${stages.label} ${turn.round}`;
+  }
+
+  if (stages.advance !== "schedule") {
+    return `${stages.label} ${turn.stage ?? 1}`;
+  }
+
+  const at = stagePosition(
+    turn.round,
+    calendar.map(s => s.turns),
+  );
+
+  return `${stages.label} ${at.stage} · Tour ${at.round}`;
 }

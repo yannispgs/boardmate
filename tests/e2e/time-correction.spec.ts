@@ -53,7 +53,19 @@ async function openCorrection(page: Page) {
   return form;
 }
 
-test("corrects a party's turns, its total and its date", async ({ page }) => {
+/** A finished party of a fresh two-player game, and how to name its seats. */
+interface FinishedTable {
+  admin: ReturnType<typeof adminClient>;
+  party: string;
+  players: string[];
+  idOf: (name: string) => string;
+}
+
+/** Seeds a finished party, plays `play` at it, then clears it all away. */
+async function atFinishedParty(
+  label: string,
+  play: (table: FinishedTable) => Promise<void>,
+): Promise<void> {
   const admin = adminClient();
   const players = await seedPlayers(2);
   const games: string[] = [];
@@ -61,7 +73,7 @@ test("corrects a party's turns, its total and its date", async ({ page }) => {
 
   try {
     bgId = await seedBoardgame(admin, {
-      name: `Durée ${Date.now().toString(36)}`,
+      name: `${label} ${Date.now().toString(36)}`,
       minPlayers: 2,
       scoring: {
         timing: "final",
@@ -75,6 +87,19 @@ test("corrects a party's turns, its total and its date", async ({ page }) => {
       { playerId: idOf(players[1] ?? ""), score: 5 },
     ]);
     games.push(party);
+
+    await play({ admin, party, players, idOf });
+  } finally {
+    await dropSeeded(admin, {
+      games,
+      boardgames: [bgId],
+      playerNames: players,
+    });
+  }
+}
+
+test("corrects a party's turns, its total and its date", async ({ page }) => {
+  await atFinishedParty("Durée", async ({ admin, party, players, idOf }) => {
     await admin
       .from("games")
       .update({
@@ -139,40 +164,13 @@ test("corrects a party's turns, its total and its date", async ({ page }) => {
       .poll(() => datesOf(party))
       .toEqual({ startedAt: moved, lengthMs: before.lengthMs });
     await expect.poll(() => lengthsOf(party)).toEqual([120, 240, 180]);
-  } finally {
-    await dropSeeded(admin, {
-      games,
-      boardgames: [bgId],
-      playerNames: players,
-    });
-  }
+  });
 });
 
 test("offers only the date on a party added after the fact", async ({
   page,
 }) => {
-  const admin = adminClient();
-  const players = await seedPlayers(2);
-  const games: string[] = [];
-  let bgId: string | null = null;
-
-  try {
-    bgId = await seedBoardgame(admin, {
-      name: `Sans tours ${Date.now().toString(36)}`,
-      minPlayers: 2,
-      scoring: {
-        timing: "final",
-        entry: "total",
-        winCondition: { type: "highest" },
-      },
-    });
-    const idOf = await playerIds(players);
-    const party = await seedParty(admin, bgId, [
-      { playerId: idOf(players[0] ?? ""), score: 10, isWinner: true },
-      { playerId: idOf(players[1] ?? ""), score: 5 },
-    ]);
-    games.push(party);
-
+  await atFinishedParty("Sans tours", async ({ party }) => {
     await page.goto(`/games/${party}/play`);
     const form = await openCorrection(page);
 
@@ -182,11 +180,5 @@ test("offers only the date on a party added after the fact", async ({
     await expect(
       form.getByRole("button", { name: "Enregistrer la correction" }),
     ).toBeDisabled();
-  } finally {
-    await dropSeeded(admin, {
-      games,
-      boardgames: [bgId],
-      playerNames: players,
-    });
-  }
+  });
 });
