@@ -74,15 +74,9 @@ describe("computeGameStats", () => {
     expect(stats.rounds).toBe(2);
     expect(stats.avgRoundS).toBe(50); // 100s active / 2 rounds
 
-    expect(stats.totalPauseCount).toBe(4); // 1 + 0 + 2 + 1
-    expect(stats.totalPauseS).toBe(34); // 8 + 0 + 20 + 6
-    // Alice paused most during her own turns.
-    expect(stats.mostPaused).toEqual({
-      playerId: "a",
-      name: "Alice",
-      durationS: 28,
-      count: 3,
-    });
+    // The turns carry pauses (still recorded), but no figure reads them.
+    expect(stats).not.toHaveProperty("mostPaused");
+    expect(stats).not.toHaveProperty("totalPauseS");
 
     // Only Alice ran over her time (5 + 3 s).
     expect(stats.totalOvertimeS).toBe(8);
@@ -101,8 +95,7 @@ describe("computeGameStats", () => {
     expect(alice?.maxS).toBe(30);
     expect(alice?.sharePct).toBe(60);
     expect(alice?.isWinner).toBe(true);
-    expect(alice?.pauseS).toBe(28);
-    expect(alice?.pauseCount).toBe(3);
+    expect(alice).not.toHaveProperty("pauseS");
     expect(alice?.overtimeS).toBe(8);
   });
 
@@ -120,9 +113,7 @@ describe("computeGameStats", () => {
       durationS: 40,
       round: 1,
     });
-    // Nobody paused or ran over → no top pauser / overrunner.
-    expect(stats.mostPaused).toBeNull();
-    expect(stats.totalPauseS).toBe(0);
+    // Nobody ran over → no top overrunner.
     expect(stats.mostOvertime).toBeNull();
     expect(stats.totalOvertimeS).toBe(0);
   });
@@ -138,9 +129,7 @@ describe("computeGameStats", () => {
     expect(stats.rounds).toBe(0);
     expect(stats.avgRoundS).toBe(0);
     expect(stats.longestTurn).toBeNull();
-    expect(stats.mostPaused).toBeNull();
     expect(stats.mostOvertime).toBeNull();
-    expect(stats.totalPauseCount).toBe(0);
     expect(stats.totalOvertimeS).toBe(0);
     expect(stats.players.every(p => p.avgS === 0 && p.minS === null)).toBe(
       true,

@@ -189,12 +189,6 @@ test("places the party's figures among the parties before it", async ({
       await expect(tile(panel, "Tour de table")).toContainText("1:00");
       await expect(tile(panel, "Tour moyen")).toContainText("0:20");
 
-      // The table never stopped, so the pause-included time would be the played
-      // one written out a second time.
-      await expect(panel.getByText("Temps total", { exact: true })).toHaveCount(
-        0,
-      );
-
       // 120 s between 60 and 180: the bar is painted half way.
       await expect
         .poll(fillRatio(tile(panel, "Temps de jeu")))
@@ -281,12 +275,10 @@ test("reads a party against every table size when the game allows it", async ({
 });
 
 /**
- * The evening's other length: what the party lasted rather than what it was
- * played, which only exists — and is only shown — once the table has stopped.
+ * The pauses are still recorded with every turn, but shown nowhere: a table that
+ * stopped gets the same tiles as one that never did.
  */
-test("adds the pause-included time to a party that stopped", async ({
-  page,
-}) => {
+test("shows no pause figure on a party that stopped", async ({ page }) => {
   await onSeededGame(
     "Pauses",
     {
@@ -306,10 +298,11 @@ test("adds the pause-included time to a party that stopped", async ({
       const panel = page.getByTestId("party-panel");
 
       await expect(tile(panel, "Temps de jeu")).toContainText("1:00");
-      await expect(tile(panel, "Temps en pause")).toContainText("0:30");
-
-      // The two added up — the time the table was actually sat down.
-      await expect(tile(panel, "Temps total")).toContainText("1:30");
+      await expect(panel.getByText(/pause/i)).toHaveCount(0);
+      await expect(panel.getByText("Temps total", { exact: true })).toHaveCount(
+        0,
+      );
+      await expect(page.getByText("Le plus en pause")).toHaveCount(0);
     },
   );
 });

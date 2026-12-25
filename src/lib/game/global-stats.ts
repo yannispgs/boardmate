@@ -69,8 +69,6 @@ export interface PlayerAggregate {
   timeIndex: number | null;
   /** Mean overtime seconds per PLAYED game (games with a turn log). */
   avgOvertimeS: number;
-  /** Mean paused seconds per PLAYED game (games with a turn log). */
-  avgPauseS: number;
   /** Their record on each boardgame, most-played first. */
   byGame: GameBreakdown[];
   /** The boardgame they've played most (null if they've played none). */
@@ -123,7 +121,6 @@ interface PlayerAcc {
   indexSum: number;
   indexGames: number;
   overtimeS: number;
-  pauseS: number;
   byGame: Map<string, GameAcc>;
 }
 
@@ -139,7 +136,6 @@ function newPlayerAcc(name: string): PlayerAcc {
     indexSum: 0,
     indexGames: 0,
     overtimeS: 0,
-    pauseS: 0,
     byGame: new Map(),
   };
 }
@@ -210,7 +206,6 @@ function accumulatePlayer(
   }
 
   cur.overtimeS += own.reduce((s, t) => s + t.overtimeS, 0);
-  cur.pauseS += own.reduce((s, t) => s + t.pauseDurationS, 0);
 
   accumulateBoardgame(cur, game, p, idx);
 
@@ -246,7 +241,6 @@ function toAggregate(id: PlayerId, a: PlayerAcc): PlayerAggregate {
     // Per PLAYED game (`indexGames`), not every game — a recorded-after-the-
     // fact game has no turns and would otherwise drag these averages down.
     avgOvertimeS: a.indexGames > 0 ? a.overtimeS / a.indexGames : 0,
-    avgPauseS: a.indexGames > 0 ? a.pauseS / a.indexGames : 0,
     byGame,
     ...extremes(byGame),
   };

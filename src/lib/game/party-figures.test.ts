@@ -17,7 +17,6 @@ function log(
       turns.push({
         round,
         durationS,
-        pauseDurationS: 0,
         overtimeS: 0,
         ...extra,
       });
@@ -49,20 +48,18 @@ describe("partyFigures", () => {
     expect(figures.avgTurn).toBe(30);
   });
 
-  it("sums the pauses and the overruns across the whole table", () => {
-    const figures = partyFigures(
-      log(2, 2, 10, { pauseDurationS: 7, overtimeS: 3 }),
-    );
+  it("sums the overruns across the whole table", () => {
+    const figures = partyFigures(log(2, 2, 10, { overtimeS: 3 }));
 
-    expect(figures.pauseTime).toBe(28);
     expect(figures.overtime).toBe(12);
   });
 
-  it("counts the paused seconds back in to say how long the table sat", () => {
-    const figures = partyFigures(log(2, 2, 10, { pauseDurationS: 7 }));
+  // The pauses are still recorded with every turn, but read by no figure: a
+  // turn that carries them changes nothing.
+  it("reads nothing off the pauses a turn still carries", () => {
+    const paused = log(2, 2, 10).map(t => ({ ...t, pauseDurationS: 7 }));
 
-    expect(figures.playTime).toBe(40);
-    expect(figures.totalTime).toBe(68);
+    expect(partyFigures(paused)).toEqual(partyFigures(log(2, 2, 10)));
   });
 
   // Terraforming Mars: the log only covers « Projets », the table also drafts
@@ -152,42 +149,29 @@ describe("partyMeasures", () => {
     expect(keysOf(measures)).not.toContain("avgTurn");
   });
 
-  it("says nothing about pauses and overruns a party never had", () => {
+  it("says nothing about overruns a party never had", () => {
     const measures = partyMeasures({ ...base, tonight: party(log(4, 3, 30)) });
 
-    expect(keysOf(measures)).not.toContain("pauseTime");
     expect(keysOf(measures)).not.toContain("overtime");
   });
 
-  it("adds them the moment the table paused or ran over", () => {
+  it("adds them the moment the table ran over", () => {
     const measures = partyMeasures({
       ...base,
-      tonight: party(log(4, 3, 30, { pauseDurationS: 6, overtimeS: 2 })),
+      tonight: party(log(4, 3, 30, { overtimeS: 2 })),
     });
 
-    expect(keysOf(measures)).toContain("pauseTime");
     expect(keysOf(measures)).toContain("overtime");
   });
 
-  // Without a pause the two durations are the same number, and two tiles saying
-  // it would have the reader hunt for a difference that cannot be there.
-  it("holds back the pause-included time until the table stopped once", () => {
-    const measures = partyMeasures({ ...base, tonight: party(log(4, 3, 30)) });
+  // A table that paused gets the very same tiles as one that never did.
+  it("shows no pause figure, however long the table stopped", () => {
+    const paused = log(4, 3, 30).map(t => ({ ...t, pauseDurationS: 60 }));
+    const measures = partyMeasures({ ...base, tonight: party(paused) });
 
-    expect(keysOf(measures)).not.toContain("totalTime");
-  });
-
-  it("shows it next to the played time as soon as it stopped", () => {
-    const measures = partyMeasures({
-      ...base,
-      tonight: party(log(4, 3, 30, { pauseDurationS: 5 })),
-    });
-    const total = measures.find(m => {
-      return m.key === "totalTime";
-    });
-
-    expect(keysOf(measures).slice(0, 2)).toEqual(["playTime", "totalTime"]);
-    expect(total?.value).toBe(420);
+    expect(keysOf(measures)).toEqual(
+      keysOf(partyMeasures({ ...base, tonight: party(log(4, 3, 30)) })),
+    );
   });
 
   // Both sides carry their off-turn seconds, so a phased game is compared as

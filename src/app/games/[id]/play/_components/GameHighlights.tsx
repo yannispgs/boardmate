@@ -13,9 +13,10 @@ interface Highlight {
 }
 
 /**
- * The three records a game may leave behind — the longest turn, the player who
- * paused the most, the one who ran over the clock the most. Each only shows up
- * when it happened: a game nobody paused says nothing about pauses.
+ * The two records a game may leave behind — the longest turn and the player
+ * who ran over the clock the most. Each only shows up when it happened: a game
+ * nobody ran over in says nothing about overtime. The pauses are recorded but
+ * shown nowhere.
  */
 export function GameHighlights({ stats }: Readonly<{ stats: GameStats }>) {
   const highlights: Highlight[] = [];
@@ -27,18 +28,6 @@ export function GameHighlights({ stats }: Readonly<{ stats: GameStats }>) {
       label: "Tour le plus long",
       value: formatDuration(stats.longestTurn.durationS),
       detail: `${stats.longestTurn.name}, tour ${stats.longestTurn.round}`,
-    });
-  }
-
-  if (stats.mostPaused) {
-    const plural = stats.mostPaused.count > 1 ? "s" : "";
-
-    highlights.push({
-      key: "paused",
-      icon: "⏸️",
-      label: "Le plus en pause",
-      value: formatDuration(stats.mostPaused.durationS),
-      detail: `${stats.mostPaused.name} (${stats.mostPaused.count} pause${plural})`,
     });
   }
 

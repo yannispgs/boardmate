@@ -16,19 +16,12 @@ import { gauge } from "./party-gauge";
 export interface FigureTurn {
   round: number;
   durationS: number;
-  pauseDurationS: number;
   overtimeS: number;
 }
 
 /** The figures a party can be read on. */
 export type PartyFigureKey =
-  | "playTime"
-  | "totalTime"
-  | "rounds"
-  | "avgRound"
-  | "avgTurn"
-  | "pauseTime"
-  | "overtime";
+  "playTime" | "rounds" | "avgRound" | "avgTurn" | "overtime";
 
 /**
  * A party as the two things it is measured from: its turn log, and the seconds
@@ -59,11 +52,6 @@ export interface PartyFigures {
    */
   playTime: number;
   /**
-   * Seconds the party occupied the table, **pauses included** — how long the
-   * evening lasted rather than how long it was played.
-   */
-  totalTime: number;
-  /**
    * Seconds spent in the phase the turns belong to, which is the only span the
    * log can divide. Equal to `playTime` on a game that declares no phase.
    *
@@ -83,7 +71,6 @@ export interface PartyFigures {
    * table's time by a number of turns that means something else.
    */
   avgTurn: number;
-  pauseTime: number;
   overtime: number;
 }
 
@@ -92,10 +79,8 @@ export interface PartyFigures {
  * from the history — which are two different shapes everywhere else — can be
  * measured by the same code, and therefore compared at all.
  *
- * ⚠️ The pause **count** is deliberately absent: the recorded history carries
- * the paused seconds but not how many pauses made them up, so a party of the
- * past could not answer. The seconds say the same thing in the unit that
- * matters.
+ * ⚠️ No pause figure: the pauses are still recorded with every turn, but no
+ * screen shows them any more — they told the table nothing it could use.
  */
 export function partyFigures(
   turns: readonly FigureTurn[],
@@ -107,25 +92,15 @@ export function partyFigures(
   const rounds = turns.reduce((max, t) => {
     return Math.max(max, t.round);
   }, 0);
-  const pauseTime = turns.reduce((sum, t) => {
-    return sum + t.pauseDurationS;
-  }, 0);
   const playTime = turnTime + offTurnS;
 
   return {
     playTime,
-    // Summed off the log and the phase rows rather than read as
-    // « ended_at - started_at »: that wall answers a different question. A party
-    // is opened when the box comes out and closed whenever someone thinks of it,
-    // so dev holds parties of ten seconds' play stamped three weeks apart. Play
-    // plus pause is the time the table was actually sat down.
-    totalTime: playTime + pauseTime,
     turnTime,
     rounds,
     turnCount: turns.length,
     avgRound: rounds > 0 ? turnTime / rounds : 0,
     avgTurn: turns.length > 0 ? turnTime / turns.length : 0,
-    pauseTime,
     overtime: turns.reduce((sum, t) => {
       return sum + t.overtimeS;
     }, 0),
@@ -206,13 +181,9 @@ export interface PartyMeasuresInput {
  *   once, so dividing the table's time by the number of turns would answer a
  *   question nobody asked.
  *
- * A pause total and an overtime total that are zero are dropped too — the party
- * never paused and never ran over, and a tile saying « 0 » twice is two tiles
- * spent on nothing. The **pause-included time** rides on the same condition,
- * for a stronger reason than tidiness: a party that never stopped played for
- * exactly as long as it lasted, so showing both would print the same duration
- * twice under two names and invite the reader to look for a difference there
- * isn't one.
+ * An overtime total of zero is dropped too — the party never ran over, and a
+ * tile saying « 0 » is a tile spent on nothing. No pause figure is shown at all
+ * (see {@link partyFigures}).
  *
  * And an **untimed** party returns no figure at all rather than a grid of
  * zeros — see {@link wasTimed}. Empty is the honest answer, and the caller says
@@ -235,10 +206,6 @@ export function partyMeasures({
 
   const keys: PartyFigureKey[] = ["playTime"];
 
-  if (figures.pauseTime > 0) {
-    keys.push("totalTime");
-  }
-
   if (roundLimit === null) {
     keys.push("rounds");
   }
@@ -247,10 +214,6 @@ export function partyMeasures({
 
   if (!simultaneous) {
     keys.push("avgTurn");
-  }
-
-  if (figures.pauseTime > 0) {
-    keys.push("pauseTime");
   }
 
   if (figures.overtime > 0) {
