@@ -84,3 +84,31 @@ test("shows a calendar's length without offering to change it", async ({
     await dropSeeded(admin, { boardgames: [bgId] });
   }
 });
+
+test("offers no manches to a game played as one generation", async ({
+  page,
+}) => {
+  const admin = adminClient();
+  let bgId: string | null = null;
+
+  try {
+    bgId = await seedBoardgame(admin, {
+      name: `E2E Une génération ${Date.now().toString(36)}`,
+      stages: { label: "Tour", advance: "pass", single: true },
+    });
+
+    await page.goto(`/boardgames/${bgId}/edit`);
+
+    // The page is there, and the scoring side of it with it…
+    await expect(
+      page.getByRole("heading", { name: "Informations du jeu" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Configuration par défaut" }),
+    ).toBeVisible();
+    // …but its « Tour » is a player's own turn, not a manche to rename.
+    await expect(page.getByTestId("stage-settings")).toHaveCount(0);
+  } finally {
+    await dropSeeded(admin, { boardgames: [bgId] });
+  }
+});

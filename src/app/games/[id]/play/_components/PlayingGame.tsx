@@ -18,6 +18,7 @@ import {
   announcesStage,
   isLastTurnOfStage,
   playCalendar,
+  playedInOne,
 } from "@/lib/game/stage";
 import { stopsAtRoundEnd } from "@/lib/game/stop-condition";
 import { type StopOffer, stopOffer } from "@/lib/game/stop-offer";
@@ -320,6 +321,7 @@ export function PlayingGame({
             waitedSeconds,
             advance: stages?.advance,
             passing,
+            single: playedInOne(stages),
             fromTurn: game.turn,
             // The turns running out no longer ends the generation on a game
             // played in phases: there is still a phase after them.
@@ -343,6 +345,11 @@ export function PlayingGame({
   // Passing costs a player the rest of the generation and the app offers no way
   // back — the button it comes from has to be held down, so the deliberate press
   // is the confirmation and nothing more is asked here.
+  //
+  // On a game played as one generation (Everdell) the last player still in is
+  // the last one to play at all: their pass stops the game for the points, the
+  // way « Terminer la partie » does, their turn closing it. The server tells,
+  // from the passes it holds rather than the ones this phone shows.
   function pass() {
     void handleNext(true);
   }

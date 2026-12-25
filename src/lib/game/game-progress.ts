@@ -1,6 +1,6 @@
 import type { Game, GameStage, StageSpec } from "@/lib/domain";
 
-import { stagePosition } from "./stage";
+import { playedInOne, stagePosition } from "./stage";
 
 /** How far a game has got, named the way its own rulebook names it. */
 export interface GameProgress {
@@ -27,6 +27,11 @@ export function gameProgress(
     return { label: "Tour", count: game.round };
   }
 
+  // One generation is the whole game: what moves is each player's own turn.
+  if (playedInOne(stages)) {
+    return { label: stages.label, count: game.round };
+  }
+
   return { label: stages.label, count: game.stage };
 }
 
@@ -47,6 +52,10 @@ export function playProgress(
 ): string {
   if (stages === null) {
     return counted("Tour", game.round, roundLimit);
+  }
+
+  if (playedInOne(stages)) {
+    return `${stages.label} ${game.round}`;
   }
 
   if (stages.advance !== "schedule") {

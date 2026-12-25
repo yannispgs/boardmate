@@ -270,6 +270,12 @@ export interface GameRepository {
       /** The player who just played passes: no more turns this generation. */
       passing?: boolean;
       /**
+       * The game is one single generation (`StageSpec.single`): each player's
+       * turns are then numbered on their own, the round being the turn the
+       * player up is about to take.
+       */
+      single?: boolean;
+      /**
        * The turn the phone was showing. When the game is now behind it —
        * another phone stepped it back — nothing is written, and the call
        * throws `TurnMovedError`. A game ahead of it is ended as usual.

@@ -18,6 +18,7 @@ import {
   otherPicks,
   pickAt,
   playCalendar,
+  playedInOne,
   scheduledPosition,
   scheduledRoundLimit,
   stageCalendar,
@@ -635,5 +636,21 @@ describe("stageHoldSeconds", () => {
 
   it("rounds a value somebody managed to make fractional", () => {
     expect(stageHoldSeconds({ stageHoldS: 42.6 }, template)).toBe(43);
+  });
+});
+
+describe("playedInOne", () => {
+  it("is a game passed out of once, for good (Everdell)", () => {
+    expect(playedInOne({ label: "Tour", advance: "pass", single: true })).toBe(
+      true,
+    );
+  });
+
+  it("is neither Terraforming Mars' generations nor a game without stages", () => {
+    expect(playedInOne({ label: "Génération", advance: "pass" })).toBe(false);
+    expect(
+      playedInOne({ label: "Manche", advance: "manual", single: true }),
+    ).toBe(false);
+    expect(playedInOne(null)).toBe(false);
   });
 });

@@ -922,6 +922,131 @@ describe("games adapter — generations (Terraforming Mars)", () => {
   });
 });
 
+describe("games adapter — one generation for the whole game (Everdell)", () => {
+  let everdellId: BoardgameId;
+
+  beforeAll(async () => {
+    const { data } = await serviceClient()
+      .from("boardgames")
+      .select("id, stages")
+      .eq("name", "Everdell")
+      .single();
+
+    everdellId = data?.id as BoardgameId;
+    expect(data?.stages).toEqual({
+      label: "Tour",
+      advance: "pass",
+      single: true,
+    });
+  });
+
+  it("takes a passed player out for good, each counting their own turns", async () => {
+    const game = await repo().create({
+      boardgameId: everdellId,
+      configId: null,
+      playerIds,
+    });
+    gameIds.push(game.id);
+
+    const play = (passing = false) => {
+      return repo().advanceTurn(game.id, 10, 0, 0, 0, {
+        advance: "pass",
+        passing,
+        single: true,
+      });
+    };
+
+    // A lap: p0, p1, p2 each take their first turn; p0 is up for their second.
+    await play();
+    await play();
+    await play();
+    let p = await repo().getPopulated(game.id);
+    expect(p?.currentPlayer?.id).toBe(playerIds[0]);
+    expect(p?.round).toBe(2);
+
+    // p0 plays, p1 passes in autumn: p2 is up for their second turn.
+    await play();
+    await play(true);
+    p = await repo().getPopulated(game.id);
+    expect(p?.currentPlayer?.id).toBe(playerIds[2]);
+    expect(p?.round).toBe(2);
+
+    // p2 plays, and the table skips p1 for good: p0 takes their third turn
+    // while p2 has only had two — the rounds are each player's own.
+    await play();
+    p = await repo().getPopulated(game.id);
+    expect(p?.currentPlayer?.id).toBe(playerIds[0]);
+    expect(p?.round).toBe(3);
+    expect(p?.stage).toBe(1);
+    expect(p?.turns.map(t => [t.playerId, t.round])).toEqual([
+      [playerIds[0], 1],
+      [playerIds[1], 1],
+      [playerIds[2], 1],
+      [playerIds[0], 2],
+      [playerIds[1], 2],
+      [playerIds[2], 2],
+    ]);
+  });
+
+  // The phone stops the game on the last pass itself; one behind the game
+  // passes the last player instead, and the game is stopped all the same.
+  it("stops the game on the last pass, with no second generation", async () => {
+    const game = await repo().create({
+      boardgameId: everdellId,
+      configId: null,
+      playerIds,
+    });
+    gameIds.push(game.id);
+
+    for (let seat = 0; seat < playerIds.length; seat++) {
+      await repo().advanceTurn(game.id, 10, 0, 0, 0, {
+        advance: "pass",
+        passing: true,
+        single: true,
+      });
+    }
+
+    const p = await repo().getPopulated(game.id);
+    expect(p?.status).toBe("scoring");
+    expect(p?.stage).toBe(1);
+    // The last player stays up, their turn the one closing the game — ready
+    // for « Reprendre » to hand it back.
+    expect(p?.currentPlayer?.id).toBe(playerIds[2]);
+    expect(p?.turns.map(t => t.playerId)).toEqual(playerIds);
+    expect(p?.stagePasses.map(s => s.playerId)).toEqual(playerIds.slice(0, 2));
+
+    // Taken back: the last one in is up again, still in.
+    await repo().resume(game.id);
+    const back = await repo().getPopulated(game.id);
+    expect(back?.status).toBe("ongoing");
+    expect(back?.currentPlayer?.id).toBe(playerIds[2]);
+    expect(back?.turns).toHaveLength(2);
+  });
+
+  it("refuses the last pass of a game another phone has stopped", async () => {
+    const game = await repo().create({
+      boardgameId: everdellId,
+      configId: null,
+      playerIds,
+    });
+    gameIds.push(game.id);
+
+    const pass = () => {
+      return repo().advanceTurn(game.id, 10, 0, 0, 0, {
+        advance: "pass",
+        passing: true,
+        single: true,
+      });
+    };
+
+    await pass();
+    await pass();
+    await repo().stop(game.id, null);
+
+    await expect(pass()).rejects.toBeInstanceOf(TurnMovedError);
+  });
+});
+
 describe("games adapter — calendar of manches (Wingspan)", () => {
   let wingspanId: BoardgameId;
 

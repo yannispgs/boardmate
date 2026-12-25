@@ -28,6 +28,14 @@ describe("gameProgress", () => {
     });
   });
 
+  // Everdell: one generation is the whole game, each player counting their own
+  // turns — the round is the turn of the player up.
+  it("counts the player's own turns on a game played as one generation", () => {
+    expect(
+      gameProgress(GAME, { label: "Tour", advance: "pass", single: true }),
+    ).toEqual({ label: "Tour", count: 14 });
+  });
+
   it("takes the word from the box rather than naming Terraforming Mars", () => {
     expect(
       gameProgress(GAME, { label: "Manche", advance: "schedule" }).label,
@@ -48,6 +56,17 @@ describe("playProgress", () => {
     expect(
       playProgress(GAME, { label: "Génération", advance: "pass" }, [], null),
     ).toBe("Génération 3");
+  });
+
+  it("names the player's own turn on a game played as one generation", () => {
+    expect(
+      playProgress(
+        GAME,
+        { label: "Tour", advance: "pass", single: true },
+        [],
+        null,
+      ),
+    ).toBe("Tour 14");
   });
 
   it("names the manche and the lap inside it", () => {

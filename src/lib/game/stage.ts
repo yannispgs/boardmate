@@ -203,6 +203,14 @@ export function announcesStage(stages: StageSpec | null): boolean {
   return stages !== null && stages.advance !== "manual";
 }
 
+/**
+ * Whether a game is played as one single generation (Everdell): players step
+ * out one by one and the last one out ends the game — see `StageSpec.single`.
+ */
+export function playedInOne(stages: StageSpec | null): boolean {
+  return stages?.advance === "pass" && stages.single === true;
+}
+
 /** Config-field key carrying how long a stage change waits to be taken. */
 export const STAGE_HOLD_KEY = "stageHoldS";
 

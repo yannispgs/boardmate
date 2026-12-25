@@ -5,6 +5,7 @@ import { useState } from "react";
 import { ErrorText } from "@/components/ErrorText";
 import { fieldClass } from "@/components/ui";
 import type { BoardgameId, StageSpec } from "@/lib/domain";
+import { playedInOne } from "@/lib/game/stage";
 import {
   STAGE_COUNT_MAX,
   STAGE_LABEL_MAX,
@@ -23,7 +24,9 @@ const sectionHeading =
  * The name can always be changed; the count only where the rules fix it (Luz).
  * A calendar's length is shown but not offered — each of its manches has its
  * own number of laps, which is the rulebook's — and a game nobody can see the
- * end of says so. Nothing is drawn for a game turning in plain laps.
+ * end of says so. Nothing is drawn for a game turning in plain laps, nor for
+ * one played as a single generation (Everdell): it has no manche to name, and
+ * what its stage is called is the word for a player's own turn.
  */
 export function StageSettingsSection({
   boardgameId,
@@ -31,7 +34,7 @@ export function StageSettingsSection({
   const { boardgames, editBoardgame } = useBoardgames();
   const stages = boardgames.find(b => b.id === boardgameId)?.stages;
 
-  if (!stages) {
+  if (!stages || playedInOne(stages)) {
     return null;
   }
 
