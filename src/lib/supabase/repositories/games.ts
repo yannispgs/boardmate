@@ -704,10 +704,12 @@ async function nextGenerationTurn(
   id: GameId,
   game: TurnState,
   seats: Seat[],
-  passing: boolean,
-  phaseOut: NextPhase | undefined,
-  phaseKey: string | undefined,
-  single: boolean,
+  {
+    passing,
+    phaseOut,
+    phaseKey,
+    single,
+  }: Pick<Rotation, "passing" | "phaseOut" | "phaseKey" | "single">,
 ): Promise<NextTurn> {
   const passedSeats = await passedSeatsOfStage(
     supabase,
@@ -912,16 +914,7 @@ async function nextState(
   rotation: Rotation,
 ): Promise<NextTurn> {
   if (rotation.advance === "pass") {
-    return nextGenerationTurn(
-      supabase,
-      id,
-      game,
-      seats,
-      rotation.passing,
-      rotation.phaseOut,
-      rotation.phaseKey,
-      rotation.single,
-    );
+    return nextGenerationTurn(supabase, id, game, seats, rotation);
   }
 
   // Only a generation running out of players ever closes a phase by itself, so
