@@ -121,13 +121,14 @@ test("sets the timer for this party only, and keeps it on this phone", async ({
 });
 
 /**
- * Plays a party on `configName` with its own timer (1:00, capped at 10 min),
- * then ends it and lands on the end screen. Returns the game's id.
+ * Plays a party on `configName` — on the game's default configuration when
+ * omitted — with its own timer (1:00, capped at 10 min), then ends it and lands
+ * on the end screen. Returns the game's id.
  */
 async function endWithOwnTimer(
   page: Page,
   players: string[],
-  configName: string,
+  configName?: string,
 ): Promise<string> {
   const gameId = await funnelToPlay(page, players, configName);
 
@@ -235,6 +236,148 @@ test("leaves the configuration alone on « Non merci »", async ({ page }) => {
       await admin.from("games").delete().eq("id", gameId);
     }
     await deleteConfigs([configName]);
+    await admin.from("players").delete().in("name", players);
+  }
+});
+
+/** Catan's template fields as they stand, to be put back after a test. */
+async function catanTemplate(): Promise<unknown> {
+  const { data } = await adminClient()
+    .from("config_templates")
+    .select("fields")
+    .eq("boardgame_id", CATAN_ID)
+    .single();
+
+  return data?.fields;
+}
+
+/** The template's default for one field. */
+function defaultOf(fields: unknown, key: string): unknown {
+  return (fields as Array<{ key: string; default?: unknown }>).find(
+    f => f.key === key,
+  )?.default;
+}
+
+// Every party the table plays is launched on the game's default configuration:
+// that is the one offered then.
+test("offers the timer to the default configuration of a party launched on it", async ({
+  page,
+}) => {
+  const players = await seedPlayers(CATAN_MIN_PLAYERS);
+  const admin = adminClient();
+  const before = await catanTemplate();
+  let gameId = "";
+
+  try {
+    gameId = await endWithOwnTimer(page, players);
+
+    const offer = page.getByRole("region", { name: "Réglages du minuteur" });
+
+    await expect(offer).toContainText("1:00 · +5 s/tour");
+    await expect(offer).toContainText("la configuration par défaut");
+    await offer.getByRole("button", { name: "Garder ce réglage" }).click();
+    await expect(page.getByRole("status")).toContainText(
+      "Minuteur enregistré dans la configuration par défaut",
+    );
+
+    // The whole schedule goes into the template's defaults, the rest untouched.
+    await expect
+      .poll(async () => {
+        const fields = await catanTemplate();
+
+        return ["turnBaseS", "turnStepS", "turnMaxS", "pointsToWin"].map(k =>
+          defaultOf(fields, k),
+        );
+      })
+      .toEqual([60, 5, 600, 10]);
+  } finally {
+    await admin
+      .from("config_templates")
+      .update({ fields: before })
+      .eq("boardgame_id", CATAN_ID);
+    if (gameId) {
+      await admin.from("games").delete().eq("id", gameId);
+    }
+    await admin.from("players").delete().in("name", players);
+  }
+});
+
+test("makes a new configuration of the timer, the rest as played", async ({
+  page,
+}) => {
+  const players = await seedPlayers(CATAN_MIN_PLAYERS);
+  const taken = `E2E minuteur pris ${Date.now().toString(36)}`;
+  const created = `E2E minuteur neuf ${Date.now().toString(36)}`;
+  const admin = adminClient();
+  const before = await catanTemplate();
+  let gameId = "";
+
+  await seedCatanConfig(taken);
+
+  try {
+    gameId = await endWithOwnTimer(page, players);
+
+    // The recap raised the points to win before the party started: the party
+    // was played on its copy, and that copy is what the new one starts from.
+    const { data: played } = await admin
+      .from("games")
+      .select("config_values")
+      .eq("id", gameId)
+      .single();
+
+    await admin
+      .from("games")
+      .update({ config_values: { ...played?.config_values, pointsToWin: 12 } })
+      .eq("id", gameId);
+    await page.reload();
+
+    const offer = page.getByRole("region", { name: "Réglages du minuteur" });
+
+    await offer.getByRole("button", { name: "Nouvelle configuration" }).click();
+
+    const name = offer.getByRole("textbox", {
+      name: "Nom de la configuration",
+    });
+    const create = offer.getByRole("button", { name: "Créer" });
+
+    // A name already used by the game is refused, whatever its case, and
+    // nothing is written.
+    await name.fill(taken.toUpperCase());
+    await create.click();
+    await expect(offer).toContainText("Une configuration porte déjà ce nom.");
+
+    // Walking back from the name drops what was said about it.
+    await offer.getByRole("button", { name: "Retour" }).click();
+    await expect(offer).not.toContainText(
+      "Une configuration porte déjà ce nom.",
+    );
+    await offer.getByRole("button", { name: "Nouvelle configuration" }).click();
+
+    await name.fill(`  ${created}  `);
+    await create.click();
+    await expect(page.getByRole("status")).toContainText(
+      `Minuteur enregistré dans « ${created} »`,
+    );
+
+    // The settings the party was played on, with the party's timer.
+    await expect
+      .poll(() => configValues(created))
+      .toEqual({
+        pointsToWin: 12,
+        longestRoad: true,
+        largestArmy: true,
+        harborMaster: false,
+        turnBaseS: 60,
+        turnStepS: 5,
+        turnMaxS: 600,
+      });
+    // The default configuration itself is left as it was.
+    expect(await catanTemplate()).toEqual(before);
+  } finally {
+    if (gameId) {
+      await admin.from("games").delete().eq("id", gameId);
+    }
+    await deleteConfigs([taken, created]);
     await admin.from("players").delete().in("name", players);
   }
 });

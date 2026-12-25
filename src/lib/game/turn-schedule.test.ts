@@ -180,4 +180,11 @@ describe("scheduleFits", () => {
       scheduleFits(fields, values, { baseS: 60, stepS: 5, maxS: 1200 }),
     ).toBe(false);
   });
+
+  it("refuses any schedule on a template without the timer fields", () => {
+    const schedule = { baseS: 60, stepS: 5, maxS: 600 };
+
+    expect(scheduleFits([], {}, schedule)).toBe(false);
+    expect(scheduleFits(fields.slice(0, 3), values, schedule)).toBe(false);
+  });
 });

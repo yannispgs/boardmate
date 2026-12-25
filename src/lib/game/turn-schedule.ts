@@ -161,12 +161,20 @@ export function scheduleValues(schedule: TurnSchedule): ConfigValues {
 /**
  * Whether a configuration holding `values` can take `schedule` and still pass
  * its template — the timer sheet accepts a wider range than a template may.
+ * A template without the timer fields takes none: written there, the schedule
+ * would be dropped (the defaults) or never read back (a configuration).
  */
 export function scheduleFits(
   fields: FieldSpec[],
   values: ConfigValues,
   schedule: TurnSchedule,
 ): boolean {
+  const keys = new Set(fields.map(f => f.key));
+
+  if (!Object.values(TURN_SCHEDULE_KEYS).every(k => keys.has(k))) {
+    return false;
+  }
+
   return validateConfigValues(fields, {
     ...values,
     ...scheduleValues(schedule),
