@@ -17,6 +17,7 @@ import {
   type Boardgame,
   type BoardgameId,
   type BoardgameKind,
+  type CategoryDef,
   type NewBoardgame,
   type ScoreSheetItem,
   type ScoringSpec,
@@ -535,6 +536,28 @@ async function resolveLogo(
   return result.ok ? { ok: true, url } : { ok: false, reason: result.reason };
 }
 
+/**
+ * What stops the form from being saved, or null: the team formats, then a
+ * tie-break rule ranking on a line the sheet does not have — only on a scored
+ * game, the only kind that keeps its rules.
+ */
+function submitError(
+  form: FormState,
+  rules: readonly TieBreakRule[],
+  lines: readonly CategoryDef[],
+): string | null {
+  const teamError = teamPlayError(form);
+
+  if (teamError !== null || !form.scored) {
+    return teamError;
+  }
+
+  return tieBreakLineError(
+    rules,
+    lines.map(line => line.key),
+  );
+}
+
 /** What stops the team formats from being saved, when the game is played in teams. */
 function teamPlayError(form: FormState): string | null {
   if (!form.teamPlay) {
@@ -683,21 +706,10 @@ export function BoardgameForm({
     if (form.name.trim() === "") {
       return;
     }
-    const teamError = teamPlayError(form);
+    const invalid = submitError(form, tieBreak, sheetLines);
 
-    if (teamError) {
-      setFormError(teamError);
-      return;
-    }
-    const lineError = form.scored
-      ? tieBreakLineError(
-          tieBreak,
-          sheetLines.map(line => line.key),
-        )
-      : null;
-
-    if (lineError) {
-      setFormError(lineError);
+    if (invalid) {
+      setFormError(invalid);
       return;
     }
     setSubmitting(true);

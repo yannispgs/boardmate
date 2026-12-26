@@ -20,6 +20,17 @@ const removeBtn =
 const addBtn =
   "self-start rounded-md border border-black/10 px-3 py-1 text-xs font-medium transition hover:bg-black/5 dark:border-white/15 dark:hover:bg-white/5";
 
+// Declared out here, shallow enough for the entity to stay glued to the
+// `</strong>`: wrapped onto a line of its own it reads as ambiguous spacing.
+const LINE_TIP = (
+  <p>
+    <strong>Points d&apos;une ligne de la feuille</strong>&nbsp;: rien à saisir,
+    pour un jeu compté par catégories. La table a déjà rempli cette ligne en
+    comptant les points, et le plus de points sur la ligne l&apos;emporte
+    (Darwin&nbsp;: les Théories).
+  </p>
+);
+
 /**
  * Editor for the secondary rules that separate players tied on the final score.
  *
@@ -155,15 +166,7 @@ function RuleRow({
                 L&apos;application a noté les points de chaque manche, et le
                 plus de points à la dernière l&apos;emporte (Luz).
               </p>
-              {offerLine ? (
-                <p>
-                  <strong>Points d&apos;une ligne de la feuille</strong>
-                  &nbsp;: rien à saisir, pour un jeu compté par catégories. La
-                  table a déjà rempli cette ligne en comptant les points, et le
-                  plus de points sur la ligne l&apos;emporte (Darwin&nbsp;: les
-                  Théories).
-                </p>
-              ) : null}
+              {offerLine ? LINE_TIP : null}
             </>
           }
         >
