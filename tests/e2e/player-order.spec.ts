@@ -22,9 +22,9 @@ function scroller(page: Page): Locator {
 /**
  * Opens the players step of a Catan party and picks `players`, in order — then
  * brings the head of the list, where the picked ones now sit, back into view.
- * Tapping a player low in the list scrolls it there, and the database the suite
- * runs on may hold any number of other players (a developer's local one does),
- * so without this the picked cards can be left above the list's visible part.
+ * Playwright scrolls a player low in the list into view to tap it, and the
+ * database the suite runs on may hold any number of other players (a
+ * developer's local one does), so without this the picked cards can be left above the list's visible part.
  */
 async function pick(page: Page, players: string[]): Promise<void> {
   await page.goto("/games/new");
