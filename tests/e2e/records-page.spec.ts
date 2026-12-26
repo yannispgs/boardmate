@@ -66,11 +66,15 @@ test("lists the marks standing on a game, and the baskets left to take", async (
     // Both parties were played at three, so the duel line is up for grabs.
     // The grid names a table size on its left rail alone: « 2J », not
     // « 2 joueurs » — the words are kept for the detail, which has the room.
-    const duel = page.getByRole("listitem").filter({ hasText: "2J" });
+    // A regex, so case-sensitive: a string filter matches « 3j » in any case,
+    // and the seeded names end on a base-36 timestamp (`E2E J2-my43jqr9`) — the
+    // player's own line then passed for the « 3J » row whenever the clock
+    // spelled it.
+    const duel = page.getByRole("listitem").filter({ hasText: /2J/ });
 
     await expect(duel).toContainText("Non attribué");
 
-    const full = page.getByRole("listitem").filter({ hasText: "3J" });
+    const full = page.getByRole("listitem").filter({ hasText: /3J/ });
 
     await expect(full).toContainText(players[1]);
     await expect(full).toContainText("110 points");
@@ -170,7 +174,8 @@ test("groups the marks of a table size under one heading", async ({ page }) => {
 
     // One heading for the size, two marks hanging off it, each named by the
     // finish line it was set against rather than by repeating the size.
-    const group = page.getByRole("listitem").filter({ hasText: "3J" });
+    // Case-sensitive on purpose: see the first test.
+    const group = page.getByRole("listitem").filter({ hasText: /3J/ });
 
     await expect(group).toHaveCount(1);
 
@@ -184,7 +189,7 @@ test("groups the marks of a table size under one heading", async ({ page }) => {
 
     // The size nobody sat four at is still a basket, and still empty.
     await expect(
-      page.getByRole("listitem").filter({ hasText: "4J" }),
+      page.getByRole("listitem").filter({ hasText: /4J/ }),
     ).toContainText("Non attribué");
 
     // The abbreviations are for the rail; the detail spells the course out.
