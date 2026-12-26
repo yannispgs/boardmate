@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.14.0](https://github.com/yannispgs/boardmate/compare/v1.13.0...v1.14.0) (2026-12-26)
+
+
+### Features
+
+* **départage:** départager sur une ligne de la feuille de score (Théories de Darwin) ([#260](https://github.com/yannispgs/boardmate/issues/260)) ([550ea5f](https://github.com/yannispgs/boardmate/commit/550ea5f8abeabb49633c61e2dd48944381f8ce04))
+* **fin de partie:** corriger la date et la durée d'une partie terminée ([#255](https://github.com/yannispgs/boardmate/issues/255)) ([e367757](https://github.com/yannispgs/boardmate/commit/e3677572d74002eedb77f5d9755acb04322ef803))
+* **jeux:** Sur les traces de Darwin et son extension Correspondances ([#257](https://github.com/yannispgs/boardmate/issues/257)) ([11efc0d](https://github.com/yannispgs/boardmate/commit/11efc0d0f2bb6c5b2af0627e5cccfcdb7257110b))
+
+
+### Bug Fixes
+
+* **e2e:** ramener la liste en haut avant le glissé tactile de player-order ([#259](https://github.com/yannispgs/boardmate/issues/259)) ([3891983](https://github.com/yannispgs/boardmate/commit/38919833b611bcaa71b5f4ef52bd860087ec704e))
+
 ## [1.13.0](https://github.com/yannispgs/boardmate/compare/v1.12.0...v1.13.0) (2026-12-25)
 
 
