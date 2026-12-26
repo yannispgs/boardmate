@@ -150,6 +150,21 @@ test("charts the lines an extension adds next to those it takes away", async ({
     theories: 8,
   };
   const gameIds: string[] = [];
+  // An extension the table no longer offers: its line must stay charted for
+  // the parties played with it.
+  const retiredLine = `Ligne retirée ${Date.now()}`;
+  const { data: retired } = await admin
+    .from("extensions")
+    .insert({
+      base_game_id: darwin,
+      name: `Darwin - retirée ${Date.now()}`,
+      is_active: false,
+      scoring_delta: {
+        appendSheet: [{ key: "ligneRetiree", label: retiredLine }],
+      },
+    })
+    .select("id")
+    .single();
 
   try {
     // A base party (scored on the Darwin pawn) and a Correspondances one
@@ -168,6 +183,15 @@ test("charts the lines an extension adds next to those it takes away", async ({
         ],
         correspondances?.id,
       ),
+      await seedParty(
+        admin,
+        darwin,
+        [
+          { id: ids[0], breakdown: { ...base, ligneRetiree: 5 } },
+          { id: ids[1], breakdown: { ...base, ligneRetiree: 1 } },
+        ],
+        retired?.id,
+      ),
     );
 
     await page.goto("/stats");
@@ -181,15 +205,45 @@ test("charts the lines an extension adds next to those it takes away", async ({
     await expect(
       page.getByText("Jetons découverte", { exact: true }),
     ).toBeVisible();
+    await expect(page.getByText(retiredLine, { exact: true })).toBeVisible();
 
-    // A player's detail charts the extension's line too.
+    // Compared player by player, each total is their mean score — 25, 32 and
+    // 28 make 28 pts, not the 39 of the extra lines' means added up.
+    const presence = page.getByRole("button", {
+      name: "Ouvrir la liste : Avec les joueurs",
+    });
+
+    await presence.click();
+    await page.getByRole("button", { name: names[0], exact: true }).click();
+    await page.getByRole("button", { name: names[1], exact: true }).click();
+    // Close the dropdown so its own list items don't shadow the bars.
+    await presence.click();
+    await expect(
+      page
+        .getByRole("listitem")
+        .filter({ hasText: names[0] })
+        .filter({ hasText: "pts" }),
+    ).toContainText("28 pts");
+    await expect(
+      page
+        .getByRole("listitem")
+        .filter({ hasText: names[1] })
+        .filter({ hasText: "pts" }),
+    ).toContainText("24 pts");
+
+    // A player's detail charts the extensions' lines too.
     await page.getByRole("button", { name: "Joueurs", exact: true }).click();
     await page.getByRole("button", { name: names[0] }).first().click();
     await expect(
       page.getByText("Jetons découverte", { exact: true }),
     ).toBeVisible();
+    await expect(page.getByText(retiredLine, { exact: true })).toBeVisible();
   } finally {
     await admin.from("games").delete().in("id", gameIds);
+    await admin
+      .from("extensions")
+      .delete()
+      .eq("id", retired?.id as string);
     await admin.from("players").delete().in("name", names);
   }
 });
