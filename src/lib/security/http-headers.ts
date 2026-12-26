@@ -11,6 +11,15 @@ export const CSP_REPORT_PATH = "/api/csp-report";
 /** The Reporting API group name `report-to` points at. */
 export const CSP_REPORT_GROUP = "csp-endpoint";
 
+/** The OAuth consent page of the Claude connector. */
+const CONSENT_PATH = "/oauth/authorize";
+
+/**
+ * Where the consent form may lead: any redirect URI a client can register
+ * (`mcp_register_client` has the same rule) — https, or http on this machine.
+ */
+const CONSENT_TARGETS = "https: http://localhost:* http://127.0.0.1:*";
+
 /** Two years, in seconds (the HSTS preload list asks for at least one). */
 const HSTS_MAX_AGE = 63_072_000;
 
@@ -79,6 +88,8 @@ function supabaseOrigins(supabaseUrl: string): { http: string; ws: string } {
 export interface PolicyOptions {
   /** `NEXT_PUBLIC_SUPABASE_URL`: the API, Auth, Storage and Realtime host. */
   supabaseUrl: string;
+  /** The page asked for: the OAuth consent page posts further than others. */
+  pathname: string;
   /** This request's nonce, which Next.js puts on every script it renders. */
   nonce: string;
   /** `next dev`: React rebuilds server error stacks with `eval`. */
@@ -101,15 +112,18 @@ export interface PolicyOptions {
  *   source, because checking a pasted logo URL reads its first bytes. That
  *   gives nothing `img-src https:` did not already: either lets a script send
  *   a request anywhere.
- * - Forms post to the app only; the authorization page's redirect to the
- *   client happens client-side, after the Server Action answers.
+ * - Forms post to the app only, except on the OAuth consent page: submitted
+ *   before hydration, its form is a plain POST answered by a redirect to the
+ *   client, and Chrome holds that redirect to `form-action` too.
  */
 export function contentSecurityPolicy({
   supabaseUrl,
+  pathname,
   nonce,
   dev,
 }: PolicyOptions): string {
   const supabase = supabaseOrigins(supabaseUrl);
+  const formTargets = pathname === CONSENT_PATH ? ` ${CONSENT_TARGETS}` : "";
   const directives = [
     `default-src 'self'`,
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${dev ? " 'unsafe-eval'" : ""}`,
@@ -120,7 +134,7 @@ export function contentSecurityPolicy({
     `media-src 'self'`,
     `object-src 'none'`,
     `base-uri 'self'`,
-    `form-action 'self'`,
+    `form-action 'self'${formTargets}`,
     `frame-ancestors 'none'`,
     `report-uri ${CSP_REPORT_PATH}`,
     `report-to ${CSP_REPORT_GROUP}`,

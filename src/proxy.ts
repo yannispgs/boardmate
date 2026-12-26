@@ -22,6 +22,7 @@ export async function proxy(request: NextRequest) {
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
   const policy = contentSecurityPolicy({
     supabaseUrl: requirePublicEnv().supabaseUrl,
+    pathname: request.nextUrl.pathname,
     nonce,
     dev: process.env.NODE_ENV === "development",
   });

@@ -19,6 +19,7 @@ function directives(policy: string): Map<string, string> {
 
 const HOSTED = {
   supabaseUrl: "https://abcd.supabase.co",
+  pathname: "/",
   nonce: "bm9uY2U=",
   dev: false,
 };
@@ -103,6 +104,16 @@ describe("contentSecurityPolicy", () => {
 
     expect(policy.get("connect-src")).toBe(
       "'self' http://127.0.0.1:54321 ws://127.0.0.1:54321 https:",
+    );
+  });
+
+  it("lets the OAuth consent form lead to a registrable redirect URI", () => {
+    const policy = directives(
+      contentSecurityPolicy({ ...HOSTED, pathname: "/oauth/authorize" }),
+    );
+
+    expect(policy.get("form-action")).toBe(
+      "'self' https: http://localhost:* http://127.0.0.1:*",
     );
   });
 
