@@ -103,7 +103,7 @@ test("counts Odin manche by manche and stops the game at the bar", async ({
     await expect(recap.getByText("Totaux après cette manche.")).toBeVisible();
     await recap.getByRole("button", { name: "Manche 2" }).click();
 
-    await expect(page.getByText("Manche 2")).toBeVisible();
+    await expect(page.getByText("Manche 2", { exact: true })).toBeVisible();
 
     // A manche mis-heard at the time is reopened and put right, without the
     // game moving: no recap, and nothing asked of the table.
