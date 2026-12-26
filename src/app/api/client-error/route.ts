@@ -5,7 +5,7 @@ import {
   isJsonContentType,
   parseClientErrorBody,
 } from "@/lib/errors/client-error";
-import { readCappedText } from "@/lib/errors/read-capped-text";
+import { readCappedText } from "@/lib/http/read-capped-text";
 
 // Where the browser sends the errors it ran into (`reportError`), so their
 // details end up in the server logs and never on a screen. Every answer is

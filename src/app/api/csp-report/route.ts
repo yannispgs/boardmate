@@ -1,8 +1,8 @@
+import { readCappedText } from "@/lib/http/read-capped-text";
 import {
   cspViolations,
   MAX_REPORT_BYTES,
   parseReport,
-  readCapped,
 } from "@/lib/security/csp-report";
 
 // Where browsers post the violations of the report-only Content-Security-
@@ -12,7 +12,7 @@ import {
 // logs; the answer is always an empty 204, whatever was posted.
 
 export async function POST(request: Request): Promise<Response> {
-  const raw = await readCapped(request.body, MAX_REPORT_BYTES);
+  const raw = await readCappedText(request.body, MAX_REPORT_BYTES);
   const violations = raw === null ? [] : cspViolations(parseReport(raw));
 
   for (const violation of violations) {

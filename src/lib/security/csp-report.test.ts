@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { cspViolations, parseReport, readCapped } from "./csp-report";
+import { cspViolations, parseReport } from "./csp-report";
 
 const EXPECTED = {
   documentUrl: "https://board-mate.app/oauth/authorize",
@@ -10,19 +10,6 @@ const EXPECTED = {
   line: 12,
   disposition: "report",
 };
-
-function stream(...chunks: string[]): ReadableStream<Uint8Array> {
-  const encoder = new TextEncoder();
-
-  return new ReadableStream({
-    start(controller) {
-      for (const chunk of chunks) {
-        controller.enqueue(encoder.encode(chunk));
-      }
-      controller.close();
-    },
-  });
-}
 
 describe("cspViolations", () => {
   it("reads a report-uri body, without queries or fragments", () => {
@@ -104,16 +91,5 @@ describe("parseReport", () => {
   it("parses JSON and gives undefined for anything else", () => {
     expect(parseReport('{"a":1}')).toEqual({ a: 1 });
     expect(parseReport("{not json")).toBeUndefined();
-  });
-});
-
-describe("readCapped", () => {
-  it("reads a body within the cap", async () => {
-    expect(await readCapped(stream("ab", "cd"), 4)).toBe("abcd");
-  });
-
-  it("gives null for a body over the cap, or no body", async () => {
-    expect(await readCapped(stream("ab", "cde"), 4)).toBeNull();
-    expect(await readCapped(null, 4)).toBeNull();
   });
 });
