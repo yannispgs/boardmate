@@ -97,10 +97,17 @@ describe("boardgames adapter — row ↔ domain mapping & CRUD", () => {
       "theories",
       "pionDarwin",
     ]);
-    // The most points in Théories, asked of the table; then a shared win.
-    expect(
-      darwin?.scoring?.tieBreak?.map(t => [t.key, t.source, t.direction]),
-    ).toEqual([["theories", "ask", "highest"]]);
+    // The most points in Théories, read off the sheet the table filled in —
+    // nothing asked; then a shared win.
+    expect(darwin?.scoring?.tieBreak).toEqual([
+      {
+        key: "theories",
+        label: "Le plus de PV en Théories",
+        source: "category",
+        category: "theories",
+        direction: "highest",
+      },
+    ]);
     expect(darwin?.roundLimit).toBe(12);
     expect(darwin?.turnMode).toBe("sequential");
     expect(darwin?.minPlayers).toBe(2);
