@@ -112,8 +112,11 @@ describe("readCapped", () => {
     expect(await readCapped(stream("ab", "cd"), 4)).toBe("abcd");
   });
 
-  it("gives null for a body over the cap, or no body", async () => {
+  it("gives null for a body over the cap", async () => {
     expect(await readCapped(stream("ab", "cde"), 4)).toBeNull();
-    expect(await readCapped(null, 4)).toBeNull();
+  });
+
+  it("reads an absent body as empty", async () => {
+    expect(await readCapped(null, 4)).toBe("");
   });
 });

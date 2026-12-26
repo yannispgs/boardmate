@@ -6,8 +6,11 @@
  * OAuth `state` or a login `next`) before they reach the logs.
  */
 
-/** Bytes read from a report body at most; a real report is far smaller. */
-export const MAX_REPORT_BYTES = 16_384;
+/**
+ * Bytes read from a report body at most. One report is about 1 KB, but Chrome
+ * may send several dozen in one batch.
+ */
+export const MAX_REPORT_BYTES = 65_536;
 
 /** Violations kept from one body (the Reporting API may batch several). */
 const MAX_VIOLATIONS = 10;
@@ -117,8 +120,8 @@ export function parseReport(raw: string): unknown {
 }
 
 /**
- * A request body as text, read up to `max` bytes. Null when it is longer (the
- * reading stops there) or absent, so an oversized post costs no more than
+ * A request body as text (empty when absent), read up to `max` bytes. Null when
+ * it is longer: the reading stops there, so an oversized post costs no more than
  * `max` bytes of memory.
  */
 export async function readCapped(
@@ -126,7 +129,7 @@ export async function readCapped(
   max: number,
 ): Promise<string | null> {
   if (!body) {
-    return null;
+    return "";
   }
 
   const reader = body.getReader();

@@ -13,7 +13,14 @@ import {
 
 export async function POST(request: Request): Promise<Response> {
   const raw = await readCapped(request.body, MAX_REPORT_BYTES);
-  const violations = raw === null ? [] : cspViolations(parseReport(raw));
+
+  if (raw === null) {
+    console.warn("csp report ignored: body too big");
+
+    return new Response(null, { status: 204 });
+  }
+
+  const violations = cspViolations(parseReport(raw));
 
   for (const violation of violations) {
     console.warn("csp violation", JSON.stringify(violation));
