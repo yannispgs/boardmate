@@ -34,13 +34,18 @@ jobs:
       - name: Query the REST API (counts as activity)
         env:
           # Each key named outright: indexing `secrets[...]` with a matrix value
-          # hands the job every secret of the repository.
-          ANON: ${{ matrix.name == 'prod' && secrets.SUPABASE_PROD_ANON_KEY || secrets.SUPABASE_DEV_ANON_KEY }}
+          # hands the job every secret of the repository. A new matrix entry
+          # needs its own clause here, or it gets no key and fails below.
+          ANON: ${{ (matrix.name == 'prod' && secrets.SUPABASE_PROD_ANON_KEY) || (matrix.name == 'dev' && secrets.SUPABASE_DEV_ANON_KEY) || '' }}
           URL: ${{ vars[matrix.url_var] }}
         run: |
           set -euo pipefail
           if [ -z "${URL}" ]; then
             echo "::error::repo variable ${{ matrix.url_var }} is not set"
+            exit 1
+          fi
+          if [ -z "${ANON}" ]; then
+            echo "::error::no anon key secret for ${{ matrix.name }}"
             exit 1
           fi
           # A select hits PostgREST -> Postgres, which resets the inactivity
