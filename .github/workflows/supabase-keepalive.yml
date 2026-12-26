@@ -15,6 +15,9 @@ on:
     - cron: "37 6 * * *"
   workflow_dispatch: {}
 
+# The ping never touches the repository: no token rights at all.
+permissions: {}
+
 jobs:
   ping:
     name: Ping ${{ matrix.name }}
@@ -25,14 +28,14 @@ jobs:
         include:
           - name: prod
             url_var: SUPABASE_PROD_URL
-            secret: SUPABASE_PROD_ANON_KEY
           - name: dev
             url_var: SUPABASE_DEV_URL
-            secret: SUPABASE_DEV_ANON_KEY
     steps:
       - name: Query the REST API (counts as activity)
         env:
-          ANON: ${{ secrets[matrix.secret] }}
+          # Each key named outright: indexing `secrets[...]` with a matrix value
+          # hands the job every secret of the repository.
+          ANON: ${{ matrix.name == 'prod' && secrets.SUPABASE_PROD_ANON_KEY || secrets.SUPABASE_DEV_ANON_KEY }}
           URL: ${{ vars[matrix.url_var] }}
         run: |
           set -euo pipefail

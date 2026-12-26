@@ -5,6 +5,11 @@ on:
   push:
     branches: [main]
 
+# Read-only token for every job: none of them writes to the repository (Sonar
+# and Codecov use their own tokens).
+permissions:
+  contents: read
+
 # Cancel superseded runs on the same ref to save minutes.
 concurrency:
   group: ci-${{ github.ref }}

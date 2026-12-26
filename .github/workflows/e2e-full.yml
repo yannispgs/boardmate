@@ -13,6 +13,10 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# Read-only token: the suite only checks out the code and uploads its report.
+permissions:
+  contents: read
+
 # One full run per commit on main is plenty; supersede older queued runs.
 concurrency:
   group: e2e-full-${{ github.ref }}
