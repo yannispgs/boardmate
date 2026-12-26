@@ -26,7 +26,9 @@ export default defineConfig({
   workers: 1,
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
-  retries: process.env.CI ? 1 : 0,
+  // No retry, on CI either: a test that only passes the second time is an
+  // intermittent failure, and a retry would turn it green and hide it.
+  retries: 0,
   reporter: process.env.CI ? [["html", { open: "never" }], ["list"]] : "list",
   // Server Actions can be slow on the first cold request after `next start`,
   // so allow generous time for steps to settle.
@@ -35,10 +37,10 @@ export default defineConfig({
 
   use: {
     baseURL,
-    // CI retries once and traces that retry. Locally there is no retry, so a
-    // failure that does not come back when re-run alone — the rare ones — would
-    // leave nothing to read: keep the trace of every failed test instead.
-    trace: process.env.CI ? "on-first-retry" : "retain-on-failure",
+    // No retry anywhere, so a failure that does not come back when re-run
+    // alone — the rare ones — would leave nothing to read: keep the trace of
+    // every failed test instead.
+    trace: "retain-on-failure",
     actionTimeout: 15_000,
     navigationTimeout: 30_000,
     // The suite plays under reduced motion, for two reasons and neither of them
