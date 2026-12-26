@@ -271,6 +271,104 @@ test("creates a game with no clock and its own tie-break rule", async ({
   }
 });
 
+test("ranks a tie-break on a line of the category sheet", async ({ page }) => {
+  const name = `E2E Ligne ${Date.now().toString(36)}`;
+  const admin = adminClient();
+
+  try {
+    await page.goto("/boardgames");
+    await page.getByRole("link", { name: "+ Ajouter un jeu" }).click();
+    await page.getByLabel("Nom du jeu").fill(name);
+    await page.getByLabel("Ce jeu se joue avec des points").check();
+
+    // Totalled by hand, the game has no line to offer.
+    await page.getByText("Départage des égalités").click();
+    await page.getByRole("button", { name: "+ Règle de départage" }).click();
+    await page.getByLabel("Nom de la règle").fill("Le plus de PV en Théories");
+    await expect(
+      page.getByRole("option", {
+        name: "Points d'une ligne de la feuille",
+      }),
+    ).toHaveCount(0);
+
+    await page.getByLabel("Décompte des points").selectOption("categories");
+    await page.getByText("Détail des catégories", { exact: true }).click();
+    await page.getByRole("button", { name: "+ Champ", exact: true }).click();
+    await page.getByPlaceholder("Nom du champ").last().fill("Découvertes");
+    await page.getByRole("button", { name: "+ Champ", exact: true }).click();
+    await page.getByPlaceholder("Nom du champ").last().fill("Théories");
+
+    await page
+      .getByLabel("Valeur comparée")
+      .selectOption("Points d'une ligne de la feuille");
+    // The sheet's first line is picked straight away, never nothing.
+    const line = page.getByLabel("Ligne de la feuille");
+
+    await expect(line).toHaveValue(/.+/);
+    await line.selectOption("Théories");
+    // Nothing to ask the table: no direction, no hint.
+    await expect(page.getByLabel("Qui l'emporte")).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Ajouter" }).click();
+    await expect(page.getByText(name, { exact: true })).toBeVisible();
+
+    const { data: saved } = await admin
+      .from("boardgames")
+      .select("scoring")
+      .eq("name", name)
+      .single();
+    const scoring = saved?.scoring as {
+      sheet: Array<{ key: string; label: string }>;
+      tieBreak: unknown[];
+    };
+    const theories = scoring.sheet.find(l => l.label === "Théories")?.key;
+
+    expect(scoring.tieBreak).toEqual([
+      {
+        key: expect.any(String),
+        label: "Le plus de PV en Théories",
+        direction: "highest",
+        source: "category",
+        category: theories,
+      },
+    ]);
+
+    // Re-open: the line round-trips into the editor.
+    await page.getByRole("link", { name, exact: true }).click();
+    await page.getByText("Départage des égalités").click();
+    await expect(page.getByLabel("Ligne de la feuille")).toHaveValue(
+      theories as string,
+    );
+
+    // Totalled by hand now, the rule has no line left: said on the rule, and
+    // the save refused rather than the rule dropped unseen.
+    await page.getByLabel("Décompte des points").selectOption("total");
+    await expect(
+      page.getByText("Ce jeu n'est plus compté par catégories"),
+    ).toBeVisible();
+    await page
+      .getByRole("button", { name: "Enregistrer", exact: true })
+      .click();
+    await expect(
+      page.getByText(
+        "La règle de départage « Le plus de PV en Théories » porte sur une ligne de la feuille",
+      ),
+    ).toBeVisible();
+
+    const { data: kept } = await admin
+      .from("boardgames")
+      .select("scoring")
+      .eq("name", name)
+      .single();
+
+    expect((kept?.scoring as typeof scoring | undefined)?.tieBreak).toEqual(
+      scoring.tieBreak,
+    );
+  } finally {
+    await admin.from("boardgames").delete().eq("name", name);
+  }
+});
+
 test("deactivates then reactivates a boardgame", async ({ page }) => {
   const name = `E2E Off ${Date.now().toString(36)}`;
 

@@ -17,6 +17,7 @@ import {
   type Boardgame,
   type BoardgameId,
   type BoardgameKind,
+  type CategoryDef,
   type NewBoardgame,
   type ScoreSheetItem,
   type ScoringSpec,
@@ -29,10 +30,14 @@ import {
   roundLimitsFromInputs,
   roundLimitTables,
 } from "@/lib/game/round-limit";
+import { sheetCategories } from "@/lib/game/scoring";
 import { preserveUneditedScoring } from "@/lib/game/scoring-preserve";
 import { seatOrderMatters } from "@/lib/game/seat-stats";
 import { withTeamNote } from "@/lib/game/team-mode";
-import { cleanTieBreakRules } from "@/lib/game/tie-break-rules";
+import {
+  cleanTieBreakRules,
+  tieBreakLineError,
+} from "@/lib/game/tie-break-rules";
 import { useCategoryUsage } from "@/lib/hooks/use-category-usage";
 import { RoundLimitByPlayersField } from "./RoundLimitByPlayersField";
 import { ScoreSheetEditor } from "./ScoreSheetEditor";
@@ -253,7 +258,12 @@ function built(
   sheet: ScoreSheetItem[],
   rules: TieBreakRule[],
 ): ScoringSpec {
-  const tieBreak = cleanTieBreakRules(rules);
+  const lines = categories ? cleanSheet(sheet) : [];
+  // A rule ranking on a line of the sheet only keeps a line the sheet still has.
+  const tieBreak = cleanTieBreakRules(
+    rules,
+    sheetCategories(lines).map(line => line.key),
+  );
 
   return {
     timing: form.scoreTiming,
@@ -267,7 +277,7 @@ function built(
       : null,
     winCondition: { type: form.winKind },
     allowNegative: form.allowNegative,
-    ...(categories ? { sheet: cleanSheet(sheet) } : {}),
+    ...(categories ? { sheet: lines } : {}),
     // Left out rather than emptied: an absent key is how the rest of the app
     // reads « this rulebook separates nobody », and it is what a game whose
     // last rule was just deleted has to go back to.
@@ -526,6 +536,43 @@ async function resolveLogo(
   return result.ok ? { ok: true, url } : { ok: false, reason: result.reason };
 }
 
+/**
+ * What stops the form from being saved, or null: the team formats, then a
+ * tie-break rule ranking on a line the sheet does not have — only on a scored
+ * game, the only kind that keeps its rules.
+ */
+function submitError(
+  form: FormState,
+  rules: readonly TieBreakRule[],
+  lines: readonly CategoryDef[] | undefined,
+): string | null {
+  const teamError = teamPlayError(form);
+
+  if (teamError !== null || !form.scored) {
+    return teamError;
+  }
+
+  return tieBreakLineError(
+    rules,
+    (lines ?? []).map(line => line.key),
+  );
+}
+
+/**
+ * The sheet's lines as they will be saved (an unnamed one is not) — what a
+ * tie-break rule may rank on — or undefined for a game not scored by categories.
+ */
+function savedLines(
+  form: FormState,
+  sheet: ScoreSheetItem[],
+): CategoryDef[] | undefined {
+  if (form.entry !== "categories") {
+    return undefined;
+  }
+
+  return sheetCategories(cleanSheet(sheet));
+}
+
 /** What stops the team formats from being saved, when the game is played in teams. */
 function teamPlayError(form: FormState): string | null {
   if (!form.teamPlay) {
@@ -585,6 +632,7 @@ export function BoardgameForm({
   const fileRef = useRef<HTMLInputElement>(null);
   const seatOrder = seatOrderMatters(form.turnMode);
   const keptLogo = keptLogoOf(initial, logoEditing);
+  const sheetLines = savedLines(form, sheet);
 
   // Uploads any logo image (picked file or pasted from the clipboard) to Storage
   // and previews it. `label` is what the UI shows as the chosen source.
@@ -670,10 +718,10 @@ export function BoardgameForm({
     if (form.name.trim() === "") {
       return;
     }
-    const teamError = teamPlayError(form);
+    const invalid = submitError(form, tieBreak, sheetLines);
 
-    if (teamError) {
-      setFormError(teamError);
+    if (invalid) {
+      setFormError(invalid);
       return;
     }
     setSubmitting(true);
@@ -1345,7 +1393,12 @@ export function BoardgameForm({
                 </InfoTip>
               </summary>
               <div className="mt-1">
-                <TieBreakEditor value={tieBreak} onChange={setTieBreak} />
+                <TieBreakEditor
+                  value={tieBreak}
+                  onChange={setTieBreak}
+                  // The lines as they will be saved: an unnamed one is not.
+                  lines={sheetLines}
+                />
               </div>
             </details>
           </div>

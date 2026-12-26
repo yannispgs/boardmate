@@ -32,11 +32,20 @@ export function newTieBreakRule(): TieBreakRule {
  *
  * A rule the app answers itself asks the table for nothing, so it carries no
  * hint and ranks the highest first: the player holding the turn
- * (`currentTurn`), the most points on the last manche (`lastStage`). Order is
- * kept: it *is* the order the rules are applied in.
+ * (`currentTurn`), the most points on the last manche (`lastStage`) or on a
+ * line of the scoresheet (`category`). Order is kept: it *is* the order the
+ * rules are applied in.
+ *
+ * A `category` rule keeps the line it ranks on, and only while that line is
+ * one of the sheet's (`lines`, its keys — empty for a game not scored on
+ * one): a rule pointing at a line that was removed, or at no line at all, is
+ * dropped, since it could never rank anybody. The form refuses to save such a
+ * rule in the first place ({@link tieBreakLineError}), so the table is told
+ * rather than losing it unseen.
  */
 export function cleanTieBreakRules(
   rules: readonly TieBreakRule[],
+  lines: readonly string[] = [],
 ): TieBreakRule[] {
   const clean: TieBreakRule[] = [];
 
@@ -44,6 +53,20 @@ export function cleanTieBreakRules(
     const label = rule.label.trim();
 
     if (label === "") {
+      continue;
+    }
+
+    if (rule.source === "category") {
+      if (rule.category !== undefined && lines.includes(rule.category)) {
+        clean.push({
+          key: rule.key,
+          label,
+          direction: "highest",
+          source: "category",
+          category: rule.category,
+        });
+      }
+
       continue;
     }
 
@@ -70,4 +93,43 @@ export function cleanTieBreakRules(
   }
 
   return clean;
+}
+
+/**
+ * Whether a named `category` rule ranks on a line the sheet does not have —
+ * none chosen, a line removed since, or a game no longer scored by categories
+ * (`lines` then empty).
+ */
+export function lacksLine(
+  rule: TieBreakRule,
+  lines: readonly string[],
+): boolean {
+  return (
+    rule.source === "category" &&
+    rule.label.trim() !== "" &&
+    (rule.category === undefined || !lines.includes(rule.category))
+  );
+}
+
+/**
+ * What stops the rules from being saved, or null: a sheet-line rule with no
+ * line of the sheet to rank on, named so the table finds it. Saved anyway, it
+ * would be dropped without a word — a rule the rulebook has, silently gone.
+ */
+export function tieBreakLineError(
+  rules: readonly TieBreakRule[],
+  lines: readonly string[],
+): string | null {
+  const lost = rules.find(rule => lacksLine(rule, lines));
+
+  if (lost === undefined) {
+    return null;
+  }
+
+  const rule = `La règle de départage « ${lost.label.trim()} »`;
+
+  // No sheet at all: there is no line to pick, only another source.
+  return lines.length === 0
+    ? `${rule} porte sur une ligne de la feuille, mais ce jeu n'est plus compté par catégories : choisis une autre valeur comparée.`
+    : `${rule} n'a pas de ligne de la feuille : choisis-en une, ou une autre valeur comparée.`;
 }

@@ -7,6 +7,7 @@ import type {
   PlayerId,
   PopulatedGame,
   StageScore,
+  TieBreakRecord,
   TieBreakRule,
 } from "@/lib/domain";
 import type { EndOutcome } from "@/lib/game/end-outcome";
@@ -25,13 +26,15 @@ import {
   correctsByStage,
   keptTieBreak,
   recordedStages,
+  resettledTieBreak,
   stageDerivedKeys,
   stageTotals,
   withStageEntry,
 } from "@/lib/game/score-correction";
 import { mergePrefill, scoreDirectionOf } from "@/lib/game/scoring";
 import { stageGoalLabel, stageGoalPrefill } from "@/lib/game/stage";
-import type { StageEntry } from "@/lib/game/stage-tally";
+import { lastStagePoints, type StageEntry } from "@/lib/game/stage-tally";
+import { recordForWinners } from "@/lib/game/tie-break";
 import { getGameRepository } from "@/lib/repositories";
 import { toggled } from "@/lib/ui/selection";
 import {
@@ -170,9 +173,18 @@ function CorrectionForm({
   const { candidates, choice } = classicChoice(scoring, players, entry, climb);
   const previousWinners = seats.filter(s => s.isWinner).map(s => s.playerId);
   const team = teamCorrection(game, seats, entry, previousWinners, climb);
+  const after = Object.fromEntries(
+    players.map(p => [p.id, entry.scoreOf(p.id) ?? 0]),
+  );
+  const resettled = resettledOnSheet(game, players, entry, after, {
+    stageScores,
+    team,
+    climb,
+  });
   const winners =
     (team && teamPick(team, picked)) ??
     picked ??
+    resettled?.winners ??
     correctedWinners(
       choice.asked,
       choice.preselected,
@@ -196,9 +208,6 @@ function CorrectionForm({
     setBusy(true);
     setError(null);
 
-    const after = Object.fromEntries(
-      players.map(p => [p.id, entry.scoreOf(p.id) ?? 0]),
-    );
     const before = Object.fromEntries(seats.map(s => [s.playerId, s.score]));
 
     try {
@@ -224,16 +233,19 @@ function CorrectionForm({
           breakdown: entry.breakdownOf(p.id),
         })),
         // A tie-break never applies in teams.
-        team !== null
-          ? null
-          : keptTieBreak(
+        team === null
+          ? correctedTieBreak(
               game.tieBreak,
               scoring,
+              resettled,
               before,
               after,
-              previousWinners,
-              winners,
-            ),
+              {
+                before: previousWinners,
+                after: winners,
+              },
+            )
+          : null,
       );
       onSaved();
     } catch {
@@ -365,6 +377,77 @@ function CorrectionForm({
 
 type Seat = PopulatedGame["players"][number];
 type Player = Seat["player"];
+
+/**
+ * Still level, but on corrected lines: the game's own rules crown again from
+ * the figures the app holds — see {@link resettledTieBreak}. Only for a classic
+ * party (a climb and a team party decide their own way, and never on these
+ * rules), once every score is in.
+ */
+function resettledOnSheet(
+  game: PopulatedGame,
+  players: Player[],
+  entry: FinishedEntry,
+  after: Record<string, number>,
+  party: {
+    stageScores: StageScore[];
+    team: ReturnType<typeof teamCorrection>;
+    climb: EndOutcome | null;
+  },
+): ReturnType<typeof resettledTieBreak> {
+  const scoring = game.boardgame.scoring;
+  const classic = party.team === null && party.climb === null;
+
+  if (!classic || scoring === null || !entry.scoresComplete) {
+    return null;
+  }
+
+  return resettledTieBreak(game.tieBreak, scoring, after, {
+    breakdowns: sheetBreakdowns(players, entry),
+    lastStage: lastStagePoints(party.stageScores),
+  });
+}
+
+/**
+ * The tie-break to save with a corrected classic party: the one settled again
+ * on the corrected sheet when there is one (kept only for the winners it
+ * names), else the old one while it still describes the party.
+ */
+function correctedTieBreak(
+  record: TieBreakRecord | null,
+  scoring: NonNullable<PopulatedGame["boardgame"]["scoring"]>,
+  resettled: ReturnType<typeof resettledTieBreak>,
+  before: Record<string, number | null>,
+  after: Record<string, number>,
+  winners: { before: PlayerId[]; after: PlayerId[] },
+): TieBreakRecord | null {
+  if (resettled !== null) {
+    return recordForWinners(resettled.record, winners.after);
+  }
+
+  return keptTieBreak(
+    record,
+    scoring,
+    before,
+    after,
+    winners.before,
+    winners.after,
+  );
+}
+
+/** Each player's corrected sheet line by line, for those who have one. */
+function sheetBreakdowns(
+  players: Player[],
+  entry: FinishedEntry,
+): Record<string, Record<string, number>> {
+  return Object.fromEntries(
+    players.flatMap(p => {
+      const breakdown = entry.breakdownOf(p.id);
+
+      return breakdown === null ? [] : [[p.id, breakdown]];
+    }),
+  );
+}
 
 /**
  * Who may be crowned on the corrected sheet, and how: among the best on the

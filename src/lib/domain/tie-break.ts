@@ -8,8 +8,11 @@ import type { PlayerId } from "./ids";
  *   table enters one number per tied player at game end.
  * - `lastStage`: the app knows it too — what each player scored on the last
  *   manche, which it wrote down (Luz). Nothing to ask.
+ * - `category`: the app knows it as well — what each player scored on one line
+ *   of the game's scoresheet, which the table has just filled in (Darwin's
+ *   « le plus de PV en Théories »). Nothing to ask.
  */
-export type TieBreakSource = "currentTurn" | "ask" | "lastStage";
+export type TieBreakSource = "currentTurn" | "ask" | "lastStage" | "category";
 
 /**
  * One secondary rule of a boardgame, applied — in order — to separate players
@@ -27,6 +30,10 @@ export interface TieBreakRule {
   source: TieBreakSource;
   /** Hint shown next to the inputs when the table has to enter the values. */
   help?: string;
+  /**
+   * The scoresheet line ranked on, by its key — set on a `category` rule only.
+   */
+  category?: string;
 }
 
 /** One rule that was actually applied, with the values it ranked on. */

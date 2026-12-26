@@ -54,6 +54,9 @@ export function GameTieBreak({
       rules={scoring?.tieBreak ?? []}
       currentPlayerId={game.currentPlayerId}
       lastStage={lastStagePoints(stageScores)}
+      // The sheet the table has just filled in, line by line — what a
+      // `category` rule ranks on. None on a game totalled by hand.
+      breakdowns={outcome.values ?? undefined}
       onConfirm={flow.settleTie}
       onCancel={() => flow.setTieOpen(false)}
       disabled={disabled}

@@ -16,14 +16,23 @@ export interface TieBreakContext {
   currentPlayerId?: PlayerId | null;
   /**
    * What the table entered, keyed by rule then by player id. A rule is only
-   * applied once every tied player has a value.
+   * applied once every tied player has a value. Also read for a `lastStage` or
+   * `category` rule whose own figures miss a tied player.
    */
   answers?: Record<string, Record<string, number>>;
   /**
    * What each player scored on the game's last manche — the value behind a
-   * `lastStage` rule (Luz). A player with no line for it ranks on nothing.
+   * `lastStage` rule (Luz). A tied player with no line for it leaves the rule
+   * to the table, which is then asked for the values.
    */
   lastStage?: Record<string, number>;
+  /**
+   * Each player's scoresheet, line by line (keyed by player id, then by line
+   * key) — the values behind a `category` rule (Darwin's Théories). Absent when
+   * the game is not scored on a sheet of lines; a tied player with no value on
+   * the line leaves the rule to the table, as for `lastStage`.
+   */
+  breakdowns?: Record<string, Record<string, number>>;
 }
 
 export interface TieBreakResult {
@@ -100,14 +109,60 @@ function valuesFor(
     );
   }
 
-  const answers =
-    rule.source === "lastStage" ? ctx.lastStage : ctx.answers?.[rule.key];
+  const answers = knownValues(rule, tied, ctx);
 
-  if (!answers || tied.some(id => typeof answers[id] !== "number")) {
+  if (!covers(answers, tied)) {
     return null;
   }
 
   return Object.fromEntries(tied.map(id => [id, answers[id]]));
+}
+
+/** Whether a set of values covers every still-tied player. */
+function covers(
+  values: Record<string, number> | undefined,
+  tied: PlayerId[],
+): values is Record<string, number> {
+  return (
+    values !== undefined && tied.every(id => typeof values[id] === "number")
+  );
+}
+
+/**
+ * Where a rule's values come from: what the app holds itself for a `lastStage`
+ * or `category` rule, what the table entered for an `ask` one.
+ *
+ * A `category` rule behaves exactly like a `lastStage` one. When the app's own
+ * figures leave a tied player out — no line for him on the last manche, no value
+ * on that line of his sheet — the rule is pending, so the table is asked for
+ * the values instead of the rule silently deciding nothing; and what it then
+ * enters is what the rule ranks on.
+ */
+function knownValues(
+  rule: TieBreakRule,
+  tied: PlayerId[],
+  ctx: TieBreakContext,
+): Record<string, number> | undefined {
+  const entered = ctx.answers?.[rule.key];
+
+  if (rule.source === "lastStage") {
+    return covers(ctx.lastStage, tied) ? ctx.lastStage : entered;
+  }
+
+  if (rule.source === "category") {
+    const line = rule.category ?? "";
+    const sheet = Object.fromEntries(
+      tied.flatMap(id => {
+        const value = ctx.breakdowns?.[id]?.[line];
+
+        return typeof value === "number" ? [[id, value]] : [];
+      }),
+    );
+
+    return covers(sheet, tied) ? sheet : entered;
+  }
+
+  return entered;
 }
 
 /** The players holding the winning value of a rule. */

@@ -192,6 +192,93 @@ describe("resolveTieBreak", () => {
     expect(result.pending).toBeNull();
   });
 
+  it("asks the table when the last manche misses a tied player, then ranks on it", () => {
+    const lastStage: TieBreakRule = {
+      key: "lastStage",
+      label: "Le plus de points à la dernière donne",
+      source: "lastStage",
+    };
+    const entries = [score("a", 10), score("b", 10)];
+
+    const asked = resolveTieBreak(entries, "highest", [lastStage], {
+      lastStage: { a: 4 },
+    });
+
+    expect(asked.pending).toBe(lastStage);
+    expect(asked.asking).toEqual([p("a"), p("b")]);
+
+    const answered = resolveTieBreak(entries, "highest", [lastStage], {
+      lastStage: { a: 4 },
+      answers: { lastStage: { a: 4, b: 6 } },
+    });
+
+    expect(answered.winners).toEqual([p("b")]);
+  });
+
+  describe("on a line of the scoresheet (Darwin)", () => {
+    const theories: TieBreakRule = {
+      key: "theories",
+      label: "Le plus de PV en Théories",
+      source: "category",
+      category: "theories",
+    };
+    const entries = [score("a", 30), score("b", 30), score("c", 12)];
+
+    it("ranks the tied players on that line without asking", () => {
+      const result = resolveTieBreak(entries, "highest", [theories], {
+        breakdowns: {
+          a: { decouvertes: 20, theories: 10 },
+          b: { decouvertes: 18, theories: 12 },
+          c: { decouvertes: 12 },
+        },
+      });
+
+      expect(result.pending).toBeNull();
+      expect(result.winners).toEqual([p("b")]);
+      // Only the tied players are ranked: the trailing one has no say.
+      expect(result.steps[0].values).toEqual({ a: 10, b: 12 });
+    });
+
+    it("asks the table when a tied player has no value on the line", () => {
+      const result = resolveTieBreak(entries, "highest", [theories], {
+        breakdowns: { a: { theories: 10 }, b: { decouvertes: 30 } },
+      });
+
+      expect(result.pending).toBe(theories);
+      expect(result.asking).toEqual([p("a"), p("b")]);
+    });
+
+    it("asks the table when the game holds no sheet, then ranks on its answer", () => {
+      expect(resolveTieBreak(entries, "highest", [theories]).pending).toBe(
+        theories,
+      );
+
+      const answered = resolveTieBreak(entries, "highest", [theories], {
+        answers: { theories: { a: 9, b: 3 } },
+      });
+
+      expect(answered.winners).toEqual([p("a")]);
+    });
+
+    it("asks the table when the rule names no line", () => {
+      const { category: _none, ...unnamed } = theories;
+      const result = resolveTieBreak(entries, "highest", [unnamed], {
+        breakdowns: { a: { theories: 10 }, b: { theories: 12 } },
+      });
+
+      expect(result.pending).toBe(unnamed);
+    });
+
+    it("shares the victory when the line leaves them level", () => {
+      const result = resolveTieBreak(entries, "highest", [theories], {
+        breakdowns: { a: { theories: 10 }, b: { theories: 10 } },
+      });
+
+      expect(result.shared).toBe(true);
+      expect(result.winners).toEqual([p("a"), p("b")]);
+    });
+  });
+
   it("shares the victory when the turn holder is not one of the tied players", () => {
     const result = resolveTieBreak(
       [score("a", 10), score("b", 10)],
