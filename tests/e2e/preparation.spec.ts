@@ -88,13 +88,19 @@ test("sets the game up, then launches it from the clock", async ({ page }) => {
       page.getByRole("button", { name: "Mettre en pause" }),
     ).toBeVisible();
 
-    const { data: game } = await admin
-      .from("games")
-      .select("play_started_at")
-      .eq("id", gameId)
-      .single();
+    // The screen moves on the tap, before the launch is written (it steps
+    // back if the write fails): the date is awaited, not read once.
+    const startedAt = async () => {
+      const { data: game } = await admin
+        .from("games")
+        .select("play_started_at")
+        .eq("id", gameId)
+        .single();
 
-    expect(game?.play_started_at).not.toBeNull();
+      return game?.play_started_at ?? null;
+    };
+
+    await expect.poll(startedAt).not.toBeNull();
   } finally {
     if (gameId) {
       await admin.from("games").delete().eq("id", gameId);
