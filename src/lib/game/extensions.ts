@@ -172,6 +172,22 @@ export function composeScoring(
   };
 }
 
+/**
+ * Every line a party of the game may have been scored on, for the stats: the
+ * base sheet, then the lines each extension adds — whatever it takes away
+ * stays, since the parties played without it scored on it. Each line's mean is
+ * then taken over the parties that had it (see `category-stats`).
+ */
+export function statsSheet(
+  sheet: ScoreSheetItem[],
+  exts: Extension[],
+): ScoreSheetItem[] {
+  return [
+    ...sheet,
+    ...ordered(exts).flatMap(e => e.scoringDelta?.appendSheet ?? []),
+  ];
+}
+
 /** A sheet without the given lines, and without a subsection left empty. */
 function withoutLines(
   sheet: ScoreSheetItem[],

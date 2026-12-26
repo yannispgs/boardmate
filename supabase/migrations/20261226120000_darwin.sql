@@ -55,13 +55,14 @@ where not exists (
   select 1 from public.boardgames where name = 'Sur les traces de Darwin'
 );
 
--- Turn timer: 30 s + 2 s / tour, capped at 90 s — a turn is one tile taken
--- and laid, and the choices grow with the travel book.
+-- Turn timer: 30 s + 4 s / tour, capped at 60 s — a turn is one tile taken
+-- and laid, and the choices grow with the travel book; the cap holds from the
+-- 9th of the 12 turns on.
 insert into public.config_templates (boardgame_id, fields)
 select b.id, '[
     { "key": "turnBaseS", "label": "Durée de base (s)", "type": "integer", "min": 5, "max": 600, "default": 30 },
-    { "key": "turnStepS", "label": "Augmentation par tour (s)", "type": "integer", "min": 0, "max": 120, "default": 2 },
-    { "key": "turnMaxS", "label": "Durée max (s)", "type": "integer", "min": 5, "max": 900, "default": 90 }
+    { "key": "turnStepS", "label": "Augmentation par tour (s)", "type": "integer", "min": 0, "max": 120, "default": 4 },
+    { "key": "turnMaxS", "label": "Durée max (s)", "type": "integer", "min": 5, "max": 900, "default": 60 }
   ]'::jsonb
 from public.boardgames b
 where b.name = 'Sur les traces de Darwin'

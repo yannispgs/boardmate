@@ -86,6 +86,7 @@ describe("boardgames adapter — row ↔ domain mapping & CRUD", () => {
     expect(everdell?.maxPlayers).toBe(4);
 
     const darwin = byName("Sur les traces de Darwin");
+
     expect(darwin?.scoring?.entry).toBe("categories");
     expect(
       darwin?.scoring?.sheet?.map(i => ("key" in i ? i.key : null)),

@@ -20,7 +20,7 @@ import type {
   StageSpec,
 } from "@/lib/domain";
 import { type BetStats, betStats } from "@/lib/game/bet-stats";
-import { composeGoals } from "@/lib/game/extensions";
+import { composeGoals, statsSheet } from "@/lib/game/extensions";
 import { DEFAULT_STAGE_LABEL } from "@/lib/game/finished-setup";
 import { formatDuration } from "@/lib/game/format-time";
 import {
@@ -185,11 +185,6 @@ export function GamesTab({
   const { boardgames } = useBoardgames();
   const boardgame = boardgames.find(b => b.id === active) ?? null;
   const raced = tracksSpeedRecord(boardgame?.scoring ?? null);
-  // Category games (Cascadia): the point-distribution charts.
-  const categorySheet =
-    boardgame?.scoring?.entry === "categories"
-      ? (boardgame.scoring.sheet ?? null)
-      : null;
   // How this game is scored, when one game is in scope — « Tous les jeux » has
   // no single answer, and every reader of it falls back the same way.
   const scoring = boardgame?.scoring ?? null;
@@ -203,6 +198,16 @@ export function GamesTab({
   // with, base game plus whatever its extensions add to the box.
   const extensions = useExtensions(
     active === "" ? null : (active as BoardgameId),
+  );
+  // Category games (Cascadia): the point-distribution charts, over every line
+  // a party may have been scored on — its extensions' included.
+  const categorySheet = useMemo(
+    () =>
+      boardgame?.scoring?.entry === "categories" &&
+      boardgame.scoring.sheet !== undefined
+        ? statsSheet(boardgame.scoring.sheet, extensions)
+        : null,
+    [boardgame, extensions],
   );
   const goalCatalogue = useMemo(
     () => composeGoals(boardgame?.roundGoals ?? [], extensions),

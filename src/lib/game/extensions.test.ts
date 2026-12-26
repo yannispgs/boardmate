@@ -15,6 +15,7 @@ import {
   extensionShortName,
   playedExtensions,
   scenarioTarget,
+  statsSheet,
   winTargetWithModifiers,
 } from "./extensions";
 
@@ -148,6 +149,28 @@ describe("composeConfigFields", () => {
     expect(fields.find(f => f.key === "pointsToWin")).toMatchObject({
       default: 15,
     });
+  });
+});
+
+describe("statsSheet", () => {
+  it("keeps the base lines, those taken away included, and adds every extension's", () => {
+    const sheet = [{ key: "pion", label: "Pion Darwin" }];
+
+    expect(
+      statsSheet(sheet, [
+        ext({
+          id: "correspondances",
+          scoringDelta: {
+            appendSheet: [{ key: "jetons", label: "Jetons découverte" }],
+            removeSheet: ["pion"],
+          },
+        }),
+        ext({ id: "plain" }),
+      ]),
+    ).toEqual([
+      { key: "pion", label: "Pion Darwin" },
+      { key: "jetons", label: "Jetons découverte" },
+    ]);
   });
 });
 

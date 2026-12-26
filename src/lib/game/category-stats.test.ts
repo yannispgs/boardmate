@@ -247,8 +247,16 @@ describe("groupSlices", () => {
     expect(groupSlices(sheet, []).map(s => s.value)).toEqual([0, 0, 0]);
   });
 
-  it("treats a category absent from a breakdown as 0", () => {
-    // Only `ours` present → Animaux 5, the other two 0 (missing → 0).
+  it("means a group only over the parties whose sheet had it", () => {
+    // The second party's sheet had no pine cones (an extension took the line
+    // away): it doesn't drag their mean down — 1, not 0.5.
+    const { pommesDePin: _, ...without } = full;
+    const slices = groupSlices(sheet, [full, without]);
+
+    expect(slices.map(s => s.value)).toEqual([8, 6, 1]);
+  });
+
+  it("is 0 for a group no party's sheet had", () => {
     expect(groupSlices(sheet, [{ ours: 5 }]).map(s => s.value)).toEqual([
       5, 0, 0,
     ]);
@@ -279,10 +287,19 @@ describe("categorySlices", () => {
     expect(slices.map(s => s.color)).not.toContain("#9ca3af");
   });
 
-  it("treats an absent category as 0 points", () => {
+  it("means a category only over the parties whose sheet had it", () => {
     const slices = categorySlices(
       [{ key: "ours", label: "Ours" }],
-      [{ buse: 7 }], // ours missing → 0
+      [{ ours: 4 }, { buse: 7 }], // the second party had no Ours line
+    );
+
+    expect(slices[0].value).toBe(4);
+  });
+
+  it("is 0 for a category no party's sheet had", () => {
+    const slices = categorySlices(
+      [{ key: "ours", label: "Ours" }],
+      [{ buse: 7 }],
     );
 
     expect(slices[0].value).toBe(0);
