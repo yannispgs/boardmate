@@ -93,6 +93,46 @@ describe("extensions adapter", () => {
     expect(marins?.scenarios.length).toBeGreaterThan(0);
   });
 
+  it("adds the extensions no longer offered when asked for the retired ones", async () => {
+    const admin = serviceClient();
+    const { data: retired } = await admin
+      .from("extensions")
+      .insert({
+        base_game_id: CATAN_ID,
+        name: `Retirée ${Date.now()}`,
+        is_active: false,
+      })
+      .select("id")
+      .single();
+
+    try {
+      const active = (await repo().listAll()).map(e => e.id);
+      const every = (await repo().listAll({ withRetired: true })).map(
+        e => e.id,
+      );
+
+      expect(active).not.toContain(retired?.id);
+      expect(every).toContain(retired?.id);
+      expect(every).toEqual(expect.arrayContaining(active));
+    } finally {
+      await admin
+        .from("extensions")
+        .delete()
+        .eq("id", retired?.id as string);
+    }
+  });
+
+  it("offers Correspondances, trading the Darwin pawn for discovery tokens", async () => {
+    const correspondances = (await repo().listAll()).find(
+      e => e.name === "Sur les traces de Darwin - Correspondances",
+    );
+
+    expect(correspondances?.scoringDelta).toEqual({
+      appendSheet: [{ key: "jetonsDecouverte", label: "Jetons découverte" }],
+      removeSheet: ["pionDarwin"],
+    });
+  });
+
   it("has nothing to return for a key nothing carries", async () => {
     expect(await repo().getByKey("catan-villes-et-chevaliers")).toBeNull();
   });

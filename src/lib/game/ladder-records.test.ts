@@ -264,4 +264,19 @@ describe("extraRecordsTaken", () => {
       [],
     );
   });
+
+  it("reads a party stored without extensions as a bare one", () => {
+    const bare = party("bare", CLIMB, { extensions: undefined }, 30);
+    const bareBefore = party("bare-old", CLIMB, { extensions: undefined }, 40);
+
+    expect(extraRecordsTaken(["lowestWin"], bare, [bareBefore], false)).toEqual(
+      [
+        {
+          record: "lowestWin",
+          mark: { playerId: A, value: 30, stage: null },
+          previous: 40,
+        },
+      ],
+    );
+  });
 });

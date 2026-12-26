@@ -15,6 +15,7 @@ import {
   extensionShortName,
   playedExtensions,
   scenarioTarget,
+  statsSheet,
   winTargetWithModifiers,
 } from "./extensions";
 
@@ -96,6 +97,23 @@ describe("extensionEffects", () => {
   it("ignores a scoring delta that appends nothing", () => {
     expect(extensionEffects(ext({ id: "x", scoringDelta: {} }))).toEqual([]);
   });
+
+  it("says how many score lines an extension takes away", () => {
+    expect(
+      extensionEffects(
+        ext({
+          id: "correspondances",
+          scoringDelta: {
+            appendSheet: [{ key: "jetons", label: "Jetons découverte" }],
+            removeSheet: ["pion"],
+          },
+        }),
+      ),
+    ).toEqual([
+      "1 catégorie de score en plus",
+      "1 catégorie de score en moins",
+    ]);
+  });
 });
 
 describe("composeConfigFields", () => {
@@ -134,6 +152,28 @@ describe("composeConfigFields", () => {
   });
 });
 
+describe("statsSheet", () => {
+  it("keeps the base lines, those taken away included, and adds every extension's", () => {
+    const sheet = [{ key: "pion", label: "Pion Darwin" }];
+
+    expect(
+      statsSheet(sheet, [
+        ext({
+          id: "correspondances",
+          scoringDelta: {
+            appendSheet: [{ key: "jetons", label: "Jetons découverte" }],
+            removeSheet: ["pion"],
+          },
+        }),
+        ext({ id: "plain" }),
+      ]),
+    ).toEqual([
+      { key: "pion", label: "Pion Darwin" },
+      { key: "jetons", label: "Jetons découverte" },
+    ]);
+  });
+});
+
 describe("composeScoring", () => {
   const sheetBase: ScoringSpec = {
     timing: "final",
@@ -158,6 +198,47 @@ describe("composeScoring", () => {
       "a",
       "paysages",
     ]);
+  });
+
+  it("takes away the lines an extension removes, its own added after", () => {
+    const base: ScoringSpec = {
+      ...sheetBase,
+      sheet: [
+        { key: "a", label: "A" },
+        { key: "pion", label: "Pion Darwin" },
+        {
+          label: "Bloc",
+          categories: [
+            { key: "b", label: "B" },
+            { key: "c", label: "C" },
+          ],
+        },
+        { label: "Vidé", categories: [{ key: "d", label: "D" }] },
+      ],
+    };
+    const composed = composeScoring(base, [
+      ext({
+        id: "correspondances",
+        scoringDelta: {
+          appendSheet: [{ key: "jetons", label: "Jetons découverte" }],
+          removeSheet: ["pion", "c", "d"],
+        },
+      }),
+    ]);
+
+    expect(composed?.sheet).toEqual([
+      { key: "a", label: "A" },
+      { label: "Bloc", categories: [{ key: "b", label: "B" }] },
+      { key: "jetons", label: "Jetons découverte" },
+    ]);
+  });
+
+  it("removes lines even when the extension adds none", () => {
+    const composed = composeScoring(sheetBase, [
+      ext({ id: "x", scoringDelta: { removeSheet: ["a"] } }),
+    ]);
+
+    expect(composed?.sheet).toEqual([]);
   });
 
   it("leaves the base untouched with no additions or no base sheet", () => {
