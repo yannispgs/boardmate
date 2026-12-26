@@ -15,6 +15,9 @@ on:
     - cron: "37 6 * * *"
   workflow_dispatch: {}
 
+# The ping never touches the repository: no token rights at all.
+permissions: {}
+
 jobs:
   ping:
     name: Ping ${{ matrix.name }}
@@ -25,19 +28,24 @@ jobs:
         include:
           - name: prod
             url_var: SUPABASE_PROD_URL
-            secret: SUPABASE_PROD_ANON_KEY
           - name: dev
             url_var: SUPABASE_DEV_URL
-            secret: SUPABASE_DEV_ANON_KEY
     steps:
       - name: Query the REST API (counts as activity)
         env:
-          ANON: ${{ secrets[matrix.secret] }}
+          # Each key named outright: indexing `secrets[...]` with a matrix value
+          # hands the job every secret of the repository. A new matrix entry
+          # needs its own clause here, or it gets no key and fails below.
+          ANON: ${{ (matrix.name == 'prod' && secrets.SUPABASE_PROD_ANON_KEY) || (matrix.name == 'dev' && secrets.SUPABASE_DEV_ANON_KEY) || '' }}
           URL: ${{ vars[matrix.url_var] }}
         run: |
           set -euo pipefail
           if [ -z "${URL}" ]; then
             echo "::error::repo variable ${{ matrix.url_var }} is not set"
+            exit 1
+          fi
+          if [ -z "${ANON}" ]; then
+            echo "::error::no anon key secret for ${{ matrix.name }}"
             exit 1
           fi
           # A select hits PostgREST -> Postgres, which resets the inactivity
