@@ -6,9 +6,8 @@ const nextConfig: NextConfig = {
   // Security headers on every response, static files included. The full
   // Content-Security-Policy (report-only) carries a per-request nonce, so the
   // proxy sets it instead (src/proxy.ts).
-  async headers() {
-    return [{ source: "/:path*", headers: staticSecurityHeaders() }];
-  },
+  headers: () =>
+    Promise.resolve([{ source: "/:path*", headers: staticSecurityHeaders() }]),
 };
 
 export default nextConfig;

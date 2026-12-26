@@ -6,8 +6,11 @@
  * OAuth `state` or a login `next`) before they reach the logs.
  */
 
-/** Bytes read from a report body at most; a real report is far smaller. */
-export const MAX_REPORT_BYTES = 16_384;
+/**
+ * Bytes read from a report body at most. One report is about 1 KB, but Chrome
+ * may send several dozen in one batch.
+ */
+export const MAX_REPORT_BYTES = 65_536;
 
 /** Violations kept from one body (the Reporting API may batch several). */
 const MAX_VIOLATIONS = 10;
