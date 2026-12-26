@@ -87,12 +87,14 @@ export function createExtensionRepository(
       ).map(toExtension);
     },
 
-    async listAll() {
-      const { data, error } = await supabase
+    async listAll(options?: { withRetired?: boolean }) {
+      const every = supabase
         .from("extensions")
-        .select("*, extension_scenarios(*)")
-        .eq("is_active", true)
-        .order("sort_order", { ascending: true });
+        .select("*, extension_scenarios(*)");
+      const listed = options?.withRetired ? every : every.eq("is_active", true);
+      const { data, error } = await listed.order("sort_order", {
+        ascending: true,
+      });
       /* c8 ignore next 3 -- defensive guard: a healthy select doesn't error */
       if (error) {
         throw new Error(`Lecture des extensions: ${error.message}`);

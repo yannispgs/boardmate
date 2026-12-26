@@ -65,7 +65,7 @@ import {
   type ZeroFinishStat,
 } from "@/lib/game/zero-finishes";
 import { useBoardgames } from "@/lib/hooks/use-boardgames";
-import { useExtensions } from "@/lib/hooks/use-extensions";
+import { usePlayedExtensions } from "@/lib/hooks/use-extensions";
 import { BetSections } from "./BetSections";
 import { CategoryCharts } from "./CategoryCharts";
 import { GamePlayerTable } from "./GamePlayerTable";
@@ -196,8 +196,11 @@ export function GamesTab({
   );
   // Games played on a calendar (Wingspan): the goal tiles they were laid out
   // with, base game plus whatever its extensions add to the box.
-  const extensions = useExtensions(
-    active === "" ? null : (active as BoardgameId),
+  // Retired ones included: the parties played with them still count here.
+  const played = usePlayedExtensions();
+  const extensions = useMemo(
+    () => played.filter(e => e.baseGameId === active),
+    [played, active],
   );
   // Category games (Cascadia): the point-distribution charts, over every line
   // a party may have been scored on — its extensions' included.

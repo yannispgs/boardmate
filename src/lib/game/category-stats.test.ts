@@ -13,6 +13,7 @@ import {
   detailSubsections,
   groupSlices,
   hasUsableBreakdown,
+  meanPoints,
   usableBreakdowns,
 } from "./category-stats";
 
@@ -260,6 +261,24 @@ describe("groupSlices", () => {
     expect(groupSlices(sheet, [{ ours: 5 }]).map(s => s.value)).toEqual([
       5, 0, 0,
     ]);
+  });
+});
+
+describe("meanPoints", () => {
+  it("is a party's mean score over every line of the sheet, whatever its sheet", () => {
+    // One base party with the Darwin pawn, one Correspondances party with the
+    // discovery tokens: their mean score is 10 (8 + 2 Théories), not 18 (both lines in full).
+    const keys = ["theories", "pionDarwin", "jetonsDecouverte"];
+
+    expect(
+      meanPoints(
+        [
+          { theories: 2, pionDarwin: 6 },
+          { theories: 2, jetonsDecouverte: 10 },
+        ],
+        keys,
+      ),
+    ).toBe(10);
   });
 });
 

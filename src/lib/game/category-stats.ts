@@ -87,7 +87,7 @@ export function detailSubsections(
  * made adding a line to a sheet silently destructive: no past game can hold a
  * key invented today, so every one of them stopped counting and the charts went
  * blank. A line a game has no value for is left out of that line's mean instead
- * (see `meanWhere`): the line was not on that party's sheet.
+ * (see `meanPoints`): the line was not on that party's sheet.
  */
 export function hasUsableBreakdown(
   sheet: ScoreSheetItem[],
@@ -165,7 +165,7 @@ export function breakdownUsage(
 
 /**
  * Mean of the `keys` summed, over the breakdowns that hold at least one of them
- * (0 when none does).
+ * (0 when none does). Given every key of a sheet, a party's mean score.
  *
  * A breakdown always holds every line of the sheet the party was scored on, so
  * one without the keys is a party whose sheet did not have them: a line added
@@ -173,7 +173,7 @@ export function breakdownUsage(
  * (Correspondances' Darwin pawn). Counting it as 0 would dilute the line with
  * parties that could never score on it.
  */
-function meanWhere(
+export function meanPoints(
   breakdowns: Record<string, number>[],
   keys: string[],
 ): number {
@@ -199,7 +199,7 @@ export function groupSlices(
   return categoryGroups(sheet).map(g => ({
     label: g.label,
     color: g.color,
-    value: meanWhere(breakdowns, g.keys),
+    value: meanPoints(breakdowns, g.keys),
   }));
 }
 
@@ -213,6 +213,6 @@ export function categorySlices(
     // A game that named its own colours keeps them (Cascadia's animals); one
     // that didn't gets told apart by the palette rather than by nothing.
     color: c.colors?.[0] ?? paletteColor(i),
-    value: meanWhere(breakdowns, [c.key]),
+    value: meanPoints(breakdowns, [c.key]),
   }));
 }
