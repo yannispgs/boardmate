@@ -71,9 +71,11 @@ test("deals the next party from the end screen, same table, same seats", async (
     // table presses again in, thinking nothing happened — and a second press
     // would deal a *second* next party, a phantom deal numbered in the evening
     // and never played.
+    const held = Promise.withResolvers<void>();
+
     await page.route("**/games/**", async route => {
       if (route.request().headers().rsc !== undefined) {
-        await new Promise(resolve => setTimeout(resolve, 3000));
+        await held.promise;
       }
 
       await route.continue();
@@ -133,7 +135,7 @@ test("deals the next party from the end screen, same table, same seats", async (
 
     await chain.click();
     await confirm.click();
-    await page.unroute("**/games/**");
+    held.resolve();
 
     // The screen moves to another party, not back to the list.
     await expect(page).not.toHaveURL(new RegExp(`/games/${first}/play$`));
