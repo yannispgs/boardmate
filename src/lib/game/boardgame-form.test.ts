@@ -407,9 +407,9 @@ describe("savedLines", () => {
   });
 
   it("has no lines for a game not scored by categories", () => {
-    expect(savedLines(scored({ sheet: [{ key: "a", label: "A" }] }))).toBe(
-      undefined,
-    );
+    expect(
+      savedLines(scored({ sheet: [{ key: "a", label: "A" }] })),
+    ).toBeUndefined();
   });
 });
 

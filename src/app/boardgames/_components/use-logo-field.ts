@@ -60,6 +60,7 @@ export function useLogoField(
   async function uploadFile(file: File, label: string) {
     patch({ fileName: label, uploading: true });
     setError(null);
+
     try {
       patch({ url: await uploadLogo(file) });
     } catch {
@@ -76,7 +77,7 @@ export function useLogoField(
       return;
     }
 
-    uploadFile(file, file.name);
+    void uploadFile(file, file.name);
   }
 
   // Reveal the logo picker (a fresh one) to replace the existing logo.
