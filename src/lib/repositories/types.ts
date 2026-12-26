@@ -519,8 +519,10 @@ export interface ExtensionRepository {
   /**
    * Every active extension, whatever the game — what a screen that spans all of
    * them needs (the FAQ offers a section per extension and has to name them).
+   * `withRetired` adds the ones no longer offered: the stats still read the
+   * parties played with them.
    */
-  listAll(): Promise<Extension[]>;
+  listAll(options?: { withRetired?: boolean }): Promise<Extension[]>;
   /**
    * One extension by its stable key — how a screen built around a specific
    * extension (the Marins board generator) finds it without knowing an id.

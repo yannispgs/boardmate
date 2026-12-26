@@ -5,9 +5,15 @@ import type { FieldSpec } from "./config";
 import type { BoardgameId, ExtensionId, ExtensionScenarioId } from "./ids";
 import type { RoundGoal } from "./round-goal";
 
-/** What an extension appends to a base game's scoresheet. */
+/** What an extension changes in a base game's scoresheet. */
 export interface ScoringDelta {
   appendSheet?: ScoreSheetItem[];
+  /**
+   * The keys of the base sheet's lines the extension takes away — « Pion
+   * Darwin », which Correspondances no longer scores. A line in a subsection
+   * goes too, and a subsection left with none goes with it.
+   */
+  removeSheet?: string[];
 }
 
 /** One scenario of a scenario-based extension (e.g. a Catan Marins scenario). */
@@ -58,8 +64,8 @@ export interface ExtensionScenarioUpdate {
 /**
  * An extension of a base boardgame. Several can be active on one played game and
  * **compose**: their `configFields` merge onto the base config template (by
- * key), their `scoringDelta` appends to the base scoresheet, and their
- * `targetModifier` raises the win target (never lowers it). Scenario-based
+ * key), their `scoringDelta` appends lines to the base scoresheet (or takes
+ * some away), and their `targetModifier` raises the win target (never lowers it). Scenario-based
  * extensions (Marins) set the base target on the chosen scenario instead.
  */
 export interface Extension {

@@ -84,6 +84,27 @@ describe("boardgames adapter — row ↔ domain mapping & CRUD", () => {
     expect(everdell?.turnCountVaries).toBe(true);
     expect(everdell?.minPlayers).toBe(1);
     expect(everdell?.maxPlayers).toBe(4);
+
+    const darwin = byName("Sur les traces de Darwin");
+
+    expect(darwin?.scoring?.entry).toBe("categories");
+    expect(
+      darwin?.scoring?.sheet?.map(i => ("key" in i ? i.key : null)),
+    ).toEqual([
+      "decouvertes",
+      "cartographie",
+      "publications",
+      "theories",
+      "pionDarwin",
+    ]);
+    // The most points in Théories, asked of the table; then a shared win.
+    expect(
+      darwin?.scoring?.tieBreak?.map(t => [t.key, t.source, t.direction]),
+    ).toEqual([["theories", "ask", "highest"]]);
+    expect(darwin?.roundLimit).toBe(12);
+    expect(darwin?.turnMode).toBe("sequential");
+    expect(darwin?.minPlayers).toBe(2);
+    expect(darwin?.maxPlayers).toBe(5);
   });
 
   it("maps a created row to the domain shape with defaults", async () => {

@@ -1,5 +1,6 @@
 import { StatTile } from "@/components/StatTile";
 import type { Boardgame, GameStatsRecord, PlayerId } from "@/lib/domain";
+import { statsSheet } from "@/lib/game/extensions";
 import type { PlayerAggregate } from "@/lib/game/global-stats";
 import { turnPhaseStats } from "@/lib/game/phase-stats";
 import { playerPositionsByGame } from "@/lib/game/position-index";
@@ -7,6 +8,7 @@ import { winnerDirection } from "@/lib/game/scoring";
 import { tracksPlayerTime } from "@/lib/game/turn-time";
 import { tracksWorstScores, worstScoreSlices } from "@/lib/game/worst-scores";
 import { computeZeroFinishes } from "@/lib/game/zero-finishes";
+import { usePlayedExtensions } from "@/lib/hooks/use-extensions";
 import { CategoryCharts } from "./CategoryCharts";
 import { PlayerExtremeBadge } from "./PlayerExtremeBadge";
 import { PlayerGameRowList } from "./PlayerGameRowList";
@@ -111,13 +113,18 @@ export function PlayerDetail({
   onBack: () => void;
 }>) {
   // Category games (Cascadia) the player has played → their point-distribution
-  // chart, built from this player's records for that game.
+  // chart, built from this player's records for that game, over every line a
+  // party may have been scored on — its extensions', retired ones included.
+  const played = usePlayedExtensions();
   const categoryCharts = boardgames
     .filter(b => b.scoring?.entry === "categories" && b.scoring.sheet)
     .map(b => ({
       id: b.id,
       name: b.name,
-      sheet: b.scoring?.sheet ?? [],
+      sheet: statsSheet(
+        b.scoring?.sheet ?? [],
+        played.filter(e => e.baseGameId === b.id),
+      ),
       games: records.filter(
         r =>
           r.boardgameId === b.id &&

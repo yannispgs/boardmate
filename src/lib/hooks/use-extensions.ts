@@ -54,13 +54,26 @@ export function useExtensions(baseGameId: BoardgameId | null): Extension[] {
  * extension and has to name the one an entry belongs to.
  */
 export function useAllExtensions(): Extension[] {
+  return useListedExtensions(false);
+}
+
+/**
+ * Every extension a party may have been played with, the retired ones included
+ * (empty while loading) — what the stats read a past party's sheet and goal
+ * tiles from.
+ */
+export function usePlayedExtensions(): Extension[] {
+  return useListedExtensions(true);
+}
+
+function useListedExtensions(withRetired: boolean): Extension[] {
   const [extensions, setExtensions] = useState<Extension[]>([]);
 
   useEffect(() => {
     let active = true;
 
     getExtensionRepository()
-      .listAll()
+      .listAll({ withRetired })
       .then(list => {
         if (active) {
           setExtensions(list);
@@ -75,7 +88,7 @@ export function useAllExtensions(): Extension[] {
     return () => {
       active = false;
     };
-  }, []);
+  }, [withRetired]);
 
   return extensions;
 }

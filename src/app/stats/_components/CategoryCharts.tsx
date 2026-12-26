@@ -7,9 +7,11 @@ import {
   categorySlices,
   detailSubsections,
   groupSlices,
+  meanPoints,
   type Slice,
   usableBreakdowns,
 } from "@/lib/game/category-stats";
+import { sheetCategories } from "@/lib/game/scoring";
 
 /** An SVG donut of the slices with a labelled legend (mean points + share). */
 function Donut({ slices }: Readonly<{ slices: Slice[] }>) {
@@ -89,34 +91,39 @@ function Legend({ slices }: Readonly<{ slices: Slice[] }>) {
   );
 }
 
-/** One 100%-wide bar per player, split by category share, with their total. */
+/**
+ * One 100%-wide bar per player, split by category share, with their mean total.
+ * The total is not the sum of the slices: each line is a mean over the parties
+ * that had it, so parties played on different sheets (an extension added or
+ * took away a line) would count both lines in full.
+ */
 function StackedBars({
   bars,
 }: Readonly<{
-  bars: Array<{ label: string; slices: Slice[] }>;
+  bars: Array<{ label: string; slices: Slice[]; total: number }>;
 }>) {
   return (
     <ul className="flex flex-col gap-2">
       {bars.map(bar => {
-        const total = bar.slices.reduce((s, x) => s + x.value, 0);
+        const shares = bar.slices.reduce((s, x) => s + x.value, 0);
 
         return (
           <li key={bar.label} className="flex flex-col gap-1">
             <div className="flex items-baseline justify-between gap-2 text-xs">
               <span className="min-w-0 truncate font-medium">{bar.label}</span>
               <span className="tabular-nums text-zinc-500 dark:text-zinc-400">
-                {total.toFixed(0)} pts
+                {bar.total.toFixed(0)} pts
               </span>
             </div>
             <div className="flex h-4 overflow-hidden rounded-full bg-black/5 dark:bg-white/10">
-              {total > 0
+              {shares > 0
                 ? bar.slices.map(s =>
                     s.value > 0 ? (
                       <span
                         key={s.label}
                         title={`${s.label} : ${s.value.toFixed(1)}`}
                         style={{
-                          width: `${(s.value / total) * 100}%`,
+                          width: `${(s.value / shares) * 100}%`,
                           background: s.color,
                         }}
                       />
@@ -164,11 +171,21 @@ export function CategoryCharts({
       : groupSlices(sheet, breakdowns);
   }
 
+  // The lines the view sums up: the detailed section's, or the whole sheet's.
+  const viewKeys = detailed
+    ? detailed.categories.map(c => c.key)
+    : sheetCategories(sheet).map(c => c.key);
+
   const bars =
-    comparePlayers?.map(p => ({
-      label: p.name,
-      slices: slicesOf(usableBreakdowns(records, sheet, p.id)),
-    })) ?? null;
+    comparePlayers?.map(p => {
+      const breakdowns = usableBreakdowns(records, sheet, p.id);
+
+      return {
+        label: p.name,
+        slices: slicesOf(breakdowns),
+        total: meanPoints(breakdowns, viewKeys),
+      };
+    }) ?? null;
 
   const aggregate = bars
     ? null
