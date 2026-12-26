@@ -11,7 +11,21 @@ import { adminClient, CATAN_NAME, seedPlayers } from "./utils/supabase";
 /** A phone's screen, short enough for a table of eight to overflow it. */
 test.use({ viewport: { width: 390, height: 520 }, hasTouch: true });
 
-/** Opens the players step of a Catan party and picks `players`, in order. */
+/** The box the players' list scrolls in, between the step's title and footer. */
+function scroller(page: Page): Locator {
+  return page
+    .locator("main ul")
+    .first()
+    .locator("xpath=ancestor::*[contains(@class, 'overflow-y-auto')][1]");
+}
+
+/**
+ * Opens the players step of a Catan party and picks `players`, in order — then
+ * brings the head of the list, where the picked ones now sit, back into view.
+ * Tapping a player low in the list scrolls it there, and the database the suite
+ * runs on may hold any number of other players (a developer's local one does),
+ * so without this the picked cards can be left above the list's visible part.
+ */
 async function pick(page: Page, players: string[]): Promise<void> {
   await page.goto("/games/new");
   await page.getByRole("button", { name: CATAN_NAME, exact: true }).click();
@@ -21,6 +35,9 @@ async function pick(page: Page, players: string[]): Promise<void> {
   for (const name of players) {
     await page.getByRole("button", { name, exact: true }).click();
   }
+  await scroller(page).evaluate(el => {
+    el.scrollTop = 0;
+  });
 }
 
 /** The seeded players, in the order the list shows them with their seats. */
@@ -80,6 +97,10 @@ async function touchDrag(
   to: Locator,
   hold: boolean,
 ): Promise<void> {
+  // A raw touch lands wherever it is aimed, hidden or not: aim at cards in view.
+  await expect(from).toBeInViewport();
+  await expect(to).toBeInViewport();
+
   const cdp = await page.context().newCDPSession(page);
   const start = centre((await from.boundingBox()) ?? fail());
   const touch = (type: TouchType, x: number, y: number) =>
@@ -199,15 +220,7 @@ test("scrolls the list under a card dragged to its edge", async ({
     await pick(page, players);
 
     // The list scrolls on its own, between the step's title and its footer.
-    const list = page.locator("main ul").first();
-    const scroller = list.locator(
-      "xpath=ancestor::*[contains(@class, 'overflow-y-auto')][1]",
-    );
-
-    await scroller.evaluate(el => {
-      el.scrollTop = 0;
-    });
-
+    const list = scroller(page);
     const last = page.getByRole("button", {
       name: new RegExp(`^${players[7]}`),
     });
@@ -220,7 +233,7 @@ test("scrolls the list under a card dragged to its edge", async ({
       name: new RegExp(`^${players[0]}`),
     });
     const start = centre((await first.boundingBox()) ?? fail());
-    const edge = (await scroller.boundingBox()) ?? fail();
+    const edge = (await list.boundingBox()) ?? fail();
     const bottom = edge.y + edge.height - 10;
     const cdp = await page.context().newCDPSession(page);
     const touch = (type: TouchType, y: number) =>
@@ -231,8 +244,7 @@ test("scrolls the list under a card dragged to its edge", async ({
 
     // How fast the list scrolls, in px a second, while the finger rests at `y`.
     const speedAt = async (y: number) => {
-      const mark = () =>
-        scroller.evaluate(el => [el.scrollTop, performance.now()]);
+      const mark = () => list.evaluate(el => [el.scrollTop, performance.now()]);
       const [top0, t0] = await mark();
 
       for (let i = 0; i < 16; i += 1) {
