@@ -109,7 +109,8 @@ test("signs out another device", async ({ page, browser }) => {
       page.getByText("L'appareil peut garder l'accès jusqu'à une heure."),
     ).toBeVisible();
   } finally {
-    // A retry must start from one device: drop whatever the other context left.
+    // The next test (and any re-run) starts from one device: drop whatever the
+    // other context left.
     await other.close();
     await page.reload();
     await expect(cardsOf(page, "Appareils").first()).toBeVisible();
@@ -166,7 +167,8 @@ test("signs out all the other devices at once", async ({ page, browser }) => {
     ).toBeVisible();
     await expect(signOutOthers).toHaveCount(0);
   } finally {
-    // A retry must start from one device: drop whatever the contexts left.
+    // The next test (and any re-run) starts from one device: drop whatever the
+    // contexts left.
     await Promise.all(others.map(context => context.close()));
     await page.reload();
     await expect(cardsOf(page, "Appareils").first()).toBeVisible();
