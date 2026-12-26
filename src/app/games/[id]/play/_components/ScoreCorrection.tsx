@@ -3,30 +3,15 @@
 import { useState } from "react";
 
 import { ErrorText } from "@/components/ErrorText";
-import type {
-  PlayerId,
-  PopulatedGame,
-  StageScore,
-  TieBreakRecord,
-  TieBreakRule,
-} from "@/lib/domain";
-import type { EndOutcome } from "@/lib/game/end-outcome";
+import type { PlayerId, PopulatedGame, StageScore } from "@/lib/domain";
 import { composeGoals } from "@/lib/game/extensions";
-import {
-  type FinishedWinners,
-  finishedWinners,
-} from "@/lib/game/finished-winner";
+import { correctedParty, toggledTeam } from "@/lib/game/party-outcome";
 import {
   type CorrectionSeed,
   changedStages,
-  correctedTeamRanking,
-  correctedTeamWinners,
-  correctedWinners,
   correctionSeed,
   correctsByStage,
-  keptTieBreak,
   recordedStages,
-  resettledTieBreak,
   stageDerivedKeys,
   stageTotals,
   withStageEntry,
@@ -34,12 +19,10 @@ import {
 import { mergePrefill, scoreDirectionOf } from "@/lib/game/scoring";
 import { stageGoalLabel, stageGoalPrefill } from "@/lib/game/stage";
 import { lastStagePoints, type StageEntry } from "@/lib/game/stage-tally";
-import { recordForWinners } from "@/lib/game/tie-break";
 import { getGameRepository } from "@/lib/repositories";
 import { toggled } from "@/lib/ui/selection";
 import {
   type EntryMode,
-  type FinishedEntry,
   finishedEntry,
 } from "../../../_components/finished-entry";
 import { ScoreEntrySection } from "../../../_components/ScoreEntrySection";
@@ -170,27 +153,22 @@ function CorrectionForm({
     shownRaw,
     piles,
   );
-  const { candidates, choice } = classicChoice(scoring, players, entry, climb);
-  const previousWinners = seats.filter(s => s.isWinner).map(s => s.playerId);
-  const team = teamCorrection(game, seats, entry, previousWinners, climb);
-  const after = Object.fromEntries(
-    players.map(p => [p.id, entry.scoreOf(p.id) ?? 0]),
+  const { candidates, choice, team, winners, after, tieBreak } = correctedParty(
+    {
+      scoring,
+      mode: game.mode,
+      seats,
+      players,
+      leaders: entry.winnerCandidates,
+      scoreOf: entry.scoreOf,
+      breakdownOf: entry.breakdownOf,
+      complete: entry.scoresComplete,
+      climb,
+      lastStage: lastStagePoints(stageScores),
+      record: game.tieBreak,
+      picked,
+    },
   );
-  const resettled = resettledOnSheet(game, players, entry, after, {
-    stageScores,
-    team,
-    climb,
-  });
-  const winners =
-    (team && teamPick(team, picked)) ??
-    picked ??
-    resettled?.winners ??
-    correctedWinners(
-      choice.asked,
-      choice.preselected,
-      previousWinners,
-      candidates.map(p => p.id),
-    );
   const canSave = entry.scoresComplete && winners.length > 0 && !busy;
 
   /** Puts a reopened manche back with what was entered, and closes it. */
@@ -207,8 +185,6 @@ function CorrectionForm({
 
     setBusy(true);
     setError(null);
-
-    const before = Object.fromEntries(seats.map(s => [s.playerId, s.score]));
 
     try {
       const repository = getGameRepository();
@@ -227,25 +203,13 @@ function CorrectionForm({
         winners,
         players.map(p => ({
           playerId: p.id,
-          score: entry.scoreOf(p.id) ?? 0,
+          score: after[p.id],
           // Null on purpose when the totals were typed: a detail kept from
           // before would no longer add up to the corrected total.
           breakdown: entry.breakdownOf(p.id),
         })),
         // A tie-break never applies in teams.
-        team === null
-          ? correctedTieBreak(
-              game.tieBreak,
-              scoring,
-              resettled,
-              before,
-              after,
-              {
-                before: previousWinners,
-                after: winners,
-              },
-            )
-          : null,
+        tieBreak,
       );
       onSaved();
     } catch {
@@ -308,16 +272,9 @@ function CorrectionForm({
           players={players}
           winners={winners}
           scored
-          onToggle={number => {
-            const members =
-              team.candidates.find(t => t.team === number)?.members ?? [];
-
-            setPicked(
-              members.every(id => winners.includes(id))
-                ? winners.filter(id => !members.includes(id))
-                : [...winners, ...members],
-            );
-          }}
+          onToggle={number =>
+            setPicked(toggledTeam(team.candidates, winners, number))
+          }
         />
       ) : null}
 
@@ -373,168 +330,4 @@ function CorrectionForm({
       )}
     </section>
   );
-}
-
-type Seat = PopulatedGame["players"][number];
-type Player = Seat["player"];
-
-/**
- * Still level, but on corrected lines: the game's own rules crown again from
- * the figures the app holds — see {@link resettledTieBreak}. Only for a classic
- * party (a climb and a team party decide their own way, and never on these
- * rules), once every score is in.
- */
-function resettledOnSheet(
-  game: PopulatedGame,
-  players: Player[],
-  entry: FinishedEntry,
-  after: Record<string, number>,
-  party: {
-    stageScores: StageScore[];
-    team: ReturnType<typeof teamCorrection>;
-    climb: EndOutcome | null;
-  },
-): ReturnType<typeof resettledTieBreak> {
-  const scoring = game.boardgame.scoring;
-  const classic = party.team === null && party.climb === null;
-
-  if (!classic || scoring === null || !entry.scoresComplete) {
-    return null;
-  }
-
-  return resettledTieBreak(game.tieBreak, scoring, after, {
-    breakdowns: sheetBreakdowns(players, entry),
-    lastStage: lastStagePoints(party.stageScores),
-  });
-}
-
-/**
- * The tie-break to save with a corrected classic party: the one settled again
- * on the corrected sheet when there is one (kept only for the winners it
- * names), else the old one while it still describes the party.
- */
-function correctedTieBreak(
-  record: TieBreakRecord | null,
-  scoring: NonNullable<PopulatedGame["boardgame"]["scoring"]>,
-  resettled: ReturnType<typeof resettledTieBreak>,
-  before: Record<string, number | null>,
-  after: Record<string, number>,
-  winners: { before: PlayerId[]; after: PlayerId[] },
-): TieBreakRecord | null {
-  if (resettled !== null) {
-    return recordForWinners(resettled.record, winners.after);
-  }
-
-  return keptTieBreak(
-    record,
-    scoring,
-    before,
-    after,
-    winners.before,
-    winners.after,
-  );
-}
-
-/** Each player's corrected sheet line by line, for those who have one. */
-function sheetBreakdowns(
-  players: Player[],
-  entry: FinishedEntry,
-): Record<string, Record<string, number>> {
-  return Object.fromEntries(
-    players.flatMap(p => {
-      const breakdown = entry.breakdownOf(p.id);
-
-      return breakdown === null ? [] : [[p.id, breakdown]];
-    }),
-  );
-}
-
-/**
- * Who may be crowned on the corrected sheet, and how: among the best on the
- * sheet, or — on a laddered party — among the climb's contenders, by the climb.
- */
-function classicChoice(
-  scoring: NonNullable<PopulatedGame["boardgame"]["scoring"]>,
-  players: Player[],
-  entry: FinishedEntry,
-  climb: EndOutcome | null,
-): { candidates: Player[]; choice: FinishedWinners } {
-  if (climb === null) {
-    return {
-      candidates: entry.winnerCandidates,
-      choice: finishedWinners(scoring, players.length, entry.winnerCandidates),
-    };
-  }
-
-  return {
-    candidates: players.filter(p => climb.contenders?.includes(p.id)),
-    choice: climbChoice(climb, scoring.tieBreak ?? []),
-  };
-}
-
-/**
- * Played in teams, the same rules team for player: one best team on the
- * corrected sheet is crowned, level teams are asked about, keeping the team(s)
- * crowned before. The teams are ranked as the end ranked them — a climb by its
- * crowned climbers, anything else by summed points. Null in a classic party.
- */
-function teamCorrection(
-  game: PopulatedGame,
-  seats: Seat[],
-  entry: FinishedEntry,
-  previousWinners: PlayerId[],
-  climb: EndOutcome | null,
-): ReturnType<typeof correctedTeamWinners> | null {
-  if (game.mode !== "teams") {
-    return null;
-  }
-
-  const ranked = correctedTeamRanking(
-    seats.map(s => ({
-      playerId: s.playerId,
-      score: entry.scoreOf(s.playerId),
-    })),
-    seats,
-    scoreDirectionOf(game.boardgame.scoring),
-    climb,
-  );
-
-  return ranked ? correctedTeamWinners(ranked, previousWinners) : null;
-}
-
-/**
- * Who a corrected laddered party (Phase 10) is crowned by: the climb names the
- * winner when one player alone tops it on the fewest points; level, the table
- * is asked among those level — with the game's own tie-break named.
- */
-function climbChoice(
-  climb: EndOutcome,
-  rules: TieBreakRule[],
-): FinishedWinners {
-  const settled = climb.winners.length === 1;
-
-  return {
-    asked: !settled,
-    preselected: climb.winners,
-    rules: settled ? [] : rules,
-    tied: !settled,
-  };
-}
-
-/**
- * Who a corrected team party crowns: the lone best team outright, else the
- * table's pick among the level teams (kept to them) or, untouched, the
- * preselection.
- */
-function teamPick(
-  team: ReturnType<typeof correctedTeamWinners>,
-  picked: PlayerId[] | null,
-): PlayerId[] {
-  if (!team.asked || picked === null) {
-    return team.preselected;
-  }
-
-  const level = new Set(team.candidates.flatMap(t => t.members));
-
-  return picked.filter(id => level.has(id));
 }

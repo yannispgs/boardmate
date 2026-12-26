@@ -1,14 +1,13 @@
 "use client";
 
 import type { PopulatedGame } from "@/lib/domain";
-import { teamResult } from "@/lib/game/end-outcome";
+import { liveProposal } from "@/lib/game/party-outcome";
 import { stopsAtRoundEnd } from "@/lib/game/stop-condition";
 import { teamLabel } from "@/lib/game/team-mode";
-import { resolveTieBreak, tieBreakRecord } from "@/lib/game/tie-break";
 import { LiveEndPrompt } from "./LiveEndPrompt";
 import { namedPlayers } from "./named-players";
 import { ScorePanel } from "./ScorePanel";
-import { type EndFlowState, LIVE_DIRECTION } from "./use-end-flow";
+import type { EndFlowState } from "./use-end-flow";
 import type { LiveScores } from "./use-live-scores";
 
 /**
@@ -37,30 +36,16 @@ export function LiveScoreSection({
   }
 
   // Who the target-reached prompt proposes as winner, already resolved through
-  // the game's own rules (Catan hands the tie to whoever holds the turn).
-  const outcome = resolveTieBreak(
-    game.players.map(p => ({
-      playerId: p.playerId,
-      score: live.scores[p.playerId] ?? 0,
-    })),
-    "highest",
+  // the game's own rules — or, played in teams, the best team on the live
+  // totals, whole.
+  const proposal = liveProposal(
+    { mode: game.mode, seats: game.players },
+    live.scores,
     scoring.tieBreak ?? [],
-    { currentPlayerId: game.currentPlayerId },
+    game.currentPlayerId,
   );
-
-  // Played in teams: the best team on the live totals wins whole.
   const named = namedPlayers(game);
-  const team =
-    game.mode === "teams"
-      ? teamResult(
-          game.players.map(p => ({
-            playerId: p.playerId,
-            score: live.scores[p.playerId] ?? 0,
-          })),
-          game.players,
-          LIVE_DIRECTION,
-        )
-      : null;
+  const team = proposal.team;
   const teams = team?.teams
     .map(t => ({
       team: t.team,
@@ -95,8 +80,8 @@ export function LiveScoreSection({
               ? "L'objectif est atteint et le tour de table est terminé. Confirme le gagnant."
               : "L'objectif est atteint. Confirme le gagnant."
           }
-          defaultWinnerIds={team?.winners ?? outcome.winners}
-          tieBreak={team ? null : tieBreakRecord(outcome)}
+          defaultWinnerIds={proposal.winners}
+          tieBreak={proposal.shownTieBreak}
           teams={teams}
           onEnd={winnerIds => {
             live.setPromptOpen(false);
@@ -108,7 +93,7 @@ export function LiveScoreSection({
                 playerId: p.playerId,
                 score: live.scores[p.playerId] ?? 0,
               })),
-              tieBreakRecord(outcome),
+              proposal.tieBreak,
             );
           }}
           onCancel={() => live.setPromptOpen(false)}

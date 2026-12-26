@@ -4,16 +4,20 @@ import { useRef, useState } from "react";
 import type { PlayerId, PopulatedGame, TieBreakRecord } from "@/lib/domain";
 import {
   categoryOutcome,
-  climbInTeams,
   type EndOutcome,
   type FinalScores,
-  inTeams,
   pairOutcome,
-  teamResult,
   totalOutcome,
 } from "@/lib/game/end-outcome";
+import {
+  asPlayed,
+  climbAsPlayed,
+  handPicked,
+  liveEnded,
+  savedTieBreak,
+  tieAsked,
+} from "@/lib/game/party-outcome";
 import { scoreDirectionOf } from "@/lib/game/scoring";
-import { wholeTeams } from "@/lib/game/team-mode";
 import { getGameRepository } from "@/lib/repositories";
 import {
   AlreadyEndedError,
@@ -127,30 +131,10 @@ export function useEndFlow(
   // table's thumb. A second press recorded the same party again. `busy` cannot
   // catch it: the first press is long over.
   const recorded = useRef(false);
-  const teams = game.mode === "teams";
-
-  /**
-   * The outcome as this party is played: in teams, the members' points summed
-   * and the whole best team crowned — level teams all of them, so a team party
-   * never stops on a tie-break. `direction` is the one the outcome was ranked
-   * by: a sheet or a ring of piles is always read highest-first.
-   */
-  function asPlayed(
-    ended: EndOutcome,
-    direction: "highest" | "lowest" = "highest",
-  ): EndOutcome {
-    return teams ? inTeams(ended, game.players, direction) : ended;
-  }
+  const party = { mode: game.mode, seats: game.players };
 
   /** The direction a game scored on totals is read in. */
   const totalsDirection = scoreDirectionOf(game.boardgame.scoring ?? null);
-
-  /** A climb as this party is played: its crowned climbers rank it, not points. */
-  function climbAsPlayed(climbed: EndOutcome): EndOutcome {
-    return teams
-      ? climbInTeams(climbed, game.players, totalsDirection)
-      : climbed;
-  }
 
   /**
    * Runs one end-of-game write and says which of the three things happened.
@@ -236,13 +220,9 @@ export function useEndFlow(
     }
   }
 
-  /**
-   * The tie-break a finished game is written with: none in teams, whatever
-   * the ending — a team wins whole, so its members are no ex æquo, and level
-   * teams all win without any rule to apply.
-   */
+  /** The tie-break a finished game is written with — see `savedTieBreak`. */
   const recordedTie = (tieBreak: TieBreakRecord | null) =>
-    teams ? null : tieBreak;
+    savedTieBreak(game.mode, tieBreak);
 
   /** Records the finished game; false when the screen must not move on. */
   async function persist(
@@ -337,24 +317,21 @@ export function useEndFlow(
     tieOpen,
     setTieOpen,
 
-    // In teams a team wins whole — picking from every team is a shared win —
-    // and several names is a team, not a tie-break to record.
-    endByHand: winnerIds =>
-      teams
-        ? end(wholeTeams(winnerIds, game.players), undefined, null)
-        : end(winnerIds, undefined, handPicked(winnerIds)),
+    // In teams a team wins whole, and several names is a team, not a
+    // tie-break to record — see `handPicked`.
+    endByHand: winnerIds => {
+      const crowned = handPicked(party, winnerIds);
+
+      return end(crowned.winners, undefined, crowned.tieBreak);
+    },
 
     // In teams the live totals crown the best team, whoever reached the
-    // target: the same rule as every other team ending, no tie-break.
-    endWithLiveScores: (winnerIds, scores, tieBreak) =>
-      teams
-        ? end(
-            teamResult(scores, game.players, LIVE_DIRECTION)?.winners ??
-              winnerIds,
-            scores,
-            null,
-          )
-        : end(winnerIds, scores, tieBreak),
+    // target — see `liveEnded`.
+    endWithLiveScores: (winnerIds, scores, tieBreak) => {
+      const crowned = liveEnded(party, winnerIds, scores, tieBreak);
+
+      return end(crowned.winners, scores, crowned.tieBreak);
+    },
 
     // Cooperative games end on a shared outcome (all win, or none).
     endCoop: async won => {
@@ -371,10 +348,13 @@ export function useEndFlow(
         return;
       }
 
-      await reveal(asPlayed(categoryOutcome(sheet, values, seats(game))));
+      await reveal(
+        asPlayed(categoryOutcome(sheet, values, seats(game)), party),
+      );
     },
 
-    finishPairs: piles => reveal(asPlayed(pairOutcome(seats(game), piles))),
+    finishPairs: piles =>
+      reveal(asPlayed(pairOutcome(seats(game), piles), party)),
 
     finishTotals: (scores, override) =>
       reveal(
@@ -384,6 +364,7 @@ export function useEndFlow(
             game.boardgame.scoring?.winCondition ?? null,
             override,
           ),
+          party,
           totalsDirection,
         ),
       ),
@@ -397,9 +378,10 @@ export function useEndFlow(
                 game.boardgame.scoring?.winCondition ?? null,
                 null,
               ),
+              party,
               totalsDirection,
             )
-          : climbAsPlayed(request.outcome),
+          : climbAsPlayed(request.outcome, party, totalsDirection),
       ),
 
     finishTypedTotals: async (scores, override) => {
@@ -409,12 +391,13 @@ export function useEndFlow(
           game.boardgame.scoring?.winCondition ?? null,
           override,
         ),
+        party,
         totalsDirection,
       );
 
       // Leaders came out level: nothing can be recorded before the table
       // settles them, and with no reveal the prompt opens over the form.
-      if (ended.winners.length === 0) {
+      if (tieAsked(ended)) {
         setOutcome(ended);
         setTieOpen(true);
 
@@ -469,12 +452,6 @@ export function useEndFlow(
   };
 }
 
-/**
- * The way live totals are read: the race is won on the most points, as the
- * target-reached prompt reads them (`LiveScoreSection`).
- */
-export const LIVE_DIRECTION = "highest";
-
 function seats(game: PopulatedGame): PlayerId[] {
   return game.players.map(p => p.playerId);
 }
@@ -482,14 +459,4 @@ function seats(game: PopulatedGame): PlayerId[] {
 /** Whether the reveal is followed by a score sheet to read. */
 function hasSheet(outcome: EndOutcome | null): boolean {
   return Boolean(outcome?.values ?? outcome?.piles);
-}
-
-/**
- * The record left by a winner named by hand: several names is a shared victory
- * the table decided on, with no score to explain it.
- */
-function handPicked(winnerIds: PlayerId[]): TieBreakRecord | null {
-  return winnerIds.length > 1
-    ? { tied: winnerIds, steps: [], shared: true }
-    : null;
 }
