@@ -642,6 +642,41 @@ describe("playerRecaps, on a race", () => {
     expect(speed?.pastMine.filter(Boolean)).toHaveLength(1);
   });
 
+  it("leaves out a race nobody finished when it reads everybody's", () => {
+    const tonight = lap("t", [[ann, 10, true]], 12, 10);
+    const recaps = playerRecaps({
+      tonight,
+      history: [
+        tonight,
+        lap(
+          "p1",
+          [
+            [ann, 4],
+            [bob, 3],
+          ],
+          20,
+          10,
+        ),
+        lap(
+          "p2",
+          [
+            [bob, 10, true],
+            [ann, 4],
+          ],
+          9,
+          10,
+        ),
+      ],
+      names,
+      setup: raced,
+      scope: "all",
+      whose: "everyone",
+    });
+    const speed = measures(recaps, ann).get("speed");
+
+    expect(speed?.past).toEqual([9]);
+  });
+
   it("reads everybody's races even on a bar only his victories fill", () => {
     const tonight = lap("t", [[ann, 10, true]], 12, 10);
     const recaps = playerRecaps({

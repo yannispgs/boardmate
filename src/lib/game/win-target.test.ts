@@ -128,6 +128,25 @@ describe("winTargetView", () => {
     });
   });
 
+  it("leaves out the options switched on that raise nothing", () => {
+    const view = winTargetView(
+      { type: "scoreTarget", field: "pointsToWin" },
+      [
+        target(),
+        option("harbour", 1, "Maître du port"),
+        { key: "chrono", label: "Chrono", type: "boolean", default: false },
+      ],
+      { pointsToWin: 10, harbour: true, chrono: true },
+      [],
+      {},
+    );
+
+    expect(view.bar?.bonus).toEqual({
+      label: "+1 Maître du port",
+      total: 11,
+    });
+  });
+
   it("drops the bonus while the base is being cleared", () => {
     const view = winTargetView(
       { type: "scoreTarget", field: "pointsToWin" },
