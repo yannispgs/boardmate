@@ -169,6 +169,22 @@ describe("configs adapter — template defaults", () => {
     ]);
   });
 
+  it("seeds Darwin's turn timer: 30 s, +2 s a turn, capped at 90 s", async () => {
+    const { data: game } = await serviceClient()
+      .from("boardgames")
+      .select("id")
+      .eq("name", "Sur les traces de Darwin")
+      .single();
+    const template = await repo().getTemplate(game?.id as BoardgameId);
+    expect(
+      template?.fields.map(f => [f.key, f.type === "integer" && f.default]),
+    ).toEqual([
+      ["turnBaseS", 30],
+      ["turnStepS", 2],
+      ["turnMaxS", 90],
+    ]);
+  });
+
   it("rewrites the seeded field defaults and round-trips them", async () => {
     const admin = serviceClient();
     // Snapshot the raw fields so the shared template is restored afterwards.

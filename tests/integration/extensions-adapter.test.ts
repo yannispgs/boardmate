@@ -93,6 +93,17 @@ describe("extensions adapter", () => {
     expect(marins?.scenarios.length).toBeGreaterThan(0);
   });
 
+  it("offers Correspondances, trading the Darwin pawn for discovery tokens", async () => {
+    const correspondances = (await repo().listAll()).find(
+      e => e.name === "Sur les traces de Darwin - Correspondances",
+    );
+
+    expect(correspondances?.scoringDelta).toEqual({
+      appendSheet: [{ key: "jetonsDecouverte", label: "Jetons découverte" }],
+      removeSheet: ["pionDarwin"],
+    });
+  });
+
   it("has nothing to return for a key nothing carries", async () => {
     expect(await repo().getByKey("catan-villes-et-chevaliers")).toBeNull();
   });

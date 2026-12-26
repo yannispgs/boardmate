@@ -4,6 +4,7 @@ import type {
   FieldSpec,
   PlayedExtension,
   RoundGoal,
+  ScoreSheetItem,
   ScoringSpec,
 } from "@/lib/domain";
 
@@ -43,6 +44,12 @@ export function extensionEffects(ext: Extension): string[] {
 
   if (categories > 0) {
     effects.push(`${count(categories, "catégorie")} de score en plus`);
+  }
+
+  const removed = ext.scoringDelta?.removeSheet?.length ?? 0;
+
+  if (removed > 0) {
+    effects.push(`${count(removed, "catégorie")} de score en moins`);
   }
 
   if (ext.configFields.length > 0) {
@@ -133,9 +140,11 @@ export function composeConfigFields(
 }
 
 /**
- * Appends each active extension's scoresheet additions to the base scoresheet.
- * Only categories are added, and only to a game that already keeps a sheet — an
- * extension can't turn an unscored/total game into a category-scored one here.
+ * The base scoresheet as the active extensions leave it: their lines appended,
+ * then the lines they take away removed (Darwin's Correspondances trades « Pion
+ * Darwin » for « Jetons découverte »). Only a game that already keeps a sheet is
+ * changed — an extension can't turn an unscored/total game into a
+ * category-scored one here.
  */
 export function composeScoring(
   base: ScoringSpec | null,
@@ -148,12 +157,35 @@ export function composeScoring(
   const additions = ordered(exts).flatMap(
     e => e.scoringDelta?.appendSheet ?? [],
   );
+  const removed = new Set(exts.flatMap(e => e.scoringDelta?.removeSheet ?? []));
 
-  if (base.sheet === undefined || additions.length === 0) {
+  if (
+    base.sheet === undefined ||
+    (additions.length === 0 && removed.size === 0)
+  ) {
     return base;
   }
 
-  return { ...base, sheet: [...base.sheet, ...additions] };
+  return {
+    ...base,
+    sheet: withoutLines([...base.sheet, ...additions], removed),
+  };
+}
+
+/** A sheet without the given lines, and without a subsection left empty. */
+function withoutLines(
+  sheet: ScoreSheetItem[],
+  removed: ReadonlySet<string>,
+): ScoreSheetItem[] {
+  return sheet.flatMap((item): ScoreSheetItem[] => {
+    if (!("categories" in item)) {
+      return removed.has(item.key) ? [] : [item];
+    }
+
+    const categories = item.categories.filter(c => !removed.has(c.key));
+
+    return categories.length === 0 ? [] : [{ ...item, categories }];
+  });
 }
 
 /**
