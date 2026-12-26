@@ -39,7 +39,9 @@ export function newTieBreakRule(): TieBreakRule {
  * A `category` rule keeps the line it ranks on, and only while that line is
  * one of the sheet's (`lines`, its keys — empty for a game not scored on
  * one): a rule pointing at a line that was removed, or at no line at all, is
- * dropped like an unnamed one, since it could never rank anybody.
+ * dropped, since it could never rank anybody. The form refuses to save such a
+ * rule in the first place ({@link tieBreakLineError}), so the table is told
+ * rather than losing it unseen.
  */
 export function cleanTieBreakRules(
   rules: readonly TieBreakRule[],
@@ -91,4 +93,36 @@ export function cleanTieBreakRules(
   }
 
   return clean;
+}
+
+/**
+ * Whether a named `category` rule ranks on a line the sheet does not have —
+ * none chosen, a line removed since, or a game no longer scored by categories
+ * (`lines` then empty).
+ */
+export function lacksLine(
+  rule: TieBreakRule,
+  lines: readonly string[],
+): boolean {
+  return (
+    rule.source === "category" &&
+    rule.label.trim() !== "" &&
+    (rule.category === undefined || !lines.includes(rule.category))
+  );
+}
+
+/**
+ * What stops the rules from being saved, or null: a sheet-line rule with no
+ * line of the sheet to rank on, named so the table finds it. Saved anyway, it
+ * would be dropped without a word — a rule the rulebook has, silently gone.
+ */
+export function tieBreakLineError(
+  rules: readonly TieBreakRule[],
+  lines: readonly string[],
+): string | null {
+  const lost = rules.find(rule => lacksLine(rule, lines));
+
+  return lost
+    ? `La règle de départage « ${lost.label.trim()} » n'a pas de ligne de la feuille : choisis-en une, ou une autre valeur comparée.`
+    : null;
 }

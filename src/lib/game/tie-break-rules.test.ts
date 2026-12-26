@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import type { TieBreakRule } from "@/lib/domain";
 
-import { cleanTieBreakRules, newTieBreakRule } from "./tie-break-rules";
+import {
+  cleanTieBreakRules,
+  lacksLine,
+  newTieBreakRule,
+  tieBreakLineError,
+} from "./tie-break-rules";
 
 const ask = (over: Partial<TieBreakRule> = {}): TieBreakRule => ({
   key: "k1",
@@ -165,5 +170,39 @@ describe("cleanTieBreakRules", () => {
     ]);
 
     expect(rules.map(r => r.key)).toEqual(["a", "c"]);
+  });
+});
+
+describe("tieBreakLineError", () => {
+  const onLine = ask({
+    label: " Le plus de PV en Théories ",
+    source: "category",
+    category: "theories",
+  });
+
+  it("lets a rule on a line of the sheet through", () => {
+    expect(tieBreakLineError([ask(), onLine], ["theories"])).toBeNull();
+  });
+
+  it("names a rule whose line is gone, or was never chosen", () => {
+    const message =
+      "La règle de départage « Le plus de PV en Théories » n'a pas de ligne de la feuille : choisis-en une, ou une autre valeur comparée.";
+
+    expect(tieBreakLineError([onLine], ["decouvertes"])).toBe(message);
+    expect(
+      tieBreakLineError([{ ...onLine, category: undefined }], ["theories"]),
+    ).toBe(message);
+    // No sheet at all: a game switched to totals.
+    expect(tieBreakLineError([onLine], [])).toBe(message);
+  });
+
+  it("ignores an unnamed rule, which is dropped anyway", () => {
+    expect(tieBreakLineError([{ ...onLine, label: "  " }], [])).toBeNull();
+  });
+});
+
+describe("lacksLine", () => {
+  it("only concerns a rule ranking on a line", () => {
+    expect(lacksLine(ask(), [])).toBe(false);
   });
 });

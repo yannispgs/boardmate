@@ -4,7 +4,7 @@ import { Field } from "@/components/Field";
 import { MoveButtons } from "@/components/MoveButtons";
 import type { CategoryDef, TieBreakRule, TieBreakSource } from "@/lib/domain";
 import { type MoveDirection, moveItem } from "@/lib/game/reorder";
-import { newTieBreakRule } from "@/lib/game/tie-break-rules";
+import { lacksLine, newTieBreakRule } from "@/lib/game/tie-break-rules";
 
 const input =
   "min-w-0 flex-1 rounded-md border border-black/15 bg-white px-2 py-1 text-sm outline-none focus:border-indigo-500 dark:border-white/15 dark:bg-zinc-900";
@@ -134,7 +134,7 @@ function RuleRow({
           label="Valeur comparée"
           tipLabel={
             offerLine
-              ? "Saisie par la table, tour en cours, dernière manche ou ligne de la feuille"
+              ? "Saisie par la table, tour en cours, dernière manche ou feuille de score"
               : "Saisie par la table, tour en cours ou dernière manche"
           }
           tip={
@@ -248,6 +248,18 @@ function RuleRow({
         ) : null}
       </div>
 
+      {/* Said on the rule itself: the form refuses to save it as it is. */}
+      {lacksLine(
+        rule,
+        (lines ?? []).map(line => line.key),
+      ) ? (
+        <p className="text-xs text-red-600 dark:text-red-400">
+          {lines === undefined
+            ? "Ce jeu n'est plus compté par catégories : choisis une autre valeur comparée."
+            : "Choisis la ligne dont les points départagent."}
+        </p>
+      ) : null}
+
       {asked ? (
         <label className="flex flex-col gap-1 text-[11px] text-zinc-500">
           <span>Aide affichée à la saisie (facultatif)</span>
@@ -287,8 +299,9 @@ function LineField({
             devant.
           </p>
           <p>
-            Une règle dont la ligne a été retirée de la feuille n&apos;est pas
-            enregistrée.
+            Si cette ligne est retirée de la feuille, le jeu ne
+            s&apos;enregistre plus tant qu&apos;une autre n&apos;est pas
+            choisie.
           </p>
         </>
       }

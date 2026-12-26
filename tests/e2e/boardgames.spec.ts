@@ -302,7 +302,7 @@ test("ranks a tie-break on a line of the category sheet", async ({ page }) => {
       .getByLabel("Valeur comparée")
       .selectOption("Points d'une ligne de la feuille");
     // The sheet's first line is picked straight away, never nothing.
-    const line = page.getByLabel("Ligne de la feuille", { exact: true });
+    const line = page.getByLabel("Ligne de la feuille");
 
     await expect(line).toHaveValue(/.+/);
     await line.selectOption("Théories");
@@ -336,9 +336,34 @@ test("ranks a tie-break on a line of the category sheet", async ({ page }) => {
     // Re-open: the line round-trips into the editor.
     await page.getByRole("link", { name, exact: true }).click();
     await page.getByText("Départage des égalités").click();
+    await expect(page.getByLabel("Ligne de la feuille")).toHaveValue(
+      theories as string,
+    );
+
+    // Totalled by hand now, the rule has no line left: said on the rule, and
+    // the save refused rather than the rule dropped unseen.
+    await page.getByLabel("Décompte des points").selectOption("total");
     await expect(
-      page.getByLabel("Ligne de la feuille", { exact: true }),
-    ).toHaveValue(theories as string);
+      page.getByText("Ce jeu n'est plus compté par catégories"),
+    ).toBeVisible();
+    await page
+      .getByRole("button", { name: "Enregistrer", exact: true })
+      .click();
+    await expect(
+      page.getByText(
+        "La règle de départage « Le plus de PV en Théories » n'a pas de ligne de la feuille",
+      ),
+    ).toBeVisible();
+
+    const { data: kept } = await admin
+      .from("boardgames")
+      .select("scoring")
+      .eq("name", name)
+      .single();
+
+    expect((kept?.scoring as typeof scoring).tieBreak).toEqual(
+      scoring.tieBreak,
+    );
   } finally {
     await admin.from("boardgames").delete().eq("name", name);
   }

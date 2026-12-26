@@ -33,7 +33,10 @@ import { sheetCategories } from "@/lib/game/scoring";
 import { preserveUneditedScoring } from "@/lib/game/scoring-preserve";
 import { seatOrderMatters } from "@/lib/game/seat-stats";
 import { withTeamNote } from "@/lib/game/team-mode";
-import { cleanTieBreakRules } from "@/lib/game/tie-break-rules";
+import {
+  cleanTieBreakRules,
+  tieBreakLineError,
+} from "@/lib/game/tie-break-rules";
 import { useCategoryUsage } from "@/lib/hooks/use-category-usage";
 import { RoundLimitByPlayersField } from "./RoundLimitByPlayersField";
 import { ScoreSheetEditor } from "./ScoreSheetEditor";
@@ -591,6 +594,10 @@ export function BoardgameForm({
   const fileRef = useRef<HTMLInputElement>(null);
   const seatOrder = seatOrderMatters(form.turnMode);
   const keptLogo = keptLogoOf(initial, logoEditing);
+  // The sheet's lines as they will be saved (an unnamed one is not) — what a
+  // tie-break rule may rank on. None for a game not scored by categories.
+  const sheetLines =
+    form.entry === "categories" ? sheetCategories(cleanSheet(sheet)) : [];
 
   // Uploads any logo image (picked file or pasted from the clipboard) to Storage
   // and previews it. `label` is what the UI shows as the chosen source.
@@ -680,6 +687,17 @@ export function BoardgameForm({
 
     if (teamError) {
       setFormError(teamError);
+      return;
+    }
+    const lineError = form.scored
+      ? tieBreakLineError(
+          tieBreak,
+          sheetLines.map(line => line.key),
+        )
+      : null;
+
+    if (lineError) {
+      setFormError(lineError);
       return;
     }
     setSubmitting(true);
@@ -1355,11 +1373,7 @@ export function BoardgameForm({
                   value={tieBreak}
                   onChange={setTieBreak}
                   // The lines as they will be saved: an unnamed one is not.
-                  lines={
-                    form.entry === "categories"
-                      ? sheetCategories(cleanSheet(sheet))
-                      : undefined
-                  }
+                  lines={form.entry === "categories" ? sheetLines : undefined}
                 />
               </div>
             </details>
