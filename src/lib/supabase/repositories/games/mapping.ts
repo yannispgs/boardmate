@@ -45,6 +45,7 @@ import { toPlayer } from "@/lib/supabase/repositories/players";
  * the database, so every fallback below is unit-tested on a row built by hand.
  */
 
+/** A row of `games` as the database returns it. */
 export type GameRow = Database["public"]["Tables"]["games"]["Row"];
 type BoardgameRow = Database["public"]["Tables"]["boardgames"]["Row"];
 type ConfigRow = Database["public"]["Tables"]["configs"]["Row"];
@@ -53,6 +54,7 @@ type GameTurnRow = Database["public"]["Tables"]["game_turns"]["Row"];
 type ExtensionRow = Database["public"]["Tables"]["extensions"]["Row"];
 type ScenarioRow = Database["public"]["Tables"]["extension_scenarios"]["Row"];
 
+/** A `games` row read into the domain `Game`, with its fallbacks for absent columns. */
 export function toGame(row: GameRow): Game {
   return {
     id: row.id as GameId,
@@ -77,8 +79,10 @@ export function toGame(row: GameRow): Game {
   };
 }
 
-// Shape returned by the games-list select (game + its participants, with the
-// player name embedded).
+/**
+ * Shape returned by the games-list select (game + its participants, with the
+ * player name embedded).
+ */
 export type GameListRow = GameRow & {
   game_players: Array<{
     seat_order: number;
@@ -93,6 +97,7 @@ export type GameListRow = GameRow & {
   }>;
 };
 
+/** A row of the party list (`LIST_SELECT`): the game, its players and its extensions. */
 export function toGameListItem(row: GameListRow): GameListItem {
   const players = [...row.game_players]
     .sort((a, b) => a.seat_order - b.seat_order)
@@ -116,6 +121,7 @@ export function toGameListItem(row: GameListRow): GameListItem {
   return { ...toGame(row), players, extensions };
 }
 
+/** A `game_turns` row read into the domain `GameTurn`. */
 export function toGameTurn(row: GameTurnRow): GameTurn {
   return {
     id: row.id as GameTurnId,
@@ -138,7 +144,7 @@ export function toGameTurn(row: GameTurnRow): GameTurn {
   };
 }
 
-// Shape returned by the lightweight `listStats` select (one row per ended game).
+/** Shape returned by the lightweight `listStats` select (one row per ended game). */
 export type StatsRow = {
   id: string;
   boardgame_id: string;
@@ -248,6 +254,7 @@ function toWinThreshold(row: StatsRow, played: PlayedWith[]): number | null {
   return resolveWinTarget(scoring?.stopCondition, fields, values, played);
 }
 
+/** A row of the statistics query (`STATS_SELECT`) read into what the stats pages compute on. */
 export function toStatsRecord(row: StatsRow): GameStatsRecord {
   // Whole extensions, not just their names: the target a scenario imposes and
   // the points an extension adds to it are both read off these rows.
@@ -315,7 +322,7 @@ export function toStatsRecord(row: StatsRow): GameStatsRecord {
   };
 }
 
-// Shape returned by the nested `getPopulated` select.
+/** Shape returned by the nested `getPopulated` select. */
 export type PopulatedRow = GameRow & {
   // The boardgame plus its config template's fields (for the win threshold's
   // default). One-to-one relation → PostgREST embeds a single object (or null).
@@ -540,6 +547,7 @@ export const STATS_SELECT =
   "game_stage_scores(stage, player_id, points, cleared, hedged), " +
   "game_phases(stage, phase_key, duration_s, laps)";
 
+/** What `getPopulated` selects: a party with everything its screens read. */
 export const POPULATED_SELECT =
   "*, boardgame:boardgames(*, config_templates(fields)), config:configs(*), " +
   "game_players(*, player:players(*)), game_turns(*), " +
