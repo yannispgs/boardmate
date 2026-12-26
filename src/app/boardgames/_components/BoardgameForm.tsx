@@ -544,7 +544,7 @@ async function resolveLogo(
 function submitError(
   form: FormState,
   rules: readonly TieBreakRule[],
-  lines: readonly CategoryDef[],
+  lines: readonly CategoryDef[] | undefined,
 ): string | null {
   const teamError = teamPlayError(form);
 
@@ -554,8 +554,23 @@ function submitError(
 
   return tieBreakLineError(
     rules,
-    lines.map(line => line.key),
+    (lines ?? []).map(line => line.key),
   );
+}
+
+/**
+ * The sheet's lines as they will be saved (an unnamed one is not) — what a
+ * tie-break rule may rank on — or undefined for a game not scored by categories.
+ */
+function savedLines(
+  form: FormState,
+  sheet: ScoreSheetItem[],
+): CategoryDef[] | undefined {
+  if (form.entry !== "categories") {
+    return undefined;
+  }
+
+  return sheetCategories(cleanSheet(sheet));
 }
 
 /** What stops the team formats from being saved, when the game is played in teams. */
@@ -617,10 +632,7 @@ export function BoardgameForm({
   const fileRef = useRef<HTMLInputElement>(null);
   const seatOrder = seatOrderMatters(form.turnMode);
   const keptLogo = keptLogoOf(initial, logoEditing);
-  // The sheet's lines as they will be saved (an unnamed one is not) — what a
-  // tie-break rule may rank on. None for a game not scored by categories.
-  const sheetLines =
-    form.entry === "categories" ? sheetCategories(cleanSheet(sheet)) : [];
+  const sheetLines = savedLines(form, sheet);
 
   // Uploads any logo image (picked file or pasted from the clipboard) to Storage
   // and previews it. `label` is what the UI shows as the chosen source.
@@ -1385,7 +1397,7 @@ export function BoardgameForm({
                   value={tieBreak}
                   onChange={setTieBreak}
                   // The lines as they will be saved: an unnamed one is not.
-                  lines={form.entry === "categories" ? sheetLines : undefined}
+                  lines={sheetLines}
                 />
               </div>
             </details>

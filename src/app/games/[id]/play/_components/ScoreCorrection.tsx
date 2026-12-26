@@ -176,10 +176,11 @@ function CorrectionForm({
   const after = Object.fromEntries(
     players.map(p => [p.id, entry.scoreOf(p.id) ?? 0]),
   );
-  const resettled =
-    team === null && climb === null
-      ? resettledOnSheet(game, players, entry, after, stageScores)
-      : null;
+  const resettled = resettledOnSheet(game, players, entry, after, {
+    stageScores,
+    team,
+    climb,
+  });
   const winners =
     (team && teamPick(team, picked)) ??
     picked ??
@@ -388,17 +389,22 @@ function resettledOnSheet(
   players: Player[],
   entry: FinishedEntry,
   after: Record<string, number>,
-  stageScores: StageScore[],
+  party: {
+    stageScores: StageScore[];
+    team: ReturnType<typeof teamCorrection>;
+    climb: EndOutcome | null;
+  },
 ): ReturnType<typeof resettledTieBreak> {
   const scoring = game.boardgame.scoring;
+  const classic = party.team === null && party.climb === null;
 
-  if (scoring === null || !entry.scoresComplete) {
+  if (!classic || scoring === null || !entry.scoresComplete) {
     return null;
   }
 
   return resettledTieBreak(game.tieBreak, scoring, after, {
     breakdowns: sheetBreakdowns(players, entry),
-    lastStage: lastStagePoints(stageScores),
+    lastStage: lastStagePoints(party.stageScores),
   });
 }
 
