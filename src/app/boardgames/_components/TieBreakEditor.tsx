@@ -10,7 +10,11 @@ const input =
   "min-w-0 flex-1 rounded-md border border-black/15 bg-white px-2 py-1 text-sm outline-none focus:border-indigo-500 dark:border-white/15 dark:bg-zinc-900";
 const select =
   "rounded-md border border-black/15 bg-white px-2 py-1 text-sm outline-none focus:border-indigo-500 dark:border-white/15 dark:bg-zinc-900";
-const fieldCol = "flex min-w-0 flex-1 flex-col gap-1 text-[11px] text-zinc-500";
+// Wide enough for the longest option (hence their short wording): two fields
+// share a row where there is room, and the row wraps to one per line on a phone
+// rather than cutting them.
+const fieldCol =
+  "flex min-w-0 flex-1 basis-64 flex-col gap-1 text-[11px] text-zinc-500";
 const removeBtn =
   "shrink-0 rounded-md border border-black/10 px-2 py-1 text-xs text-zinc-500 transition hover:border-red-400 hover:text-red-600 dark:border-white/15";
 const addBtn =
@@ -146,16 +150,18 @@ function RuleRow({
                 cours, et cette règle le désigne vainqueur (Catan).
               </p>
               <p>
-                <strong>Le plus de points à la dernière manche</strong>&nbsp;:
-                rien à saisir non plus, pour un jeu compté manche par manche.
-                L&apos;application a noté les points de chaque manche (Luz).
+                <strong>Points de la dernière manche</strong>&nbsp;: rien à
+                saisir non plus, pour un jeu compté manche par manche.
+                L&apos;application a noté les points de chaque manche, et le
+                plus de points à la dernière l&apos;emporte (Luz).
               </p>
               {offerLine ? (
                 <p>
-                  <strong>Le plus de points sur une ligne de la feuille</strong>
+                  <strong>Points d&apos;une ligne de la feuille</strong>
                   &nbsp;: rien à saisir, pour un jeu compté par catégories. La
-                  table a déjà rempli cette ligne en comptant les points
-                  (Darwin&nbsp;: les Théories).
+                  table a déjà rempli cette ligne en comptant les points, et le
+                  plus de points sur la ligne l&apos;emporte (Darwin&nbsp;: les
+                  Théories).
                 </p>
               ) : null}
             </>
@@ -184,12 +190,10 @@ function RuleRow({
             >
               <option value="ask">Saisie par la table en fin de partie</option>
               <option value="currentTurn">Celui dont c&apos;est le tour</option>
-              <option value="lastStage">
-                Le plus de points à la dernière manche
-              </option>
+              <option value="lastStage">Points de la dernière manche</option>
               {offerLine ? (
                 <option value="category">
-                  Le plus de points sur une ligne de la feuille
+                  Points d&apos;une ligne de la feuille
                 </option>
               ) : null}
             </select>

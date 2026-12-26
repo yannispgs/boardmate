@@ -287,7 +287,7 @@ test("ranks a tie-break on a line of the category sheet", async ({ page }) => {
     await page.getByLabel("Nom de la règle").fill("Le plus de PV en Théories");
     await expect(
       page.getByRole("option", {
-        name: "Le plus de points sur une ligne de la feuille",
+        name: "Points d'une ligne de la feuille",
       }),
     ).toHaveCount(0);
 
@@ -300,7 +300,7 @@ test("ranks a tie-break on a line of the category sheet", async ({ page }) => {
 
     await page
       .getByLabel("Valeur comparée")
-      .selectOption("Le plus de points sur une ligne de la feuille");
+      .selectOption("Points d'une ligne de la feuille");
     // The sheet's first line is picked straight away, never nothing.
     const line = page.getByLabel("Ligne de la feuille", { exact: true });
 
