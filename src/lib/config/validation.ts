@@ -1,6 +1,5 @@
-import { z } from "zod";
-
 import type { ConfigValues, FieldSpec } from "@/lib/domain";
+import { z } from "@/lib/zod";
 
 /**
  * Compiles a config template (`FieldSpec[]`) into a Zod schema at runtime, so a
