@@ -950,15 +950,17 @@ export function createGameRepository(
   /** The session's token, for the release sent as the page goes away. */
   let exitToken: string | null = null;
   /**
-   * The screens following who holds a score form, told each time this phone's
-   * own claim or release lands (see {@link watchScoringLock}).
+   * The screens following who holds a score form, by party, told each time
+   * this phone's own claim or release on it lands (see
+   * {@link watchScoringLock}). A party's set stays once emptied: one per party
+   * opened on this phone, which is a handful.
    */
-  const lockWatchers = new Set<(id: GameId) => void>();
+  const lockWatchers = new Map<GameId, Set<() => void>>();
 
   /** This phone's own claim or release on `id` has landed. */
   function lockWritten(id: GameId) {
-    for (const told of lockWatchers) {
-      told(id);
+    for (const told of lockWatchers.get(id) ?? []) {
+      told();
     }
   }
 
@@ -2164,16 +2166,16 @@ export function createGameRepository(
           });
       };
 
-      const written = (game: GameId) => {
-        if (game === id) {
-          readings.wrote();
-          read();
-        }
+      const written = () => {
+        readings.wrote();
+        read();
       };
+      const watchers = lockWatchers.get(id) ?? new Set<() => void>();
 
       // Who holds it now, for a phone opening the party mid-count — then on
       // every change from there on, and each time the channel (re)joins.
-      lockWatchers.add(written);
+      lockWatchers.set(id, watchers);
+      watchers.add(written);
       read();
 
       /* c8 ignore start -- fires on a Realtime change, exercised via e2e */
@@ -2182,7 +2184,7 @@ export function createGameRepository(
 
       return () => {
         live = false;
-        lockWatchers.delete(written);
+        watchers.delete(written);
         stop();
       };
     },
