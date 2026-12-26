@@ -75,6 +75,23 @@ describe("faq adapter", () => {
     expect(entry.scope).toEqual(APP);
   });
 
+  it("writes a setup step and reads its kind back", async () => {
+    const step = await repo().create({
+      scope: APP,
+      kind: "setup",
+      question: "Test — mélanger les cartes",
+      answer: "Réponse.",
+    });
+
+    written.push(step.id);
+
+    expect(step.kind).toBe("setup");
+
+    const listed = await repo().list();
+
+    expect(listed.find(e => e.id === step.id)?.kind).toBe("setup");
+  });
+
   it("writes a question on an extension", async () => {
     const { data } = await serviceClient()
       .from("extensions")

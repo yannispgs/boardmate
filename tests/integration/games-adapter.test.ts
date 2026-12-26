@@ -2627,6 +2627,17 @@ describe("games adapter — the score form, held by one phone", () => {
     );
   });
 
+  it("reports any other failure of a stop or a resume as it is", async () => {
+    const notAGame = "not-a-game" as GameId;
+
+    await expect(repo().stop(notAGame, null)).rejects.toThrow(
+      /^Fin de la partie: /,
+    );
+    await expect(repo().resume(notAGame)).rejects.toThrow(
+      /^Reprise de la partie: /,
+    );
+  });
+
   it("gives the form to the first phone and tells the second who has it", async () => {
     const game = await freshGame();
     const first = phone();
