@@ -17,6 +17,7 @@ import {
   correctsByStage,
   keptTieBreak,
   recordedStages,
+  resettledTieBreak,
   scoresCorrectable,
   stageDerivedKeys,
   stageTotals,
@@ -301,6 +302,160 @@ describe("keptTieBreak", () => {
 
   it("has nothing to keep when nothing was settled", () => {
     expect(keptTieBreak(null, TOTAL, before, before, [], [])).toBeNull();
+  });
+});
+
+describe("resettledTieBreak", () => {
+  const DARWIN = {
+    ...TOTAL,
+    entry: "categories",
+    tieBreak: [
+      {
+        key: "theories",
+        label: "Le plus de PV en Théories",
+        source: "category",
+        category: "theories",
+      },
+    ],
+  } as ScoringSpec;
+  // A and B level on 20, B crowned on « B 12 » in Théories.
+  const record: TieBreakRecord = {
+    tied: [id("a"), id("b")],
+    steps: [
+      {
+        key: "theories",
+        label: "Le plus de PV en Théories",
+        values: { a: 10, b: 12 },
+        survivors: [id("b")],
+      },
+    ],
+    shared: false,
+  };
+  const after = { a: 20, b: 20, c: 7 };
+
+  it("crowns again on the corrected line when the totals stay level", () => {
+    // B's Théories and Découvertes swapped: still 20, but 8 in Théories now.
+    const settled = resettledTieBreak(record, DARWIN, after, {
+      breakdowns: {
+        a: { decouvertes: 10, theories: 10 },
+        b: { decouvertes: 12, theories: 8 },
+        c: { decouvertes: 7, theories: 0 },
+      },
+    });
+
+    expect(settled?.winners).toEqual([id("a")]);
+    expect(settled?.record).toEqual({
+      tied: [id("a"), id("b")],
+      steps: [
+        {
+          key: "theories",
+          label: "Le plus de PV en Théories",
+          values: { a: 10, b: 8 },
+          survivors: [id("a")],
+        },
+      ],
+      shared: false,
+    });
+  });
+
+  it("reads the last manche again too (Luz)", () => {
+    const luz = {
+      ...TOTAL,
+      tieBreak: [{ key: "last", label: "Dernière donne", source: "lastStage" }],
+    } as ScoringSpec;
+    const settled = resettledTieBreak(
+      { ...record, steps: [{ ...record.steps[0], key: "last" }] },
+      luz,
+      after,
+      { lastStage: { a: 6, b: 2, c: 1 } },
+    );
+
+    expect(settled?.winners).toEqual([id("a")]);
+  });
+
+  it("reads back what the table entered, without asking it twice", () => {
+    const withAsk = {
+      ...DARWIN,
+      tieBreak: [
+        { key: "jetons", label: "Le plus de jetons", source: "ask" },
+        ...(DARWIN.tieBreak ?? []),
+      ],
+    } as ScoringSpec;
+    const asked: TieBreakRecord = {
+      ...record,
+      steps: [
+        {
+          key: "jetons",
+          label: "Le plus de jetons",
+          values: { a: 3, b: 3 },
+          survivors: [id("a"), id("b")],
+        },
+        ...record.steps,
+      ],
+    };
+    const settled = resettledTieBreak(asked, withAsk, after, {
+      breakdowns: { a: { theories: 10 }, b: { theories: 8 } },
+    });
+
+    expect(settled?.winners).toEqual([id("a")]);
+    expect(settled?.record.steps.map(s => s.key)).toEqual([
+      "jetons",
+      "theories",
+    ]);
+  });
+
+  it("leaves it to the table when a rule now needs a value nobody gave", () => {
+    const withAsk = {
+      ...DARWIN,
+      tieBreak: [
+        ...(DARWIN.tieBreak ?? []),
+        { key: "jetons", label: "Le plus de jetons", source: "ask" },
+      ],
+    } as ScoringSpec;
+
+    // Level in Théories now: the next rule would have to be asked.
+    expect(
+      resettledTieBreak(record, withAsk, after, {
+        breakdowns: { a: { theories: 10 }, b: { theories: 10 } },
+      }),
+    ).toBeNull();
+  });
+
+  it("leaves it alone when no rule reads the app's figures", () => {
+    const asked = {
+      ...TOTAL,
+      tieBreak: [{ key: "theories", label: "Jetons", source: "ask" }],
+    } as ScoringSpec;
+
+    expect(resettledTieBreak(record, asked, after, {})).toBeNull();
+    expect(resettledTieBreak(record, TOTAL, after, {})).toBeNull();
+  });
+
+  it("leaves it alone once another group leads", () => {
+    expect(
+      resettledTieBreak(record, DARWIN, { a: 20, b: 19, c: 7 }, {}),
+    ).toBeNull();
+    expect(
+      resettledTieBreak(record, DARWIN, { a: 20, b: 20, c: 20 }, {}),
+    ).toBeNull();
+  });
+
+  it("leaves a crown the table picked by hand, or no record, alone", () => {
+    expect(
+      resettledTieBreak({ ...record, steps: [] }, DARWIN, after, {}),
+    ).toBeNull();
+    expect(resettledTieBreak(null, DARWIN, after, {})).toBeNull();
+  });
+
+  it("has nothing to separate on a record that never held a tie", () => {
+    expect(
+      resettledTieBreak(
+        { ...record, tied: [id("a")] },
+        DARWIN,
+        { a: 20, b: 3 },
+        {},
+      ),
+    ).toBeNull();
   });
 });
 

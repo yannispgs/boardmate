@@ -231,6 +231,44 @@ test("separates the leaders on a line of the sheet without asking", async ({
       [15, true],
       [13, false],
     ]);
+
+    // The first player's two lines had been swapped: still 15, but 12 in
+    // Théories now. Corrected, the rule crowns again from the sheet — the old
+    // crown no longer holds.
+    await page.goto(`/games/${gameId}/play`);
+    await page.getByRole("button", { name: "Voir le score final" }).click();
+    await page.getByRole("button", { name: "Corriger les scores" }).click();
+
+    const form = page.getByTestId("score-correction");
+
+    await form.getByLabel(`Points — ${players[0]}`).fill("3");
+    await form.getByLabel(`Théories — ${players[0]}`).fill("12");
+    await form
+      .getByRole("button", { name: "Enregistrer la correction" })
+      .click();
+    await expect(form).toHaveCount(0);
+
+    await expect
+      .poll(async () => {
+        const { data } = await admin
+          .from("game_players")
+          .select("is_winner")
+          .eq("game_id", gameId as string)
+          .order("seat_order");
+
+        return (data ?? []).map(r => r.is_winner);
+      })
+      .toEqual([true, false, false]);
+
+    const { data: corrected } = await admin
+      .from("games")
+      .select("tie_break")
+      .eq("id", gameId)
+      .single();
+
+    expect(
+      Object.values(corrected?.tie_break?.steps?.[0]?.values ?? {}).sort(),
+    ).toEqual([12, 7].sort());
   } finally {
     if (gameId) {
       await admin.from("games").delete().eq("id", gameId);

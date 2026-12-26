@@ -6,7 +6,8 @@
  * blanks. What lives here is what that form never had to know: how the recorded
  * scores are laid back into it, how the manches a game counted as it went are
  * reopened, and whether the tie-break once settled still describes the
- * corrected party.
+ * corrected party — or, still level on corrected lines, has to be settled
+ * again.
  *
  * Pure: no vendor types, no React, unit-tested.
  */
@@ -33,6 +34,11 @@ import {
   stageFinalScores,
 } from "./stage-tally";
 import { type RankedTeam, wholeTeams } from "./team-mode";
+import {
+  resolveTieBreak,
+  type TieBreakContext,
+  tieBreakRecord,
+} from "./tie-break";
 
 /**
  * Whether a finished party's scores can be corrected at all: every scored game
@@ -230,6 +236,71 @@ export function keptTieBreak(
     top.every(id => record.tied.includes(id));
 
   return sameWinners && sameTied && sameGroup ? record : null;
+}
+
+/**
+ * The tie-break settled again on the corrected sheet, when the app can do it on
+ * its own — or null, and {@link keptTieBreak} with the table's pick decide as
+ * before.
+ *
+ * A correction can leave the totals level and still change what separated
+ * them: two lines of a player's sheet swapped, and the line a `category` rule
+ * reads (Darwin's Théories) now favours the other. So when the same players
+ * are still level on the best score and a rule reads figures the app holds — a
+ * sheet line, the last manche — the rules run again on the corrected figures.
+ * Values the table entered at the end are not asked twice: they are read back
+ * from the steps the record kept.
+ *
+ * Null — the old behaviour — whenever that is not enough to conclude: no rule
+ * reading the app's figures, a different group in the lead, a record whose
+ * steps the table overrode by hand, or a rule now needing a value nobody gave.
+ */
+export function resettledTieBreak(
+  record: TieBreakRecord | null,
+  scoring: ScoringSpec,
+  after: Readonly<Record<string, number>>,
+  figures: Pick<TieBreakContext, "breakdowns" | "lastStage">,
+): { winners: PlayerId[]; record: TieBreakRecord } | null {
+  const rules = scoring.tieBreak ?? [];
+  const readsFigures = rules.some(
+    r => r.source === "category" || r.source === "lastStage",
+  );
+
+  // No steps: no rule ran, or the table crowned somebody else by hand — a
+  // choice the figures have no say over.
+  if (record === null || record.steps.length === 0 || !readsFigures) {
+    return null;
+  }
+
+  const direction = scoreDirectionOf(scoring);
+  const top = topGroup(after, direction);
+  const sameGroup =
+    top.length === record.tied.length &&
+    top.every(id => record.tied.includes(id));
+
+  if (!sameGroup) {
+    return null;
+  }
+
+  const result = resolveTieBreak(
+    record.tied.map(playerId => ({ playerId, score: after[playerId] })),
+    direction,
+    rules,
+    {
+      ...figures,
+      answers: Object.fromEntries(record.steps.map(s => [s.key, s.values])),
+    },
+  );
+
+  const settled = tieBreakRecord(result);
+
+  // A lone « tied » player (a record that never held a tie) has nothing to
+  // separate.
+  if (result.pending !== null || settled === null) {
+    return null;
+  }
+
+  return { winners: result.winners, record: settled };
 }
 
 /** The players sharing the best score, whichever end the game calls best. */
