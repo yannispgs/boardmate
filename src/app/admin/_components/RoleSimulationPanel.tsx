@@ -6,6 +6,7 @@ import { ErrorText } from "@/components/ErrorText";
 import { chipClass } from "@/components/ui";
 import type { Role, RoleId } from "@/lib/domain";
 import { SIMULATION_MINUTES, simulatableRoles } from "@/lib/domain";
+import { reportError } from "@/lib/errors/report-error";
 import { useRoleSimulation } from "@/lib/hooks/use-role-simulation";
 
 /**
@@ -46,11 +47,11 @@ export function RoleSimulationPanel({ roles }: Readonly<{ roles: Role[] }>) {
     try {
       await start(picked);
     } catch (cause) {
-      // The database writes these refusals as sentences (« Un rôle
-      // administrateur ne se simule pas »), so they are shown as they come.
-      setError(
-        cause instanceof Error ? cause.message : "Simulation impossible.",
-      );
+      // The panel already rules out what the database refuses (no
+      // administrator role offered, no launch without a pick), so what lands
+      // here is a failure: its details are for the logs.
+      reportError(cause, "role-simulation");
+      setError("Impossible de lancer la vue simulée. Réessaie.");
       setStarting(false);
     }
   }
