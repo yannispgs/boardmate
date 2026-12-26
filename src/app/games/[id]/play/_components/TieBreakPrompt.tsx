@@ -38,7 +38,8 @@ function StepLine({
 /**
  * Shown when a scored game ends with several players level on the best score.
  * It applies the boardgame's own secondary rules in order, asking the table for
- * the values the app can't know (nature tokens, leftover food…), then *proposes*
+ * the values the app can't know (nature tokens, leftover food…) — never for a
+ * line of the sheet it has just filled in — then *proposes*
  * the outcome — down to a shared victory when no rule separates them. The
  * proposal stays modifiable: tapping a name adds or removes a winner, so the
  * table always has the last word.
@@ -50,6 +51,7 @@ export function TieBreakPrompt({
   rules,
   currentPlayerId,
   lastStage,
+  breakdowns,
   onConfirm,
   onCancel,
   disabled,
@@ -61,6 +63,8 @@ export function TieBreakPrompt({
   currentPlayerId: PlayerId | null;
   /** What each player scored on the last manche, for a `lastStage` rule. */
   lastStage?: Record<string, number>;
+  /** Each player's scoresheet line by line, for a `category` rule. */
+  breakdowns?: Record<string, Record<string, number>>;
   onConfirm: (winnerIds: PlayerId[], record: TieBreakRecord | null) => void;
   onCancel: () => void;
   disabled: boolean;
@@ -79,7 +83,7 @@ export function TieBreakPrompt({
     players.map(p => ({ playerId: p.id, score: scores[p.id] ?? 0 })),
     direction,
     rules,
-    { currentPlayerId, answers, lastStage },
+    { currentPlayerId, answers, lastStage, breakdowns },
   );
   const winners = picked ?? result.winners;
   const tiedScore = scores[result.tied[0]] ?? 0;

@@ -127,6 +127,121 @@ test("keeps a tie for the win secret until the reveal reaches it", async ({
   }
 });
 
+test("separates the leaders on a line of the sheet without asking", async ({
+  page,
+}) => {
+  const admin = adminClient();
+  const players = await seedPlayers(3);
+  const gameName = `E2E Tie line ${Date.now().toString(36)}`;
+  let boardgameId: string | null = null;
+  let gameId: string | null = null;
+
+  try {
+    // Darwin's rule: the most points on one line of the sheet — which the table
+    // fills in anyway, so asking for those points again would be a chore.
+    boardgameId =
+      (
+        await admin
+          .from("boardgames")
+          .insert({
+            name: gameName,
+            min_players: 1,
+            max_players: 4,
+            round_limit: null,
+            scoring: {
+              timing: "final",
+              entry: "categories",
+              winCondition: { type: "highest" },
+              sheet: [
+                { key: "points", label: "Points" },
+                { key: "theories", label: "Théories" },
+              ],
+              tieBreak: [
+                {
+                  key: "theories",
+                  label: "Le plus de PV en Théories",
+                  source: "category",
+                  category: "theories",
+                  direction: "highest",
+                },
+              ],
+            },
+          })
+          .select("id")
+          .single()
+      ).data?.id ?? null;
+
+    await page.goto("/games/new");
+    await page.getByRole("button", { name: gameName, exact: true }).click();
+    await page
+      .getByRole("button", { name: "Sans configuration", exact: true })
+      .click();
+    for (const name of players) {
+      await page.getByRole("button", { name, exact: true }).click();
+    }
+    await page.getByRole("button", { name: "Continuer →" }).click();
+    await page.getByRole("button", { name: "Créer la partie" }).click();
+    gameId = await confirmLaunch(page);
+
+    // Level on 15 in the lead, the second one ahead in Théories.
+    await openScoreSheet(page, "Compter les points");
+    await page.getByLabel(`Points — ${players[0]}`).fill("12");
+    await page.getByLabel(`Théories — ${players[0]}`).fill("3");
+    await page.getByLabel(`Points — ${players[1]}`).fill("8");
+    await page.getByLabel(`Théories — ${players[1]}`).fill("7");
+    await page.getByLabel(`Points — ${players[2]}`).fill("4");
+    await page.getByLabel(`Théories — ${players[2]}`).fill("9");
+    await page.getByRole("button", { name: "Total final" }).click();
+
+    await page.getByRole("button", { name: "Afficher" }).click();
+    await page.getByRole("button", { name: "Suivant" }).click();
+    await page.getByRole("button", { name: "Départager" }).click();
+
+    // Nothing to enter: the prompt goes straight to the outcome, the line's
+    // points as its reason — the trailing player's are none of its business.
+    const prompt = page.getByRole("dialog");
+
+    await expect(prompt.getByRole("spinbutton")).toHaveCount(0);
+    await expect(
+      prompt.getByText(`— ${players[0]} 3, ${players[1]} 7`),
+    ).toBeVisible();
+    await prompt.getByRole("button", { name: "Terminer" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    const { data: ended } = await admin
+      .from("games")
+      .select("status, tie_break")
+      .eq("id", gameId)
+      .single();
+
+    expect(ended?.status).toBe("ended");
+    expect(ended?.tie_break?.steps?.[0]?.values).toEqual({
+      [ended?.tie_break?.tied?.[0] as string]: 3,
+      [ended?.tie_break?.tied?.[1] as string]: 7,
+    });
+
+    const { data: recorded } = await admin
+      .from("game_players")
+      .select("score, is_winner")
+      .eq("game_id", gameId as string)
+      .order("seat_order");
+
+    expect((recorded ?? []).map(r => [r.score, r.is_winner])).toEqual([
+      [15, false],
+      [15, true],
+      [13, false],
+    ]);
+  } finally {
+    if (gameId) {
+      await admin.from("games").delete().eq("id", gameId);
+    }
+    if (boardgameId) {
+      await admin.from("boardgames").delete().eq("id", boardgameId);
+    }
+    await admin.from("players").delete().in("name", players);
+  }
+});
+
 test("settles a tie over the score form when the table typed the totals", async ({
   page,
 }) => {

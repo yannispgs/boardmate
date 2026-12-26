@@ -32,11 +32,18 @@ export function newTieBreakRule(): TieBreakRule {
  *
  * A rule the app answers itself asks the table for nothing, so it carries no
  * hint and ranks the highest first: the player holding the turn
- * (`currentTurn`), the most points on the last manche (`lastStage`). Order is
- * kept: it *is* the order the rules are applied in.
+ * (`currentTurn`), the most points on the last manche (`lastStage`) or on a
+ * line of the scoresheet (`category`). Order is kept: it *is* the order the
+ * rules are applied in.
+ *
+ * A `category` rule keeps the line it ranks on, and only while that line is
+ * one of the sheet's (`lines`, its keys — empty for a game not scored on
+ * one): a rule pointing at a line that was removed, or at no line at all, is
+ * dropped like an unnamed one, since it could never rank anybody.
  */
 export function cleanTieBreakRules(
   rules: readonly TieBreakRule[],
+  lines: readonly string[] = [],
 ): TieBreakRule[] {
   const clean: TieBreakRule[] = [];
 
@@ -44,6 +51,20 @@ export function cleanTieBreakRules(
     const label = rule.label.trim();
 
     if (label === "") {
+      continue;
+    }
+
+    if (rule.source === "category") {
+      if (rule.category !== undefined && lines.includes(rule.category)) {
+        clean.push({
+          key: rule.key,
+          label,
+          direction: "highest",
+          source: "category",
+          category: rule.category,
+        });
+      }
+
       continue;
     }
 

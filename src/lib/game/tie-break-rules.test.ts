@@ -105,6 +105,58 @@ describe("cleanTieBreakRules", () => {
     ]);
   });
 
+  it("asks nothing for a line of the sheet, and keeps which line", () => {
+    const rules = cleanTieBreakRules(
+      [
+        ask({
+          label: "  Le plus de PV en Théories ",
+          source: "category",
+          category: "theories",
+          direction: "lowest",
+          help: "Sans objet",
+        }),
+      ],
+      ["decouvertes", "theories"],
+    );
+
+    expect(rules).toEqual([
+      {
+        key: "k1",
+        label: "Le plus de PV en Théories",
+        direction: "highest",
+        source: "category",
+        category: "theories",
+      },
+    ]);
+  });
+
+  it("drops a sheet-line rule whose line is not on the sheet any more", () => {
+    const rule = ask({ source: "category", category: "theories" });
+
+    expect(cleanTieBreakRules([rule], ["decouvertes"])).toEqual([]);
+    // A game no longer scored on a sheet has no line to rank on at all.
+    expect(cleanTieBreakRules([rule])).toEqual([]);
+  });
+
+  it("drops a sheet-line rule that names no line", () => {
+    expect(
+      cleanTieBreakRules([ask({ source: "category" })], ["theories"]),
+    ).toEqual([]);
+  });
+
+  it("forgets the line of a rule moved to another source", () => {
+    const [asked, turn] = cleanTieBreakRules(
+      [
+        ask({ category: "theories" }),
+        ask({ key: "k2", source: "currentTurn", category: "theories" }),
+      ],
+      ["theories"],
+    );
+
+    expect(asked).not.toHaveProperty("category");
+    expect(turn).not.toHaveProperty("category");
+  });
+
   it("keeps the order, which is the order the rules are applied in", () => {
     const rules = cleanTieBreakRules([
       ask({ key: "a", label: "Premier" }),

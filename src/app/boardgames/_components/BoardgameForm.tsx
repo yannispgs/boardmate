@@ -29,6 +29,7 @@ import {
   roundLimitsFromInputs,
   roundLimitTables,
 } from "@/lib/game/round-limit";
+import { sheetCategories } from "@/lib/game/scoring";
 import { preserveUneditedScoring } from "@/lib/game/scoring-preserve";
 import { seatOrderMatters } from "@/lib/game/seat-stats";
 import { withTeamNote } from "@/lib/game/team-mode";
@@ -253,7 +254,12 @@ function built(
   sheet: ScoreSheetItem[],
   rules: TieBreakRule[],
 ): ScoringSpec {
-  const tieBreak = cleanTieBreakRules(rules);
+  const lines = categories ? cleanSheet(sheet) : [];
+  // A rule ranking on a line of the sheet only keeps a line the sheet still has.
+  const tieBreak = cleanTieBreakRules(
+    rules,
+    sheetCategories(lines).map(line => line.key),
+  );
 
   return {
     timing: form.scoreTiming,
@@ -267,7 +273,7 @@ function built(
       : null,
     winCondition: { type: form.winKind },
     allowNegative: form.allowNegative,
-    ...(categories ? { sheet: cleanSheet(sheet) } : {}),
+    ...(categories ? { sheet: lines } : {}),
     // Left out rather than emptied: an absent key is how the rest of the app
     // reads « this rulebook separates nobody », and it is what a game whose
     // last rule was just deleted has to go back to.
@@ -1345,7 +1351,16 @@ export function BoardgameForm({
                 </InfoTip>
               </summary>
               <div className="mt-1">
-                <TieBreakEditor value={tieBreak} onChange={setTieBreak} />
+                <TieBreakEditor
+                  value={tieBreak}
+                  onChange={setTieBreak}
+                  // The lines as they will be saved: an unnamed one is not.
+                  lines={
+                    form.entry === "categories"
+                      ? sheetCategories(cleanSheet(sheet))
+                      : undefined
+                  }
+                />
               </div>
             </details>
           </div>
