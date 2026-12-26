@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 
 import { confirmCreate, funnelToRecap } from "./utils/funnel";
 import {
@@ -11,6 +11,14 @@ import {
 
 const STEP = "E2E Plateau";
 const QUESTION = "E2E Peut-on échanger au port ?";
+
+/** The phone is on the launched game: a turn to end, no preparation left. */
+async function expectLaunched(page: Page) {
+  await expect(
+    page.getByRole("button", { name: /Tour suivant/ }),
+  ).toBeVisible();
+  await expect(page.getByText("Préparation", { exact: true })).toHaveCount(0);
+}
 
 /**
  * The preparation every game opens on (full-suite only — untagged): the clock
@@ -88,13 +96,22 @@ test("sets the game up, then launches it from the clock", async ({ page }) => {
       page.getByRole("button", { name: "Mettre en pause" }),
     ).toBeVisible();
 
-    const { data: game } = await admin
-      .from("games")
-      .select("play_started_at")
-      .eq("id", gameId)
-      .single();
+    // The screen moves on the tap, before the launch is written (it steps
+    // back if the write fails): the date is awaited, not read once.
+    const startedAt = async () => {
+      const { data: game } = await admin
+        .from("games")
+        .select("play_started_at")
+        .eq("id", gameId)
+        .single();
 
-    expect(game?.play_started_at).not.toBeNull();
+      return game?.play_started_at ?? null;
+    };
+
+    await expect.poll(startedAt).not.toBeNull();
+
+    // Written, and the screen stayed on the launched game.
+    await expectLaunched(page);
   } finally {
     if (gameId) {
       await admin.from("games").delete().eq("id", gameId);
@@ -127,12 +144,7 @@ test("follows a launch made on another phone", async ({ page, browser }) => {
 
     await page.getByRole("button", { name: "Lancer la partie →" }).click();
 
-    await expect(
-      other.getByRole("button", { name: /Tour suivant/ }),
-    ).toBeVisible();
-    await expect(other.getByText("Préparation", { exact: true })).toHaveCount(
-      0,
-    );
+    await expectLaunched(other);
   } finally {
     await other.context().close();
     if (gameId) {
