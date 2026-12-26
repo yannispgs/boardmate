@@ -351,7 +351,7 @@ test("ranks a tie-break on a line of the category sheet", async ({ page }) => {
       .click();
     await expect(
       page.getByText(
-        "La règle de départage « Le plus de PV en Théories » n'a pas de ligne de la feuille",
+        "La règle de départage « Le plus de PV en Théories » porte sur une ligne de la feuille",
       ),
     ).toBeVisible();
 
@@ -361,7 +361,7 @@ test("ranks a tie-break on a line of the category sheet", async ({ page }) => {
       .eq("name", name)
       .single();
 
-    expect((kept?.scoring as typeof scoring).tieBreak).toEqual(
+    expect((kept?.scoring as typeof scoring | undefined)?.tieBreak).toEqual(
       scoring.tieBreak,
     );
   } finally {

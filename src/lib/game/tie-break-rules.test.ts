@@ -192,8 +192,12 @@ describe("tieBreakLineError", () => {
     expect(
       tieBreakLineError([{ ...onLine, category: undefined }], ["theories"]),
     ).toBe(message);
-    // No sheet at all: a game switched to totals.
-    expect(tieBreakLineError([onLine], [])).toBe(message);
+  });
+
+  it("asks for another source when the game has no sheet any more", () => {
+    expect(tieBreakLineError([onLine], [])).toBe(
+      "La règle de départage « Le plus de PV en Théories » porte sur une ligne de la feuille, mais ce jeu n'est plus compté par catégories : choisis une autre valeur comparée.",
+    );
   });
 
   it("ignores an unnamed rule, which is dropped anyway", () => {

@@ -122,7 +122,14 @@ export function tieBreakLineError(
 ): string | null {
   const lost = rules.find(rule => lacksLine(rule, lines));
 
-  return lost
-    ? `La règle de départage « ${lost.label.trim()} » n'a pas de ligne de la feuille : choisis-en une, ou une autre valeur comparée.`
-    : null;
+  if (lost === undefined) {
+    return null;
+  }
+
+  const rule = `La règle de départage « ${lost.label.trim()} »`;
+
+  // No sheet at all: there is no line to pick, only another source.
+  return lines.length === 0
+    ? `${rule} porte sur une ligne de la feuille, mais ce jeu n'est plus compté par catégories : choisis une autre valeur comparée.`
+    : `${rule} n'a pas de ligne de la feuille : choisis-en une, ou une autre valeur comparée.`;
 }

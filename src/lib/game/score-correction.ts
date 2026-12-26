@@ -18,6 +18,7 @@ import type {
   ScoringSpec,
   StageScore,
   TieBreakRecord,
+  TieBreakRule,
 } from "@/lib/domain";
 import {
   climbInTeams,
@@ -282,25 +283,59 @@ export function resettledTieBreak(
     return null;
   }
 
+  const turn = turnHolder(record, rules);
   const result = resolveTieBreak(
     record.tied.map(playerId => ({ playerId, score: after[playerId] })),
     direction,
     rules,
     {
       ...figures,
+      currentPlayerId: turn.holder,
       answers: Object.fromEntries(record.steps.map(s => [s.key, s.values])),
     },
   );
-
   const settled = tieBreakRecord(result);
+  // Reaching a turn rule the record never ran: who held the turn then is
+  // nowhere to be read back.
+  const turnUnknown =
+    turn.unknownKey !== null &&
+    result.steps.some(s => s.key === turn.unknownKey);
 
   // A lone « tied » player (a record that never held a tie) has nothing to
   // separate.
-  if (result.pending !== null || settled === null) {
+  if (result.pending !== null || settled === null || turnUnknown) {
     return null;
   }
 
   return { winners: result.winners, record: settled };
+}
+
+/**
+ * Who held the turn when the game ended, as the record kept it: the player its
+ * `currentTurn` step valued 1. That step is the faithful source — it is what
+ * the end flow ranked on, whatever the game's turn pointer says since. Null
+ * when the holder was none of the tied players (all valued 0), which replays
+ * the same way. `unknownKey` names a turn rule the record has no step for.
+ */
+function turnHolder(
+  record: TieBreakRecord,
+  rules: readonly TieBreakRule[],
+): { holder: PlayerId | null; unknownKey: string | null } {
+  const rule = rules.find(r => r.source === "currentTurn");
+
+  if (rule === undefined) {
+    return { holder: null, unknownKey: null };
+  }
+
+  const step = record.steps.find(s => s.key === rule.key);
+
+  if (step === undefined) {
+    return { holder: null, unknownKey: rule.key };
+  }
+
+  const holder = Object.keys(step.values).find(id => step.values[id] === 1);
+
+  return { holder: (holder as PlayerId | undefined) ?? null, unknownKey: null };
 }
 
 /** The players sharing the best score, whichever end the game calls best. */

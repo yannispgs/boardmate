@@ -404,6 +404,80 @@ describe("resettledTieBreak", () => {
     ]);
   });
 
+  describe("behind a turn rule (Catan's, then the sheet)", () => {
+    const turnFirst = {
+      ...DARWIN,
+      tieBreak: [
+        {
+          key: "tour",
+          label: "Celui dont c'est le tour",
+          source: "currentTurn",
+        },
+        ...(DARWIN.tieBreak ?? []),
+      ],
+    } as ScoringSpec;
+    const sheet = { breakdowns: { a: { theories: 3 }, b: { theories: 7 } } };
+
+    it("keeps the turn holder the record kept, ahead of the sheet", () => {
+      // A held the turn and won on it; an unrelated cell is corrected.
+      const held: TieBreakRecord = {
+        tied: [id("a"), id("b")],
+        steps: [
+          {
+            key: "tour",
+            label: "Celui dont c'est le tour",
+            values: { a: 1, b: 0 },
+            survivors: [id("a")],
+          },
+        ],
+        shared: false,
+      };
+      const settled = resettledTieBreak(held, turnFirst, after, sheet);
+
+      expect(settled?.winners).toEqual([id("a")]);
+      expect(settled?.record.steps).toEqual(held.steps);
+    });
+
+    it("replays a turn held by none of the tied players", () => {
+      const nobody: TieBreakRecord = {
+        tied: [id("a"), id("b")],
+        steps: [
+          {
+            key: "tour",
+            label: "Celui dont c'est le tour",
+            values: { a: 0, b: 0 },
+            survivors: [id("a"), id("b")],
+          },
+          { ...record.steps[0], values: { a: 10, b: 12 } },
+        ],
+        shared: false,
+      };
+
+      expect(
+        resettledTieBreak(nobody, turnFirst, after, sheet)?.winners,
+      ).toEqual([id("b")]);
+    });
+
+    it("leaves it to the table when the record never ran the turn rule", () => {
+      // Saved before the turn rule existed: who held the turn is not known.
+      expect(resettledTieBreak(record, turnFirst, after, sheet)).toBeNull();
+    });
+
+    it("needs no turn holder when the sheet decides first", () => {
+      const sheetFirst = {
+        ...DARWIN,
+        tieBreak: [
+          ...(DARWIN.tieBreak ?? []),
+          { key: "tour", label: "Tour", source: "currentTurn" },
+        ],
+      } as ScoringSpec;
+
+      expect(
+        resettledTieBreak(record, sheetFirst, after, sheet)?.winners,
+      ).toEqual([id("b")]);
+    });
+  });
+
   it("leaves it to the table when a rule now needs a value nobody gave", () => {
     const withAsk = {
       ...DARWIN,
