@@ -36,6 +36,33 @@ async function createWithLogo(prefix: string): Promise<string> {
   return data.id;
 }
 
+/**
+ * A clipboard holding an image but answering only once {@link allowClipboard}
+ * is called, as a permission prompt left open would.
+ */
+async function holdClipboard(page: Page) {
+  await page.addInitScript(() => {
+    navigator.clipboard.read = async () => {
+      await new Promise(resolve => {
+        window.addEventListener("allow-clipboard", resolve, { once: true });
+      });
+
+      return [
+        new ClipboardItem({
+          "image/png": new Blob(["logo"], { type: "image/png" }),
+        }),
+      ];
+    };
+  });
+}
+
+/** Answers the clipboard read held by {@link holdClipboard}. */
+async function allowClipboard(page: Page) {
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event("allow-clipboard"));
+  });
+}
+
 /** Goes back to the saved logo from the picker. */
 async function cancelLogoChange(page: Page) {
   await page
@@ -562,21 +589,7 @@ test("uploads nothing from a clipboard read answered after the cancel", async ({
       uploads += 1;
       await route.fulfill({ json: { Key: "logos/annule.png", Id: "annule" } });
     });
-    // A clipboard answering only on « allow-clipboard », as a permission prompt
-    // left open would.
-    await page.addInitScript(() => {
-      navigator.clipboard.read = async () => {
-        await new Promise(resolve => {
-          window.addEventListener("allow-clipboard", resolve, { once: true });
-        });
-
-        return [
-          new ClipboardItem({
-            "image/png": new Blob(["logo"], { type: "image/png" }),
-          }),
-        ];
-      };
-    });
+    await holdClipboard(page);
 
     await page.goto(`/boardgames/${id}/edit`);
     await page.getByRole("button", { name: "Modifier le logo" }).click();
@@ -585,9 +598,7 @@ test("uploads nothing from a clipboard read answered after the cancel", async ({
       .getByRole("button", { name: "Coller depuis le presse-papier" })
       .click();
     await cancelLogoChange(page);
-    await page.evaluate(() => {
-      window.dispatchEvent(new Event("allow-clipboard"));
-    });
+    await allowClipboard(page);
 
     await expectStoredLogoSaved(page, id);
 
@@ -595,6 +606,71 @@ test("uploads nothing from a clipboard read answered after the cancel", async ({
   } finally {
     await adminClient().from("boardgames").delete().eq("id", id);
   }
+});
+
+test("keeps the image pasted while a clipboard read was waiting", async ({
+  page,
+}) => {
+  const id = await createWithLogo("Logo-double-collage");
+  let uploads = 0;
+
+  try {
+    await page.route(STORAGE_UPLOADS, async route => {
+      // The preview then reads the same address: only the sending counts.
+      uploads += route.request().method() === "POST" ? 1 : 0;
+      await route.fulfill({ json: { Key: "logos/colle.png", Id: "colle" } });
+    });
+    await holdClipboard(page);
+
+    await page.goto(`/boardgames/${id}/edit`);
+    await page.getByRole("button", { name: "Modifier le logo" }).click();
+    await page.getByRole("button", { name: "Coller", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Coller depuis le presse-papier" })
+      .click();
+    await page.getByLabel("Zone de collage du logo").evaluate(zone => {
+      const clipboardData = new DataTransfer();
+      clipboardData.items.add(
+        new File(["logo"], "logo.png", { type: "image/png" }),
+      );
+      zone.dispatchEvent(
+        new ClipboardEvent("paste", { clipboardData, bubbles: true }),
+      );
+    });
+    await expect(page.getByRole("img", { name: "Logo" })).toBeVisible();
+
+    await allowClipboard(page);
+    await page
+      .getByRole("button", { name: "Enregistrer", exact: true })
+      .click();
+    await expect(page.getByText("Enregistré ✓")).toBeVisible();
+
+    expect(uploads).toBe(1);
+  } finally {
+    await adminClient().from("boardgames").delete().eq("id", id);
+  }
+});
+
+test("still checks a link when its own source is pressed again", async ({
+  page,
+}) => {
+  const link = "https://cdn.example.com/lien.png";
+  await page.route(link, route =>
+    route.fulfill({
+      contentType: "image/png",
+      headers: { "Access-Control-Allow-Origin": "*" },
+      body: PNG_1PX,
+    }),
+  );
+
+  await page.goto("/boardgames");
+  await page.getByRole("link", { name: "+ Ajouter un jeu" }).click();
+  const source = page.getByRole("button", { name: "URL", exact: true });
+  await source.click();
+  await page.getByLabel("URL du logo (PNG ou JPEG)").fill(link);
+  await source.click();
+
+  await expect(page.getByRole("img", { name: "Logo" })).toBeVisible();
 });
 
 test.describe("on a phone-sized screen", () => {

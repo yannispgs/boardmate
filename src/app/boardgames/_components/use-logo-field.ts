@@ -122,6 +122,12 @@ export function useLogoField(
   }
 
   function switchSource(next: LogoSource) {
+    // Pressing the source already open changes nothing — and must not drop the
+    // link check that leaving the field has just started.
+    if (next === logo.source) {
+      return;
+    }
+
     abandonPending();
     patch({ source: next });
     setError(null);

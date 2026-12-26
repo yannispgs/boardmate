@@ -39,6 +39,8 @@ export function LogoPasteZone({
     const file = item.getAsFile();
 
     if (file) {
+      // The image is here: a clipboard read still waiting is overtaken.
+      reads.cancel();
       onPasteImage(file);
     }
   }
