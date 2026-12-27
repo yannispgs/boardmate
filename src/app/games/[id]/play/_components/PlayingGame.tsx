@@ -322,7 +322,12 @@ export function PlayingGame({
             advance: stages?.advance,
             passing,
             single: playedInOne(stages),
-            fromTurn: game.turn,
+            shown: {
+              turn: game.turn,
+              stage: game.stage,
+              phase: game.phase,
+              playerId: game.currentPlayer?.id ?? null,
+            },
             // The turns running out no longer ends the generation on a game
             // played in phases: there is still a phase after them.
             phaseOut: phases ? phaseOut : undefined,
@@ -332,8 +337,9 @@ export function PlayingGame({
           },
         );
       } catch (cause) {
-        // Another phone stepped the game back meanwhile: what it shows
-        // now is the turn on, and nothing of this one was recorded.
+        // The game is no longer where this phone shows it — another phone
+        // played, or the answer to a first press was lost: nothing was
+        // recorded, and the reload shows the turn on.
         if (!(cause instanceof TurnMovedError)) {
           throw cause;
         }

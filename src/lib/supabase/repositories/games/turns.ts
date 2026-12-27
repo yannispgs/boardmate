@@ -9,7 +9,11 @@ import type {
 import { activeSeat } from "@/lib/game/generation";
 import { advanceTurn as nextTurnState } from "@/lib/game/turn";
 import { AlreadyClaimedError, TurnMovedError } from "@/lib/repositories/errors";
-import type { ClosingTurn, GameRepository } from "@/lib/repositories/types";
+import type {
+  ClosingTurn,
+  GameRepository,
+  ShownTurn,
+} from "@/lib/repositories/types";
 import type { Database, Json } from "@/lib/supabase/database.types";
 import { UNIQUE_VIOLATION } from "@/lib/supabase/repositories/pg-error-codes";
 import {
@@ -59,24 +63,16 @@ function waitedOn(
 }
 
 /**
- * Whether the last pass is already in: nobody is up, and the game has moved on
- * to the phase after the turns. A phone that missed the answer to that pass
- * sends it again, and there is no turn left to end.
- *
- * Nobody up *before* that phase is another matter: a phone behind closed an
- * earlier phase over it. The press is what takes the game back where it was,
- * so it goes through, with nothing left to record.
+ * Whether the game stands where the phone shows it. A phone that is behind
+ * would end somebody else's turn, or the same one twice when the answer to its
+ * first press was lost; a phone ahead shows a turn « Tour précédent » undid.
  */
-function turnsRunOut(
-  game: Pick<TurnState, "phase" | "current_player_id">,
-  advance: StageAdvance | undefined,
-  phaseOut: NextPhase | undefined,
-): boolean {
+function stillShown(game: TurnState, shown: ShownTurn): boolean {
   return (
-    advance === "pass" &&
-    game.current_player_id === null &&
-    phaseOut?.stageEnds === false &&
-    game.phase >= phaseOut.index
+    game.turn === shown.turn &&
+    game.stage === shown.stage &&
+    game.phase === shown.phase &&
+    game.current_player_id === shown.playerId
   );
 }
 
@@ -115,7 +111,7 @@ export function gameTurns(
         advance?: StageAdvance;
         passing?: boolean;
         single?: boolean;
-        fromTurn?: number;
+        shown?: ShownTurn;
         phaseOut?: NextPhase;
         phaseKey?: string;
       },
@@ -145,16 +141,9 @@ export function gameTurns(
         throw new Error(`Lecture de la partie: ${error.message}`);
       }
 
-      // A phone behind the game only means another phone played since: the
-      // turn on is ended, as it always was. A game *behind* the phone was
-      // stepped back by « Tour précédent », and the turn this phone shows is
-      // no longer anybody's. Should anything move the game between this read
-      // and the write below, `advance_turn` refuses it all the same.
-      if (opts?.fromTurn !== undefined && game.turn < opts.fromTurn) {
-        throw new TurnMovedError();
-      }
-
-      if (turnsRunOut(game, advance, opts?.phaseOut)) {
+      // Should anything move the game between this read and the write below,
+      // `advance_turn` refuses it all the same.
+      if (opts?.shown !== undefined && !stillShown(game, opts.shown)) {
         throw new TurnMovedError();
       }
 

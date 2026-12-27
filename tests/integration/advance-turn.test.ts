@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { BoardgameId, GameId, PlayerId } from "@/lib/domain";
 import { TurnMovedError } from "@/lib/repositories/errors";
-import type { GameRepository } from "@/lib/repositories/types";
+import type { GameRepository, ShownTurn } from "@/lib/repositories/types";
 import type { Json } from "@/lib/supabase/database.types";
 import { createGameRepository } from "@/lib/supabase/repositories/games";
 
@@ -89,6 +89,14 @@ async function startGame(boardgame: string): Promise<GameId> {
   return game.id;
 }
 
+/** What a phone shows of a party nobody has played yet. */
+const firstTurn = (): ShownTurn => ({
+  turn: 1,
+  stage: 1,
+  phase: 0,
+  playerId: playerIds[0] ?? null,
+});
+
 /** Everything « Tour suivant » writes, as the books hold it. */
 async function books(id: GameId) {
   const { data } = await admin
@@ -139,8 +147,8 @@ describe("advance_turn — a turn is recorded once", () => {
     };
 
     const both = await Promise.allSettled([
-      phone(together).advanceTurn(id, 10, 0, 0, 0, { fromTurn: 1 }),
-      phone(together).advanceTurn(id, 11, 0, 0, 0, { fromTurn: 1 }),
+      phone(together).advanceTurn(id, 10, 0, 0, 0, { shown: firstTurn() }),
+      phone(together).advanceTurn(id, 11, 0, 0, 0, { shown: firstTurn() }),
     ]);
     const refused = both.filter(r => r.status === "rejected");
 
@@ -225,6 +233,48 @@ describe("advance_turn — a turn is recorded once", () => {
       late.advanceTurn(id, 10, 0, 0, 0, MARS_PASS),
     ).rejects.toBeInstanceOf(TurnMovedError);
     expect(await books(id)).toMatchObject({ turn: 1, turns: [], passed: [] });
+  });
+
+  it.each<{ what: string; shown: Partial<ShownTurn> }>([
+    { what: "a turn already played", shown: { turn: 0 } },
+    { what: "another generation", shown: { stage: 2 } },
+    { what: "another phase", shown: { phase: 1 } },
+    { what: "somebody else up", shown: { playerId: null } },
+  ])("refuses a phone that shows $what", async ({ shown }) => {
+    const id = await startGame("Terraforming Mars");
+    const before = await books(id);
+    const press = (what: ShownTurn) =>
+      phone().advanceTurn(id, 10, 0, 0, 0, { ...MARS_PASS, shown: what });
+
+    await expect(press({ ...firstTurn(), ...shown })).rejects.toBeInstanceOf(
+      TurnMovedError,
+    );
+    expect(await books(id)).toEqual(before);
+
+    await press(firstTurn());
+    expect((await books(id)).turn).toBe(2);
+  });
+
+  it("does not stop a party on a last pass sent twice", async () => {
+    const id = await startGame("Everdell");
+    const pass = (shown: ShownTurn) =>
+      phone().advanceTurn(id, 10, 0, 0, 0, {
+        advance: "pass",
+        single: true,
+        passing: true,
+        shown,
+      });
+
+    await pass(firstTurn());
+    const second = { ...firstTurn(), turn: 2, playerId: playerIds[1] ?? null };
+
+    await pass(second);
+    const before = await books(id);
+
+    // The third player is the last one in: taken for theirs, the press the
+    // second one sends again would stop the party.
+    await expect(pass(second)).rejects.toBeInstanceOf(TurnMovedError);
+    expect(await books(id)).toEqual(before);
   });
 
   it("stops a party whose turn is already written under another round", async () => {
@@ -338,10 +388,13 @@ describe("advance_turn — the pass and the phase go with the turn", () => {
     // Three turns of 10 s, and the 5 s of pause taken in one of them.
     expect(after.phases).toEqual([{ phase_key: "projects", duration_s: 35 }]);
 
-    // The same press again, its answer lost: the phone reads the game afresh,
-    // finds nobody up, and has no turn to end.
+    // The same press again, its answer lost: the phone still shows the third
+    // player up, and has no turn to end.
     await expect(
-      phone().advanceTurn(id, 10, 0, 0, 0, { ...MARS_PASS, fromTurn: 3 }),
+      phone().advanceTurn(id, 10, 0, 0, 0, {
+        ...MARS_PASS,
+        shown: { turn: 3, stage: 1, phase: 0, playerId: playerIds[2] ?? null },
+      }),
     ).rejects.toBeInstanceOf(TurnMovedError);
     expect(await books(id)).toEqual(after);
 

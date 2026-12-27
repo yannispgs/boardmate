@@ -832,7 +832,9 @@ describe("games adapter — generations (Terraforming Mars)", () => {
 
     // A phone still showing turn 3 ends it: refused, nothing written.
     await expect(
-      repo().advanceTurn(game.id, 99, 0, 0, 0, { fromTurn: 3 }),
+      repo().advanceTurn(game.id, 99, 0, 0, 0, {
+        shown: { turn: 3, stage: 1, phase: 0, playerId: playerIds[2] ?? null },
+      }),
     ).rejects.toBeInstanceOf(TurnMovedError);
 
     // A phone that read turn 3 before the step back logs it under that
@@ -852,9 +854,10 @@ describe("games adapter — generations (Terraforming Mars)", () => {
     expect(p?.turn).toBe(2);
     expect(p?.turns.map(t => t.turnNo)).toEqual([1]);
 
-    // A phone merely behind (still on turn 1) ends the turn on, as ever:
-    // another phone played since, nobody stepped anything back.
-    await repo().advanceTurn(game.id, 15, 0, 0, 0, { fromTurn: 1 });
+    // A phone that shows the turn on ends it.
+    await repo().advanceTurn(game.id, 15, 0, 0, 0, {
+      shown: { turn: 2, stage: 1, phase: 0, playerId: playerIds[1] ?? null },
+    });
     expect((await repo().getPopulated(game.id))?.turn).toBe(3);
   });
 
@@ -2349,7 +2352,9 @@ describe("games adapter — listing & ending", () => {
     // A phone that missed the stop still shows « Tour suivant »: its turn is
     // refused, and nothing moves.
     await expect(
-      repo().advanceTurn(game.id, 5, 0, 0, 0, { fromTurn: 2 }),
+      repo().advanceTurn(game.id, 5, 0, 0, 0, {
+        shown: { turn: 2, stage: 1, phase: 0, playerId: playerIds[1] ?? null },
+      }),
     ).rejects.toBeInstanceOf(TurnMovedError);
     expect((await repo().getPopulated(game.id))?.turns).toHaveLength(2);
 

@@ -145,6 +145,15 @@ export interface ConfigRepository {
   subscribe(onChange: () => void): Unsubscribe;
 }
 
+/** Where a phone shows a game to be, whether or not it still is. */
+export interface ShownTurn {
+  turn: number;
+  stage: number;
+  phase: number;
+  /** Null when nobody is up: a turn, or a phase, everybody plays at once. */
+  playerId: PlayerId | null;
+}
+
 /**
  * The turn a game ends on. Ending takes the place of « Tour suivant » for it, so
  * it carries everything that button would have recorded.
@@ -283,11 +292,11 @@ export interface GameRepository {
        */
       single?: boolean;
       /**
-       * The turn the phone was showing. When the game is now behind it —
-       * another phone stepped it back — nothing is written, and the call
-       * throws `TurnMovedError`. A game ahead of it is ended as usual.
+       * What the phone was showing. When the game is no longer there — another
+       * phone played, stepped it back or closed the phase — nothing is
+       * written, and the call throws `TurnMovedError`.
        */
-      fromTurn?: number;
+      shown?: ShownTurn;
       /**
        * Where the phases put the game when that last pass would otherwise open
        * the next generation. A game split into phases has more to play after

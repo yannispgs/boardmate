@@ -244,6 +244,33 @@ test("catches up with a turn that was recorded but whose answer was lost", async
   });
 });
 
+test("counts once a turn pressed again right after its answer was lost", async ({
+  page,
+}) => {
+  await onLaunchedGame(page, async (gameId, players) => {
+    const current = page.locator('[data-current="true"]');
+    const before = await recorded(gameId);
+
+    await page.route(TURN_WRITES, async route => {
+      await route.fetch();
+      await route.abort();
+    });
+    await page.getByRole("button", { name: "Tour suivant →" }).click();
+    await expect(page.getByText(NEXT_FAILED)).toBeVisible();
+    await expect(current).toContainText(players[0]);
+    await page.unroute(TURN_WRITES);
+
+    // Still showing the turn it ended: the second press only catches up.
+    await page.getByRole("button", { name: "Tour suivant →" }).click();
+    await expect(current).toContainText(players[1]);
+    await expect(page.getByText(NEXT_FAILED)).toHaveCount(0);
+    expect(await recorded(gameId)).toEqual({
+      turn: (before.turn ?? 0) + 1,
+      turns: [before.turn],
+    });
+  });
+});
+
 test("leaves the clock and what is being typed alone when the network returns", async ({
   page,
   context,
