@@ -10,7 +10,7 @@ import {
   serviceClient,
   type TestUser,
 } from "./client";
-import { localSql } from "./db";
+import { localSql, localSqlAside } from "./db";
 
 // Boardmate's own OAuth store for the Claude connector: clients, single-use
 // codes, rotating tokens — all behind security definer functions, hashed at rest.
@@ -141,6 +141,45 @@ describe("MCP — OAuth store", () => {
     `);
 
     expect(survivors).toBe("flood-1,flood-3,newcomer");
+  });
+
+  it("never evicts a client whose approval is being written", async () => {
+    // Two sessions, so the full store is really written; the other suites'
+    // registrations then make room for themselves among these rows.
+    const names = "('approving-1', 'approving-2', 'approving-new')";
+    try {
+      localSql(`
+        insert into public.mcp_clients (name, redirect_uris, created_at)
+        select 'approving-' || i, array['${CALLBACK}'], timestamptz '1990-01-01' + i * interval '1 minute'
+        from generate_series(1, 1000) as i;
+      `);
+      const approval = localSqlAside(`
+        begin;
+        insert into public.mcp_codes (hash, client_id, user_id, redirect_uri, code_challenge, expires_at)
+        select 'approving', id, '${admin.id}', '${CALLBACK}', 'x', now() + interval '1 minute'
+        from public.mcp_clients where name = 'approving-1';
+        select pg_sleep(3) /* approving */;
+        commit;
+      `);
+      await expect
+        .poll(() =>
+          localSql(`select count(*) from pg_stat_activity
+            where wait_event = 'PgSleep' and query like '%/* approving */%'`),
+        )
+        .toBe("1");
+
+      localSql(
+        `select public.mcp_register_client('approving-new', array['${CALLBACK}'])`,
+      );
+      await approval;
+
+      expect(
+        localSql(`select string_agg(name, ',' order by name)
+          from public.mcp_clients where name in ${names}`),
+      ).toBe("approving-1,approving-new");
+    } finally {
+      localSql("delete from public.mcp_clients where name like 'approving-%'");
+    }
   });
 
   it("evicts no client registered within the hour", () => {

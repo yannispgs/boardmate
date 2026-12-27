@@ -118,6 +118,18 @@ describe("enforce_rate_limit", () => {
     expect((await hit(client))?.allowed).toBe(true);
   });
 
+  it("never blocks registrations for more than 5 minutes", async () => {
+    const client = uniqueClient();
+    await enforce(client, SECRET, "mcp-register");
+    localSql(`update public.auth_rate_limits
+      set count = 10, violations = 15, window_start = now()
+      where ${rowOf(client, "mcp-register")}`);
+
+    const { data } = await enforce(client, SECRET, "mcp-register");
+
+    expect(data?.[0]).toEqual({ allowed: false, retry_after_s: 300 });
+  });
+
   it("starts a fresh count once the minute is over", async () => {
     const client = uniqueClient();
     for (let i = 1; i <= 5; i++) {

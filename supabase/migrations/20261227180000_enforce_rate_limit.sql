@@ -40,12 +40,13 @@ begin
       v_max_block_s := 86400;
     -- Claude registering itself. At 10 a minute one client writes 600 an hour,
     -- short of the 1 000 `mcp_register_client` keeps: alone, it cannot fill the
-    -- store with registrations too young to be evicted.
+    -- store with registrations too young to be evicted. The block never grows:
+    -- claude.ai's users may well share its servers' addresses.
     when 'mcp-register' then
       v_max := 10;
       v_window_s := 60;
       v_base_block_s := 300;
-      v_max_block_s := 86400;
+      v_max_block_s := 300;
     else
       raise exception 'unknown action' using errcode = '22023';
   end case;
