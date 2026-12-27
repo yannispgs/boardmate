@@ -120,12 +120,15 @@ function waitedOn(
  * would end somebody else's turn, or the same one twice when the answer to its
  * first press was lost; a phone ahead shows a turn « Tour précédent » undid.
  */
-function stillShown(game: TurnState, shown: ShownTurn): boolean {
+function stillShown(
+  game: TurnState,
+  shown: Omit<ShownTurn, "playerId"> & Partial<ShownTurn>,
+): boolean {
   return (
     game.turn === shown.turn &&
     game.stage === shown.stage &&
     game.phase === shown.phase &&
-    game.current_player_id === shown.playerId
+    (shown.playerId === undefined || game.current_player_id === shown.playerId)
   );
 }
 

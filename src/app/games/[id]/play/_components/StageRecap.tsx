@@ -61,7 +61,11 @@ export function StageRecap({
 
       {stopped ? null : <div className="mt-4">{board}</div>}
 
-      <ErrorText message={error} />
+      {error === null ? null : (
+        <div className="mt-4">
+          <ErrorText message={error} />
+        </div>
+      )}
 
       <div className="mt-5 flex justify-end">
         <button

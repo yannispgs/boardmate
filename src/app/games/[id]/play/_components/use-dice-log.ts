@@ -6,6 +6,8 @@ import { getGameRepository } from "@/lib/repositories";
 import type { DiceTap } from "@/lib/repositories/types";
 import type { PlayGame } from "./use-play-game";
 
+const NOT_SAVED = "Impossible d'enregistrer le lancer.";
+
 export interface DiceLog {
   /** The rolled values in order, owned locally so a tap shows instantly. */
   rolls: number[];
@@ -55,7 +57,7 @@ export function useDiceLog(game: PopulatedGame, play: PlayGame): DiceLog {
 
     setTaps(now => [...now, tap]);
 
-    const kept = await play.report("Impossible d'enregistrer le lancer.", () =>
+    const kept = await play.report(NOT_SAVED, () =>
       repo.addDiceRoll(game.id, tap),
     );
 
@@ -63,6 +65,9 @@ export function useDiceLog(game: PopulatedGame, play: PlayGame): DiceLog {
     if (!kept) {
       unsettled.current.push(tap.id);
       setTaps(now => now.filter(t => t.id !== tap.id));
+    } else if (unsettled.current.length === 0) {
+      // Every roll is in: left up, the message would have one tapped twice.
+      play.setError(now => (now === NOT_SAVED ? null : now));
     }
   }
 

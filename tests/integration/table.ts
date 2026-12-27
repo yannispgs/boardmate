@@ -115,6 +115,13 @@ export function seatTable() {
   return { admin, playerIds, db, phone, startGame, firstTurn, books };
 }
 
+/** Whether a request goes to `call`. */
+export function goesTo(input: RequestInfo | URL, call: string): boolean {
+  const url = input instanceof Request ? input.url : input.toString();
+
+  return url.includes(call);
+}
+
 /** A `fetch` that reaches the base, but whose first answer to `call` is lost. */
 export function losingAnswer(call: string): typeof fetch {
   let lost = false;
@@ -122,7 +129,7 @@ export function losingAnswer(call: string): typeof fetch {
   return async (input, init) => {
     const answer = await fetch(input, init);
 
-    if (!lost && String(input).includes(call)) {
+    if (!lost && goesTo(input, call)) {
       lost = true;
 
       throw new TypeError("network lost");
@@ -141,7 +148,7 @@ export function meetingAt(call: string): typeof fetch {
   });
 
   return async (input, init) => {
-    if (String(input).includes(call)) {
+    if (goesTo(input, call)) {
       waiting += 1;
 
       if (waiting === 2) {

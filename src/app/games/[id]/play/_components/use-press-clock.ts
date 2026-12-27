@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import type { PopulatedGame } from "@/lib/domain";
 import {
   type ClockReading,
+  correctedDoubt,
   givenBackOnRefusal,
   movedSince,
   type PressDoubt,
@@ -22,6 +23,8 @@ export interface PressClock {
   press: (failure: string, write: () => Promise<void>) => Promise<void>;
   /** The clock was just set to what the database knows: nothing is in doubt. */
   forget: () => void;
+  /** The table sets the clock by hand, to `seconds` played. */
+  correct: (seconds: number) => void;
 }
 
 /** The clock of the presses that end a turn or a phase (see `press-clock`). */
@@ -41,7 +44,10 @@ export function usePressClock(
       doubt.current !== null &&
       movedSince(doubt.current, { turn, stage, phase })
     ) {
-      adjust(takenOff(doubt.current.cleared));
+      if (doubt.current.cleared !== null) {
+        adjust(takenOff(doubt.current.cleared));
+      }
+
       doubt.current = null;
     }
   }, [turn, stage, phase, adjust]);
@@ -52,6 +58,26 @@ export function usePressClock(
     if (back !== null) {
       adjust(back);
     }
+  }
+
+  // The press is settled, but unless the game is read again the screen still
+  // shows the turn it ended: the clock already runs for the next one.
+  async function readBack() {
+    const read = await play.reload();
+
+    if (!read) {
+      doubt.current = { at: { turn, stage, phase }, cleared: null };
+    }
+
+    return read;
+  }
+
+  function correct(seconds: number) {
+    doubt.current = correctedDoubt(
+      doubt.current,
+      (seconds - timer.elapsedS) * 1000,
+    );
+    timer.setElapsed(seconds);
   }
 
   async function press(failure: string, write: () => Promise<void>) {
@@ -76,14 +102,14 @@ export function usePressClock(
 
         // After the reload, which clears the message on its way in; a reload
         // that failed has its own.
-        if (await play.reload()) {
+        if (await readBack()) {
           play.setError(cause.message);
         }
 
         return;
       }
 
-      await play.reload();
+      await readBack();
     });
 
     if (!went) {
@@ -94,6 +120,7 @@ export function usePressClock(
 
   return {
     press,
+    correct,
     forget: () => {
       doubt.current = null;
     },

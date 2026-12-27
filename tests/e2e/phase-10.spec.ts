@@ -348,6 +348,56 @@ test("banks and opens a manche once when their answers are lost", async ({
   );
 });
 
+test("banks the last manche with the press that ends the game", async ({
+  page,
+}) => {
+  await atLadderTable(
+    { name: "E2E Phase finale", steps: ["2 triplés"], timed: true },
+    async ({ admin, party, first, second, idOf }) => {
+      const banks = "**/rest/v1/rpc/close_phase";
+
+      await page.goto(`/games/${party}/play`);
+      await page.getByRole("button", { name: "Mettre en pause" }).click();
+      await nudgeClock(page, ["Ajouter 1 min"]);
+      await page.route(banks, route => route.abort());
+      await page.getByRole("button", { name: "Fin de la manche 1 →" }).click();
+
+      const points = page.getByRole("dialog", {
+        name: "Points de la manche 1",
+      });
+
+      await stagePoints(points, second).fill("5");
+      await phaseBox(points, first).click();
+      await points.getByRole("button", { name: "Valider" }).click();
+
+      const recap = page.getByRole("dialog", { name: "Fin de la manche 1" });
+
+      await expect(
+        recap.getByText("Impossible d'enregistrer la durée de la manche."),
+      ).toBeVisible();
+      await page.unroute(banks);
+
+      // Tapped twice, as a table does when nothing seems to happen.
+      await recap
+        .getByRole("button", { name: "Voir le classement" })
+        .dblclick();
+      await expect.poll(() => winnersOf(admin, party)).toEqual([idOf(first)]);
+      await expect(recap).toHaveCount(0);
+
+      const { data } = await admin
+        .from("games")
+        .select("status, game_phases(stage, duration_s)")
+        .eq("id", party)
+        .single();
+
+      expect(data?.status).toBe("ended");
+      expect(data?.game_phases).toHaveLength(1);
+      expect(data?.game_phases[0]?.duration_s).toBeGreaterThanOrEqual(60);
+      expect(data?.game_phases[0]?.duration_s).toBeLessThan(120);
+    },
+  );
+});
+
 test("crowns the higher climb over the lower total", async ({ page }) => {
   await atLadderTable(
     { name: "E2E Phase seule", steps: ["2 triplés"] },

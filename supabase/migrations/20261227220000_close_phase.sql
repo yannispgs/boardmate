@@ -10,6 +10,10 @@
 -- The game locked for a write, provided it is still played and stands where
 -- `p_from` says: `turn`, `stage`, `phase` and `player_id`, each compared only
 -- when it is there. BMTRN otherwise, and nothing is to be written.
+--
+-- `no key`: a lap counted at the same instant holds its `game_phases` row while
+-- its foreign key waits for the game. Locked outright, the game would in turn
+-- wait for that row, and one of the two presses would be thrown out.
 create or replace function public.lock_game_at(p_game uuid, p_from jsonb)
   returns public.games
   language plpgsql
@@ -23,7 +27,7 @@ begin
     into game
     from public.games g
    where g.id = p_game
-     for update;
+     for no key update;
 
   if not found then
     -- See `advance_turn`: a party ended meanwhile hides from a player who
@@ -143,9 +147,9 @@ $$;
 -- `p_from`, new, is what the phone showed when it stopped the party: one that
 -- was behind is refused (BMTRN). Left out by the version of the app before it.
 -- Dropped first: a second signature would make every call ambiguous.
-drop function public.stop_game(uuid, jsonb);
+drop function if exists public.stop_game(uuid, jsonb);
 
-create function public.stop_game(
+create or replace function public.stop_game(
   p_game         uuid,
   p_closing_turn jsonb default null,
   p_from         jsonb default null
@@ -163,7 +167,7 @@ begin
     into now_status
     from public.games g
    where g.id = p_game
-     for update;
+     for no key update;
 
   if not found or now_status <> 'ongoing' then
     raise exception 'game already stopped' using errcode = 'BMEND';

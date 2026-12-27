@@ -298,6 +298,71 @@ test("gives a failed press its time back, until the turn proves recorded", async
   });
 });
 
+test("hands a turn back with its own time after a press that failed", async ({
+  page,
+}) => {
+  await onLaunchedGame(page, async (gameId, players) => {
+    const current = page.locator('[data-current="true"]');
+    const next = page.getByRole("button", { name: "Tour suivant →" });
+    const writes = `**/rest/v1/${TURN_WRITES}`;
+
+    await next.click();
+    await expect(current).toContainText(players[1]);
+    // The turn as logged had run 20 s — set here rather than waited for.
+    await adminClient()
+      .from("game_turns")
+      .update({ duration_s: 20 })
+      .eq("game_id", gameId);
+
+    const full = await clockSeconds(page);
+
+    // The next one fails with 30 s on the clock, given back to it.
+    await nudgeClock(page, ["Retirer 30 s"]);
+    await page.route(writes, route => route.abort());
+    await next.click();
+    await expect(page.getByText(NEXT_FAILED)).toBeVisible();
+    await page.unroute(writes);
+
+    await page.getByRole("button", { name: "Tour précédent" }).hover();
+    await page.mouse.down();
+    await expect(current).toContainText(players[0]);
+    await page.mouse.up();
+    // Both, all of it that player's: nothing is taken off as already counted.
+    expect(await clockSeconds(page)).toBeLessThanOrEqual(full - 50);
+  });
+});
+
+test("refuses to stop a party from a phone that is behind", async ({
+  page,
+}) => {
+  await onLaunchedGame(page, async gameId => {
+    const { turn } = await recorded(gameId);
+
+    // Played on from another phone.
+    await adminClient()
+      .from("games")
+      .update({ turn: (turn ?? 0) + 1 })
+      .eq("id", gameId);
+
+    await page
+      .getByRole("button", { name: "Terminer la partie", exact: true })
+      .click();
+    await page.getByRole("button", { name: "Terminer", exact: true }).click();
+    await expect(page.getByText(NOT_COUNTED)).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Tour suivant →" }),
+    ).toBeVisible();
+
+    const { data } = await adminClient()
+      .from("games")
+      .select("status")
+      .eq("id", gameId)
+      .single();
+
+    expect(data?.status).toBe("ongoing");
+  });
+});
+
 test("logs once a roll tapped again after its answer was lost", async ({
   page,
 }) => {
@@ -318,6 +383,10 @@ test("logs once a roll tapped again after its answer was lost", async ({
     await eight.click();
     expect((await saved).ok()).toBe(true);
     await expect(eight.getByText("1", { exact: true })).toBeVisible();
+    // Left up, the message would have it tapped a third time.
+    await expect(
+      page.getByText("Impossible d'enregistrer le lancer."),
+    ).toHaveCount(0);
 
     const { data } = await adminClient()
       .from("dice_rolls")

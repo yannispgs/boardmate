@@ -400,8 +400,9 @@ export function PlayingGame({
 
   // The last manche's time goes in before the party ends, or never.
   async function endOnTally(request: EndOutcomeRequest) {
-    await stageClose.settle();
-    await flow.finishTally(request);
+    if (await stageClose.settle()) {
+      await flow.finishTally(request);
+    }
   }
 
   // The phone counting the points asks before any link takes it away — from
@@ -480,7 +481,7 @@ export function PlayingGame({
       {entryOpen || stopped || !timed ? null : (
         <PlayBlock
           game={game}
-          timer={timer}
+          timer={{ ...timer, setElapsed: clock.correct }}
           preparing={preparing}
           onLaunch={launch}
           durationS={durationS}

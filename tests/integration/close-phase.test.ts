@@ -6,7 +6,13 @@ import type { GameRepository, ShownTurn } from "@/lib/repositories/types";
 import { createGameRepository } from "@/lib/supabase/repositories/games";
 
 import { anonClient, userWith } from "./client";
-import { losingAnswer, meetingAt, seatTable, TEN_SECONDS } from "./table";
+import {
+  goesTo,
+  losingAnswer,
+  meetingAt,
+  seatTable,
+  TEN_SECONDS,
+} from "./table";
 
 // « Phase terminée », the next manche, the dice and « Terminer la partie » are
 // each recorded once, or not at all.
@@ -95,6 +101,24 @@ describe("close_phase — a phase is banked once", () => {
     await phone().endPhase(id, manche());
     expect((await books(id)).phases).toEqual([
       { phase_key: "manche", duration_s: 900 },
+    ]);
+  });
+
+  it("banks a manche closed by hand though the seats changed meanwhile", async () => {
+    const id = await startGame("Phase 10");
+    const { turn, stage, phase } = firstTurn();
+
+    await admin
+      .from("games")
+      .update({ current_player_id: playerIds[1] })
+      .eq("id", id);
+    await phone().endPhase(id, {
+      ...manche(0),
+      shown: { turn, stage, phase },
+    });
+
+    expect((await books(id)).phases).toEqual([
+      { phase_key: "manche", duration_s: 300 },
     ]);
   });
 
@@ -192,7 +216,7 @@ describe("stop_game — a phone that is behind stops nothing", () => {
 
     // The last one in plays from another phone between the read and the stop.
     const late = phone(async (input, init) => {
-      if (String(input).includes("/rpc/stop_game")) {
+      if (goesTo(input, "/rpc/stop_game")) {
         await phone().advanceTurn(id, 10, 0, 0, 0, { ...pass, passing: false });
       }
 

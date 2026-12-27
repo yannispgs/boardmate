@@ -7,7 +7,7 @@ import type { Json } from "@/lib/supabase/database.types";
 import { createGameRepository } from "@/lib/supabase/repositories/games";
 
 import { anonClient, userWith } from "./client";
-import { meetingAt, seatTable, TEN_SECONDS } from "./table";
+import { goesTo, meetingAt, seatTable, TEN_SECONDS } from "./table";
 
 // « Tour suivant » is one transaction (`advance_turn`): a turn is recorded
 // once, with its pass and its phase, or not at all.
@@ -54,7 +54,7 @@ describe("advance_turn — a turn is recorded once", () => {
     const before = await books(id);
     let cut = true;
     const flaky = phone(async (input, init) => {
-      if (cut && String(input).includes(ADVANCE_CALL)) {
+      if (cut && goesTo(input, ADVANCE_CALL)) {
         cut = false;
 
         throw new TypeError("network lost");
@@ -108,7 +108,7 @@ describe("advance_turn — a turn is recorded once", () => {
   ])("refuses the turn when $what since it was read", async ({ move }) => {
     const id = await startGame("Terraforming Mars");
     const late = phone(async (input, init) => {
-      if (String(input).includes(ADVANCE_CALL)) {
+      if (goesTo(input, ADVANCE_CALL)) {
         await move(id);
       }
 

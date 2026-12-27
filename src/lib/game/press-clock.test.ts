@@ -1,30 +1,30 @@
 import { describe, expect, it } from "vitest";
 import {
   adjusted,
+  type ClockReading,
+  correctedDoubt,
   givenBackOnRefusal,
   movedSince,
   type PressDoubt,
   takenOff,
 } from "./press-clock";
 
+const failed: ClockReading = { activeMs: 20_000, pausedMs: 6_000, pauses: 1 };
 const doubt: PressDoubt = {
   at: { turn: 3, stage: 1, phase: 0 },
-  cleared: { activeMs: 20_000, pausedMs: 6_000, pauses: 1 },
+  cleared: failed,
 };
 
 describe("adjusted", () => {
   it("gives a reading back on top of what has run since", () => {
     expect(
-      adjusted({ activeMs: 2_000, pausedMs: 0, pauses: 0 }, doubt.cleared),
+      adjusted({ activeMs: 2_000, pausedMs: 0, pauses: 0 }, failed),
     ).toEqual({ activeMs: 22_000, pausedMs: 6_000, pauses: 1 });
   });
 
   it("never goes below nothing", () => {
     expect(
-      adjusted(
-        { activeMs: 2_000, pausedMs: 0, pauses: 0 },
-        takenOff(doubt.cleared),
-      ),
+      adjusted({ activeMs: 2_000, pausedMs: 0, pauses: 0 }, takenOff(failed)),
     ).toEqual({ activeMs: 0, pausedMs: 0, pauses: 0 });
   });
 });
@@ -42,6 +42,32 @@ describe("givenBackOnRefusal", () => {
 
   it("gives nothing back when another phone moved the game", () => {
     expect(givenBackOnRefusal(cleared, null)).toBeNull();
+  });
+
+  it("gives it all back when the press before was known to be recorded", () => {
+    expect(givenBackOnRefusal(cleared, { ...doubt, cleared: null })).toEqual(
+      cleared,
+    );
+  });
+});
+
+describe("correctedDoubt", () => {
+  it.each([
+    { byMs: 30_000, activeMs: 50_000 },
+    { byMs: -5_000, activeMs: 15_000 },
+    { byMs: -60_000, activeMs: 0 },
+  ])("moves the time in doubt by $byMs ms", ({ byMs, activeMs }) => {
+    expect(correctedDoubt(doubt, byMs)).toEqual({
+      ...doubt,
+      cleared: { ...failed, activeMs },
+    });
+  });
+
+  it("leaves alone a press that is not in doubt", () => {
+    const recorded = { ...doubt, cleared: null };
+
+    expect(correctedDoubt(null, 30_000)).toBeNull();
+    expect(correctedDoubt(recorded, 30_000)).toBe(recorded);
   });
 });
 

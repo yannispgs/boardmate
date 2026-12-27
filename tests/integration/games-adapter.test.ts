@@ -27,6 +27,7 @@ import {
   type TestUser,
 } from "./client";
 import { localSupabaseEnv } from "./env";
+import { goesTo } from "./table";
 
 /** One tap on the dice bar, as a phone names it. */
 const tap = (value: number) => ({ id: crypto.randomUUID(), value });
@@ -2518,7 +2519,7 @@ describe("games adapter — the score form, held by one phone", () => {
       global: {
         headers: { Authorization: `Bearer ${user.accessToken}` },
         fetch: async (input, init) => {
-          if (String(input).includes("/rpc/advance_turn")) {
+          if (goesTo(input, "/rpc/advance_turn")) {
             await admin
               .from("games")
               .update({ status: "scoring" })
@@ -2855,7 +2856,7 @@ describe("games adapter — the score form, held by one phone", () => {
     const slow: typeof fetch = async (input, init) => {
       const response = await fetch(input, init);
 
-      if (held === 0 && String(input).includes("select=scoring_lock")) {
+      if (held === 0 && goesTo(input, "select=scoring_lock")) {
         held += 1;
         await claimLanded;
       }

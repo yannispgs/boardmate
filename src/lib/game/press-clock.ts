@@ -23,7 +23,8 @@ type Position = Pick<ShownTurn, "turn" | "stage" | "phase">;
 /** A press that failed, and may have been recorded all the same. */
 export interface PressDoubt {
   at: Position;
-  cleared: ClockReading;
+  /** Null when it is known to be recorded, only the screen being behind. */
+  cleared: ClockReading | null;
 }
 
 /** `reading` turned into what takes it off a clock. */
@@ -56,7 +57,35 @@ export function givenBackOnRefusal(
   cleared: ClockReading,
   doubt: PressDoubt | null,
 ): ClockReading | null {
-  return doubt === null ? null : adjusted(cleared, takenOff(doubt.cleared));
+  if (doubt === null) {
+    return null;
+  }
+
+  return doubt.cleared === null
+    ? cleared
+    : adjusted(cleared, takenOff(doubt.cleared));
+}
+
+/**
+ * The doubt once the clock was set by hand, `byMs` further on. The table puts
+ * right the turn it sees, which is the one the failed press ended.
+ */
+export function correctedDoubt(
+  doubt: PressDoubt | null,
+  byMs: number,
+): PressDoubt | null {
+  if (doubt === null || doubt.cleared === null) {
+    return doubt;
+  }
+
+  return {
+    ...doubt,
+    cleared: adjusted(doubt.cleared, {
+      activeMs: byMs,
+      pausedMs: 0,
+      pauses: 0,
+    }),
+  };
 }
 
 /** Whether the game has left the place where the press in doubt was made. */

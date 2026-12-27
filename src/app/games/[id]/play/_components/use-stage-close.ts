@@ -16,8 +16,11 @@ export interface StageClose {
   bank: () => Promise<void>;
   /** Opens the manche after `closed`. Returns whether it is open. */
   openNext: (closed: number) => Promise<boolean>;
-  /** One last try at a bank that failed, before the game ends without it. */
-  settle: () => Promise<void>;
+  /**
+   * One last try at a bank that failed, before the game ends without it.
+   * Returns whether to go on: false on a second press while one is in flight.
+   */
+  settle: () => Promise<boolean>;
 }
 
 /**
@@ -60,6 +63,8 @@ export function useStageClose(
       return;
     }
 
+    const { turn, stage, phase: index } = shownTurn(game);
+
     // The clock starts afresh for the next manche — the deal included, which
     // is part of playing it.
     pending.current = {
@@ -68,7 +73,9 @@ export function useStageClose(
       heldS: heldSeconds(game, phase.key),
       // The next manche opens on its first phase again (Luz: the bets).
       next: { index: 0, stageEnds: false },
-      shown: shownTurn(game),
+      // Not who is first at the table: the seats can still be put right during
+      // the manche, and its time would be refused for it.
+      shown: { turn, stage, phase: index },
     };
     timer.reset();
 
@@ -77,30 +84,36 @@ export function useStageClose(
 
   // Opening the next manche is the whole of such a game's « turn »: nobody was
   // up, so there is no turn to record — only one more manche to deal.
-  function openNext(closed: number) {
-    return play.run("Impossible d'ouvrir la manche suivante.", async () => {
-      await flush();
+  async function openNext(closed: number) {
+    let read = false;
 
-      try {
-        await repo.advanceStage(game.id, closed);
-      } catch (cause) {
-        // Opened already, by another phone or by a press whose answer was
-        // lost: the table is where it asked to be.
-        if (!(cause instanceof TurnMovedError)) {
-          throw cause;
+    const went = await play.run(
+      "Impossible d'ouvrir la manche suivante.",
+      async () => {
+        await flush();
+
+        try {
+          await repo.advanceStage(game.id, closed);
+        } catch (cause) {
+          // Opened already, by another phone or by a press whose answer was
+          // lost: the table is where it asked to be.
+          if (!(cause instanceof TurnMovedError)) {
+            throw cause;
+          }
         }
-      }
 
-      await play.reload();
-    });
+        read = await play.reload();
+      },
+    );
+
+    // Not read back, the screen still shows the manche that was just counted.
+    return went && read;
   }
 
-  async function settle() {
-    try {
-      await flush();
-    } catch (cause) {
-      reportError(cause, "stage-bank");
-    }
+  function settle() {
+    return play.run("Impossible d'enregistrer la durée de la manche.", () =>
+      flush().catch(cause => reportError(cause, "stage-bank")),
+    );
   }
 
   return { bank, openNext, settle };

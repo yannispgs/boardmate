@@ -353,8 +353,11 @@ export interface GameRepository {
       heldS?: number;
       /** Where the phase list says the game goes next. */
       next: NextPhase;
-      /** What the phone was showing (see `advanceTurn`). */
-      shown?: ShownTurn;
+      /**
+       * What the phone was showing (see `advanceTurn`). Who is up is compared
+       * only when it is there: a manche the table closes itself has nobody up.
+       */
+      shown?: Omit<ShownTurn, "playerId"> & Partial<ShownTurn>;
     },
   ): Promise<void>;
   /**
