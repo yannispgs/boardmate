@@ -19,6 +19,21 @@ export function gameScores(
   const games = () => supabase.from("games");
 
   /**
+   * Whether the party is known to be over: once it is, it takes no more points
+   * from whoever may only write to one being played. A session that could not
+   * be renewed is refused the same way, and reads nothing: no answer is a no.
+   */
+  /* c8 ignore start -- surfaces via e2e */
+  async function isOver(id: GameId): Promise<boolean> {
+    const { data } = await games().select("status").eq("id", id).maybeSingle();
+
+    return (
+      data !== null && data.status !== "ongoing" && data.status !== "scoring"
+    );
+  }
+  /* c8 ignore stop */
+
+  /**
    * Writes each player's final total, and the detail behind it (`null` clears
    * one). The rows are independent — one per player — so they go out together.
    */
@@ -97,10 +112,8 @@ export function gameScores(
         })),
         { onConflict: "game_id,stage,player_id" },
       );
-      // Ended by another phone: once over, a party takes no more points from
-      // whoever may only write to one being played.
       /* c8 ignore next 3 -- surfaces via e2e */
-      if (error?.code === NOT_ALLOWED) {
+      if (error?.code === NOT_ALLOWED && (await isOver(id))) {
         throw new TurnMovedError();
       }
 

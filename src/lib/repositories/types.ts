@@ -364,7 +364,7 @@ export interface GameRepository {
    * Records what each player scored on one stage's goal, at the moment that
    * stage ends. Replaces whatever was entered for that stage, so a mistyped
    * total can be corrected without leaving a second row behind. Throws
-   * `TurnMovedError` when the party no longer takes points from this account.
+   * `TurnMovedError` when they are refused because the party is over.
    */
   setStageScores(
     id: GameId,

@@ -74,9 +74,11 @@ export function useStageGoals(
       setScores(before);
 
       if (cause instanceof TurnMovedError) {
-        // After the reload, which clears the message on its way in.
-        await play.reload();
-        play.setError(cause.message);
+        // After the reload, which clears the message on its way in; a reload
+        // that failed leaves its own.
+        if (await play.reload()) {
+          play.setError(cause.message);
+        }
 
         return false;
       }

@@ -241,15 +241,27 @@ test("shows a party ended elsewhere when its points are refused", async ({
     await page.getByRole("button", { name: "Fin de la manche →" }).click();
     await stagePoints(points, names[0]).fill("4");
 
-    await admin
-      .from("games")
-      .update({ status: "ended", ended_at: new Date().toISOString() })
-      .eq("id", gameId);
     await page.route("**/rest/v1/**game_stage_scores*", route =>
       route.request().method() === "POST"
         ? route.fulfill({ status: 403, json: { code: "42501", message: "" } })
         : route.continue(),
     );
+    await points.getByRole("button", { name: "Manche suivante" }).click();
+
+    // Refused though the party is still on, as a session that could not be
+    // renewed is: the table stays where it is.
+    const close = page.getByRole("button", { name: "Fin de la manche →" });
+
+    await expect(
+      page.getByText("Impossible d'enregistrer les points de la manche."),
+    ).toBeVisible();
+    await expect(close).toBeEnabled();
+
+    await admin
+      .from("games")
+      .update({ status: "ended", ended_at: new Date().toISOString() })
+      .eq("id", gameId);
+    await close.click();
     await points.getByRole("button", { name: "Manche suivante" }).click();
 
     await expect(
