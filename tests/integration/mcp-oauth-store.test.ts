@@ -76,6 +76,8 @@ async function tokens() {
 }
 
 beforeAll(async () => {
+  // Left behind by a run killed midway.
+  localSql("delete from public.mcp_clients where name like 'approving-%'");
   [admin, nobody] = await Promise.all([
     createTestUser(),
     createTestUser({ admin: false }),
@@ -162,15 +164,17 @@ describe("MCP — OAuth store", () => {
         commit;
       `);
       await expect
-        .poll(() =>
-          localSql(`select count(*) from pg_stat_activity
+        .poll(
+          () =>
+            localSql(`select count(*) from pg_stat_activity
             where wait_event = 'PgSleep' and query like '%/* approving */%'`),
+          { timeout: 10_000 },
         )
         .toBe("1");
 
-      localSql(
-        `select public.mcp_register_client('approving-new', array['${CALLBACK}'])`,
-      );
+      // Waiting for the approval would hold every other registration back.
+      localSql(`set lock_timeout = '500ms';
+        select public.mcp_register_client('approving-new', array['${CALLBACK}'])`);
       await approval;
 
       expect(
