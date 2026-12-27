@@ -65,6 +65,22 @@ describe("describeClientError", () => {
   });
 });
 
+describe("describeClientError, on addresses", () => {
+  const messageOf = (text: string) =>
+    describeClientError(text, "ctx", "/").message;
+
+  it("drops a query whatever it holds, even without an address", () => {
+    expect(messageOf("Failed: /login?x=(a)secret'secret")).toBe(
+      "Failed: /login",
+    );
+    expect(messageOf("Failed: ?code=secret")).toBe("Failed: ");
+  });
+
+  it("keeps a question mark or a hash that is no address", () => {
+    expect(messageOf("Really? No #field here")).toBe("Really? No #field here");
+  });
+});
+
 describe("parseClientErrorBody", () => {
   const report = { context: "ctx", path: "/p", message: "boom" };
 

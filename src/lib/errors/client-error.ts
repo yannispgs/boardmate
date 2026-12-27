@@ -49,15 +49,27 @@ function cut(value: string, max: number): string {
 
 /**
  * `text` with the query and fragment of every URL or path dropped: they can
- * carry a code or a token. A stack frame keeps its line and column, which come
- * after the query.
+ * carry a code or a token. A lone query (`?code=…`) goes too; a mere question
+ * mark stays. A stack frame keeps its line and column, which come after the
+ * query. Word by word, so the cost follows the length of the text.
  */
 function withoutQueries(text: string): string {
-  return text.replace(
-    /(\/[^\s?#"'()]*)[?#]([^\s"')]*)/g,
-    (_, address: string, query: string) =>
-      address + (/:\d+:\d+$/.exec(query)?.[0] ?? ""),
-  );
+  return text.replace(/\S+/g, word => {
+    const start = word.search(/[?#]/);
+
+    if (start < 0) {
+      return word;
+    }
+
+    const address = word.slice(0, start);
+    const query = word.slice(start);
+
+    if (!address.includes("/") && !query.includes("=")) {
+      return word;
+    }
+
+    return address + (/:\d+:\d+\)?$/.exec(query)?.[0] ?? "");
+  });
 }
 
 /** What the browser wrote about the error, short and without secrets. */
