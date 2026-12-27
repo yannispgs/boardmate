@@ -6,10 +6,10 @@ import { ListState } from "@/components/ListState";
 import { LoadError } from "@/components/LoadError";
 import { cardClass, roseOutlineButtonClass } from "@/components/ui";
 import type { ClaudeConnection } from "@/lib/domain";
+import { reportError } from "@/lib/errors/report-error";
 import { useReload } from "@/lib/hooks/use-reload";
 import { getAccountRepository, getFaqRepository } from "@/lib/repositories";
 import { relativeAgo } from "@/lib/ui/relative-time";
-
 import { useListSection } from "./use-list-section";
 
 const readConnections = () => getAccountRepository().claudeConnections();
@@ -33,8 +33,9 @@ export function ClaudeSection() {
         if (live()) {
           setHasFaq(entries.some(entry => /claude/i.test(entry.question)));
         }
-      } catch {
+      } catch (cause) {
         // No link, or the one already there.
+        reportError(cause, "claude-faq-link");
       }
     }, []),
   );

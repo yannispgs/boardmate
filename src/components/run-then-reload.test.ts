@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { runThenReload } from "./run-then-reload";
 
@@ -17,6 +17,10 @@ function harness(load: () => Promise<void> = async () => {}) {
     }),
   };
 }
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 describe("runThenReload", () => {
   it("clears the error, runs the action, then reloads", async () => {
@@ -58,5 +62,23 @@ describe("runThenReload", () => {
     );
 
     expect(h.calls.at(-1)).toBe("error:refus BMSRV");
+  });
+
+  it("sends the cause to the logs, whatever the screen says", async () => {
+    const send = vi.fn(async (_url: string, _init: RequestInit) => {
+      return new Response();
+    });
+    vi.stubGlobal("fetch", send);
+
+    await runThenReload(
+      async () => {
+        throw new Error("rpc");
+      },
+      "Action impossible.",
+      harness(),
+    );
+
+    expect(send).toHaveBeenCalledOnce();
+    expect(send.mock.calls[0]?.[1].body).toContain("list-action");
   });
 });

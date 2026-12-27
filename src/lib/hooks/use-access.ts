@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import type { Account, Permission, Role, RoleId, UserId } from "@/lib/domain";
+import { reportError } from "@/lib/errors/report-error";
 import { getAccessRepository } from "@/lib/repositories";
 import { useRefreshOnReturn } from "./use-refresh-on-return";
 
@@ -63,7 +64,8 @@ export function useAccess(): UseAccess {
       setAccounts(people);
       setMine(own);
       setError(null);
-    } catch {
+    } catch (cause) {
+      reportError(cause, "access-load");
       setError("Impossible de charger les rôles et permissions.");
     } finally {
       setLoading(false);

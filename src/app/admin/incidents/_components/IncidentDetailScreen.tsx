@@ -33,9 +33,9 @@ import {
   isBlocked,
   localDateTime,
 } from "@/lib/domain";
+import { reportError } from "@/lib/errors/report-error";
 import { useReload } from "@/lib/hooks/use-reload";
 import { getOwnerRepository } from "@/lib/repositories";
-
 import { BlockChooser } from "./BlockChooser";
 import { IncidentStateBadge } from "./IncidentStateBadge";
 
@@ -81,6 +81,7 @@ function useIncident(id: number) {
           if (error_ instanceof AccountItemNotFoundError) {
             setMissing(true);
           } else {
+            reportError(error_, "incident-read");
             setError(READ_FAILED);
           }
         }

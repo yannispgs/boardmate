@@ -8,6 +8,7 @@ import { LoadError } from "@/components/LoadError";
 import { StickyActionBar } from "@/components/StickyActionBar";
 import { useConfirm } from "@/components/use-confirm";
 import type { Boardgame } from "@/lib/domain";
+import { reportError } from "@/lib/errors/report-error";
 import { useBoardgames } from "@/lib/hooks/use-boardgames";
 import { useMyPermissions } from "@/lib/hooks/use-my-permissions";
 import { BoardgameCardList } from "./BoardgameCardList";
@@ -28,7 +29,8 @@ export function BoardgamesManager() {
     setActionError(null);
     try {
       await setActive(b.id, false);
-    } catch {
+    } catch (cause) {
+      reportError(cause, "boardgame-active");
       setActionError("Désactivation impossible. Réessaie.");
     }
   }

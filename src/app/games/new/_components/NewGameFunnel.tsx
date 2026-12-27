@@ -13,6 +13,7 @@ import type {
   GameStage,
   Player,
 } from "@/lib/domain";
+import { reportError } from "@/lib/errors/report-error";
 import { initialScoreFor } from "@/lib/game/scoring";
 import { tracksPlayerTurns } from "@/lib/game/turn-time";
 import { useBoardgames } from "@/lib/hooks/use-boardgames";
@@ -64,7 +65,8 @@ export function NewGameFunnel() {
         stages,
       });
       router.push(`/games/${game.id}/play`);
-    } catch {
+    } catch (cause) {
+      reportError(cause, "game-create");
       setError("Création de la partie impossible.");
       setCreating(false);
     }

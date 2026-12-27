@@ -6,6 +6,7 @@ import { ListState } from "@/components/ListState";
 import { LoadError } from "@/components/LoadError";
 import { useConfirm } from "@/components/use-confirm";
 import type { Role } from "@/lib/domain";
+import { reportError } from "@/lib/errors/report-error";
 import { useAccess } from "@/lib/hooks/use-access";
 import type { AccessTab } from "./AccessTabs";
 import { AccessTabs } from "./AccessTabs";
@@ -103,7 +104,8 @@ export function AccessManager({
       }
 
       setEditing(null);
-    } catch {
+    } catch (cause) {
+      reportError(cause, "role-save");
       setFormError("Enregistrement impossible. Réessaie.");
     } finally {
       setSaving(false);
@@ -115,7 +117,8 @@ export function AccessManager({
 
     try {
       await removeRole(role);
-    } catch {
+    } catch (cause) {
+      reportError(cause, "role-delete");
       setActionError("Suppression impossible. Réessaie.");
     }
   }

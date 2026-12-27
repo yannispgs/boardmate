@@ -6,6 +6,7 @@ import { UploadIcon } from "@/components/icons";
 import { emptyScenario } from "@/lib/catan/scenario-draft";
 import type { ScenarioSpec } from "@/lib/catan/scenario-spec";
 import { freeName } from "@/lib/catan/scenario-transfer";
+import { reportError } from "@/lib/errors/report-error";
 import type { ScenarioDraft } from "@/lib/hooks/use-extensions";
 import { ScenarioImportSheet } from "./ScenarioImportSheet";
 
@@ -53,7 +54,8 @@ export function ScenarioAuthoringBar({
         boardSpec: { ...spec, name },
       });
       onImported(name);
-    } catch {
+    } catch (cause) {
+      reportError(cause, "scenario-import");
       onError("Import impossible. Réessaie.");
     }
   }

@@ -9,6 +9,7 @@ import type {
   ExtensionScenario,
   ExtensionScenarioId,
 } from "@/lib/domain";
+import { reportError } from "@/lib/errors/report-error";
 import { getExtensionRepository } from "@/lib/repositories";
 import { createWriteGate } from "@/lib/ui/write-gate";
 import { useReload } from "./use-reload";
@@ -39,7 +40,8 @@ export function useExtensions(baseGameId: BoardgameId | null): Extension[] {
           if (live()) {
             setRead({ of: baseGameId, list });
           }
-        } catch {
+        } catch (cause) {
+          reportError(cause, "extensions-load");
           // Unread reads as none — or as what was already read of this game.
         }
       },
@@ -80,7 +82,8 @@ function useListedExtensions(withRetired: boolean): Extension[] {
           if (live()) {
             setExtensions(list);
           }
-        } catch {
+        } catch (cause) {
+          reportError(cause, "extensions-list");
           // Unread reads as none — or as what was already read.
         }
       },
@@ -144,7 +147,8 @@ export function useScenarios(
           if (live()) {
             setExtension(found);
           }
-        } catch {
+        } catch (cause) {
+          reportError(cause, "scenarios-load");
           // Unread shows no scenario, or the ones already there.
         } finally {
           if (live()) {

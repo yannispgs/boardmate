@@ -3,6 +3,7 @@
 import { useCallback, useState } from "react";
 
 import type { BoardgameId } from "@/lib/domain";
+import { reportError } from "@/lib/errors/report-error";
 import { breakdownUsage } from "@/lib/game/category-stats";
 import { getGameRepository } from "@/lib/repositories";
 import { useReload } from "./use-reload";
@@ -42,7 +43,8 @@ export function useCategoryUsage(
           if (live()) {
             setRead({ of: boardgameId, usage });
           }
-        } catch {
+        } catch (cause) {
+          reportError(cause, "category-usage");
           // A count we couldn't fetch must not stop the owner from editing his
           // sheet: no warning rather than no editor.
         }

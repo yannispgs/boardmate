@@ -15,6 +15,7 @@ import type {
   FaqScope,
   NewFaqEntry,
 } from "@/lib/domain";
+import { reportError } from "@/lib/errors/report-error";
 import {
   faqEmptyMessage,
   gameFaqSections,
@@ -125,7 +126,8 @@ export function FaqPanel({
       // The list is what confirms the question landed, so it has to be able to
       // show it — a search still narrowing to something else would hide it.
       setQuery("");
-    } catch {
+    } catch (cause) {
+      reportError(cause, "faq-in-game");
       setFormError("Enregistrement impossible. Réessaie.");
     } finally {
       setSaving(false);

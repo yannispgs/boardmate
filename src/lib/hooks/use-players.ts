@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import type { NewPlayer, Player, PlayerId } from "@/lib/domain";
+import { reportError } from "@/lib/errors/report-error";
 import { getPlayerRepository } from "@/lib/repositories";
 import { useRefreshOnReturn } from "./use-refresh-on-return";
 
@@ -32,7 +33,8 @@ export function usePlayers(): UsePlayers {
     try {
       setPlayers(await repo.list());
       setError(null);
-    } catch {
+    } catch (cause) {
+      reportError(cause, "players-load");
       setError("Impossible de charger les joueurs.");
     } finally {
       setLoading(false);

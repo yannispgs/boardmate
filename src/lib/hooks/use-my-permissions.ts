@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
-
+import { reportError } from "@/lib/errors/report-error";
 import { getAccessRepository } from "@/lib/repositories";
 import { useReload } from "./use-reload";
 
@@ -40,7 +40,8 @@ export function useMyPermissions(): UseMyPermissions {
           if (live()) {
             setMine(keys);
           }
-        } catch {
+        } catch (cause) {
+          reportError(cause, "my-permissions");
           // An account that cannot read its own permissions holds none it could
           // have been offered here anyway — unless it had read them already.
           if (live()) {

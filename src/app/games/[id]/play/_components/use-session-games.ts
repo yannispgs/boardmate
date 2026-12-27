@@ -2,6 +2,7 @@
 
 import { useCallback, useState } from "react";
 import type { GameId, GameListItem, GameSessionId } from "@/lib/domain";
+import { reportError } from "@/lib/errors/report-error";
 import { useReload } from "@/lib/hooks/use-reload";
 import { getGameRepository } from "@/lib/repositories";
 
@@ -36,7 +37,8 @@ export function useSessionGames(
           if (live() && loaded.some(party => party.id === gameId)) {
             setGames(loaded);
           }
-        } catch {
+        } catch (cause) {
+          reportError(cause, "session-games");
           // Nothing to show reads as a sitting of one, which is the common
           // case.
         }

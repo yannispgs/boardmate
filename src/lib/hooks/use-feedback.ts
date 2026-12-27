@@ -3,6 +3,7 @@
 import { useCallback, useState } from "react";
 
 import type { Feedback, NewFeedback } from "@/lib/domain";
+import { reportError } from "@/lib/errors/report-error";
 import { getFeedbackRepository } from "@/lib/repositories";
 import { createWriteGate } from "@/lib/ui/write-gate";
 import { useReload } from "./use-reload";
@@ -37,7 +38,8 @@ export function useFeedback(): UseFeedback {
             setItems(list);
             setError(null);
           }
-        } catch {
+        } catch (cause) {
+          reportError(cause, "feedback-load");
           if (live()) {
             setError("Impossible de charger les retours.");
           }

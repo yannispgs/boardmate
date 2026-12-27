@@ -11,6 +11,7 @@ import { StickyActionBar } from "@/components/StickyActionBar";
 import { useConfirm } from "@/components/use-confirm";
 import { useSearch } from "@/components/use-search";
 import type { FaqEntry, FaqEntryId, FaqKind, FaqScope } from "@/lib/domain";
+import { reportError } from "@/lib/errors/report-error";
 import {
   entriesInScope,
   faqEmptyMessage,
@@ -119,7 +120,8 @@ export function FaqManager({
       }
 
       setDraft(null);
-    } catch {
+    } catch (cause) {
+      reportError(cause, "faq-save");
       setFormError("Enregistrement impossible. Réessaie.");
     } finally {
       setSubmitting(false);
@@ -131,7 +133,8 @@ export function FaqManager({
 
     try {
       await remove(entry.id);
-    } catch {
+    } catch (cause) {
+      reportError(cause, "faq-delete");
       setActionError("Suppression impossible. Réessaie.");
     }
   }
@@ -149,7 +152,8 @@ export function FaqManager({
 
     try {
       await reorder(moveEntry(entries, entry.id, direction));
-    } catch {
+    } catch (cause) {
+      reportError(cause, "faq-reorder");
       setActionError("Réorganisation impossible. Réessaie.");
     }
   }

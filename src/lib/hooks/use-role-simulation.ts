@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import type { RoleId, RoleSimulation } from "@/lib/domain";
 import { simulationSecondsLeft } from "@/lib/domain";
+import { reportError } from "@/lib/errors/report-error";
 import { getAccessRepository } from "@/lib/repositories";
 import { useReload } from "./use-reload";
 
@@ -75,7 +76,8 @@ export function useRoleSimulation(): UseRoleSimulation {
       async live => {
         try {
           await read();
-        } catch {
+        } catch (cause) {
+          reportError(cause, "role-simulation-read");
           // An account that cannot reach the function is simply not simulating.
         } finally {
           if (live()) {

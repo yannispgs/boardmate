@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { buildDefaults } from "@/lib/config/validation";
 import type { PopulatedGame, TurnSchedule } from "@/lib/domain";
+import { reportError } from "@/lib/errors/report-error";
 import { justEnded } from "@/lib/game/chained-game";
 import {
   readStoredSchedule,
@@ -118,7 +119,8 @@ export function useTimerToConfig(
           setOwn(fits ? stored : null);
         }
       })
-      .catch(() => {
+      .catch(cause => {
+        reportError(cause, "timer-to-config-read");
         // Unsure it fits: not offered this time, and kept for a reload.
         if (!cancelled) {
           setOwn(null);
@@ -166,7 +168,8 @@ export function useTimerToConfig(
 
       dismiss();
       setSavedTo(done);
-    } catch {
+    } catch (cause) {
+      reportError(cause, "timer-to-config");
       setError(failure);
     } finally {
       setBusy(false);

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import type { GameStatsRecord } from "@/lib/domain";
+import { reportError } from "@/lib/errors/report-error";
 import { splitByMode } from "@/lib/game/team-mode";
 import { getGameRepository } from "@/lib/repositories";
 import { useRefreshOnReturn } from "./use-refresh-on-return";
@@ -40,7 +41,8 @@ export function useGameStats(): UseGameStats {
       const { individual, teams } = splitByMode(await repo.listStats());
       setStats({ records: individual, teamRecords: teams });
       setError(null);
-    } catch {
+    } catch (cause) {
+      reportError(cause, "game-stats");
       setError("Impossible de charger les statistiques.");
     } finally {
       setLoading(false);

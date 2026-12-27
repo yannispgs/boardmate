@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import type { ConfirmRequest } from "@/components/ConfirmDialog";
 import type { NewPlayer, Player } from "@/lib/domain";
+import { reportError } from "@/lib/errors/report-error";
 import { nameTaken } from "@/lib/game/player-name";
 import { DuplicateNameError } from "@/lib/repositories/errors";
 import { NewPlayerForm } from "./NewPlayerForm";
@@ -51,6 +52,7 @@ export function useNewPlayer({
       if (e instanceof DuplicateNameError) {
         setNameError("Ce nom est déjà pris.");
       } else {
+        reportError(e, "player-create");
         onFailure("Ajout impossible. Réessaie.");
       }
     } finally {

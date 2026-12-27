@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { GameId, PopulatedGame } from "@/lib/domain";
+import { reportError } from "@/lib/errors/report-error";
 import { returnRead } from "@/lib/game/return-read";
 import { useRefreshOnReturn } from "@/lib/hooks/use-refresh-on-return";
 import { getGameRepository } from "@/lib/repositories";
@@ -66,7 +67,8 @@ export function usePlayGame(gameId: GameId): PlayGame {
         try {
           setGame(await repo.getPopulated(gameId));
           setError(null);
-        } catch {
+        } catch (cause) {
+          reportError(cause, "play-load");
           setError(LOAD_FAILED);
         } finally {
           setLoading(false);
@@ -101,7 +103,8 @@ export function usePlayGame(gameId: GameId): PlayGame {
       if (clearError) {
         setError(null);
       }
-    } catch {
+    } catch (cause) {
+      reportError(cause, "play-return-read");
       // What is on screen stays, and so does what it already says.
     }
   });
@@ -111,7 +114,8 @@ export function usePlayGame(gameId: GameId): PlayGame {
       await gate.write(mutate);
 
       return true;
-    } catch {
+    } catch (cause) {
+      reportError(cause, "play-write");
       setError(failure);
 
       return false;

@@ -10,6 +10,7 @@ import { StickyActionBar } from "@/components/StickyActionBar";
 import { useConfirm } from "@/components/use-confirm";
 import { useSearch } from "@/components/use-search";
 import type { Player } from "@/lib/domain";
+import { reportError } from "@/lib/errors/report-error";
 import { nameTaken } from "@/lib/game/player-name";
 import { searchByName } from "@/lib/game/player-search";
 import { useMyPermissions } from "@/lib/hooks/use-my-permissions";
@@ -80,7 +81,8 @@ export function PlayersManager() {
     setActionError(null);
     try {
       await setActive(player.id, false);
-    } catch {
+    } catch (cause) {
+      reportError(cause, "player-active");
       setActionError("Désactivation impossible. Réessaie.");
     }
   }
@@ -128,9 +130,13 @@ export function PlayersManager() {
       return null;
     } catch (e) {
       // Someone else took the name between the check and the save.
-      return e instanceof DuplicateNameError
-        ? "Ce nom est déjà pris."
-        : "Renommage impossible. Réessaie.";
+      if (e instanceof DuplicateNameError) {
+        return "Ce nom est déjà pris.";
+      }
+
+      reportError(e, "player-rename");
+
+      return "Renommage impossible. Réessaie.";
     }
   }
 
@@ -155,6 +161,7 @@ export function PlayersManager() {
             "le supprimer. Tu peux le désactiver à la place.",
         );
       } else {
+        reportError(e, "player-delete");
         setActionError("Suppression impossible. Réessaie.");
       }
     }

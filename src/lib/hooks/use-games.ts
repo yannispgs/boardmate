@@ -9,6 +9,7 @@ import type {
   NewFinishedGame,
   NewGame,
 } from "@/lib/domain";
+import { reportError } from "@/lib/errors/report-error";
 import { getGameRepository } from "@/lib/repositories";
 import { useRefreshOnReturn } from "./use-refresh-on-return";
 
@@ -48,7 +49,8 @@ export function useGames(): UseGames {
       setGames(ongoing);
       setEndedGames(ended);
       setError(null);
-    } catch {
+    } catch (cause) {
+      reportError(cause, "games-load");
       setError("Impossible de charger les parties.");
     } finally {
       setLoading(false);

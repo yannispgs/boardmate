@@ -8,6 +8,7 @@ import type {
   FaqEntryUpdate,
   NewFaqEntry,
 } from "@/lib/domain";
+import { reportError } from "@/lib/errors/report-error";
 import { getFaqRepository } from "@/lib/repositories";
 import { createWriteGate } from "@/lib/ui/write-gate";
 import { useReload } from "./use-reload";
@@ -51,7 +52,8 @@ export function useFaq(): UseFaq {
             setEntries(list);
             setError(null);
           }
-        } catch {
+        } catch (cause) {
+          reportError(cause, "faq-load");
           if (live()) {
             setError("Impossible de charger la FAQ.");
           }

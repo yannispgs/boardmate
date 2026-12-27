@@ -10,6 +10,7 @@ import type {
   ConfigValues,
   FieldSpec,
 } from "@/lib/domain";
+import { reportError } from "@/lib/errors/report-error";
 import { getConfigRepository } from "@/lib/repositories";
 import { createWriteGate } from "@/lib/ui/write-gate";
 import { useRefreshOnReturn } from "./use-refresh-on-return";
@@ -55,7 +56,8 @@ export function useConfigs(boardgameId: BoardgameId): UseConfigs {
     try {
       setConfigs(await repo.list(boardgameId));
       setError(null);
-    } catch {
+    } catch (cause) {
+      reportError(cause, "configs-load");
       setError("Impossible de charger les configurations.");
     } finally {
       setLoading(false);
@@ -72,7 +74,8 @@ export function useConfigs(boardgameId: BoardgameId): UseConfigs {
             setTemplate(read);
             setTemplateError(null);
           }
-        } catch {
+        } catch (cause) {
+          reportError(cause, "config-template-load");
           if (live()) {
             setTemplateError("Impossible de charger le modèle.");
           }

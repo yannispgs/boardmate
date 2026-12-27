@@ -3,6 +3,7 @@
 import { useCallback, useRef, useState } from "react";
 
 import type { AuditEntry } from "@/lib/domain";
+import { reportError } from "@/lib/errors/report-error";
 import { getAuditRepository } from "@/lib/repositories";
 import { createWriteGate } from "@/lib/ui/write-gate";
 import { useReload } from "./use-reload";
@@ -63,7 +64,8 @@ export function useAuditLog(): UseAuditLog {
           }
 
           setError(null);
-        } catch {
+        } catch (cause) {
+          reportError(cause, "audit-log");
           if (live()) {
             setError(READ_FAILED);
           }
@@ -95,7 +97,8 @@ export function useAuditLog(): UseAuditLog {
         setHasMore(page.length === PAGE_SIZE);
         setEntries(current => [...current, ...page]);
       });
-    } catch {
+    } catch (cause) {
+      reportError(cause, "audit-log-more");
       setError(READ_FAILED);
     } finally {
       setLoadingMore(false);

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ErrorText } from "@/components/ErrorText";
 import { ListState } from "@/components/ListState";
 import { LoadError } from "@/components/LoadError";
+import { reportError } from "@/lib/errors/report-error";
 import { useFeedback } from "@/lib/hooks/use-feedback";
 import { useMyPermissions } from "@/lib/hooks/use-my-permissions";
 import { FeedbackCardList } from "./FeedbackCardList";
@@ -32,7 +33,8 @@ export function FeedbackManager() {
       await submit({ message: trimmed });
       setMessage("");
       setSent(true);
-    } catch {
+    } catch (cause) {
+      reportError(cause, "feedback-send");
       setSendError("Impossible d'envoyer le retour.");
     } finally {
       setBusy(false);

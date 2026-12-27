@@ -6,6 +6,7 @@ import { ErrorText } from "@/components/ErrorText";
 import { ListState } from "@/components/ListState";
 import { useConfirm } from "@/components/use-confirm";
 import type { Account, Role, RoleId, UserId } from "@/lib/domain";
+import { reportError } from "@/lib/errors/report-error";
 import { AccountCardList } from "./AccountCardList";
 
 /**
@@ -40,7 +41,8 @@ export function AccountsPanel({
 
     try {
       await onAssign(account.userId, roleId);
-    } catch {
+    } catch (cause) {
+      reportError(cause, "role-assign");
       setError("Attribution impossible. Réessaie.");
     }
   }
@@ -50,7 +52,8 @@ export function AccountsPanel({
 
     try {
       await onUnassign(account.userId, role.id);
-    } catch {
+    } catch (cause) {
+      reportError(cause, "role-unassign");
       setError("Retrait impossible. Réessaie.");
     }
   }

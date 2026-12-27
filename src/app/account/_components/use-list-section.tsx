@@ -8,6 +8,7 @@ import {
   runThenReload,
 } from "@/components/run-then-reload";
 import { useConfirm } from "@/components/use-confirm";
+import { reportError } from "@/lib/errors/report-error";
 import { useReload } from "@/lib/hooks/use-reload";
 
 /**
@@ -34,7 +35,8 @@ export function useListSection<T>(read: () => Promise<T[]>, readError: string) {
             // What an action said stays: only the reading is settled here.
             setError(current => (current === readError ? null : current));
           }
-        } catch {
+        } catch (cause) {
+          reportError(cause, "account-list");
           if (live()) {
             setItems(current => current ?? []);
             setError(readError);

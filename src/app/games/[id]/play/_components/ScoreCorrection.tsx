@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { ErrorText } from "@/components/ErrorText";
 import type { PlayerId, PopulatedGame, StageScore } from "@/lib/domain";
+import { reportError } from "@/lib/errors/report-error";
 import { composeGoals } from "@/lib/game/extensions";
 import { correctedParty, toggledTeam } from "@/lib/game/party-outcome";
 import {
@@ -212,7 +213,8 @@ function CorrectionForm({
         tieBreak,
       );
       onSaved();
-    } catch {
+    } catch (cause) {
+      reportError(cause, "score-correction");
       setError("Impossible d'enregistrer la correction.");
       setBusy(false);
     }

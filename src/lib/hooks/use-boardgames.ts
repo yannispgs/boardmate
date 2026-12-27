@@ -8,6 +8,7 @@ import type {
   BoardgameUpdate,
   NewBoardgame,
 } from "@/lib/domain";
+import { reportError } from "@/lib/errors/report-error";
 import { getBoardgameRepository } from "@/lib/repositories";
 import { useRefreshOnReturn } from "./use-refresh-on-return";
 
@@ -38,7 +39,8 @@ export function useBoardgames(): UseBoardgames {
     try {
       setBoardgames(await repo.list());
       setError(null);
-    } catch {
+    } catch (cause) {
+      reportError(cause, "boardgames-load");
       setError("Impossible de charger les jeux.");
     } finally {
       setLoading(false);

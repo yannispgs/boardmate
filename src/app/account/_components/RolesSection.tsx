@@ -5,6 +5,7 @@ import { ListState } from "@/components/ListState";
 import { LoadError } from "@/components/LoadError";
 import { cardClass } from "@/components/ui";
 import type { HeldRole } from "@/lib/domain";
+import { reportError } from "@/lib/errors/report-error";
 import { useReload } from "@/lib/hooks/use-reload";
 import { getAccountRepository } from "@/lib/repositories";
 
@@ -22,7 +23,8 @@ export function RolesSection() {
           setRoles(held);
           setError(null);
         }
-      } catch {
+      } catch (cause) {
+        reportError(cause, "held-roles");
         if (live()) {
           setRoles(current => current ?? []);
           setError("Impossible de lire tes rôles.");

@@ -18,6 +18,7 @@ import type {
   ConfigValues,
   FieldSpec,
 } from "@/lib/domain";
+import { reportError } from "@/lib/errors/report-error";
 import { useConfigs } from "@/lib/hooks/use-configs";
 import { ConfigCardList } from "./ConfigCardList";
 import { ConfigDefaultsEditor } from "./ConfigDefaultsEditor";
@@ -142,7 +143,8 @@ export function ConfigsManager({
       if (formInit?.editingId === config.id) {
         setFormInit(null);
       }
-    } catch {
+    } catch (cause) {
+      reportError(cause, "config-delete");
       setActionError("Suppression impossible.");
     }
   }
@@ -329,7 +331,8 @@ function ConfigForm({
     try {
       // On success the parent unmounts this form; no need to reset state.
       await onSubmit(trimmed, result.data, init.editingId);
-    } catch {
+    } catch (cause) {
+      reportError(cause, "config-save");
       setFormError("Enregistrement impossible. Réessaie.");
       setSubmitting(false);
     }
