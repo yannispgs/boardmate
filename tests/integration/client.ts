@@ -142,14 +142,15 @@ export async function insertMcpConnection(
   userId: string,
 ): Promise<{ family: string; clientId: string }> {
   const { data: clientId, error } = await anonClient().rpc(
-    "mcp_register_client",
+    "mcp_register_client_gated",
     {
+      p_secret: "local-login-pass-secret",
       p_name: "Claude (test)",
       p_redirect_uris: ["https://claude.ai/api/mcp/auth_callback"],
     },
   );
   if (error || !clientId) {
-    throw error ?? new Error("mcp_register_client returned no id");
+    throw error ?? new Error("mcp_register_client_gated returned no id");
   }
   const family = crypto.randomUUID();
   const expiresAt = new Date(Date.now() + 3_600_000).toISOString();

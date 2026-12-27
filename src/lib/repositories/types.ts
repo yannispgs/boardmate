@@ -588,9 +588,9 @@ export interface AccessRepository {
     description: string | null,
   ): Promise<void>;
   /**
-   * Brings a role's grants to exactly `permissionKeys`, writing only the
-   * difference: the database records an insert and a delete, which is what the
-   * two policies each answer for.
+   * Brings a role's grants to exactly `permissionKeys`, all or nothing: two
+   * saves at the same moment end with one of the two lists, never their union.
+   * Only the difference is written, so the history says what really changed.
    */
   setRolePermissions(roleId: RoleId, permissionKeys: string[]): Promise<void>;
   /**

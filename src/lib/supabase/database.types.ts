@@ -1546,6 +1546,13 @@ export type Database = {
         }
         Returns: undefined
       }
+      enforce_rate_limit: {
+        Args: { p_action: string; p_client: string; p_secret: string }
+        Returns: {
+          allowed: boolean
+          retry_after_s: number
+        }[]
+      }
       game_is_ongoing: { Args: { p_game_id: string }; Returns: boolean }
       has_permission: { Args: { p_key: string }; Returns: boolean }
       has_real_permission: { Args: { p_key: string }; Returns: boolean }
@@ -1626,6 +1633,10 @@ export type Database = {
       }
       mcp_register_client: {
         Args: { p_name: string; p_redirect_uris: string[] }
+        Returns: string
+      }
+      mcp_register_client_gated: {
+        Args: { p_name: string; p_redirect_uris: string[]; p_secret: string }
         Returns: string
       }
       mcp_resolve_token: { Args: { p_access_token: string }; Returns: string }
@@ -1788,6 +1799,10 @@ export type Database = {
       server_ips: { Args: never; Returns: unknown[] }
       set_game_seat_order: {
         Args: { p_game: string; p_players: string[] }
+        Returns: undefined
+      }
+      set_role_permissions: {
+        Args: { p_permission_keys: string[]; p_role_id: string }
         Returns: undefined
       }
       simulated_role_ids: { Args: never; Returns: string[] }
