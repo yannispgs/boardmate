@@ -12,7 +12,7 @@
  * through a million spaces; they sit far above anything an author would paint.
  */
 
-import { z } from "zod";
+import { z } from "@/lib/zod";
 
 import { MAX_WIDTH, MIN_WIDTH, type ScenarioSpec } from "./scenario-spec";
 

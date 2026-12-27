@@ -37,6 +37,19 @@ test("records dice rolls and charts them in draw order", async ({ page }) => {
 
     await expect(seven.getByText("3", { exact: true })).toBeVisible();
 
+    // The bar counts a tap before it is saved: wait for the four rolls to be
+    // written, or the reload below would cancel those still in flight.
+    await expect
+      .poll(async () => {
+        const { count } = await adminClient()
+          .from("dice_rolls")
+          .select("*", { count: "exact", head: true })
+          .eq("game_id", gameId);
+
+        return count;
+      })
+      .toBe(4);
+
     // Rolls persist: a reload rehydrates the same counts from the backend.
     await page.reload();
     await expect(page).toHaveURL(/\/play$/);
