@@ -28,6 +28,7 @@ test("sends the security headers, and a nonce the page's scripts carry", {
   const headers = response?.headers() ?? {};
 
   expect(headers).toMatchObject(STATIC_HEADERS);
+  expect(headers["x-powered-by"]).toBeUndefined();
   expect(headers["permissions-policy"]).toContain("camera=()");
   expect(headers["reporting-endpoints"]).toBe('csp-endpoint="/api/csp-report"');
 
