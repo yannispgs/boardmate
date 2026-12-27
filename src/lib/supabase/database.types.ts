@@ -1597,6 +1597,10 @@ export type Database = {
         Args: { p_name: string; p_redirect_uris: string[] }
         Returns: string
       }
+      mcp_register_client_gated: {
+        Args: { p_name: string; p_redirect_uris: string[]; p_secret: string }
+        Returns: string
+      }
       mcp_resolve_token: { Args: { p_access_token: string }; Returns: string }
       my_account_events: {
         Args: { p_limit?: number }

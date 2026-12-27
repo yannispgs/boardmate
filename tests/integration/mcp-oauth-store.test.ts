@@ -30,7 +30,8 @@ let clientId: string;
 const clientIds: string[] = [];
 
 async function register(redirectUris: string[], name = "Claude") {
-  const result = await anonClient().rpc("mcp_register_client", {
+  const result = await anonClient().rpc("mcp_register_client_gated", {
+    p_secret: "local-login-pass-secret",
     p_name: name,
     p_redirect_uris: redirectUris,
   });
@@ -140,6 +141,35 @@ describe("MCP — OAuth store", () => {
     `);
 
     expect(survivors).toBe("flood-1,flood-3,newcomer");
+  });
+
+  it("evicts no client registered within the hour", () => {
+    // Somebody may be reading its consent page. The delete drops what an
+    // interrupted run may have left, which could be evicted instead.
+    const registerInYoungStore = () =>
+      localSql(`
+        begin;
+        insert into public.mcp_clients (name, redirect_uris, created_at)
+        select 'flood-' || i, array['${CALLBACK}'], now() - interval '59 minutes'
+        from generate_series(1, 1000) as i;
+        delete from public.mcp_clients where created_at < now() - interval '59 minutes';
+        select public.mcp_register_client('newcomer', array['${CALLBACK}']);
+        rollback;
+      `);
+
+    expect(registerInYoungStore).toThrow(/too_many_clients/);
+  });
+
+  it("registers for the server only", async () => {
+    for (const secret of ["", "wrong", null as unknown as string]) {
+      const { data, error } = await anonClient().rpc(
+        "mcp_register_client_gated",
+        { p_secret: secret, p_name: "Claude", p_redirect_uris: [CALLBACK] },
+      );
+
+      expect(error?.code).toBe("42501");
+      expect(data).toBeNull();
+    }
   });
 
   it("refuses a client once every one in a full store was approved", () => {

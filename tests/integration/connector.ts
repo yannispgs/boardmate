@@ -14,8 +14,12 @@ export async function connectorToken(
   accessToken: string,
 ): Promise<{ token: string; refreshToken: string; clientId: string }> {
   const { data: clientId, error: registerError } = await anonClient().rpc(
-    "mcp_register_client",
-    { p_name: "Claude intégration", p_redirect_uris: [REDIRECT_URI] },
+    "mcp_register_client_gated",
+    {
+      p_secret: "local-login-pass-secret",
+      p_name: "Claude intégration",
+      p_redirect_uris: [REDIRECT_URI],
+    },
   );
   if (registerError || !clientId) {
     throw registerError ?? new Error("no client");

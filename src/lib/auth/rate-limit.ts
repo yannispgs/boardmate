@@ -24,14 +24,19 @@ async function clientId(): Promise<string> {
   );
 }
 
+/** What a client is counted for, each with its own limits in the database. */
+type LimitedAction = "auth" | "mcp-register";
+
 /**
- * Enforces the app-level auth rate limit for the current request (see the
- * `enforce_rate_limit` migration, which holds the limits: >5 req/min →
- * escalating block). Fails open, logged, if the limiter errors — Supabase's own
+ * Enforces the app-level rate limit of `action` for the current request (see
+ * the `enforce_rate_limit` migration, which holds the limits: past so many
+ * requests a minute → escalating block). Fails open, logged, if the limiter errors — Supabase's own
  * coarse limits remain the backstop — so a limiter glitch never locks
  * legitimate users out.
  */
-async function enforceAuthRateLimit(): Promise<RateLimitResult> {
+export async function enforceRateLimit(
+  action: LimitedAction,
+): Promise<RateLimitResult> {
   // Production only. Previews/local stay unthrottled (easier to test, and
   // previews aren't the public surface). VERCEL_ENV is "production" only on the
   // prod deployment.
@@ -41,7 +46,7 @@ async function enforceAuthRateLimit(): Promise<RateLimitResult> {
   try {
     const { data, error } = await gateClient().rpc("enforce_rate_limit", {
       p_secret: loginPassSecret(),
-      p_action: "auth",
+      p_action: action,
       p_client: await clientId(),
     });
     if (error) {
@@ -68,7 +73,7 @@ async function enforceAuthRateLimit(): Promise<RateLimitResult> {
  * check + message.
  */
 export async function authRateLimitError(): Promise<string | null> {
-  const limit = await enforceAuthRateLimit();
+  const limit = await enforceRateLimit("auth");
   if (limit.allowed) {
     return null;
   }

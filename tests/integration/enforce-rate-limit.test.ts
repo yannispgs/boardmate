@@ -43,14 +43,15 @@ async function hit(client: string) {
 }
 
 /** SQL for the row a client is counted under. */
-function rowOf(client: string): string {
-  return `key = 'auth:' || encode(extensions.hmac('${client}', '${SECRET}', 'sha256'), 'hex')`;
+function rowOf(client: string, action = "auth"): string {
+  return `key = '${action}:' || encode(extensions.hmac('${client}', '${SECRET}', 'sha256'), 'hex')`;
 }
 
 afterAll(() => {
   for (const client of clients) {
     localSql(`delete from public.auth_rate_limits
-      where ${rowOf(client)} or key = 'auth:${client}'`);
+      where ${rowOf(client)} or ${rowOf(client, "mcp-register")}
+        or key = 'auth:${client}'`);
   }
 });
 
@@ -103,6 +104,18 @@ describe("enforce_rate_limit", () => {
     expect(sixth?.allowed).toBe(false);
     expect(sixth?.retry_after_s).toBe(300);
     expect((await hit(client))?.allowed).toBe(false);
+  });
+
+  it("counts registrations apart, 10 a minute", async () => {
+    const client = uniqueClient();
+    const allowed: (boolean | undefined)[] = [];
+    for (let i = 1; i <= 11; i++) {
+      const { data } = await enforce(client, SECRET, "mcp-register");
+      allowed.push(data?.[0].allowed);
+    }
+
+    expect(allowed).toEqual([...Array(10).fill(true), false]);
+    expect((await hit(client))?.allowed).toBe(true);
   });
 
   it("starts a fresh count once the minute is over", async () => {
@@ -203,6 +216,25 @@ describe("authRateLimitError", () => {
         `select count from public.auth_rate_limits where ${rowOf(client)}`,
       ),
     ).toBe("1");
+  });
+
+  it("answers a registration too many with 429 and the wait", async () => {
+    localSql(`insert into public.auth_rate_limits (key, count, window_start)
+      select 'mcp-register:' || encode(extensions.hmac(
+        '${requestHeaders.get("x-forwarded-for")}', '${SECRET}', 'sha256'), 'hex'),
+        10, now()`);
+    const { POST } = await import("@/app/api/oauth/register/route");
+
+    const response = await POST(
+      new Request("http://localhost:3000/api/oauth/register", {
+        method: "POST",
+        body: "{}",
+      }),
+    );
+
+    expect(response.status).toBe(429);
+    expect(response.headers.get("Retry-After")).toBe("300");
+    expect(await response.json()).toEqual({ error: "temporarily_unavailable" });
   });
 
   it("never throttles outside production", async () => {
