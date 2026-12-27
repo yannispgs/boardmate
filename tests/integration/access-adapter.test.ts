@@ -251,6 +251,16 @@ describe("access adapter — composing a role", () => {
     expect(listed?.assignedCount).toBe(0);
   });
 
+  it("says so when a new role's permissions are refused", async () => {
+    const label = `Refusé ${Date.now()}`;
+
+    await expect(
+      repo(admin).createRole(label, null, ["inconnue"]),
+    ).rejects.toThrow(/Attribution/);
+
+    await serviceClient().from("roles").delete().eq("label", label);
+  });
+
   it("keeps what stays ticked, adds what was ticked, drops what was not", async () => {
     const role = await compose(`Réviseur ${Date.now()}`, [
       "faq.read",
@@ -267,9 +277,42 @@ describe("access adapter — composing a role", () => {
     ]);
   });
 
+  it("leaves one of two simultaneous saves standing, never their union", async () => {
+    const role = await compose(`Disputé ${Date.now()}`, []);
+    const saves = [
+      ["faq.read", "faq.update"],
+      ["games.read", "games.create"],
+    ];
+
+    // Several rounds: a single one may not overlap.
+    for (let round = 0; round < 10; round += 1) {
+      await Promise.all(
+        saves.map(keys => repo(admin).setRolePermissions(role.id, keys)),
+      );
+
+      const { data } = await serviceClient()
+        .from("role_permissions")
+        .select("permission_key")
+        .eq("role_id", role.id);
+      const held = data?.map(link => link.permission_key) ?? [];
+
+      expect(saves.map(keys => [...keys].sort())).toContainEqual(held.sort());
+    }
+  });
+
+  it("changes nothing when one of the permissions is refused", async () => {
+    const role = await compose(`Intact ${Date.now()}`, ["faq.read"]);
+
+    await expect(
+      repo(admin).setRolePermissions(role.id, ["games.read", "inconnue"]),
+    ).rejects.toThrow(/Attribution/);
+
+    const listed = (await repo(admin).listRoles()).find(r => r.id === role.id);
+
+    expect(listed?.permissionKeys).toEqual(["faq.read"]);
+  });
+
   it("empties a role of everything it held", async () => {
-    // The unticked-everything case takes its own path: there is no list to
-    // filter the deletion by, so it deletes the lot.
     const role = await compose(`Dépouillé ${Date.now()}`, ["faq.read"]);
 
     await repo(admin).setRolePermissions(role.id, []);

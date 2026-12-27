@@ -1752,6 +1752,10 @@ export type Database = {
         Args: { p_game: string; p_players: string[] }
         Returns: undefined
       }
+      set_role_permissions: {
+        Args: { p_permission_keys: string[]; p_role_id: string }
+        Returns: undefined
+      }
       simulated_role_ids: { Args: never; Returns: string[] }
       start_role_simulation: { Args: { p_role_ids: string[] }; Returns: string }
       stop_game: {
