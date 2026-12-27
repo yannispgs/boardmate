@@ -1,6 +1,7 @@
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { promisify } from "node:util";
 
 /**
  * Runs SQL as `postgres` inside the local stack's database container, for what
@@ -20,24 +21,43 @@ export function localSql(sql: string): string {
   // runs on a dev machine or a CI runner, never in the shipped app.
   return execFileSync(
     "docker", // NOSONAR
-    [
-      "exec",
-      "-i",
-      dbContainer(),
-      "psql",
-      "-U",
-      "postgres",
-      "-v",
-      "ON_ERROR_STOP=1",
-      "-q",
-      "-t",
-      "-A",
-    ],
+    psqlArgs(),
     { input: sql, encoding: "utf8" },
   ).trim();
 }
 
+/**
+ * {@link localSql} on a session of its own, running alongside the test: for
+ * what only shows between two transactions open at once.
+ */
+export async function localSqlAside(sql: string): Promise<string> {
+  const child = promisify(execFile)(
+    "docker", // NOSONAR
+    psqlArgs(),
+  );
+  child.child.stdin?.end(sql);
+
+  return (await child).stdout.trim();
+}
+
 let container: string | undefined;
+
+/** The `docker` arguments of a bare-output psql reading its stdin. */
+function psqlArgs(): string[] {
+  return [
+    "exec",
+    "-i",
+    dbContainer(),
+    "psql",
+    "-U",
+    "postgres",
+    "-v",
+    "ON_ERROR_STOP=1",
+    "-q",
+    "-t",
+    "-A",
+  ];
+}
 
 /** `supabase_db_<project_id>`, the name the Supabase CLI gives it. */
 export function dbContainer(): string {

@@ -1693,7 +1693,7 @@ describe("games adapter — parties played in teams", () => {
         })),
         teams: refused,
       }),
-    ).rejects.toThrow(/Ajout des joueurs: team mode/);
+    ).rejects.toThrow(/partie terminée: team mode/);
 
     const left = ((await admin.from("games").select("id")).data ?? []).filter(
       g => !before.has(g.id),
@@ -3124,9 +3124,6 @@ describe("games adapter — recording a finished game", () => {
       .select("id")
       .eq("name", "Wingspan")
       .single();
-    const before = new Set(
-      ((await admin.from("games").select("id")).data ?? []).map(g => g.id),
-    );
 
     await expect(
       repo().createFinished({
@@ -3144,15 +3141,7 @@ describe("games adapter — recording a finished game", () => {
           { stage: 1, playerId: crypto.randomUUID() as PlayerId, points: 4 },
         ],
       }),
-    ).rejects.toThrow(/Enregistrement des objectifs/);
-
-    // Track the orphan game (inserted before game_stage_scores failed).
-    const after = (await admin.from("games").select("id")).data ?? [];
-    for (const g of after) {
-      if (!before.has(g.id)) {
-        gameIds.push(g.id as GameId);
-      }
-    }
+    ).rejects.toThrow(/partie terminée/);
   });
 
   it("rejects a bad boardgame id, then an unknown player (FK violations)", async () => {
@@ -3172,10 +3161,6 @@ describe("games adapter — recording a finished game", () => {
       }),
     ).rejects.toThrow(/partie terminée/);
 
-    const admin = serviceClient();
-    const before = new Set(
-      ((await admin.from("games").select("id")).data ?? []).map(g => g.id),
-    );
     const bad = crypto.randomUUID() as PlayerId;
 
     await expect(
@@ -3188,15 +3173,7 @@ describe("games adapter — recording a finished game", () => {
           { playerId: bad, seatOrder: 1, score: 2, breakdown: null },
         ],
       }),
-    ).rejects.toThrow(/Ajout des joueurs/);
-
-    // Track the orphan games row (inserted before game_players failed).
-    const after = (await admin.from("games").select("id")).data ?? [];
-    for (const g of after) {
-      if (!before.has(g.id)) {
-        gameIds.push(g.id as GameId);
-      }
-    }
+    ).rejects.toThrow(/partie terminée/);
   });
 });
 

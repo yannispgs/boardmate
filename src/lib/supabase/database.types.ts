@@ -1498,6 +1498,44 @@ export type Database = {
         Args: { p_dates: Json; p_game: string; p_phases: Json; p_turns: Json }
         Returns: undefined
       }
+      create_finished_game: {
+        Args: {
+          p_boardgame: string
+          p_ended_at: string
+          p_extensions?: Json
+          p_mode: string
+          p_players: Json
+          p_stage_scores?: Json
+          p_stages?: Json
+          p_tie_break?: Json
+        }
+        Returns: {
+          boardgame_id: string
+          config_id: string | null
+          config_values: Json | null
+          current_player_id: string | null
+          ended_at: string | null
+          id: string
+          mode: string
+          phase: number
+          play_started_at: string | null
+          round: number
+          scoring_lock: string | null
+          scoring_locked_at: string | null
+          session_id: string
+          stage: number
+          started_at: string
+          status: string
+          tie_break: Json | null
+          turn: number
+        }
+        SetofOptions: {
+          from: "*"
+          to: "games"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       current_role_simulation: {
         Args: never
         Returns: {
@@ -1518,6 +1556,13 @@ export type Database = {
           p_winners: string[]
         }
         Returns: undefined
+      }
+      enforce_rate_limit: {
+        Args: { p_action: string; p_client: string; p_secret: string }
+        Returns: {
+          allowed: boolean
+          retry_after_s: number
+        }[]
       }
       game_is_ongoing: { Args: { p_game_id: string }; Returns: boolean }
       has_permission: { Args: { p_key: string }; Returns: boolean }
@@ -1599,6 +1644,10 @@ export type Database = {
       }
       mcp_register_client: {
         Args: { p_name: string; p_redirect_uris: string[] }
+        Returns: string
+      }
+      mcp_register_client_gated: {
+        Args: { p_name: string; p_redirect_uris: string[]; p_secret: string }
         Returns: string
       }
       mcp_resolve_token: { Args: { p_access_token: string }; Returns: string }
@@ -1761,6 +1810,10 @@ export type Database = {
       server_ips: { Args: never; Returns: unknown[] }
       set_game_seat_order: {
         Args: { p_game: string; p_players: string[] }
+        Returns: undefined
+      }
+      set_role_permissions: {
+        Args: { p_permission_keys: string[]; p_role_id: string }
         Returns: undefined
       }
       simulated_role_ids: { Args: never; Returns: string[] }

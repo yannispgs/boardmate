@@ -39,6 +39,15 @@ describe("serialiseScenario / parseScenarioText", () => {
       refusal: "not-a-scenario",
     });
   });
+
+  it.each([0, 31])("refuses a score to reach of %i", targetScore => {
+    const text = serialiseScenario({ ...emptyScenario(), targetScore });
+
+    expect(parseScenarioText(text)).toEqual({
+      ok: false,
+      refusal: "target-score",
+    });
+  });
 });
 
 describe("freeName", () => {

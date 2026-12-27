@@ -251,8 +251,8 @@ describe("feedback — filed, never rewritten", () => {
 });
 
 describe("Storage — logos bucket", () => {
-  const path = `test/${Date.now()}-logo.txt`;
-  const body = new Blob(["fake-logo"], { type: "text/plain" });
+  const path = `test/${Date.now()}-logo.png`;
+  const body = new Blob(["fake-logo"], { type: "image/png" });
 
   afterAll(async () => {
     await serviceClient().storage.from("logos").remove([path]);

@@ -1,6 +1,8 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import type { GameId, PlayerId } from "@/lib/domain";
+import type { BoardgameId, GameId, PlayerId } from "@/lib/domain";
+import type { Database } from "@/lib/supabase/database.types";
 import { createGameRepository } from "@/lib/supabase/repositories/games";
 
 import {
@@ -897,6 +899,128 @@ describe("RBAC — a composed role grants exactly what it lists", () => {
         .update({ billable: false })
         .eq("key", key);
       await service.from("roles").delete().eq("id", roleId);
+    }
+  });
+});
+
+describe("a finished game entered after the fact", () => {
+  it("leaves nothing behind when refused, even without the right to delete", async () => {
+    const service = serviceClient();
+    const label = `Ajout-${Date.now()}`;
+    const { data: boardgame } = await service
+      .from("boardgames")
+      .insert({ name: label })
+      .select("id")
+      .single();
+    const { data: player } = await service
+      .from("players")
+      .insert({ name: label })
+      .select("id")
+      .single();
+    const boardgameId = boardgame?.id as BoardgameId;
+    const playerId = player?.id as PlayerId;
+    const scribe = await userWith(["games.read", "games.create"]);
+    const enter = (players: PlayerId[]) =>
+      createGameRepository(scribe.db).createFinished({
+        boardgameId,
+        endedAt: "2026-03-01T20:00:00.000Z",
+        winnerIds: [playerId],
+        players: players.map((id, seatOrder) => ({
+          playerId: id,
+          seatOrder,
+          score: 10,
+          breakdown: null,
+        })),
+      });
+    const recorded = async () =>
+      (await service.from("games").select("id").eq("boardgame_id", boardgameId))
+        .data ?? [];
+
+    try {
+      await expect(
+        enter([playerId, crypto.randomUUID() as PlayerId]),
+      ).rejects.toThrow(/partie terminée/);
+
+      expect(await recorded()).toEqual([]);
+
+      const game = await enter([playerId]);
+
+      expect(await recorded()).toEqual([{ id: game.id }]);
+    } finally {
+      await service.from("games").delete().eq("boardgame_id", boardgameId);
+      await service.from("boardgames").delete().eq("id", boardgameId);
+      await service.from("players").delete().eq("id", playerId);
+      await scribe.dispose();
+    }
+  });
+});
+
+describe("logos bucket", () => {
+  const png = new Blob(["fake-logo"], { type: "image/png" });
+
+  function logos(db: SupabaseClient<Database>) {
+    return db.storage.from("logos");
+  }
+
+  it("refuses a file from a signed-in account that edits no boardgame", async () => {
+    const path = `test/${crypto.randomUUID()}.png`;
+    const { error } = await logos(authedClient(nobody.accessToken)).upload(
+      path,
+      png,
+    );
+    await logos(serviceClient()).remove([path]);
+
+    expect(error).not.toBeNull();
+  });
+
+  it.each(["boardgames.create", "boardgames.update"])(
+    "takes a logo from an account holding %s",
+    async key => {
+      const editor = await userWith([key]);
+      const path = `test/${crypto.randomUUID()}.png`;
+
+      try {
+        const { error } = await logos(editor.db).upload(path, png);
+
+        expect(error).toBeNull();
+      } finally {
+        await logos(serviceClient()).remove([path]);
+        await editor.dispose();
+      }
+    },
+  );
+
+  it("takes nothing but a PNG or a JPEG of a reasonable size", async () => {
+    const path = `test/${crypto.randomUUID()}`;
+    const bucket = logos(authedClient(admin.accessToken));
+    const page = await bucket.upload(
+      `${path}.html`,
+      new Blob(["<script></script>"], { type: "text/html" }),
+    );
+    const huge = await bucket.upload(
+      `${path}.png`,
+      new Blob([new Uint8Array(10 * 1024 * 1024 + 1)], { type: "image/png" }),
+    );
+    await logos(serviceClient()).remove([`${path}.html`, `${path}.png`]);
+
+    expect(page.error).not.toBeNull();
+    expect(huge.error).not.toBeNull();
+  });
+
+  it("leaves everybody's logos alone when a bare account overwrites or deletes them", async () => {
+    const path = `test/${crypto.randomUUID()}.png`;
+    const service = logos(serviceClient());
+    await service.upload(path, png);
+
+    try {
+      const bucket = logos(authedClient(nobody.accessToken));
+      await bucket.update(path, new Blob(["taken"], { type: "image/png" }));
+      await bucket.remove([path]);
+      const { data } = await service.download(path);
+
+      expect(await data?.text()).toBe("fake-logo");
+    } finally {
+      await service.remove([path]);
     }
   });
 });

@@ -12,12 +12,14 @@ import { useConfirm } from "@/components/use-confirm";
 import { scenarioOptions } from "@/lib/catan/generator-options";
 import {
   eraseCell,
+  isTargetScoreValid,
   paintCell,
   setGeneratorOptions,
   setScenarioName,
   setStaticTile,
   setTargetScore,
   setZoneBalance,
+  TARGET_SCORE_RANGE,
   togglePortSlot,
 } from "@/lib/catan/scenario-draft";
 import { playerCountsLabel } from "@/lib/catan/scenario-listing";
@@ -203,7 +205,8 @@ export function ScenarioEditor({
     });
   }
 
-  const blocked = issues.length > 0 || spec.name.trim() === "";
+  const targetValid = isTargetScoreValid(spec.targetScore);
+  const blocked = issues.length > 0 || spec.name.trim() === "" || !targetValid;
 
   return (
     <div className="flex flex-1 flex-col gap-4">
@@ -225,8 +228,8 @@ export function ScenarioEditor({
             <span className={sectionHeadingClass}>Score à atteindre</span>
             <input
               type="number"
-              min={1}
-              max={30}
+              min={TARGET_SCORE_RANGE.min}
+              max={TARGET_SCORE_RANGE.max}
               value={spec.targetScore}
               onChange={e =>
                 change(setTargetScore(spec, Number(e.target.value)))
@@ -235,6 +238,13 @@ export function ScenarioEditor({
             />
           </label>
         </div>
+        <ErrorText
+          message={
+            targetValid
+              ? null
+              : `Le score à atteindre va de ${TARGET_SCORE_RANGE.min} à ${TARGET_SCORE_RANGE.max}.`
+          }
+        />
 
         <div className="flex flex-col gap-6 lg:flex-row">
           <aside className="flex shrink-0 flex-col gap-5 lg:w-80">
