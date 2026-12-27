@@ -1508,6 +1508,13 @@ export type Database = {
         }
         Returns: undefined
       }
+      enforce_rate_limit: {
+        Args: { p_action: string; p_client: string; p_secret: string }
+        Returns: {
+          allowed: boolean
+          retry_after_s: number
+        }[]
+      }
       game_is_ongoing: { Args: { p_game_id: string }; Returns: boolean }
       has_permission: { Args: { p_key: string }; Returns: boolean }
       has_real_permission: { Args: { p_key: string }; Returns: boolean }
