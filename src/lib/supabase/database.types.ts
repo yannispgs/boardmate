@@ -1487,6 +1487,44 @@ export type Database = {
         Args: { p_dates: Json; p_game: string; p_phases: Json; p_turns: Json }
         Returns: undefined
       }
+      create_finished_game: {
+        Args: {
+          p_boardgame: string
+          p_ended_at: string
+          p_extensions?: Json
+          p_mode: string
+          p_players: Json
+          p_stage_scores?: Json
+          p_stages?: Json
+          p_tie_break?: Json
+        }
+        Returns: {
+          boardgame_id: string
+          config_id: string | null
+          config_values: Json | null
+          current_player_id: string | null
+          ended_at: string | null
+          id: string
+          mode: string
+          phase: number
+          play_started_at: string | null
+          round: number
+          scoring_lock: string | null
+          scoring_locked_at: string | null
+          session_id: string
+          stage: number
+          started_at: string
+          status: string
+          tie_break: Json | null
+          turn: number
+        }
+        SetofOptions: {
+          from: "*"
+          to: "games"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       current_role_simulation: {
         Args: never
         Returns: {

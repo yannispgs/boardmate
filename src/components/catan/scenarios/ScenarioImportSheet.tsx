@@ -6,6 +6,7 @@ import { ErrorText } from "@/components/ErrorText";
 import { Modal } from "@/components/Modal";
 import { ModalHeader } from "@/components/ModalHeader";
 import { modalCardClass } from "@/components/ui";
+import { TARGET_SCORE_RANGE } from "@/lib/catan/scenario-draft";
 import type { ScenarioSpec } from "@/lib/catan/scenario-spec";
 import {
   type ImportRefusal,
@@ -19,6 +20,7 @@ const refusalMessage: Record<ImportRefusal, string> = {
     "Ce texte n'est pas un scénario exporté. Copie-le en entier, sans rien couper.",
   "not-a-scenario":
     "Ce texte ne décrit pas un scénario : il vient peut-être d'ailleurs, ou d'une version plus récente de l'appli.",
+  "target-score": `Le score à atteindre va de ${TARGET_SCORE_RANGE.min} à ${TARGET_SCORE_RANGE.max}. Corrige « targetScore » dans le texte.`,
 };
 
 /**

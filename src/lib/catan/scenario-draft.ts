@@ -128,6 +128,18 @@ export function emptyBoard(players: number[]): ScenarioBoardSpec {
  */
 export const DEFAULT_TARGET_SCORE = 12;
 
+/** The scores a scenario may be played to — the database holds to them too. */
+export const TARGET_SCORE_RANGE = { min: 1, max: 30 } as const;
+
+/** Whether a score to reach can be saved: an emptied field reads as 0. */
+export function isTargetScoreValid(score: number): boolean {
+  return (
+    Number.isInteger(score) &&
+    score >= TARGET_SCORE_RANGE.min &&
+    score <= TARGET_SCORE_RANGE.max
+  );
+}
+
 /** A blank scenario: one board for three players, nothing painted. */
 export function emptyScenario(): ScenarioSpec {
   return {

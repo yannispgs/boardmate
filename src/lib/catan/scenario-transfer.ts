@@ -11,11 +11,13 @@
  * schema the database blobs go through, and is refused rather than half-read.
  */
 
+import { isTargetScoreValid } from "./scenario-draft";
 import { scenarioSpecSchema } from "./scenario-schema";
 import type { ScenarioSpec } from "./scenario-spec";
 
 /** Why a pasted scenario was refused. The wording of it belongs to the screen. */
-export type ImportRefusal = "empty" | "not-json" | "not-a-scenario";
+export type ImportRefusal =
+  "empty" | "not-json" | "not-a-scenario" | "target-score";
 
 export type ScenarioImport =
   { ok: true; spec: ScenarioSpec } | { ok: false; refusal: ImportRefusal };
@@ -32,7 +34,8 @@ export function serialiseScenario(spec: ScenarioSpec): string {
  * Reads back what {@link serialiseScenario} wrote — or anything else that was
  * pasted into the box, which is why the shape is checked before the spec is
  * handed on. Game rules aren't checked here: an imported map that doesn't add
- * up opens in the editor with its problems listed, like any other.
+ * up opens in the editor with its problems listed, like any other. The score to
+ * reach is the exception: the database refuses one out of bounds.
  */
 export function parseScenarioText(text: string): ScenarioImport {
   if (text.trim() === "") {
@@ -49,9 +52,13 @@ export function parseScenarioText(text: string): ScenarioImport {
 
   const parsed = scenarioSpecSchema.safeParse(value);
 
-  return parsed.success
+  if (!parsed.success) {
+    return { ok: false, refusal: "not-a-scenario" };
+  }
+
+  return isTargetScoreValid(parsed.data.targetScore)
     ? { ok: true, spec: parsed.data }
-    : { ok: false, refusal: "not-a-scenario" };
+    : { ok: false, refusal: "target-score" };
 }
 
 /**

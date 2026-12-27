@@ -6,9 +6,11 @@ import {
   addZone,
   canvasGrid,
   cellOwner,
+  DEFAULT_TARGET_SCORE,
   duplicateBoard,
   emptyScenario,
   eraseCell,
+  isTargetScoreValid,
   narrowestWidth,
   paintCell,
   portTypeCounts,
@@ -265,6 +267,11 @@ describe("the scenario itself", () => {
 
     expect(spec.name).toBe("Les quatre îles");
     expect(spec.targetScore).toBe(13);
+  });
+
+  it("takes a whole score to reach, from 1 to 30", () => {
+    expect([1, DEFAULT_TARGET_SCORE, 30].every(isTargetScoreValid)).toBe(true);
+    expect([0, -1, 31, 11.5, Number.NaN].some(isTargetScoreValid)).toBe(false);
   });
 
   it("carries the generator settings it is drawn under", () => {

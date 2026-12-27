@@ -7,7 +7,6 @@ import type {
   NewFinishedGame,
   NewGame,
   PlayerId,
-  StageScore,
   TieBreakRecord,
 } from "@/lib/domain";
 import {
@@ -18,6 +17,31 @@ import type { ClosingTurn, GameRepository } from "@/lib/repositories/types";
 import type { Database, Json } from "@/lib/supabase/database.types";
 import { toGame } from "./mapping";
 import { closingRow } from "./turns";
+
+/**
+ * The calendar of a game played in stages, as rows. Shared by the launch funnel
+ * and by a game entered after the fact: one from the tiles laid on the table,
+ * the other from the tiles the table remembers.
+ */
+function stageRows(stages: readonly GameStage[]) {
+  return stages.map(stage => ({
+    stage: stage.stage,
+    goal_key: stage.goalKey,
+    goal_params: stage.goalParams as Json,
+    turns: stage.turns,
+  }));
+}
+
+/** The extensions of a game and the scenario each was played on, as rows. */
+function extensionRows(
+  extensionIds: readonly ExtensionId[],
+  byExtension: Record<string, ExtensionScenarioId | undefined>,
+) {
+  return extensionIds.map(extensionId => ({
+    extension_id: extensionId,
+    scenario_id: byExtension[extensionId] ?? null,
+  }));
+}
 
 /**
  * A party's life outside its turns: created (or entered once finished),
@@ -95,54 +119,20 @@ export function gameLifecycle(
     }
   }
 
-  /**
-   * The calendar of a game played in stages. Shared by the launch funnel and by
-   * a game entered after the fact: both write the same rows, one from the tiles
-   * laid on the table, the other from the tiles the table remembers.
-   */
+  /** The calendar of a game played in stages, laid out at launch. */
   async function insertStages(gameId: string, stages: readonly GameStage[]) {
     if (stages.length === 0) {
       return;
     }
 
-    const { error } = await supabase.from("game_stages").insert(
-      stages.map(stage => ({
-        game_id: gameId,
-        stage: stage.stage,
-        goal_key: stage.goalKey,
-        goal_params: stage.goalParams as Json,
-        turns: stage.turns,
-      })),
-    );
+    const { error } = await supabase
+      .from("game_stages")
+      .insert(stageRows(stages).map(row => ({ game_id: gameId, ...row })));
 
     /* c8 ignore next 3 -- defensive guard: the calendar carries no FK the
        caller could get wrong, so a healthy insert doesn't error */
     if (error) {
       throw new Error(`Enregistrement des manches: ${error.message}`);
-    }
-  }
-
-  /** What each player took from each stage's goal (entered at once, after the fact). */
-  async function insertStageScores(
-    gameId: string,
-    scores: readonly StageScore[],
-  ) {
-    if (scores.length === 0) {
-      return;
-    }
-
-    const { error } = await supabase.from("game_stage_scores").insert(
-      scores.map(score => ({
-        game_id: gameId,
-        stage: score.stage,
-        player_id: score.playerId,
-        points: score.points,
-        cleared: score.cleared ?? false,
-        hedged: score.hedged ?? false,
-      })),
-    );
-    if (error) {
-      throw new Error(`Enregistrement des objectifs: ${error.message}`);
     }
   }
 
@@ -182,10 +172,9 @@ export function gameLifecycle(
     }
 
     const { error } = await supabase.from("game_extensions").insert(
-      extensionIds.map(extensionId => ({
+      extensionRows(extensionIds, byExtension).map(row => ({
         game_id: gameId,
-        extension_id: extensionId,
-        scenario_id: byExtension[extensionId] ?? null,
+        ...row,
       })),
     );
     if (error) {
@@ -252,71 +241,48 @@ export function gameLifecycle(
       return toGame(game);
     },
 
+    /**
+     * Written by `create_finished_game` in one transaction: a party refused, or
+     * cut off midway, leaves no empty finished game for the stats to count. A
+     * game played away from the app leaves the same trail as one played in it,
+     * when the table remembers that much: what it was played with, and what
+     * each manche's goal paid.
+     */
     async createFinished(input: NewFinishedGame) {
-      const { data: game, error } = await games()
-        .insert({
-          boardgame_id: input.boardgameId,
-          config_id: null,
-          config_values: null,
-          current_player_id: null,
-          round: 1,
-          turn: 1,
-          status: "ended",
-          mode: input.teams ? "teams" : "classic",
-          ended_at: input.endedAt,
-          // Stamped on the evening it was played, not on the evening it was
-          // typed in. Left to the column's `now()` default, a party recalled
-          // from last spring opened in September and closed in March — a
-          // negative duration, and a card filed under today: « Parties » prints
-          // and filters on `started_at`, so the whole history piled onto the
-          // day the table caught up on its data entry.
-          //
-          // Equal to the end rather than guessed backwards from it. The table
-          // played it away from the app; how long it took is the one thing
-          // nobody wrote down, and a plausible-looking span would be an
-          // invention that every average would then take at face value.
-          started_at: input.endedAt,
-          // A shared victory entered after the fact has no rule trail, but the
-          // score recap still needs to know the game ended on an ex æquo. A
-          // team wins as one, though: its members are no tie to record.
-          tie_break: (!input.teams && input.winnerIds.length > 1
-            ? { tied: input.winnerIds, steps: [], shared: true }
-            : null) as Json,
-        })
-        .select("*")
-        .single();
+      const { data: game, error } = await supabase.rpc("create_finished_game", {
+        p_boardgame: input.boardgameId,
+        p_mode: input.teams ? "teams" : "classic",
+        p_ended_at: input.endedAt,
+        // A shared victory entered after the fact has no rule trail, but the
+        // score recap still needs to know the game ended on an ex æquo. A
+        // team wins as one, though: its members are no tie to record.
+        p_tie_break: (!input.teams && input.winnerIds.length > 1
+          ? { tied: input.winnerIds, steps: [], shared: true }
+          : null) as Json,
+        p_players: input.players.map((p, index) => ({
+          player_id: p.playerId,
+          seat_order: p.seatOrder,
+          is_winner: input.winnerIds.includes(p.playerId),
+          score: p.score === null ? null : Math.round(p.score),
+          score_breakdown: p.breakdown ?? null,
+          team: input.teams?.[index] ?? null,
+        })),
+        p_extensions: extensionRows(
+          input.extensionIds ?? [],
+          input.scenarioByExtension ?? {},
+        ),
+        p_stages: stageRows(input.stages ?? []),
+        p_stage_scores: (input.stageScores ?? []).map(score => ({
+          stage: score.stage,
+          player_id: score.playerId,
+          points: score.points,
+          cleared: score.cleared ?? false,
+          hedged: score.hedged ?? false,
+        })),
+      });
       if (error) {
         throw new Error(`Création de la partie terminée: ${error.message}`);
       }
-
-      const rows = input.players.map((p, index) => ({
-        game_id: game.id,
-        player_id: p.playerId,
-        seat_order: p.seatOrder,
-        is_winner: input.winnerIds.includes(p.playerId),
-        score: p.score === null ? null : Math.round(p.score),
-        score_breakdown: (p.breakdown ?? null) as Json,
-        team: input.teams?.[index] ?? null,
-      }));
-      await orDropGame(game.id, async () => {
-        const { error: gpError } = await supabase
-          .from("game_players")
-          .insert(rows);
-        if (gpError) {
-          throw new Error(`Ajout des joueurs: ${gpError.message}`);
-        }
-
-        // A game played away from the app leaves the same trail as one played
-        // in it, when the table remembers that much: what it was played with,
-        // and what each manche's goal paid.
-        await insertExtensions(
-          game.id,
-          input.extensionIds ?? [],
-          input.scenarioByExtension ?? {},
-        );
-        await insertStages(game.id, input.stages ?? []);
-        await insertStageScores(game.id, input.stageScores ?? []);
-      });
 
       return toGame(game);
     },
