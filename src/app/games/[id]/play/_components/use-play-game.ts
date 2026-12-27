@@ -18,7 +18,8 @@ export interface PlayGame {
   /** A write is in flight: the controls that could double it are disabled. */
   busy: boolean;
   setError: (message: string | null) => void;
-  reload: () => Promise<void>;
+  /** Reads the game again. Returns whether it could be read. */
+  reload: () => Promise<boolean>;
   /**
    * Runs one change the table is waiting on: refuses to start a second while
    * one is in flight, holds the screen busy until it lands, and turns any
@@ -69,9 +70,13 @@ export function usePlayGame(gameId: GameId): PlayGame {
         try {
           setGame(await repo.getPopulated(gameId));
           setError(null);
+
+          return true;
         } catch (cause) {
           reportError(cause, "play-load");
           setError(LOAD_FAILED);
+
+          return false;
         } finally {
           setLoading(false);
         }

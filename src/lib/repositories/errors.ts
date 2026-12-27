@@ -66,7 +66,9 @@ export class ScoringLockedError extends Error {
  * party was ended — so the turn this phone was ending is no longer the one on.
  */
 export class TurnMovedError extends Error {
-  constructor(message = "Le tour a changé sur un autre téléphone.") {
+  constructor(
+    message = "La partie avait déjà changé : cet appui n'a pas compté.",
+  ) {
     super(message);
     this.name = "TurnMovedError";
   }

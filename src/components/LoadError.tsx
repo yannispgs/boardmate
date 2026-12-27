@@ -18,7 +18,7 @@ export function LoadError({
 }: Readonly<{
   message: string | null;
   /** Reads everything again. Left out, the message stands alone. */
-  onRetry?: () => Promise<void>;
+  onRetry?: () => Promise<unknown>;
 }>) {
   const [retrying, setRetrying] = useState(false);
 
@@ -26,7 +26,7 @@ export function LoadError({
     return null;
   }
 
-  async function retry(load: () => Promise<void>) {
+  async function retry(load: () => Promise<unknown>) {
     setRetrying(true);
 
     try {

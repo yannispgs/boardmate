@@ -22,6 +22,7 @@ const GAME_READS = "**/rest/v1/games?*";
 const TURN_WRITES = "**/rest/v1/rpc/advance_turn";
 const LIST_FAILED = "Impossible de charger les parties.";
 const NEXT_FAILED = "Impossible de passer au tour suivant.";
+const NOT_COUNTED = "La partie avait déjà changé : cet appui n'a pas compté.";
 
 const banner = (page: Page) =>
   page.getByRole("status").filter({ hasText: "Hors connexion." });
@@ -260,14 +261,20 @@ test("counts once a turn pressed again right after its answer was lost", async (
     await expect(current).toContainText(players[0]);
     await page.unroute(TURN_WRITES);
 
-    // Still showing the turn it ended: the second press only catches up.
+    // Still showing the turn it ended: the second press only catches up, and
+    // says so.
     await page.getByRole("button", { name: "Tour suivant →" }).click();
     await expect(current).toContainText(players[1]);
     await expect(page.getByText(NEXT_FAILED)).toHaveCount(0);
+    await expect(page.getByText(NOT_COUNTED)).toBeVisible();
     expect(await recorded(gameId)).toEqual({
       turn: (before.turn ?? 0) + 1,
       turns: [before.turn],
     });
+
+    await page.getByRole("button", { name: "Tour suivant →" }).click();
+    await expect(current).not.toContainText(players[1]);
+    await expect(page.getByText(NOT_COUNTED)).toHaveCount(0);
   });
 });
 

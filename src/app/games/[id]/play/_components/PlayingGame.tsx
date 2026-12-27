@@ -339,10 +339,19 @@ export function PlayingGame({
       } catch (cause) {
         // The game is no longer where this phone shows it — another phone
         // played, or the answer to a first press was lost: nothing was
-        // recorded, and the reload shows the turn on.
+        // recorded, and the reload shows the turn on. Said out loud, or the
+        // screen moving on would pass for the press having counted.
         if (!(cause instanceof TurnMovedError)) {
           throw cause;
         }
+
+        // After the reload, which clears the message on its way in; a reload
+        // that failed has its own.
+        if (await play.reload()) {
+          play.setError(cause.message);
+        }
+
+        return;
       }
       await play.reload();
     });

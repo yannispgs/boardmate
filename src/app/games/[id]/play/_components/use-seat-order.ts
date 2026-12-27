@@ -46,7 +46,7 @@ export interface SeatOrderEdit {
 export function useSeatOrder(
   gameId: GameId,
   recorded: Seat[],
-  onSaved: () => Promise<void>,
+  onSaved: () => Promise<unknown>,
   /** The party seats its teams turn about: only such orders are saved. */
   alternate = false,
 ): SeatOrderEdit {
