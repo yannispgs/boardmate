@@ -201,21 +201,8 @@ test("deals the next party from the end screen, same table, same seats", async (
 
     expect([...sessions]).toEqual([evening]);
 
-    // Any deal of the evening beyond those two joins the cleanup list, so a
-    // phantom one doesn't survive the failure it caused.
-    const { data: all } = await admin
-      .from("games")
-      .select("id")
-      .eq("session_id", evening);
-
-    for (const deal of all ?? []) {
-      if (!games.includes(deal.id as string)) {
-        games.push(deal.id as string);
-      }
-    }
-
     // The evening holds those two deals only — the second press dealt nothing.
-    expect(all?.length).toBe(2);
+    expect(await dealt()).toBe(2);
 
     // The first deal kept its scores; the second sits the same table back down
     // in the same seats, with nothing written yet.
@@ -280,9 +267,17 @@ test("deals the next party from the end screen, same table, same seats", async (
     await expect(deals.nth(0)).toContainText(players[0]);
     await expect(deals.nth(0)).not.toContainText(`1. ${players[0]}`);
   } finally {
-    for (const gameId of games) {
-      await admin.from("games").delete().eq("id", gameId);
+    // Every deal of the evening, the ones this test never learnt the address of
+    // included: a phantom deal must not survive the failure it caused.
+    const { data: evenings } = await admin
+      .from("games")
+      .select("session_id")
+      .in("id", games);
+
+    for (const { session_id } of evenings ?? []) {
+      await admin.from("games").delete().eq("session_id", session_id);
     }
+
     await admin.from("players").delete().in("name", players);
   }
 });
