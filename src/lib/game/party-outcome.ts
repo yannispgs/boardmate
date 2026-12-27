@@ -566,7 +566,8 @@ function resettledOnSheet<P extends { id: PlayerId }>(
 /**
  * The tie-break to save with a corrected classic party: the one settled again
  * on the corrected sheet when there is one (kept only for the winners it
- * names), else the old one while it still describes the party.
+ * names), else the old one while it still describes the party. On a climb only
+ * the contenders' scores tell who is level: fewer points lower down lead nothing.
  */
 function correctedTieBreak<P extends { id: PlayerId }>(
   input: CorrectionInput<P>,
@@ -583,7 +584,7 @@ function correctedTieBreak<P extends { id: PlayerId }>(
     input.record,
     input.scoring,
     before,
-    after,
+    input.climb === null ? after : contenderScores(input.climb),
     winners.before,
     winners.after,
   );

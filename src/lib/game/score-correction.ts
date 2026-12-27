@@ -214,7 +214,8 @@ export function correctionSeed(
  * null. It tells how a group level on the best score was separated; it stays
  * true only while that same group is still level on that same score and the
  * same players are still crowned. Any other correction makes it a story about
- * a party that no longer exists.
+ * a party that no longer exists. `after` holds the players the win is between:
+ * everyone on a sheet, the contenders alone on a climb.
  */
 export function keptTieBreak(
   record: TieBreakRecord | null,

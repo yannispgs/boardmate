@@ -839,6 +839,52 @@ describe("correctedParty", () => {
       expect(party.tieBreak).toBe(record);
     });
 
+    /** Ann and Bob level on the top rung, recorded with Ann crowned on it. */
+    function levelClimb(cidScore: number, cidCleared: boolean) {
+      const record: TieBreakRecord = {
+        tied: [ann, bob],
+        steps: [],
+        shared: false,
+      };
+      const stages = climbed.map(s =>
+        s.playerId === cid
+          ? { ...s, points: cidScore, cleared: cidCleared }
+          : s,
+      );
+      const party = correctedParty(
+        correction(
+          {
+            scoring: phase10,
+            seats: [seat(ann, 15, true), seat(bob, 15), seat(cid, 30)],
+            climb: ladderOutcome([ann, bob, cid], stages, 1, false),
+            record,
+          },
+          { ann: 15, bob: 15, cid: cidScore },
+        ),
+      );
+
+      return { party, record };
+    }
+
+    it("keeps the tie-break when a player lower on the climb has fewer points", () => {
+      const { party, record } = levelClimb(5, false);
+
+      expect(party.winners).toEqual([ann]);
+      expect(party.tieBreak).toBe(record);
+    });
+
+    it("keeps the tie-break when a third climber made it on more points", () => {
+      const { party, record } = levelClimb(25, true);
+
+      expect(party.tieBreak).toBe(record);
+    });
+
+    it("drops the tie-break once a third climber is level too", () => {
+      const { party } = levelClimb(15, true);
+
+      expect(party.tieBreak).toBeNull();
+    });
+
     it("crowns its winner once the climb settles it", () => {
       const settled = ladderOutcome(
         [ann, bob, cid],
