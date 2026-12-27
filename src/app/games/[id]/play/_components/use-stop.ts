@@ -2,14 +2,17 @@
 
 import { useEffect, useRef } from "react";
 import type { PopulatedGame } from "@/lib/domain";
+import { shownTurn } from "@/lib/game/shown-turn";
 import type { UseTurnTimer } from "@/lib/hooks/use-turn-timer";
 import { getGameRepository } from "@/lib/repositories";
 import {
   AlreadyEndedError,
   ScoringLockedError,
+  TurnMovedError,
 } from "@/lib/repositories/errors";
 import type { ClosingTurn } from "@/lib/repositories/types";
 import type { PlayGame } from "./use-play-game";
+import type { PressClock } from "./use-press-clock";
 
 /**
  * Stopping a party before its points are counted, and taking it back.
@@ -33,6 +36,7 @@ export function useStop(
   game: PopulatedGame,
   play: PlayGame,
   timer: UseTurnTimer,
+  clock: PressClock,
   closingTurn: () => ClosingTurn | null,
 ) {
   const repo = getGameRepository();
@@ -57,7 +61,8 @@ export function useStop(
   async function moved(cause: unknown) {
     if (
       !(cause instanceof AlreadyEndedError) &&
-      !(cause instanceof ScoringLockedError)
+      !(cause instanceof ScoringLockedError) &&
+      !(cause instanceof TurnMovedError)
     ) {
       throw cause;
     }
@@ -71,7 +76,7 @@ export function useStop(
     stop: () =>
       play.run("Impossible de terminer la partie.", async () => {
         try {
-          await repo.stop(game.id, closingTurn());
+          await repo.stop(game.id, closingTurn(), shownTurn(game));
           await play.reload();
         } catch (cause) {
           await moved(cause);
@@ -84,6 +89,7 @@ export function useStop(
           const resumedS = await repo.resume(game.id);
 
           timer.reset();
+          clock.forget();
 
           if (resumedS !== null) {
             timer.setElapsed(resumedS);

@@ -27,6 +27,10 @@ import {
   type TestUser,
 } from "./client";
 import { localSupabaseEnv } from "./env";
+import { goesTo } from "./table";
+
+/** One tap on the dice bar, as a phone names it. */
+const tap = (value: number) => ({ id: crypto.randomUUID(), value });
 
 const CATAN_ID = "78047bc0-5293-4787-be48-ba7339d48c2d" as BoardgameId;
 
@@ -513,9 +517,9 @@ describe("games adapter — turn rotation & time logging", () => {
     });
     gameIds.push(game.id);
 
-    await repo().addDiceRoll(game.id, 7);
-    await repo().addDiceRoll(game.id, 11);
-    await repo().addDiceRoll(game.id, 7);
+    await repo().addDiceRoll(game.id, tap(7));
+    await repo().addDiceRoll(game.id, tap(11));
+    await repo().addDiceRoll(game.id, tap(7));
 
     const p = await repo().getPopulated(game.id);
 
@@ -872,7 +876,6 @@ describe("games adapter — generations (Terraforming Mars)", () => {
     // Découverte: nobody has a turn in it, so the table closes it itself and
     // the stopwatch it ran is banked against the generation.
     await repo().endPhase(game.id, {
-      stage: 1,
       phaseKey: "discovery",
       durationS: 95,
       next: { index: 1, stageEnds: false },
@@ -923,7 +926,6 @@ describe("games adapter — generations (Terraforming Mars)", () => {
     // The last phase closing is the generation ending: everybody comes back in
     // and the first-player marker has moved on.
     await repo().endPhase(game.id, {
-      stage: 1,
       phaseKey: "production",
       durationS: 40,
       next: { index: 0, stageEnds: true },
@@ -939,13 +941,11 @@ describe("games adapter — generations (Terraforming Mars)", () => {
     // A phase closed a shade too early and picked up again ends the generation
     // with one honest total, not two half-truths.
     await repo().endPhase(game.id, {
-      stage: 2,
       phaseKey: "discovery",
       durationS: 30,
       next: { index: 1, stageEnds: false },
     });
     await repo().endPhase(game.id, {
-      stage: 2,
       phaseKey: "discovery",
       durationS: 12,
       next: { index: 1, stageEnds: false },
@@ -1309,7 +1309,7 @@ describe("games adapter — manches closed by hand (Odin)", () => {
       { playerId: playerIds[1], points: 7 },
       { playerId: playerIds[2], points: 4 },
     ]);
-    await repo().advanceStage(game.id);
+    await repo().advanceStage(game.id, 1);
 
     let p = await repo().getPopulated(game.id);
 
@@ -1325,7 +1325,7 @@ describe("games adapter — manches closed by hand (Odin)", () => {
       { playerId: playerIds[1], points: 0 },
       { playerId: playerIds[2], points: 3 },
     ]);
-    await repo().advanceStage(game.id);
+    await repo().advanceStage(game.id, 2);
 
     p = await repo().getPopulated(game.id);
 
@@ -1415,13 +1415,12 @@ describe("games adapter — a ladder climbed manche by manche (Phase 10)", () =>
     // write must not wipe the other.
     await repo().setPhaseLaps(game.id, 1, "manche", 2);
     await repo().endPhase(game.id, {
-      stage: 1,
       phaseKey: "manche",
       durationS: 300,
       next: { index: 0, stageEnds: false },
     });
     await repo().setPhaseLaps(game.id, 1, "manche", 3);
-    await repo().advanceStage(game.id);
+    await repo().advanceStage(game.id, 1);
 
     const p = await repo().getPopulated(game.id);
 
@@ -1907,8 +1906,8 @@ describe("games adapter — listing & ending", () => {
 
     // One recorded turn (30s active, 4s over) + two dice rolls, then end.
     await repo().advanceTurn(game.id, 30, 0, 0, 4);
-    await repo().addDiceRoll(game.id, 8);
-    await repo().addDiceRoll(game.id, 6);
+    await repo().addDiceRoll(game.id, tap(8));
+    await repo().addDiceRoll(game.id, tap(6));
     await repo().end(
       game.id,
       [playerIds[0]],
@@ -2520,7 +2519,7 @@ describe("games adapter — the score form, held by one phone", () => {
       global: {
         headers: { Authorization: `Bearer ${user.accessToken}` },
         fetch: async (input, init) => {
-          if (String(input).includes("/rpc/advance_turn")) {
+          if (goesTo(input, "/rpc/advance_turn")) {
             await admin
               .from("games")
               .update({ status: "scoring" })
@@ -2857,7 +2856,7 @@ describe("games adapter — the score form, held by one phone", () => {
     const slow: typeof fetch = async (input, init) => {
       const response = await fetch(input, init);
 
-      if (held === 0 && String(input).includes("select=scoring_lock")) {
+      if (held === 0 && goesTo(input, "select=scoring_lock")) {
         held += 1;
         await claimLanded;
       }

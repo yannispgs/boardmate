@@ -1,5 +1,6 @@
 import { expect, type Locator, test } from "@playwright/test";
 
+import { loseAnswers, refusePartyReads } from "./utils/network";
 import { clockSeconds, nudgeClock, pausedBadge } from "./utils/play-screen";
 import { stagePoints } from "./utils/stage-prompt";
 import {
@@ -282,6 +283,167 @@ test("climbs the phases, counts the laps and settles the top on points", async (
       await expect(
         page.getByTestId("stage-detail").getByText("P2", { exact: true }),
       ).toHaveCount(2);
+    },
+  );
+});
+
+test("banks and opens a manche once when their answers are lost", async ({
+  page,
+}) => {
+  await atLadderTable(
+    { name: "E2E Phase coupée", steps: ["a", "b", "c"], timed: true },
+    async ({ admin, party, first, second }) => {
+      await page.goto(`/games/${party}/play`);
+      await page.getByRole("button", { name: "Mettre en pause" }).click();
+      await nudgeClock(page, ["Ajouter 1 min"]);
+
+      const hearBanks = await loseAnswers(page, "rpc/close_phase");
+
+      await page.getByRole("button", { name: "Fin de la manche 1 →" }).click();
+
+      const points = page.getByRole("dialog", {
+        name: "Points de la manche 1",
+      });
+
+      await stagePoints(points, second).fill("5");
+      await phaseBox(points, first).click();
+      await points.getByRole("button", { name: "Valider" }).click();
+
+      // Said on the recap, which covers the screen.
+      const recap = page.getByRole("dialog", { name: "Fin de la manche 1" });
+
+      await expect(
+        recap.getByText("Impossible d'enregistrer la durée de la manche."),
+      ).toBeVisible();
+      await hearBanks();
+
+      // The bank goes again with the press that opens the next manche, whose
+      // own answer is lost in turn: the recap stays up to press again.
+      const hearStages = await loseAnswers(page, "rpc/open_stage");
+      const open = recap.getByRole("button", { name: "Manche 2" });
+
+      await open.click();
+      await expect(
+        recap.getByText("Impossible d'ouvrir la manche suivante."),
+      ).toBeVisible();
+      await hearStages();
+
+      // Open by now, but not read back: shut, the recap would leave the table
+      // on the manche before.
+      const readAgain = await refusePartyReads(page, party);
+
+      await open.click();
+      await expect(
+        recap.getByText("Impossible de charger la partie."),
+      ).toBeVisible();
+      await readAgain();
+      await open.click();
+      await expect(recap).toHaveCount(0);
+      await expect(
+        page.getByRole("button", { name: "Fin de la manche 2 →" }),
+      ).toBeVisible();
+
+      const { data } = await admin
+        .from("games")
+        .select("stage, game_phases(stage, duration_s)")
+        .eq("id", party)
+        .single();
+
+      expect(data?.stage).toBe(2);
+      expect(data?.game_phases).toHaveLength(1);
+      expect(data?.game_phases[0]?.stage).toBe(1);
+      expect(data?.game_phases[0]?.duration_s).toBeGreaterThanOrEqual(60);
+      expect(data?.game_phases[0]?.duration_s).toBeLessThan(120);
+    },
+  );
+});
+
+test("reads no manche out while its points are not written", async ({
+  page,
+}) => {
+  await atLadderTable(
+    { name: "E2E Phase points", steps: ["2 triplés"], timed: true },
+    async ({ admin, party, first, second, idOf }) => {
+      const writes = "**/rest/v1/**game_stage_scores*";
+      const points = page.getByRole("dialog", {
+        name: "Points de la manche 1",
+      });
+      const recap = page.getByRole("dialog", { name: "Fin de la manche 1" });
+      const failed = page.getByText(
+        "Impossible d'enregistrer les points de la manche.",
+      );
+
+      async function writeDown() {
+        await page
+          .getByRole("button", { name: "Fin de la manche 1 →" })
+          .click();
+        await stagePoints(points, second).fill("5");
+        await phaseBox(points, first).click();
+        await points.getByRole("button", { name: "Valider" }).click();
+      }
+
+      await page.goto(`/games/${party}/play`);
+      await page.route(writes, route =>
+        route.request().method() === "GET" ? route.continue() : route.abort(),
+      );
+      await writeDown();
+      await expect(failed).toBeVisible();
+      await expect(recap).toHaveCount(0);
+      await page.unroute(writes);
+
+      await writeDown();
+      await recap.getByRole("button", { name: "Voir le classement" }).click();
+      await expect.poll(() => winnersOf(admin, party)).toEqual([idOf(first)]);
+    },
+  );
+});
+
+test("banks the last manche with the press that ends the game", async ({
+  page,
+}) => {
+  await atLadderTable(
+    { name: "E2E Phase finale", steps: ["2 triplés"], timed: true },
+    async ({ admin, party, first, second, idOf }) => {
+      const banks = "**/rest/v1/rpc/close_phase";
+
+      await page.goto(`/games/${party}/play`);
+      await page.getByRole("button", { name: "Mettre en pause" }).click();
+      await nudgeClock(page, ["Ajouter 1 min"]);
+      await page.route(banks, route => route.abort());
+      await page.getByRole("button", { name: "Fin de la manche 1 →" }).click();
+
+      const points = page.getByRole("dialog", {
+        name: "Points de la manche 1",
+      });
+
+      await stagePoints(points, second).fill("5");
+      await phaseBox(points, first).click();
+      await points.getByRole("button", { name: "Valider" }).click();
+
+      const recap = page.getByRole("dialog", { name: "Fin de la manche 1" });
+
+      await expect(
+        recap.getByText("Impossible d'enregistrer la durée de la manche."),
+      ).toBeVisible();
+      await page.unroute(banks);
+
+      // Tapped twice, as a table does when nothing seems to happen.
+      await recap
+        .getByRole("button", { name: "Voir le classement" })
+        .dblclick();
+      await expect.poll(() => winnersOf(admin, party)).toEqual([idOf(first)]);
+      await expect(recap).toHaveCount(0);
+
+      const { data } = await admin
+        .from("games")
+        .select("status, game_phases(stage, duration_s)")
+        .eq("id", party)
+        .single();
+
+      expect(data?.status).toBe("ended");
+      expect(data?.game_phases).toHaveLength(1);
+      expect(data?.game_phases[0]?.duration_s).toBeGreaterThanOrEqual(60);
+      expect(data?.game_phases[0]?.duration_s).toBeLessThan(120);
     },
   );
 });

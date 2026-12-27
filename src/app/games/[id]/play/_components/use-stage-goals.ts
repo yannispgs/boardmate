@@ -6,6 +6,8 @@ import type { PopulatedGame, StageScore } from "@/lib/domain";
 import { reportError } from "@/lib/errors/report-error";
 import { type StageEntry, stageFlags } from "@/lib/game/stage-tally";
 import { getGameRepository } from "@/lib/repositories";
+import { TurnMovedError } from "@/lib/repositories/errors";
+import type { PlayGame } from "./use-play-game";
 
 export interface StageGoalLog {
   /** Every stage goal scored so far, owned locally so the entry shows at once. */
@@ -20,17 +22,24 @@ export interface StageGoalLog {
   cleared: (stage: number) => Record<string, boolean>;
   /** Who hedged their bet on one stage, by player — a game played on bets' prefill. */
   hedged: (stage: number) => Record<string, boolean>;
-  /** Records what each player scored on one stage's goal. */
-  save: (stage: number, points: StageEntry[]) => Promise<void>;
+  /**
+   * Records what each player scored on one stage's goal. Returns whether it
+   * took.
+   */
+  save: (stage: number, points: StageEntry[]) => Promise<boolean>;
 }
 
 /**
  * The end-of-manche goals, entered as each manche closes (Wingspan). They are
  * kept here rather than re-read from the game, so correcting a total shows
  * immediately and the final sheet's derived « Objectifs de manche » line follows
- * without a round trip. A refused write puts the old numbers back.
+ * without a round trip. A failed write puts the old numbers back;
+ * one refused because the party moved on reads it again as well.
  */
-export function useStageGoals(game: PopulatedGame): StageGoalLog {
+export function useStageGoals(
+  game: PopulatedGame,
+  play: PlayGame,
+): StageGoalLog {
   const repo = getGameRepository();
   const [scores, setScores] = useState<StageScore[]>(() => game.stageScores);
   const [busy, setBusy] = useState(false);
@@ -59,10 +68,25 @@ export function useStageGoals(game: PopulatedGame): StageGoalLog {
 
     try {
       await repo.setStageScores(game.id, stage, points);
+
+      return true;
     } catch (cause) {
-      reportError(cause, "stage-goals");
       setScores(before);
+
+      if (cause instanceof TurnMovedError) {
+        // After the reload, which clears the message on its way in; a reload
+        // that failed leaves its own.
+        if (await play.reload()) {
+          play.setError(cause.message);
+        }
+
+        return false;
+      }
+
+      reportError(cause, "stage-goals");
       setError("Impossible d'enregistrer les points de la manche.");
+
+      return false;
     } finally {
       setBusy(false);
     }

@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  type Dispatch,
+  type SetStateAction,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import type { GameId, PopulatedGame } from "@/lib/domain";
 import { reportError } from "@/lib/errors/report-error";
 import { returnRead } from "@/lib/game/return-read";
@@ -17,7 +24,7 @@ export interface PlayGame {
   error: string | null;
   /** A write is in flight: the controls that could double it are disabled. */
   busy: boolean;
-  setError: (message: string | null) => void;
+  setError: Dispatch<SetStateAction<string | null>>;
   /** Reads the game again. Returns whether it could be read. */
   reload: () => Promise<boolean>;
   /**

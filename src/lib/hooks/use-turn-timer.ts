@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { adjusted, type ClockReading } from "@/lib/game/press-clock";
 
 export interface UseTurnTimer {
   /** Active seconds elapsed this turn (paused time excluded). */
@@ -21,8 +22,13 @@ export interface UseTurnTimer {
   setFrozen: (frozen: boolean) => void;
   /** Overwrites the active seconds played this turn (manual correction). */
   setElapsed: (seconds: number) => void;
-  /** Zeroes the elapsed time and starts running again (call per new turn). */
-  reset: () => void;
+  /** Changes what the clock holds by a reading, negative to take it off. */
+  adjust: (by: ClockReading) => void;
+  /**
+   * Zeroes the elapsed time and starts running again (call per new turn).
+   * Returns what it cleared, for a turn that could not be recorded.
+   */
+  reset: () => ClockReading;
 }
 
 /** How often the clock ticks. Coarse on purpose — see the note below. */
@@ -117,16 +123,40 @@ export function useTurnTimer(): UseTurnTimer {
     lastTick.current = performance.now();
     setElapsedS(clamped);
   }, []);
+  const adjust = useCallback((by: ClockReading) => {
+    const next = adjusted(
+      {
+        activeMs: elapsedRef.current,
+        pausedMs: pausedMs.current,
+        pauses: pauseTally.current,
+      },
+      by,
+    );
+
+    elapsedRef.current = next.activeMs;
+    pausedMs.current = next.pausedMs;
+    pauseTally.current = next.pauses;
+    setElapsedS(Math.floor(next.activeMs / 1000));
+  }, []);
   const reset = useCallback(() => {
+    commitPause(false);
+
+    const cleared = {
+      activeMs: elapsedRef.current,
+      pausedMs: pausedMs.current,
+      pauses: pauseTally.current,
+    };
+
     elapsedRef.current = 0;
     lastTick.current = performance.now();
-    pauseStart.current = null;
     pausedMs.current = 0;
     pauseTally.current = 0;
     setElapsedS(0);
     setFrozen(false);
     setRunning(true);
-  }, []);
+
+    return cleared;
+  }, [commitPause]);
 
   return {
     elapsedS,
@@ -136,6 +166,7 @@ export function useTurnTimer(): UseTurnTimer {
     pauseStats,
     setFrozen,
     setElapsed,
+    adjust,
     reset,
   };
 }

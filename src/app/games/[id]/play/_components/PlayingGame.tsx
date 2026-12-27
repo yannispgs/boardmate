@@ -14,6 +14,7 @@ import {
 } from "@/lib/game/phase";
 import { roundLimitFor } from "@/lib/game/round-limit";
 import { scoreDirectionOf } from "@/lib/game/scoring";
+import { heldSeconds, shownTurn } from "@/lib/game/shown-turn";
 import {
   announcesStage,
   isLastTurnOfStage,
@@ -30,7 +31,6 @@ import { useOverlaysOpen } from "@/lib/hooks/use-overlays-open";
 import { useTurnTimer } from "@/lib/hooks/use-turn-timer";
 import { useWakeLock } from "@/lib/hooks/use-wake-lock";
 import { getGameRepository } from "@/lib/repositories";
-import { TurnMovedError } from "@/lib/repositories/errors";
 import type { ClosingTurn } from "@/lib/repositories/types";
 import { DimVeil } from "./DimVeil";
 import { EndControls } from "./EndControls";
@@ -56,6 +56,7 @@ import { SessionStats } from "./SessionStats";
 import { SetupButton } from "./SetupButton";
 import { StageCard } from "./StageCard";
 import { StopControl } from "./StopControl";
+import type { EndOutcomeRequest } from "./stage-tallies";
 import { TimeHogBanner } from "./TimeHogBanner";
 import { useChangeBeat } from "./use-change-beat";
 import { useDiceLog } from "./use-dice-log";
@@ -66,7 +67,9 @@ import { useMilestones } from "./use-milestones";
 import type { PlayGame } from "./use-play-game";
 import { usePlaySounds } from "./use-play-sounds";
 import { usePreparation } from "./use-preparation";
+import { usePressClock } from "./use-press-clock";
 import { useSessionGames } from "./use-session-games";
+import { useStageClose } from "./use-stage-close";
 import { useStageGoals } from "./use-stage-goals";
 import { useStageHold } from "./use-stage-hold";
 import { useStageLaps } from "./use-stage-laps";
@@ -89,7 +92,8 @@ export function PlayingGame({
   const timer = useTurnTimer();
 
   const flow = useEndFlow(game, play, closingTurn);
-  const stopper = useStop(game, play, timer, closingTurn);
+  const clock = usePressClock(game, play, timer);
+  const stopper = useStop(game, play, timer, clock, closingTurn);
   // « Terminer la partie » was pressed: the party is over, its points are not
   // counted yet. Nothing is played any more — the clock is held and the
   // controls give way to the score sheet.
@@ -97,7 +101,7 @@ export function PlayingGame({
   const live = useLiveScores(game, play);
   const dice = useDiceLog(game, play);
   const milestones = useMilestones(game);
-  const goals = useStageGoals(game);
+  const goals = useStageGoals(game, play);
   // Taps on the score sheet's read-only goal line, which lights up the list of
   // manches that line is corrected from.
   const [goalLineTaps, setGoalLineTaps] = useState(0);
@@ -243,6 +247,7 @@ export function PlayingGame({
   const phases = game.boardgame.phases;
   const phase = currentPhase(phases, game.phase);
   const phaseOut = advancePhase(phases, game.phase);
+  const stageClose = useStageClose(game, play, timer, phase);
   // « Phase terminée → » is dead while the write is in flight, but the two
   // clocks only start crossing once the reload has answered: without this, a
   // second tap during the cross-fade would close a phase nobody saw open.
@@ -276,20 +281,20 @@ export function PlayingGame({
       return null;
     }
 
-    const clock = countedClock.current ?? {
+    const counted = countedClock.current ?? {
       elapsedS: timer.elapsedS,
       pauses: timer.pauseStats(),
       waitedSeconds: waitedFor(blockedById, blockedAtRef.current),
     };
 
     return {
-      elapsedSeconds: clock.elapsedS,
-      pauseCount: clock.pauses.count,
-      pauseDurationSeconds: clock.pauses.durationS,
-      overtimeSeconds: overtimeOf(clock.elapsedS),
+      elapsedSeconds: counted.elapsedS,
+      pauseCount: counted.pauses.count,
+      pauseDurationSeconds: counted.pauses.durationS,
+      overtimeSeconds: overtimeOf(counted.elapsedS),
       turnMode: game.boardgame.turnMode,
       blockedById,
-      waitedSeconds: clock.waitedSeconds,
+      waitedSeconds: counted.waitedSeconds,
       staged: stages?.advance !== undefined,
     };
   }
@@ -304,57 +309,32 @@ export function PlayingGame({
     const waitedSeconds = waitedFor(blockedById, blockedAtRef.current);
     const blocked = blockedById;
 
-    timer.reset();
     pickBlocked(null);
 
-    await play.run("Impossible de passer au tour suivant.", async () => {
-      try {
-        await repo.advanceTurn(
-          game.id,
-          elapsedS,
-          pauses.count,
-          pauses.durationS,
-          overtimeS,
-          {
-            turnMode: game.boardgame.turnMode,
-            blockedById: blocked,
-            waitedSeconds,
-            advance: stages?.advance,
-            passing,
-            single: playedInOne(stages),
-            shown: {
-              turn: game.turn,
-              stage: game.stage,
-              phase: game.phase,
-              playerId: game.currentPlayer?.id ?? null,
-            },
-            // The turns running out no longer ends the generation on a game
-            // played in phases: there is still a phase after them.
-            phaseOut: phases ? phaseOut : undefined,
-            // …and the phase they were played in is banked with them, since no
-            // button will ever close it.
-            phaseKey: phase?.key,
-          },
-        );
-      } catch (cause) {
-        // The game is no longer where this phone shows it — another phone
-        // played, or the answer to a first press was lost: nothing was
-        // recorded, and the reload shows the turn on. Said out loud, or the
-        // screen moving on would pass for the press having counted.
-        if (!(cause instanceof TurnMovedError)) {
-          throw cause;
-        }
-
-        // After the reload, which clears the message on its way in; a reload
-        // that failed has its own.
-        if (await play.reload()) {
-          play.setError(cause.message);
-        }
-
-        return;
-      }
-      await play.reload();
-    });
+    await clock.press("Impossible de passer au tour suivant.", () =>
+      repo.advanceTurn(
+        game.id,
+        elapsedS,
+        pauses.count,
+        pauses.durationS,
+        overtimeS,
+        {
+          turnMode: game.boardgame.turnMode,
+          blockedById: blocked,
+          waitedSeconds,
+          advance: stages?.advance,
+          passing,
+          single: playedInOne(stages),
+          shown: shownTurn(game),
+          // The turns running out no longer ends the generation on a game
+          // played in phases: there is still a phase after them.
+          phaseOut: phases ? phaseOut : undefined,
+          // …and the phase they were played in is banked with them, since no
+          // button will ever close it.
+          phaseKey: phase?.key,
+        },
+      ),
+    );
   }
 
   // Passing costs a player the rest of the generation and the app offers no way
@@ -388,6 +368,7 @@ export function PlayingGame({
         const roundTripS = (Date.now() - pressedAt) / 1000;
 
         timer.setElapsed(handedBackS + sinceS + roundTripS);
+        clock.forget();
       }
 
       await play.reload();
@@ -398,45 +379,6 @@ export function PlayingGame({
     game.boardgame.turnMode !== "simultaneous" &&
     undoableTurn(game, game.turns) !== null;
 
-  // Opening the next manche is the whole of a by-hand game's « turn »: nothing
-  // was timed and nobody was up, so there is no turn to record — only one more
-  // manche to deal.
-  async function nextStage() {
-    await play.run("Impossible d'ouvrir la manche suivante.", async () => {
-      await repo.advanceStage(game.id);
-      await play.reload();
-    });
-  }
-
-  /**
-   * Banks the clock of a manche the table closed itself (Phase 10's stopwatch):
-   * the time goes to the manche just written down, and the clock starts afresh
-   * for the next one — the deal included, which is part of playing it. A game
-   * that times no manche (Odin) has no phase to bank.
-   */
-  async function bankStage(stage: number) {
-    if (phase === null) {
-      return;
-    }
-
-    const durationS = timer.elapsedS;
-
-    timer.reset();
-
-    await play.run(
-      "Impossible d'enregistrer la durée de la manche.",
-      async () => {
-        await repo.endPhase(game.id, {
-          stage,
-          phaseKey: phase.key,
-          durationS,
-          // The next manche opens on its first phase again (Luz: the bets).
-          next: { index: 0, stageEnds: false },
-        });
-      },
-    );
-  }
-
   /**
    * Closes a phase the table plays all at once, banking the stopwatch. The
    * clock restarts on the click, like a turn's, so the next phase is not timed
@@ -445,17 +387,22 @@ export function PlayingGame({
   async function endPhase(closing: PhaseSpec) {
     const durationS = timer.elapsedS;
 
-    timer.reset();
-
-    await play.run("Impossible de terminer la phase.", async () => {
-      await repo.endPhase(game.id, {
-        stage: game.stage,
+    await clock.press("Impossible de terminer la phase.", () =>
+      repo.endPhase(game.id, {
         phaseKey: closing.key,
         durationS,
+        heldS: heldSeconds(game, closing.key),
         next: phaseOut,
-      });
-      await play.reload();
-    });
+        shown: shownTurn(game),
+      }),
+    );
+  }
+
+  // The last manche's time goes in before the party ends, or never.
+  async function endOnTally(request: EndOutcomeRequest) {
+    if (await stageClose.settle()) {
+      await flow.finishTally(request);
+    }
   }
 
   // The phone counting the points asks before any link takes it away — from
@@ -534,7 +481,7 @@ export function PlayingGame({
       {entryOpen || stopped || !timed ? null : (
         <PlayBlock
           game={game}
-          timer={timer}
+          timer={{ ...timer, setElapsed: clock.correct }}
           preparing={preparing}
           onLaunch={launch}
           durationS={durationS}
@@ -563,6 +510,7 @@ export function PlayingGame({
         phaseSwapping={phaseSwapping}
         stageLabel={stageLabel}
         direction={direction}
+        error={play.error}
         catalogue={catalogue}
         atFinalTurn={atFinalTurn}
         atStageEnd={atStageEnd}
@@ -575,9 +523,9 @@ export function PlayingGame({
         onPass={pass}
         onBack={canGoBack ? () => void handleBack() : null}
         onEndPhase={closing => void endPhase(closing)}
-        onNextStage={nextStage}
-        onStageClosed={stage => void bankStage(stage)}
-        onEnd={flow.finishTally}
+        onNextStage={stageClose.openNext}
+        onStageClosed={() => void stageClose.bank()}
+        onEnd={endOnTally}
       />
 
       <LiveScoreSection

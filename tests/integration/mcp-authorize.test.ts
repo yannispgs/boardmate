@@ -15,6 +15,7 @@ import {
   serviceClient,
   type TestUser,
 } from "./client";
+import { goesTo } from "./table";
 
 // The authorization page and its decision, on the real base: which requests
 // are shown the consent card, and which never leave Boardmate. Only a click on
@@ -290,7 +291,7 @@ describe("MCP — the decision", () => {
    */
   function issuingClient(before: () => Promise<void>) {
     return authedClient(admin.accessToken, async (input, init) => {
-      if (String(input).includes("/rpc/mcp_issue_code")) {
+      if (goesTo(input, "/rpc/mcp_issue_code")) {
         await before();
       }
 

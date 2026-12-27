@@ -1,6 +1,9 @@
 // Postgres error codes surfaced by PostgREST, shared by the adapters that map
 // them to typed domain errors.
 
+/** A right missing for the row: a row-level policy refused the write. */
+export const NOT_ALLOWED = "42501";
+
 /** Unique constraint / index violation. */
 export const UNIQUE_VIOLATION = "23505";
 

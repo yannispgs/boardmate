@@ -1,7 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { GameId, PlayerId, StageScore } from "@/lib/domain";
+import { TurnMovedError } from "@/lib/repositories/errors";
 import type { GameRepository } from "@/lib/repositories/types";
 import type { Database, Json } from "@/lib/supabase/database.types";
+import { NOT_ALLOWED } from "@/lib/supabase/repositories/pg-error-codes";
 
 /**
  * The points, as they are scored live and as they are put right afterwards:
@@ -15,6 +17,21 @@ export function gameScores(
   "setScore" | "setStageScores" | "rescore" | "correctTime"
 > {
   const games = () => supabase.from("games");
+
+  /**
+   * Whether the party is known to be over: once it is, it takes no more points
+   * from whoever may only write to one being played. A session that could not
+   * be renewed is refused the same way, and reads nothing: no answer is a no.
+   */
+  /* c8 ignore start -- surfaces via e2e */
+  async function isOver(id: GameId): Promise<boolean> {
+    const { data } = await games().select("status").eq("id", id).maybeSingle();
+
+    return (
+      data !== null && data.status !== "ongoing" && data.status !== "scoring"
+    );
+  }
+  /* c8 ignore stop */
 
   /**
    * Writes each player's final total, and the detail behind it (`null` clears
@@ -95,6 +112,11 @@ export function gameScores(
         })),
         { onConflict: "game_id,stage,player_id" },
       );
+      /* c8 ignore next 3 -- surfaces via e2e */
+      if (error?.code === NOT_ALLOWED && (await isOver(id))) {
+        throw new TurnMovedError();
+      }
+
       /* c8 ignore next 3 -- defensive guard: upsert errors surface via e2e */
       if (error) {
         throw new Error(`Enregistrement de la manche: ${error.message}`);

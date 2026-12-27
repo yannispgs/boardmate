@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 
+import { ErrorText } from "@/components/ErrorText";
 import { Modal } from "@/components/Modal";
 
 /**
@@ -19,6 +20,7 @@ export function StageRecap({
   board,
   stopNote,
   stopped,
+  error,
   disabled,
   onNext,
   onEnd,
@@ -35,6 +37,8 @@ export function StageRecap({
   stopNote: string;
   /** This manche was the last one. */
   stopped: boolean;
+  /** Why the last press did not go through: the recap hides the screen's. */
+  error: string | null;
   disabled: boolean;
   onNext: () => void;
   onEnd: () => void;
@@ -56,6 +60,12 @@ export function StageRecap({
       </p>
 
       {stopped ? null : <div className="mt-4">{board}</div>}
+
+      {error === null ? null : (
+        <div className="mt-4">
+          <ErrorText message={error} />
+        </div>
+      )}
 
       <div className="mt-5 flex justify-end">
         <button

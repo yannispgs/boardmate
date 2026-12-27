@@ -1,20 +1,13 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
-import type { BoardgameId, GameId, PlayerId } from "@/lib/domain";
+import type { GameId, PlayerId } from "@/lib/domain";
 import { TurnMovedError } from "@/lib/repositories/errors";
 import type { GameRepository, ShownTurn } from "@/lib/repositories/types";
 import type { Json } from "@/lib/supabase/database.types";
 import { createGameRepository } from "@/lib/supabase/repositories/games";
 
-import {
-  anonClient,
-  authedClient,
-  createTestUser,
-  deleteTestUser,
-  serviceClient,
-  type TestUser,
-  userWith,
-} from "./client";
+import { anonClient, userWith } from "./client";
+import { goesTo, meetingAt, seatTable, TEN_SECONDS } from "./table";
 
 // « Tour suivant » is one transaction (`advance_turn`): a turn is recorded
 // once, with its pass and its phase, or not at all.
@@ -31,120 +24,14 @@ const MARS_PASS: AdvanceOptions = {
   phaseKey: "projects",
 };
 
-/** The figures of a ten-second turn, as the function takes them. */
-const TEN_SECONDS = {
-  duration_s: 10,
-  pause_count: 0,
-  pause_duration_s: 0,
-  overtime_s: 0,
-  simultaneous: false,
-  staged: true,
-  blocked_by_player_id: null,
-  waited_s: null,
-};
-
-const admin = serviceClient();
-const playerIds: PlayerId[] = [];
-const gameIds: GameId[] = [];
-let user: TestUser;
-
-beforeAll(async () => {
-  user = await createTestUser();
-  const suffix = Date.now().toString(36);
-  const { data } = await admin
-    .from("players")
-    .insert(
-      ["T-un", "T-deux", "T-trois"].map(n => ({ name: `${n}-${suffix}` })),
-    )
-    .select("id");
-
-  playerIds.push(...(data ?? []).map(p => p.id as PlayerId));
-});
-
-afterAll(async () => {
-  await admin.from("games").delete().in("id", gameIds);
-  await admin.from("players").delete().in("id", playerIds);
-  await deleteTestUser(user.id);
-});
-
-/** A phone at the table; `fetch` stands between it and the base. */
-function phone(fetch?: typeof globalThis.fetch) {
-  return createGameRepository(authedClient(user.accessToken, fetch));
-}
-
-async function startGame(boardgame: string): Promise<GameId> {
-  const { data } = await admin
-    .from("boardgames")
-    .select("id")
-    .eq("name", boardgame)
-    .single();
-  const game = await phone().create({
-    boardgameId: data?.id as BoardgameId,
-    configId: null,
-    playerIds,
-  });
-
-  gameIds.push(game.id);
-
-  return game.id;
-}
-
-/** What a phone shows of a party nobody has played yet. */
-const firstTurn = (): ShownTurn => ({
-  turn: 1,
-  stage: 1,
-  phase: 0,
-  playerId: playerIds[0] ?? null,
-});
-
-/** Everything « Tour suivant » writes, as the books hold it. */
-async function books(id: GameId) {
-  const { data } = await admin
-    .from("games")
-    .select(
-      "turn, round, stage, phase, current_player_id, game_turns(turn_no, player_id, round, stage, duration_s), game_stage_passes(player_id), game_phases(phase_key, duration_s)",
-    )
-    .eq("id", id)
-    .single();
-
-  if (data === null) {
-    throw new Error("the game is not in the books");
-  }
-
-  return {
-    turn: data.turn,
-    round: data.round,
-    stage: data.stage,
-    phase: data.phase,
-    playerId: data.current_player_id,
-    turns: [...data.game_turns].sort((a, b) => a.turn_no - b.turn_no),
-    passed: data.game_stage_passes.map(p => p.player_id),
-    phases: data.game_phases,
-  };
-}
+const { admin, playerIds, db, phone, startGame, firstTurn, books } =
+  seatTable();
 
 describe("advance_turn — a turn is recorded once", () => {
   it("ends the turn once when two phones press together", async () => {
     const id = await startGame("Catan");
     // Both have read the game on turn 1 before either writes anything.
-    let waiting = 0;
-    let release = () => {};
-    const bothRead = new Promise<void>(resolve => {
-      release = resolve;
-    });
-    const together: typeof fetch = async (input, init) => {
-      if (String(input).includes(ADVANCE_CALL)) {
-        waiting += 1;
-
-        if (waiting === 2) {
-          release();
-        }
-
-        await bothRead;
-      }
-
-      return fetch(input, init);
-    };
+    const together = meetingAt(ADVANCE_CALL);
 
     const both = await Promise.allSettled([
       phone(together).advanceTurn(id, 10, 0, 0, 0, { shown: firstTurn() }),
@@ -167,7 +54,7 @@ describe("advance_turn — a turn is recorded once", () => {
     const before = await books(id);
     let cut = true;
     const flaky = phone(async (input, init) => {
-      if (cut && String(input).includes(ADVANCE_CALL)) {
+      if (cut && goesTo(input, ADVANCE_CALL)) {
         cut = false;
 
         throw new TypeError("network lost");
@@ -203,7 +90,6 @@ describe("advance_turn — a turn is recorded once", () => {
       what: "the phase was closed",
       move: id =>
         phone().endPhase(id, {
-          stage: 1,
           phaseKey: "discovery",
           durationS: 5,
           next: { index: 1, stageEnds: false },
@@ -222,7 +108,7 @@ describe("advance_turn — a turn is recorded once", () => {
   ])("refuses the turn when $what since it was read", async ({ move }) => {
     const id = await startGame("Terraforming Mars");
     const late = phone(async (input, init) => {
-      if (String(input).includes(ADVANCE_CALL)) {
+      if (goesTo(input, ADVANCE_CALL)) {
         await move(id);
       }
 
@@ -288,7 +174,7 @@ describe("advance_turn — a turn is recorded once", () => {
       duration_s: 30,
     });
 
-    const { error } = await authedClient(user.accessToken).rpc("stop_game", {
+    const { error } = await db().rpc("stop_game", {
       p_game: id,
       p_closing_turn: { ...TEN_SECONDS, staged: false },
     });
@@ -306,15 +192,11 @@ describe("advance_turn — a turn is recorded once", () => {
       turn_no: 1,
       duration_s: 10,
     };
-    const first = await authedClient(user.accessToken)
-      .from("game_turns")
-      .insert(row);
+    const first = await db().from("game_turns").insert(row);
 
     expect(first.error).toBeNull();
 
-    const byPhone = await authedClient(user.accessToken)
-      .from("game_turns")
-      .insert(row);
+    const byPhone = await db().from("game_turns").insert(row);
     const byServer = await admin.from("game_turns").insert(row);
 
     expect(byPhone.error?.code).toBe("23505");
@@ -355,7 +237,7 @@ describe("advance_turn — the pass and the phase go with the turn", () => {
     await phone().advanceTurn(id, 10, 1, 5, 0, MARS_PASS);
     const before = await books(id);
     const lastPass = (from: Json, stage: number) =>
-      authedClient(user.accessToken).rpc("advance_turn", {
+      db().rpc("advance_turn", {
         p_game: id,
         p_from: from,
         p_turn: TEN_SECONDS,
@@ -417,7 +299,6 @@ describe("advance_turn — the pass and the phase go with the turn", () => {
       }
 
       await phone().endPhase(id, {
-        stage: 1,
         phaseKey: "discovery",
         durationS: 5,
         next: { index: 1, stageEnds: false },
