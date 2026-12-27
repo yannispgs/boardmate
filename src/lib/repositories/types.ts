@@ -145,6 +145,12 @@ export interface ConfigRepository {
   subscribe(onChange: () => void): Unsubscribe;
 }
 
+/** One tap on the dice bar: the summed value, under an id the phone draws. */
+export interface DiceTap {
+  id: string;
+  value: number;
+}
+
 /** Where a phone shows a game to be, whether or not it still is. */
 export interface ShownTurn {
   turn: number;
@@ -237,8 +243,14 @@ export interface GameRepository {
    * when the sheet is handed in.
    *
    * @throws AlreadyEndedError when another phone stopped or ended it first.
+   * @throws TurnMovedError when the game is no longer where `shown` has it,
+   *   with nothing written.
    */
-  stop(id: GameId, closingTurn: ClosingTurn | null): Promise<void>;
+  stop(
+    id: GameId,
+    closingTurn: ClosingTurn | null,
+    shown?: ShownTurn,
+  ): Promise<void>;
   /**
    * « Reprendre la partie »: takes a stopped party back to `ongoing`. The turn
    * it stopped on comes back off the books, and its seconds are returned so
@@ -320,19 +332,29 @@ export interface GameRepository {
    * the next one — or opens the next generation when that was the last.
    *
    * `durationS` is added to whatever that phase already holds for the stage, so
-   * a phase closed too early and picked up again keeps one honest total.
+   * a phase closed too early and picked up again keeps one honest total. The
+   * seconds and the step are written together, or not at all.
+   *
+   * @throws TurnMovedError when the phase was already closed, or the game moved,
+   *   since the phone last read it — with nothing written.
    */
   endPhase(
     id: GameId,
     input: {
-      /** The generation the phase was played in. */
-      stage: number;
       /** The phase's key in the boardgame's `phases`. */
       phaseKey: string;
       /** Active seconds it took (pauses excluded). */
       durationS: number;
+      /**
+       * The seconds the phone knows the phase to hold already. A manche played
+       * as one phase leaves the game where it stands when it is banked, and
+       * only this tells a press sent twice (Phase 10).
+       */
+      heldS?: number;
       /** Where the phase list says the game goes next. */
       next: NextPhase;
+      /** What the phone was showing (see `advanceTurn`). */
+      shown?: ShownTurn;
     },
   ): Promise<void>;
   /**
@@ -357,12 +379,14 @@ export interface GameRepository {
    */
   setSeatOrder(id: GameId, playerIds: PlayerId[]): Promise<void>;
   /**
-   * Opens the next stage of a game whose stages the table closes itself
+   * Opens the stage after `stage` in a game whose stages the table closes itself
    * (`manual`). No turn is recorded because none was ever timed: such a game
    * counts manches, not turns, so all three counters move together and the
    * manche stays the only thing the screen has to show.
+   *
+   * @throws TurnMovedError when `stage` is no longer the one being played.
    */
-  advanceStage(id: GameId): Promise<void>;
+  advanceStage(id: GameId, stage: number): Promise<void>;
   /**
    * How many laps of the table a phase of a stage has taken so far, counted by
    * the table (Phase 10's manches). Written as the count goes up, so a party
@@ -382,8 +406,11 @@ export interface GameRepository {
     score: number,
     round: number,
   ): Promise<void>;
-  /** Records one dice roll (the summed value) for the game's roll log. */
-  addDiceRoll(id: GameId, value: number): Promise<void>;
+  /**
+   * Records one dice roll for the game's roll log. The same `roll.id` sent
+   * again rewrites the roll instead of adding one.
+   */
+  addDiceRoll(id: GameId, roll: DiceTap): Promise<void>;
   /**
    * Gives a milestone to a player, in the generation the game is currently in.
    * A milestone somebody already holds is **not** re-assigned: the database

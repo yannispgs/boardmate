@@ -296,43 +296,6 @@ async function ownRound(
   return (count ?? 0) + ending + 1;
 }
 
-/**
- * Adds a phase's seconds to what that phase already holds for the stage.
- *
- * Accumulated rather than written once, because a table that closes « la
- * découverte » a shade too early and reopens it should end the generation with
- * one honest total instead of two half-truths.
- */
-export async function bankPhase(
-  supabase: SupabaseClient<Database>,
-  id: GameId,
-  input: { stage: number; phaseKey: string; durationS: number },
-): Promise<void> {
-  const { data: banked, error } = await supabase
-    .from("game_phases")
-    .select("duration_s")
-    .eq("game_id", id)
-    .eq("stage", input.stage)
-    .eq("phase_key", input.phaseKey)
-    .maybeSingle();
-  /* c8 ignore next 3 -- defensive guard: a healthy select doesn't error */
-  if (error) {
-    throw new Error(`Lecture du temps de phase: ${error.message}`);
-  }
-
-  const { error: upsertError } = await supabase.from("game_phases").upsert({
-    game_id: id,
-    stage: input.stage,
-    phase_key: input.phaseKey,
-    duration_s:
-      (banked?.duration_s ?? 0) + Math.max(0, Math.round(input.durationS)),
-  });
-  /* c8 ignore next 3 -- defensive guard: upsert errors surface via e2e */
-  if (upsertError) {
-    throw new Error(`Enregistrement du temps de phase: ${upsertError.message}`);
-  }
-}
-
 /** How the game rotates, and what the rotation needs to know. */
 interface Rotation {
   /** How the boardgame's stages end; undefined for a game turning in laps. */

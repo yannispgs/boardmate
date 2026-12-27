@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 
+import { loseAnswers } from "./utils/network";
 import { clockSeconds, nudgeClock, pausedBadge } from "./utils/play-screen";
 import {
   adminClient,
@@ -159,6 +160,49 @@ test("corrects the phase stopwatch, and banks the corrected time", async ({
 
     expect(banked?.phase_key).toBe("discovery");
     expect(banked?.duration_s).toBe(before + 150);
+  } finally {
+    await cleanUp(gameId, names);
+  }
+});
+
+test("banks a phase once when it is closed again after a lost answer", async ({
+  page,
+}) => {
+  const names = await seedPlayers(PLAYER_COUNT);
+  let gameId = "";
+
+  try {
+    gameId = await seedGame(names);
+    await page.goto(`/games/${gameId}/play`);
+
+    const close = page.getByRole("button", { name: "Phase terminée →" });
+
+    await nudgeClock(page, ["Ajouter 1 min"]);
+    const answerAgain = await loseAnswers(page, "rpc/close_phase");
+
+    await close.click();
+    await expect(
+      page.getByText("Impossible de terminer la phase."),
+    ).toBeVisible();
+    // Still on the phase, with the time it had already taken.
+    expect(await clockSeconds(page)).toBeGreaterThanOrEqual(60);
+    await answerAgain();
+
+    await close.click();
+    await expect(page.getByRole("button", { name: "Passe" })).toBeVisible();
+    await expect(
+      page.getByText("La partie avait déjà changé : cet appui n'a pas compté."),
+    ).toBeVisible();
+
+    const { data } = await adminClient()
+      .from("game_phases")
+      .select("phase_key, duration_s")
+      .eq("game_id", gameId);
+
+    expect(data).toHaveLength(1);
+    expect(data?.[0]?.phase_key).toBe("discovery");
+    expect(data?.[0]?.duration_s).toBeGreaterThanOrEqual(60);
+    expect(data?.[0]?.duration_s).toBeLessThan(120);
   } finally {
     await cleanUp(gameId, names);
   }

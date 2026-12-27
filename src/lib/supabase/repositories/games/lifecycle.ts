@@ -12,11 +12,12 @@ import type {
 import {
   AlreadyEndedError,
   ScoringLockedError,
+  TurnMovedError,
 } from "@/lib/repositories/errors";
 import type { ClosingTurn, GameRepository } from "@/lib/repositories/types";
 import type { Database, Json } from "@/lib/supabase/database.types";
 import { toGame } from "./mapping";
-import { closingRow } from "./turns";
+import { closingRow, shownRow, TURN_MOVED } from "./turns";
 
 /**
  * The calendar of a game played in stages, as rows. Shared by the launch funnel
@@ -308,14 +309,19 @@ export function gameLifecycle(
       }
     },
 
-    async stop(id, closingTurn) {
+    async stop(id, closingTurn, shown) {
       const { error } = await supabase.rpc("stop_game", {
         p_game: id,
         ...(closingTurn ? { p_closing_turn: closingRow(closingTurn) } : {}),
+        ...(shown ? { p_from: shownRow(shown) } : {}),
       });
 
       if (error?.code === "BMEND") {
         throw new AlreadyEndedError();
+      }
+
+      if (error?.code === TURN_MOVED) {
+        throw new TurnMovedError();
       }
 
       if (error) {

@@ -1,5 +1,6 @@
 import { expect, type Locator, test } from "@playwright/test";
 
+import { loseAnswers } from "./utils/network";
 import { clockSeconds, nudgeClock, pausedBadge } from "./utils/play-screen";
 import { stagePoints } from "./utils/stage-prompt";
 import {
@@ -282,6 +283,67 @@ test("climbs the phases, counts the laps and settles the top on points", async (
       await expect(
         page.getByTestId("stage-detail").getByText("P2", { exact: true }),
       ).toHaveCount(2);
+    },
+  );
+});
+
+test("banks and opens a manche once when their answers are lost", async ({
+  page,
+}) => {
+  await atLadderTable(
+    { name: "E2E Phase coupée", steps: ["a", "b", "c"], timed: true },
+    async ({ admin, party, first, second }) => {
+      await page.goto(`/games/${party}/play`);
+      await page.getByRole("button", { name: "Mettre en pause" }).click();
+      await nudgeClock(page, ["Ajouter 1 min"]);
+
+      const hearBanks = await loseAnswers(page, "rpc/close_phase");
+
+      await page.getByRole("button", { name: "Fin de la manche 1 →" }).click();
+
+      const points = page.getByRole("dialog", {
+        name: "Points de la manche 1",
+      });
+
+      await stagePoints(points, second).fill("5");
+      await phaseBox(points, first).click();
+      await points.getByRole("button", { name: "Valider" }).click();
+
+      // Said on the recap, which covers the screen.
+      const recap = page.getByRole("dialog", { name: "Fin de la manche 1" });
+
+      await expect(
+        recap.getByText("Impossible d'enregistrer la durée de la manche."),
+      ).toBeVisible();
+      await hearBanks();
+
+      // The bank goes again with the press that opens the next manche, whose
+      // own answer is lost in turn: the recap stays up to press again.
+      const hearStages = await loseAnswers(page, "rpc/open_stage");
+      const open = recap.getByRole("button", { name: "Manche 2" });
+
+      await open.click();
+      await expect(
+        recap.getByText("Impossible d'ouvrir la manche suivante."),
+      ).toBeVisible();
+      await hearStages();
+      await open.click();
+      await expect(recap).toHaveCount(0);
+      await expect(
+        page.getByRole("button", { name: "Fin de la manche 2 →" }),
+      ).toBeVisible();
+
+      const { data } = await admin
+        .from("games")
+        .select("stage, game_phases(stage, duration_s)")
+        .eq("id", party)
+        .single();
+
+      expect(data?.stage).toBe(2);
+      expect(data?.game_phases).toHaveLength(1);
+      expect(data?.game_phases[0]?.stage).toBe(1);
+      expect(data?.game_phases[0]?.duration_s).toBeGreaterThanOrEqual(60);
+      expect(data?.game_phases[0]?.duration_s).toBeLessThan(120);
     },
   );
 });

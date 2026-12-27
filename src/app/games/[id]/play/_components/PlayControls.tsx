@@ -34,6 +34,7 @@ export function PlayControls({
   phaseSwapping,
   stageLabel,
   direction,
+  error,
   catalogue,
   atFinalTurn,
   atStageEnd,
@@ -65,6 +66,8 @@ export function PlayControls({
   /** What the box calls a stage — « Génération », « Manche ». */
   stageLabel: string;
   direction: ScoreDirection;
+  /** What the screen has to say, for the recap that covers it. */
+  error: string | null;
   /** Every goal tile the game can be set up with, extensions included. */
   catalogue: RoundGoal[];
   atFinalTurn: boolean;
@@ -86,9 +89,9 @@ export function PlayControls({
   /** Null while there is no turn to hand back (see `undoableTurn`). */
   onBack: (() => void) | null;
   onEndPhase: (closing: PhaseSpec) => void;
-  onNextStage: () => Promise<void>;
+  onNextStage: (closed: number) => Promise<boolean>;
   /** A manche the table closes itself has just been written down. */
-  onStageClosed: (stage: number) => void;
+  onStageClosed: () => void;
   onEnd: (request: EndOutcomeRequest) => Promise<void>;
 }>) {
   if (entryOpen) {
@@ -114,6 +117,7 @@ export function PlayControls({
         laps={laps}
         stageLabel={stageLabel}
         direction={direction}
+        error={error}
         disabled={busy || goals.busy || phaseSwapping}
         phaseEnd={
           phase === null || following === null

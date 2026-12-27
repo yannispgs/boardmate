@@ -1493,6 +1493,17 @@ export type Database = {
           status: string
         }[]
       }
+      close_phase: {
+        Args: {
+          p_duration: number
+          p_from: Json
+          p_game: string
+          p_held?: number
+          p_next: Json
+          p_phase_key: string
+        }
+        Returns: undefined
+      }
       close_user_sessions: { Args: { p_user_id: string }; Returns: number }
       correct_party_time: {
         Args: { p_dates: Json; p_game: string; p_phases: Json; p_turns: Json }
@@ -1596,6 +1607,10 @@ export type Database = {
         Args: { p_auth_code: string; p_email: string }
         Returns: string
       }
+      lock_game_at: {
+        Args: { p_from: Json; p_game: string }
+        Returns: Database["public"]["Tables"]["games"]["Row"]
+      }
       login_gate: { Args: { event: Json }; Returns: Json }
       mcp_client: {
         Args: { p_client_id: string; p_redirect_uri: string }
@@ -1690,6 +1705,10 @@ export type Database = {
           last_active_at: string
           user_agent: string
         }[]
+      }
+      open_stage: {
+        Args: { p_game: string; p_stage: number }
+        Returns: undefined
       }
       owner_block_account: {
         Args: { p_until: string; p_user_id: string }
@@ -1819,7 +1838,7 @@ export type Database = {
       simulated_role_ids: { Args: never; Returns: string[] }
       start_role_simulation: { Args: { p_role_ids: string[] }; Returns: string }
       stop_game: {
-        Args: { p_closing_turn?: Json; p_game: string }
+        Args: { p_closing_turn?: Json; p_from?: Json; p_game: string }
         Returns: undefined
       }
       stop_role_simulation: { Args: never; Returns: undefined }

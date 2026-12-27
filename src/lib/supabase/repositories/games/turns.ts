@@ -11,13 +11,13 @@ import { advanceTurn as nextTurnState } from "@/lib/game/turn";
 import { AlreadyClaimedError, TurnMovedError } from "@/lib/repositories/errors";
 import type {
   ClosingTurn,
+  DiceTap,
   GameRepository,
   ShownTurn,
 } from "@/lib/repositories/types";
 import type { Database, Json } from "@/lib/supabase/database.types";
 import { UNIQUE_VIOLATION } from "@/lib/supabase/repositories/pg-error-codes";
 import {
-  bankPhase,
   lastOneIn,
   NOBODY_PASSED,
   nextState,
@@ -25,6 +25,59 @@ import {
   seatPlayer,
   type TurnState,
 } from "./rotation";
+
+/** The game was not, or no longer, where the phone or the read had it. */
+export const TURN_MOVED = "BMTRN";
+
+/** Where the game stands, as the database compares it (see `lock_game_at`). */
+function turnRow(game: Omit<TurnState, "round">): Json {
+  return {
+    turn: game.turn,
+    stage: game.stage,
+    phase: game.phase,
+    player_id: game.current_player_id,
+  };
+}
+
+/** The same, from what a phone shows. */
+export function shownRow(shown: ShownTurn): Json {
+  return turnRow({ ...shown, current_player_id: shown.playerId });
+}
+
+/**
+ * Where closing a phase leaves the game. The last phase closing *is* the
+ * generation ending, so the counters move here rather than on a turn — nobody
+ * played one, and the turn number stays put for the same reason.
+ */
+async function afterPhase(
+  supabase: SupabaseClient<Database>,
+  id: GameId,
+  game: TurnState,
+  next: NextPhase,
+): Promise<Json> {
+  if (!next.stageEnds) {
+    return {
+      round: game.round,
+      stage: game.stage,
+      phase: next.index,
+      player_id: game.current_player_id,
+    };
+  }
+
+  const seats = await orderedSeats(supabase, id);
+  // A fresh generation opens on its first-player marker with everybody in.
+  const stage = game.stage + 1;
+  const seat = activeSeat(stage, seats.length, null, NOBODY_PASSED);
+
+  return {
+    // Laps mean nothing in a game played in generations: the round is the
+    // generation, which is what the timer and the score log read.
+    round: stage,
+    stage,
+    phase: next.index,
+    player_id: seatPlayer(seats, seat),
+  };
+}
 
 /**
  * A turn as the database takes it, whichever way it ends: « Tour suivant »
@@ -97,6 +150,18 @@ export function gameTurns(
 > {
   const games = () => supabase.from("games");
 
+  async function readTurn(id: GameId): Promise<TurnState> {
+    const { data, error } = await games()
+      .select("round, turn, stage, phase, current_player_id")
+      .eq("id", id)
+      .single();
+    if (error) {
+      throw new Error(`Lecture de la partie: ${error.message}`);
+    }
+
+    return data;
+  }
+
   return {
     async advanceTurn(
       id: GameId,
@@ -133,13 +198,7 @@ export function gameTurns(
         staged: advance !== undefined,
       });
 
-      const { data: game, error } = await games()
-        .select("round, turn, stage, phase, current_player_id")
-        .eq("id", id)
-        .single();
-      if (error) {
-        throw new Error(`Lecture de la partie: ${error.message}`);
-      }
+      const game = await readTurn(id);
 
       // Should anything move the game between this read and the write below,
       // `advance_turn` refuses it all the same.
@@ -157,10 +216,11 @@ export function gameTurns(
         const { error: stopError } = await supabase.rpc("stop_game", {
           p_game: id,
           p_closing_turn: endedTurn,
+          p_from: turnRow(game),
         });
 
-        // Stopped by another phone in the meantime: the turn has moved on.
-        if (stopError?.code === "BMEND") {
+        // Stopped or played by another phone since the read.
+        if (stopError?.code === "BMEND" || stopError?.code === TURN_MOVED) {
           throw new TurnMovedError();
         }
 
@@ -191,12 +251,7 @@ export function gameTurns(
       // together, or not at all.
       const { error: moveError } = await supabase.rpc("advance_turn", {
         p_game: id,
-        p_from: {
-          turn: game.turn,
-          stage: game.stage,
-          phase: game.phase,
-          player_id: game.current_player_id,
-        },
+        p_from: turnRow(game),
         p_turn: endedTurn,
         p_next: {
           turn: next.turn,
@@ -212,7 +267,7 @@ export function gameTurns(
       });
 
       // Played, stepped back or stopped by another phone since the read.
-      if (moveError?.code === "BMTRN") {
+      if (moveError?.code === TURN_MOVED) {
         throw new TurnMovedError();
       }
 
@@ -249,30 +304,19 @@ export function gameTurns(
       }
     },
 
-    async advanceStage(id: GameId) {
-      const { data: game, error } = await games()
-        .select("round, turn, stage")
-        .eq("id", id)
-        .single();
+    async advanceStage(id: GameId, stage: number) {
+      const { error } = await supabase.rpc("open_stage", {
+        p_game: id,
+        p_stage: stage,
+      });
 
-      /* c8 ignore next 3 -- defensive guard: a healthy select doesn't error */
-      if (error) {
-        throw new Error(`Lecture de la partie: ${error.message}`);
+      // Opened by another phone, or by a first press whose answer was lost.
+      if (error?.code === TURN_MOVED) {
+        throw new TurnMovedError();
       }
 
-      // The manche is this game's only unit, so the three counters move as one
-      // — a « tour 1 » frozen behind a « manche 7 » would read as a bug in
-      // every chart and every recap that goes looking for one of the others.
-      const { error: updateError } = await games()
-        .update({
-          round: game.round + 1,
-          turn: game.turn + 1,
-          stage: game.stage + 1,
-        })
-        .eq("id", id);
-      /* c8 ignore next 3 -- defensive guard: update errors surface via e2e */
-      if (updateError) {
-        throw new Error(`Passage à la manche suivante: ${updateError.message}`);
+      if (error) {
+        throw new Error(`Passage à la manche suivante: ${error.message}`);
       }
     },
 
@@ -296,59 +340,38 @@ export function gameTurns(
     },
 
     async endPhase(id: GameId, input) {
-      await bankPhase(supabase, id, input);
+      const game = await readTurn(id);
 
-      if (!input.next.stageEnds) {
-        const { error } = await games()
-          .update({ phase: input.next.index })
-          .eq("id", id);
-        /* c8 ignore next 3 -- defensive guard: update errors surface via e2e */
-        if (error) {
-          throw new Error(`Passage à la phase suivante: ${error.message}`);
-        }
-
-        return;
+      if (input.shown !== undefined && !stillShown(game, input.shown)) {
+        throw new TurnMovedError();
       }
 
-      // The last phase closing *is* the generation ending, so the counters move
-      // here rather than on a turn — nobody played one. The turn number stays
-      // put for the same reason: it counts turns, and none was taken.
-      const { data: game, error } = await games()
-        .select("stage")
-        .eq("id", id)
-        .single();
-      /* c8 ignore next 3 -- defensive guard: a healthy select doesn't error */
+      // One transaction on the locked game row (see `close_phase`): the seconds
+      // and the game's step go in together, or not at all.
+      const { error } = await supabase.rpc("close_phase", {
+        p_game: id,
+        p_from: turnRow(game),
+        p_phase_key: input.phaseKey,
+        p_duration: Math.max(0, Math.round(input.durationS)),
+        p_next: await afterPhase(supabase, id, game, input.next),
+        ...(input.heldS === undefined ? {} : { p_held: input.heldS }),
+      });
+
+      if (error?.code === TURN_MOVED) {
+        throw new TurnMovedError();
+      }
+
       if (error) {
-        throw new Error(`Lecture de la partie: ${error.message}`);
-      }
-
-      const seats = await orderedSeats(supabase, id);
-
-      // A fresh generation opens on its first-player marker with everybody in.
-      const stage = game.stage + 1;
-      const seat = activeSeat(stage, seats.length, null, NOBODY_PASSED);
-
-      const { error: rollError } = await games()
-        .update({
-          stage,
-          // Laps mean nothing in a game played in generations: the round is the
-          // generation, which is what the timer and the score log read.
-          round: stage,
-          phase: input.next.index,
-          current_player_id: seatPlayer(seats, seat),
-        })
-        .eq("id", id);
-      /* c8 ignore next 3 -- defensive guard: update errors surface via e2e */
-      if (rollError) {
-        throw new Error(`Ouverture de la génération: ${rollError.message}`);
+        throw new Error(`Passage à la phase suivante: ${error.message}`);
       }
     },
 
-    async addDiceRoll(id: GameId, value: number) {
+    async addDiceRoll(id: GameId, roll: DiceTap) {
+      // The phone names the roll: sent again after a lost answer, it is the
+      // same row, not a second one.
       const { error } = await supabase
         .from("dice_rolls")
-        .insert({ game_id: id, value });
-      /* c8 ignore next 3 -- defensive guard: insert errors surface via e2e */
+        .upsert({ id: roll.id, game_id: id, value: roll.value });
       if (error) {
         throw new Error(`Enregistrement du lancer: ${error.message}`);
       }

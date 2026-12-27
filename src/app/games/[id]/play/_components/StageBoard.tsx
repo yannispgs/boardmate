@@ -35,6 +35,7 @@ export function StageBoard({
   laps,
   stageLabel,
   direction,
+  error,
   disabled,
   phaseEnd,
   onNextStage,
@@ -49,6 +50,8 @@ export function StageBoard({
   stageLabel: string;
   /** Which end of the standings wins — the lowest total, in Odin. */
   direction: ScoreDirection;
+  /** What the screen has to say, repeated on the recap that covers it. */
+  error: string | null;
   disabled: boolean;
   /**
    * The phase to close before the manche can be (Luz: the bets, before the
@@ -56,13 +59,13 @@ export function StageBoard({
    * for a game whose manche is all one.
    */
   phaseEnd: { nextLabel: string; onEndPhase: () => void } | null;
-  /** Opens the next manche. */
-  onNextStage: () => Promise<void>;
+  /** Opens the manche after `closed`. Returns whether it is open. */
+  onNextStage: (closed: number) => Promise<boolean>;
   /**
    * The manche being played has just been written down — where a game that
    * times its manches banks the clock.
    */
-  onStageClosed: (stage: number) => void;
+  onStageClosed: () => void;
   /** Ends the game on what the manches added up to. */
   onEnd: (request: EndOutcomeRequest) => Promise<void>;
 }>) {
@@ -92,14 +95,17 @@ export function StageBoard({
     // standings out; correcting an old one puts them right where they stand,
     // in a game that has long moved on.
     if (stage === game.stage) {
-      onStageClosed(stage);
+      onStageClosed();
       setRecapStage(stage);
     }
   }
 
-  async function openNextStage() {
-    await onNextStage();
-    setRecapStage(null);
+  // The recap stays up when the write fails: shut, it would leave the table on
+  // a manche it has already counted.
+  async function openNextStage(closed: number) {
+    if (await onNextStage(closed)) {
+      setRecapStage(null);
+    }
   }
 
   return (
@@ -198,8 +204,9 @@ export function StageBoard({
           board={tally.board(goals.scores, recapStage, true)}
           stopNote={tally.stopNote}
           stopped={stopped}
+          error={error}
           disabled={disabled}
-          onNext={() => void openNextStage()}
+          onNext={() => void openNextStage(recapStage)}
           onEnd={() => void onEnd(tally.end(goals.scores))}
         />
       )}

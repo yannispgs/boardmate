@@ -1,7 +1,8 @@
 import { expect, type Page, test } from "@playwright/test";
 
 import { funnelToPlay } from "./utils/funnel";
-import { pausedBadge } from "./utils/play-screen";
+import { loseAnswers } from "./utils/network";
+import { clockSeconds, nudgeClock, pausedBadge } from "./utils/play-screen";
 import {
   adminClient,
   CATAN_MIN_PLAYERS,
@@ -19,7 +20,7 @@ import {
  */
 
 const GAME_READS = "**/rest/v1/games?*";
-const TURN_WRITES = "**/rest/v1/rpc/advance_turn";
+const TURN_WRITES = "rpc/advance_turn";
 const LIST_FAILED = "Impossible de charger les parties.";
 const NEXT_FAILED = "Impossible de passer au tour suivant.";
 const NOT_COUNTED = "La partie avait déjà changé : cet appui n'a pas compté.";
@@ -221,15 +222,12 @@ test("catches up with a turn that was recorded but whose answer was lost", async
     const before = await recorded(gameId);
 
     // The write reaches the database; the phone never hears back.
-    await page.route(TURN_WRITES, async route => {
-      await route.fetch();
-      await route.abort();
-    });
+    const answerAgain = await loseAnswers(page, TURN_WRITES);
 
     await page.getByRole("button", { name: "Tour suivant →" }).click();
     await expect(page.getByText(NEXT_FAILED)).toBeVisible();
     await expect(current).toContainText(players[0]);
-    await page.unroute(TURN_WRITES);
+    await answerAgain();
 
     await context.setOffline(true);
     await expect(banner(page)).toBeVisible();
@@ -252,14 +250,11 @@ test("counts once a turn pressed again right after its answer was lost", async (
     const current = page.locator('[data-current="true"]');
     const before = await recorded(gameId);
 
-    await page.route(TURN_WRITES, async route => {
-      await route.fetch();
-      await route.abort();
-    });
+    const answerAgain = await loseAnswers(page, TURN_WRITES);
     await page.getByRole("button", { name: "Tour suivant →" }).click();
     await expect(page.getByText(NEXT_FAILED)).toBeVisible();
     await expect(current).toContainText(players[0]);
-    await page.unroute(TURN_WRITES);
+    await answerAgain();
 
     // Still showing the turn it ended: the second press only catches up, and
     // says so.
@@ -275,6 +270,61 @@ test("counts once a turn pressed again right after its answer was lost", async (
     await page.getByRole("button", { name: "Tour suivant →" }).click();
     await expect(current).not.toContainText(players[1]);
     await expect(page.getByText(NOT_COUNTED)).toHaveCount(0);
+  });
+});
+
+test("gives a failed press its time back, until the turn proves recorded", async ({
+  page,
+}) => {
+  await onLaunchedGame(page, async (_gameId, players) => {
+    const next = page.getByRole("button", { name: "Tour suivant →" });
+    const full = await clockSeconds(page);
+
+    await nudgeClock(page, ["Retirer 30 s"]);
+    const answerAgain = await loseAnswers(page, TURN_WRITES);
+
+    await next.click();
+    await expect(page.getByText(NEXT_FAILED)).toBeVisible();
+    // The turn is still being played, as long as it already was.
+    expect(await clockSeconds(page)).toBeLessThanOrEqual(full - 30);
+    await answerAgain();
+
+    // It was in the books: the time since belongs to the next player.
+    await next.click();
+    await expect(page.locator('[data-current="true"]')).toContainText(
+      players[1],
+    );
+    expect(await clockSeconds(page)).toBeGreaterThan(full - 30);
+  });
+});
+
+test("logs once a roll tapped again after its answer was lost", async ({
+  page,
+}) => {
+  await onLaunchedGame(page, async gameId => {
+    const eight = page.getByRole("button", { name: "Lancer de 8" });
+    const answerAgain = await loseAnswers(page, "dice_rolls*");
+
+    await eight.click();
+    await expect(
+      page.getByText("Impossible d'enregistrer le lancer."),
+    ).toBeVisible();
+    // Off the log, which is what tells the table to tap it again.
+    await expect(eight.getByText("1", { exact: true })).toHaveCount(0);
+    await answerAgain();
+
+    const saved = page.waitForResponse(/\/rest\/v1\/dice_rolls/);
+
+    await eight.click();
+    expect((await saved).ok()).toBe(true);
+    await expect(eight.getByText("1", { exact: true })).toBeVisible();
+
+    const { data } = await adminClient()
+      .from("dice_rolls")
+      .select("value")
+      .eq("game_id", gameId);
+
+    expect(data).toEqual([{ value: 8 }]);
   });
 });
 
