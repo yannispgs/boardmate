@@ -13,6 +13,7 @@ import type {
   ScoringSpec,
   StageLadder,
 } from "@/lib/domain";
+import { reportError } from "@/lib/errors/report-error";
 import {
   type BetManche,
   betFinished,
@@ -439,7 +440,8 @@ export function FinishedGameForm() {
         stageScores: climb === null ? goals.scores : climb.stageScores,
       });
       router.push("/games");
-    } catch {
+    } catch (cause) {
+      reportError(cause, "finished-game");
       setError("Impossible d'enregistrer la partie.");
       setSubmitting(false);
     }
