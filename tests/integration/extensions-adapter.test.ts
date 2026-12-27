@@ -246,6 +246,55 @@ describe("authored scenarios", () => {
     expect(error).not.toBeNull();
   });
 
+  it("refuses to turn an official scenario into an ordinary one, or back", async () => {
+    // Otherwise the delete above would only take one more request.
+    const scenario = await author("Test — bascule");
+    const table = () =>
+      authedClient(user.accessToken).from("extension_scenarios");
+    const promoted = await table()
+      .update({ is_official: true })
+      .eq("id", scenario.id);
+
+    expect(promoted.error?.code).toBe("42501");
+
+    await serviceClient()
+      .from("extension_scenarios")
+      .update({ is_official: true })
+      .eq("id", scenario.id);
+    const demoted = await table()
+      .update({ is_official: false })
+      .eq("id", scenario.id);
+
+    expect(demoted.error?.code).toBe("42501");
+
+    // An official scenario is still corrected like any other.
+    const fixed = await repo().updateScenario(scenario.id, {
+      name: "Test — corrigé",
+      targetScore: 12,
+      boardSpec: SPEC,
+    });
+
+    expect(fixed.name).toBe("Test — corrigé");
+    expect(fixed.isOfficial).toBe(true);
+  });
+
+  it("refuses a score to reach outside what the editor offers", async () => {
+    const created = await author("Test — bornes");
+    const aimAt = (targetScore: number | null) =>
+      repo().updateScenario(created.id, {
+        name: created.name,
+        targetScore,
+        boardSpec: SPEC,
+      });
+
+    await expect(aimAt(0)).rejects.toThrow(/target_score_check/);
+    await expect(aimAt(31)).rejects.toThrow(/target_score_check/);
+
+    expect((await aimAt(1)).targetScore).toBe(1);
+    expect((await aimAt(30)).targetScore).toBe(30);
+    expect((await aimAt(null)).targetScore).toBeNull();
+  });
+
   it("refuses to delete a scenario a game was played with", async () => {
     const created = await author("Test — jouée");
     const admin = serviceClient();
