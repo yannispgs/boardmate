@@ -5,6 +5,7 @@ import { useState } from "react";
 import { ErrorText } from "@/components/ErrorText";
 import { FaqEntryForm } from "@/components/FaqEntryForm";
 import { ListBody } from "@/components/ListBody";
+import { LoadError } from "@/components/LoadError";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { StickyActionBar } from "@/components/StickyActionBar";
 import { useConfirm } from "@/components/use-confirm";
@@ -42,7 +43,8 @@ export function FaqManager({
   /** The section to open on — a game reached from its own FAQ shortcut. */
   initialScope?: FaqScope;
 }>) {
-  const { entries, loading, error, add, edit, remove, reorder } = useFaq();
+  const { entries, loading, error, reload, add, edit, remove, reorder } =
+    useFaq();
   const { boardgames } = useBoardgames();
   const extensions = useAllExtensions();
   const [scope, setScope] = useState<FaqScope>(initialScope);
@@ -165,7 +167,7 @@ export function FaqManager({
       <div className="flex min-h-0 flex-1 flex-col gap-3">
         <ErrorText message={actionError} />
 
-        <ErrorText message={error} />
+        <LoadError message={error} onRetry={reload} />
 
         {searching ? null : (
           <FaqScopePicker
@@ -178,12 +180,11 @@ export function FaqManager({
 
         <ListBody
           loading={loading}
-          message={faqEmptyMessage(
-            entries.length,
-            visible,
-            query,
-            label(scope),
-          )}
+          message={
+            error === null
+              ? faqEmptyMessage(entries.length, visible, query, label(scope))
+              : null
+          }
         >
           {/* A game's setup steps first, as their own list: they are read
               before anything is asked, and reordered among themselves. */}

@@ -1,12 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 
 import { AccountEventLine } from "@/app/account/_components/AccountEventLine";
 import { AuditEntryCardList } from "@/app/admin/history/_components/AuditEntryCardList";
 import type { ConfirmRequest } from "@/components/ConfirmDialog";
-import { ErrorText } from "@/components/ErrorText";
+import { LoadError } from "@/components/LoadError";
 import {
   type ActionFailure,
   runThenReload,
@@ -33,6 +33,7 @@ import {
   isBlocked,
   localDateTime,
 } from "@/lib/domain";
+import { useReload } from "@/lib/hooks/use-reload";
 import { getOwnerRepository } from "@/lib/repositories";
 
 import { BlockChooser } from "./BlockChooser";
@@ -49,6 +50,8 @@ const badgeClass = "rounded-full px-2 py-0.5 text-xs font-medium";
 const blockedBadgeClass = `${badgeClass} bg-rose-500/10 text-rose-700 dark:text-rose-300`;
 const mutedClass = "text-sm text-zinc-500 dark:text-zinc-400";
 
+const READ_FAILED = "Impossible de lire cet incident.";
+
 /**
  * Loads the incident, then runs the owner's actions on it: each one — after a
  * confirmation, or straight away — then reads the incident again.
@@ -59,21 +62,32 @@ function useIncident(id: number) {
   const [error, setError] = useState<string | null>(null);
   const { requestConfirm, confirmDialog } = useConfirm();
 
-  const load = useCallback(async () => {
-    try {
-      setDetail(await getOwnerRepository().incident(id));
-    } catch (error_) {
-      if (error_ instanceof AccountItemNotFoundError) {
-        setMissing(true);
-      } else {
-        setError("Impossible de lire cet incident.");
-      }
-    }
-  }, [id]);
+  const load = useReload(
+    useCallback(
+      async live => {
+        try {
+          const read = await getOwnerRepository().incident(id);
 
-  useEffect(() => {
-    load();
-  }, [load]);
+          if (live()) {
+            setDetail(read);
+            // What an action said stays: only the reading is settled here.
+            setError(current => (current === READ_FAILED ? null : current));
+          }
+        } catch (error_) {
+          if (!live()) {
+            return;
+          }
+
+          if (error_ instanceof AccountItemNotFoundError) {
+            setMissing(true);
+          } else {
+            setError(READ_FAILED);
+          }
+        }
+      },
+      [id],
+    ),
+  );
 
   function run(action: () => Promise<void>, failure: ActionFailure) {
     return runThenReload(action, failure, { load, setError });
@@ -87,7 +101,9 @@ function useIncident(id: number) {
     requestConfirm({ ...request, onConfirm: () => run(action, failure) });
   }
 
-  return { detail, missing, error, run, confirmThen, confirmDialog };
+  const retry = error === READ_FAILED ? load : undefined;
+
+  return { detail, missing, error, retry, run, confirmThen, confirmDialog };
 }
 
 type IncidentRun = ReturnType<typeof useIncident>["run"];
@@ -102,7 +118,7 @@ export function IncidentDetailScreen({
   id,
   ownerId,
 }: Readonly<{ id: number; ownerId: string }>) {
-  const { detail, missing, error, run, confirmThen, confirmDialog } =
+  const { detail, missing, error, retry, run, confirmThen, confirmDialog } =
     useIncident(id);
 
   if (missing) {
@@ -110,7 +126,7 @@ export function IncidentDetailScreen({
   }
   if (!detail) {
     return error ? (
-      <ErrorText message={error} />
+      <LoadError message={error} onRetry={retry} />
     ) : (
       <p className={mutedClass}>Chargement…</p>
     );
@@ -120,7 +136,7 @@ export function IncidentDetailScreen({
 
   return (
     <div className="flex flex-col gap-8">
-      <ErrorText message={error} />
+      <LoadError message={error} onRetry={retry} />
       <IncidentFacts detail={detail} now={now} />
       <IncidentActions
         detail={detail}

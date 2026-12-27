@@ -1,9 +1,8 @@
 "use client";
 
 import { useState } from "react";
-
-import { ErrorText } from "@/components/ErrorText";
 import { ListState } from "@/components/ListState";
+import { LoadError } from "@/components/LoadError";
 import { cardClass, roseOutlineButtonClass } from "@/components/ui";
 import type { DeviceSession } from "@/lib/domain";
 import { deviceLabel } from "@/lib/domain/device-label";
@@ -16,7 +15,7 @@ const readSessions = () => getAccountRepository().sessions();
 
 /** The signed-in devices, with the means to sign any other one out. */
 export function DevicesSection() {
-  const { items, error, loading, empty, confirmThen, confirmDialog } =
+  const { items, error, retry, loading, empty, confirmThen, confirmDialog } =
     useListSection(readSessions, "Impossible de lire tes appareils.");
   const [signedOut, setSignedOut] = useState(false);
 
@@ -52,7 +51,7 @@ export function DevicesSection() {
 
   return (
     <>
-      <ErrorText message={error} />
+      <LoadError message={error} onRetry={retry} />
       <ListState loading={loading} empty={empty} emptyLabel="Aucun appareil">
         <ul className="flex flex-col gap-2">
           {items?.map(session => (

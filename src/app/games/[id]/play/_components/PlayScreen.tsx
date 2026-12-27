@@ -1,6 +1,7 @@
 "use client";
 
 import { ErrorText } from "@/components/ErrorText";
+import { LoadError } from "@/components/LoadError";
 import type { GameId } from "@/lib/domain";
 import { EndedGame } from "./EndedGame";
 import { PlayingGame } from "./PlayingGame";
@@ -21,7 +22,7 @@ export function PlayScreen({ gameId }: Readonly<{ gameId: GameId }>) {
     return play.error === null ? (
       <p className="text-sm text-zinc-500">Partie introuvable.</p>
     ) : (
-      <ErrorText message={play.error} />
+      <LoadError message={play.error} onRetry={play.reload} />
     );
   }
 

@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { ErrorText } from "@/components/ErrorText";
 import { ListBody } from "@/components/ListBody";
+import { LoadError } from "@/components/LoadError";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { StickyActionBar } from "@/components/StickyActionBar";
 import { useConfirm } from "@/components/use-confirm";
@@ -45,6 +46,7 @@ export function PlayersManager() {
     players,
     loading,
     error,
+    reload,
     addPlayer,
     setActive,
     rename,
@@ -171,11 +173,15 @@ export function PlayersManager() {
       <div className="flex min-h-0 flex-1 flex-col gap-3">
         <ErrorText message={actionError} />
 
-        <ErrorText message={error} />
+        <LoadError message={error} onRetry={reload} />
 
         <ListBody
           loading={loading}
-          message={emptyMessage(players.length, found.length, query)}
+          message={
+            error === null
+              ? emptyMessage(players.length, found.length, query)
+              : null
+          }
         >
           <PlayerCardList
             title="Joueurs actifs"

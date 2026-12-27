@@ -3,8 +3,8 @@
 import Link from "next/link";
 
 import { useListSection } from "@/app/account/_components/use-list-section";
-import { ErrorText } from "@/components/ErrorText";
 import { ListState } from "@/components/ListState";
+import { LoadError } from "@/components/LoadError";
 import { cardClass } from "@/components/ui";
 import {
   accountEventPlace,
@@ -23,14 +23,14 @@ const readIncidents = () => getOwnerRepository().incidents();
 
 /** Every incident, most recent first; each opens its own page. */
 export function IncidentsScreen() {
-  const { items, error, loading, empty } = useListSection(
+  const { items, error, retry, loading, empty } = useListSection(
     readIncidents,
     "Impossible de lire les incidents.",
   );
 
   return (
     <div className="flex flex-col gap-3">
-      <ErrorText message={error} />
+      <LoadError message={error} onRetry={retry} />
       <ListState loading={loading} empty={empty} emptyLabel="Aucun incident.">
         <ul className="flex flex-col gap-3">
           {items?.map(incident => (

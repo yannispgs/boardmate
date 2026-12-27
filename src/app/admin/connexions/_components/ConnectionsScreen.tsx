@@ -3,8 +3,8 @@
 import { useEffect, useRef } from "react";
 
 import { useListSection } from "@/app/account/_components/use-list-section";
-import { ErrorText } from "@/components/ErrorText";
 import { ListState } from "@/components/ListState";
+import { LoadError } from "@/components/LoadError";
 import {
   type BlockDuration,
   blockFailureMessage,
@@ -30,7 +30,7 @@ export function ConnectionsScreen({
   ownerId,
   currentSessionId,
 }: Readonly<{ ownerId: string; currentSessionId: string | null }>) {
-  const { items, error, loading, empty, confirmThen, confirmDialog } =
+  const { items, error, retry, loading, empty, confirmThen, confirmDialog } =
     useListSection(readAccounts, "Impossible de lire les connexions.");
 
   // `#<user id>` (from an incident) names a card that exists only once the
@@ -100,7 +100,7 @@ export function ConnectionsScreen({
 
   return (
     <div className="flex flex-col gap-3">
-      <ErrorText message={error} />
+      <LoadError message={error} onRetry={retry} />
       <ListState
         loading={loading}
         empty={empty}

@@ -3,6 +3,7 @@
 import { type FormEvent, useState } from "react";
 import { ConfigFieldList } from "@/components/ConfigFieldList";
 import { ErrorText } from "@/components/ErrorText";
+import { LoadError } from "@/components/LoadError";
 import { useConfirm } from "@/components/use-confirm";
 import {
   buildDefaults,
@@ -60,6 +61,7 @@ export function ConfigsManager({
     configs,
     loading,
     error,
+    reload,
     saveConfig,
     removeConfig,
     saveDefaults,
@@ -149,6 +151,12 @@ export function ConfigsManager({
     return <p className="text-sm text-zinc-500">Chargement…</p>;
   }
 
+  // An unread configuration must not pass for a missing one: defining it again
+  // would overwrite the one the game has.
+  if (!template && error !== null && !editingFields) {
+    return <LoadError message={error} onRetry={reload} />;
+  }
+
   if (!template) {
     return (
       <section className="flex flex-col gap-3">
@@ -182,7 +190,7 @@ export function ConfigsManager({
   return (
     <div className="flex flex-col gap-8">
       <ErrorText message={actionError} />
-      <ErrorText message={error} />
+      <LoadError message={error} onRetry={reload} />
 
       {/* 1 · The default configuration (pre-fills every new game / config). */}
       <section className="flex flex-col gap-3">
