@@ -218,6 +218,55 @@ test("stays on a manche while its points are not written", async ({ page }) => {
 });
 
 /**
+ * The party was ended on another phone while the points were being typed
+ * (full-suite only — untagged). The refusal met by an account that may not
+ * touch a finished party is faked: the test's own account may.
+ */
+test("shows a party ended elsewhere when its points are refused", async ({
+  page,
+}) => {
+  const admin = adminClient();
+  const names = await seedPlayers(PLAYER_COUNT);
+  let gameId = "";
+
+  try {
+    gameId = await seedStageGame(admin, names, [
+      { goalKey: "eggsInHabitat", goalParams: { habitat: "sea" } },
+      { goalKey: "birdsInHabitat", goalParams: { habitat: "forest" } },
+    ]);
+
+    const points = page.getByRole("dialog", { name: "Points de la manche 1" });
+
+    await page.goto(`/games/${gameId}/play`);
+    await page.getByRole("button", { name: "Fin de la manche →" }).click();
+    await stagePoints(points, names[0]).fill("4");
+
+    await admin
+      .from("games")
+      .update({ status: "ended", ended_at: new Date().toISOString() })
+      .eq("id", gameId);
+    await page.route("**/rest/v1/**game_stage_scores*", route =>
+      route.request().method() === "POST"
+        ? route.fulfill({ status: 403, json: { code: "42501", message: "" } })
+        : route.continue(),
+    );
+    await points.getByRole("button", { name: "Manche suivante" }).click();
+
+    await expect(
+      page.getByText("La partie avait déjà changé : cet appui n'a pas compté."),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Partie terminée !" }),
+    ).toBeVisible();
+  } finally {
+    if (gameId) {
+      await admin.from("games").delete().eq("id", gameId);
+    }
+    await admin.from("players").delete().in("name", names);
+  }
+});
+
+/**
  * A manche laid with « Pas d'objectif » (Océanie, full-suite only — untagged):
  * it pays nobody, so closing it asks the table nothing at all — it records
  * everyone's zero and deals the next manche on the spot.

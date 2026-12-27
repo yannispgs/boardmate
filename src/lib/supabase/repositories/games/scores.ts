@@ -1,7 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { GameId, PlayerId, StageScore } from "@/lib/domain";
+import { TurnMovedError } from "@/lib/repositories/errors";
 import type { GameRepository } from "@/lib/repositories/types";
 import type { Database, Json } from "@/lib/supabase/database.types";
+import { NOT_ALLOWED } from "@/lib/supabase/repositories/pg-error-codes";
 
 /**
  * The points, as they are scored live and as they are put right afterwards:
@@ -95,6 +97,13 @@ export function gameScores(
         })),
         { onConflict: "game_id,stage,player_id" },
       );
+      // Ended by another phone: once over, a party takes no more points from
+      // whoever may only write to one being played.
+      /* c8 ignore next 3 -- surfaces via e2e */
+      if (error?.code === NOT_ALLOWED) {
+        throw new TurnMovedError();
+      }
+
       /* c8 ignore next 3 -- defensive guard: upsert errors surface via e2e */
       if (error) {
         throw new Error(`Enregistrement de la manche: ${error.message}`);

@@ -101,7 +101,7 @@ export function PlayingGame({
   const live = useLiveScores(game, play);
   const dice = useDiceLog(game, play);
   const milestones = useMilestones(game);
-  const goals = useStageGoals(game);
+  const goals = useStageGoals(game, play);
   // Taps on the score sheet's read-only goal line, which lights up the list of
   // manches that line is corrected from.
   const [goalLineTaps, setGoalLineTaps] = useState(0);
