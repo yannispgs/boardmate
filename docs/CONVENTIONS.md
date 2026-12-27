@@ -61,6 +61,10 @@ otherwise. **Updated on every remark from the project owner.**
 - Single source of truth for runtime validation at trust boundaries (config
   values, forms, external input). Derive TS types with `z.infer` where useful.
 - Zod **v4** API.
+- Modules reached from the browser import `z` from `@/lib/zod`, never from
+  `"zod"`: the wrapper turns off Zod's `new Function` attempt, which the
+  Content-Security-Policy reports as `eval`. Server-only modules may import
+  `"zod"` directly.
 
 ## 6. Architecture (anti-lock-in)
 
