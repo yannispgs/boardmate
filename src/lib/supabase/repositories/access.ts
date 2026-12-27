@@ -245,8 +245,8 @@ export function createAccessRepository(
         p_role_ids: roleIds,
       });
 
-      // Worth surfacing as-is: every refusal here is a sentence written for the
-      // reader (« Un rôle administrateur ne se simule pas »), not a code.
+      // Kept as-is for the logs: every refusal here is a sentence (« Un rôle
+      // administrateur ne se simule pas »), not a code. The screen says its own.
       if (error) {
         throw new Error(error.message);
       }

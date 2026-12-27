@@ -72,6 +72,33 @@ export function validateConfigValues(
   ) as z.ZodSafeParseResult<ConfigValues>;
 }
 
+/** What a bound counts: nothing to name for a number, whose value it is. */
+const BOUND_UNITS: Partial<Record<string, string>> = {
+  string: " caractère(s)",
+  array: " élément(s)",
+};
+
+function boundText(bound: number | bigint, origin: string): string {
+  return `${bound}${BOUND_UNITS[origin] ?? ""}`;
+}
+
+/**
+ * What an issue says beside its field. Zod's own message is English and names
+ * types (« expected number, received undefined »), so it is never shown: only
+ * the bound that was missed is, when there is one.
+ */
+function issueText(issue: z.core.$ZodIssue): string {
+  if (issue.code === "too_small") {
+    return `Minimum : ${boundText(issue.minimum, issue.origin)}.`;
+  }
+
+  if (issue.code === "too_big") {
+    return `Maximum : ${boundText(issue.maximum, issue.origin)}.`;
+  }
+
+  return "Valeur invalide.";
+}
+
 /**
  * Reduces a Zod error to at most one message per top-level field key, so each
  * message can be surfaced inline next to the `ConfigField` it belongs to.
@@ -81,7 +108,7 @@ export function collectFieldErrors(error: z.ZodError): Record<string, string> {
   for (const issue of error.issues) {
     const key = String(issue.path[0] ?? "");
     if (key && !errors[key]) {
-      errors[key] = issue.message;
+      errors[key] = issueText(issue);
     }
   }
   return errors;

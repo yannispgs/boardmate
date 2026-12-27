@@ -322,21 +322,39 @@ describe("collectFieldErrors", () => {
       return;
     }
 
-    const errors = collectFieldErrors(result.error);
-    expect(Object.keys(errors)).toEqual(
-      expect.arrayContaining(["points_to_win", "longest_road"]),
-    );
-    expect(typeof errors.points_to_win).toBe("string");
+    // In French, and never Zod's own « expected number, received string ».
+    expect(collectFieldErrors(result.error)).toEqual({
+      points_to_win: "Valeur invalide.",
+      longest_road: "Valeur invalide.",
+    });
   });
 
   it("keeps only the first message per key and drops path-less issues", () => {
     // Two issues on the same key + one with an empty path (no field to attach).
     const error = new z.ZodError([
-      { code: "custom", path: ["pts"], message: "first", input: undefined },
+      {
+        code: "too_small",
+        origin: "number",
+        minimum: 3,
+        path: ["pts"],
+        message: "Too small",
+        input: 1,
+      },
       { code: "custom", path: ["pts"], message: "second", input: undefined },
+      {
+        code: "too_big",
+        origin: "string",
+        maximum: 9,
+        path: ["max"],
+        message: "Too big",
+        input: 12,
+      },
       { code: "custom", path: [], message: "root", input: undefined },
     ]);
 
-    expect(collectFieldErrors(error)).toEqual({ pts: "first" });
+    expect(collectFieldErrors(error)).toEqual({
+      pts: "Minimum : 3.",
+      max: "Maximum : 9 caractère(s).",
+    });
   });
 });

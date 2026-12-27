@@ -236,15 +236,22 @@ describe("registerTools", () => {
     });
   });
 
-  it("keeps a generic message for a failure that is no Error", async () => {
+  it.each([
+    ["a database error", new Error('relation "games" does not exist')],
+    ["a failure that is no Error", "boom"],
+  ])("logs %s and answers a generic message", async (_, thrown) => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const { server, registered } = fakeServer();
     registerTools(server, () => {
-      throw "boom";
+      throw thrown;
     });
 
     expect(await registered.get("list_players")?.cb({}, {})).toEqual({
       isError: true,
       content: [{ type: "text", text: "Lecture impossible." }],
     });
+    expect(log).toHaveBeenCalledWith("mcp: tool list_players failed", thrown);
+
+    log.mockRestore();
   });
 });
