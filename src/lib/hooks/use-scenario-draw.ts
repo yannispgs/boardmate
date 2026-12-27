@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import {
   type GeneratorOptions,
@@ -8,6 +8,7 @@ import {
 } from "@/lib/catan/generator-options";
 import { type SpecDraw, trySpecBoard } from "@/lib/catan/marins";
 import type { ScenarioSpec } from "@/lib/catan/scenario-spec";
+import { reportError } from "@/lib/errors/report-error";
 
 /** A drawn scenario, and the button that draws it again. */
 export interface ScenarioDraw {
@@ -43,6 +44,14 @@ export function useScenarioDraw(
       ),
     [spec, players, seed, options],
   );
+
+  // A draw that broke (rather than refused) shows a generic sentence; what was
+  // thrown goes to the server logs.
+  useEffect(() => {
+    if (!draw.ok && draw.cause !== undefined) {
+      reportError(draw.cause, "scenario-draw");
+    }
+  }, [draw]);
 
   return { draw, regenerate: () => setSeed(s => s + 1) };
 }
