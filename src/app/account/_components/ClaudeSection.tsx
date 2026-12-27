@@ -1,22 +1,22 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-
-import { ErrorText } from "@/components/ErrorText";
+import { useCallback, useState } from "react";
 import { ListState } from "@/components/ListState";
+import { LoadError } from "@/components/LoadError";
 import { cardClass, roseOutlineButtonClass } from "@/components/ui";
 import type { ClaudeConnection } from "@/lib/domain";
+import { reportError } from "@/lib/errors/report-error";
+import { useReload } from "@/lib/hooks/use-reload";
 import { getAccountRepository, getFaqRepository } from "@/lib/repositories";
 import { relativeAgo } from "@/lib/ui/relative-time";
-
 import { useListSection } from "./use-list-section";
 
 const readConnections = () => getAccountRepository().claudeConnections();
 
 /** The Claude connections the account consented to, each one revocable. */
 export function ClaudeSection() {
-  const { items, error, loading, empty, confirmThen, confirmDialog } =
+  const { items, error, retry, loading, empty, confirmThen, confirmDialog } =
     useListSection(
       readConnections,
       "Impossible de lire tes connexions Claude.",
@@ -25,14 +25,20 @@ export function ClaudeSection() {
 
   // The explanation is only worth a link when someone wrote it: a FAQ question
   // that mentions Claude. Any failure just leaves the link out.
-  useEffect(() => {
-    getFaqRepository()
-      .list()
-      .then(entries =>
-        setHasFaq(entries.some(entry => /claude/i.test(entry.question))),
-      )
-      .catch(() => setHasFaq(false));
-  }, []);
+  useReload(
+    useCallback(async live => {
+      try {
+        const entries = await getFaqRepository().list();
+
+        if (live()) {
+          setHasFaq(entries.some(entry => /claude/i.test(entry.question)));
+        }
+      } catch (cause) {
+        // No link, or the one already there.
+        reportError(cause, "claude-faq-link");
+      }
+    }, []),
+  );
 
   function revoke(connection: ClaudeConnection) {
     confirmThen(
@@ -49,7 +55,7 @@ export function ClaudeSection() {
 
   return (
     <>
-      <ErrorText message={error} />
+      <LoadError message={error} onRetry={retry} />
       <ListState
         loading={loading}
         empty={empty}

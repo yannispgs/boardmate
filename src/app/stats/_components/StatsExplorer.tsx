@@ -2,7 +2,7 @@
 
 import { type ReactNode, useState } from "react";
 
-import { ErrorText } from "@/components/ErrorText";
+import { LoadError } from "@/components/LoadError";
 import { TabButton, tabBarClass } from "@/components/TabButton";
 import type { BoardgameId, GameStatsRecord, PlayerId } from "@/lib/domain";
 import { statsContent } from "@/lib/game/team-stats";
@@ -28,7 +28,7 @@ type Tab = "joueurs" | "jeux";
  * why the page holds them; leaving the tab clears them, as it always has.
  */
 export function StatsExplorer() {
-  const { records, teamRecords, loading, error } = useGameStats();
+  const { records, teamRecords, loading, error, reload } = useGameStats();
   const [tab, setTab] = useState<Tab>("joueurs");
   const [presentIds, setPresentIds] = useState<string[]>([]);
   const [droppedIds, setDroppedIds] = useState<BoardgameId[]>([]);
@@ -37,11 +37,12 @@ export function StatsExplorer() {
     return <p className="text-sm text-zinc-500">Chargement…</p>;
   }
 
-  if (error) {
-    return <ErrorText message={error} />;
-  }
-
   const content = statsContent(records.length, teamRecords.length);
+
+  // Figures already read stay on screen when reading them again failed.
+  if (error !== null && content === "empty") {
+    return <LoadError message={error} onRetry={reload} />;
+  }
 
   if (content === "empty") {
     return (

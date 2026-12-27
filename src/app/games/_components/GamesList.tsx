@@ -3,9 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-
-import { ErrorText } from "@/components/ErrorText";
 import { ListBody } from "@/components/ListBody";
+import { LoadError } from "@/components/LoadError";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { StickyActionBar } from "@/components/StickyActionBar";
 import { useConfirm } from "@/components/use-confirm";
@@ -79,7 +78,7 @@ export function GamesList({
 }: Readonly<{ initialTab: GamesTab | null }>) {
   const router = useRouter();
   const [asked, setAsked] = useState(initialTab);
-  const { games, endedGames, loading, error, removeGame } = useGames();
+  const { games, endedGames, loading, error, reload, removeGame } = useGames();
   const { boardgames } = useBoardgames();
   const { can } = useMyPermissions();
   const { requestConfirm, confirmDialog } = useConfirm();
@@ -148,7 +147,7 @@ export function GamesList({
       </ScreenHeader>
 
       <div className="flex min-h-0 flex-1 flex-col gap-3">
-        <ErrorText message={error} />
+        <LoadError message={error} onRetry={reload} />
 
         <EntryModeToggle
           name="vue"
@@ -162,12 +161,16 @@ export function GamesList({
 
         <ListBody
           loading={loading}
-          message={emptyMessage(
-            games.length + endedGames.length,
-            entries.length,
-            activeFilterCount(filter) > 0,
-            tab,
-          )}
+          message={
+            error === null
+              ? emptyMessage(
+                  games.length + endedGames.length,
+                  entries.length,
+                  activeFilterCount(filter) > 0,
+                  tab,
+                )
+              : null
+          }
         >
           <GameCardList
             entries={entries}

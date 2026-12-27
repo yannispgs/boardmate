@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { MilestoneClaim, PlayerId, PopulatedGame } from "@/lib/domain";
+import { reportError } from "@/lib/errors/report-error";
 import { getGameRepository } from "@/lib/repositories";
 import { AlreadyClaimedError } from "@/lib/repositories/errors";
 
@@ -54,7 +55,13 @@ export function useMilestones(game: PopulatedGame): MilestoneLog {
       await persist();
     } catch (cause) {
       setClaims(before);
-      setError(cause instanceof AlreadyClaimedError ? cause.message : failure);
+
+      if (cause instanceof AlreadyClaimedError) {
+        setError(cause.message);
+      } else {
+        reportError(cause, "milestones");
+        setError(failure);
+      }
     } finally {
       setBusy(false);
     }

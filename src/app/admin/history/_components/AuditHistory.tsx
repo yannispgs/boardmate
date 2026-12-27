@@ -1,9 +1,8 @@
 "use client";
 
 import { useState } from "react";
-
-import { ErrorText } from "@/components/ErrorText";
 import { ListState } from "@/components/ListState";
+import { LoadError } from "@/components/LoadError";
 import type { AuditFilter } from "@/lib/domain";
 import { filterAuditEntries } from "@/lib/domain";
 import { useAuditLog } from "@/lib/hooks/use-audit-log";
@@ -19,7 +18,7 @@ import { AuditFilters } from "./AuditFilters";
  * Reaching further back is the same gesture either way — « Plus ancien ».
  */
 export function AuditHistory() {
-  const { entries, loading, loadingMore, error, hasMore, loadMore } =
+  const { entries, loading, loadingMore, error, reload, hasMore, loadMore } =
     useAuditLog();
   const [filter, setFilter] = useState<AuditFilter>({});
   const shown = filterAuditEntries(entries, filter);
@@ -29,12 +28,12 @@ export function AuditHistory() {
     <div className="flex min-h-0 flex-1 flex-col gap-4 pb-10">
       <AuditFilters entries={entries} filter={filter} onChange={setFilter} />
 
-      <ErrorText message={error} />
+      <LoadError message={error} onRetry={reload} />
 
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
         <ListState
           loading={loading}
-          empty={shown.length === 0}
+          empty={shown.length === 0 && error === null}
           emptyLabel={
             narrowed ? (
               <>Aucune modification ne correspond à ce filtre.</>

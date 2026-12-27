@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-
 import { CheckIcon, HexIcon, PlusIcon, WheelIcon } from "@/components/icons";
+import { LoadError } from "@/components/LoadError";
 import type { GameListItem } from "@/lib/domain";
 import { gamesTabHref } from "@/lib/game/games-tab";
 import { ongoingSummaries, recentSummaries } from "@/lib/game/home-summary";
@@ -60,7 +60,7 @@ function shortDay(iso: string): string {
  * them on every screen.
  */
 export function HomeDashboard() {
-  const { games, endedGames, loading } = useGames();
+  const { games, endedGames, loading, error, reload } = useGames();
   const { boardgames } = useBoardgames();
   const { can } = useMyPermissions();
 
@@ -72,7 +72,8 @@ export function HomeDashboard() {
 
   // Nothing is said about the table before it has been read: an empty « Aucune
   // partie en cours » flashing up on every visit would be a lie half the time.
-  const idle = !loading && ongoing.length === 0;
+  // Nor when it could not be.
+  const idle = !loading && error === null && ongoing.length === 0;
   const playTiles = [
     ...(canCreate && ongoing.length > 0 ? [NEW_GAME] : []),
     ...(canCreate ? [FINISHED_GAME] : []),
@@ -80,6 +81,8 @@ export function HomeDashboard() {
 
   return (
     <div className="flex flex-1 flex-col gap-6">
+      <LoadError message={error} onRetry={reload} />
+
       {ongoing.length > 0 ? (
         <HomeSection title={`En cours · ${ongoing.length}`}>
           <OngoingGameCardList games={ongoing} />

@@ -99,8 +99,8 @@ test("shows player averages and per-game averages across the two tabs", async ({
     await page.getByRole("button", { name: /^Zzz-/ }).first().click();
 
     await expect(
-      page.getByRole("listitem").filter({ hasText: names[0] }),
-    ).toContainText("0%");
+      p0Card.getByText("0% victoire", { exact: true }),
+    ).toBeVisible();
   } finally {
     await dropSeeded(admin, {
       games: gameIds,

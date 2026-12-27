@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import type { PopulatedGame, StageScore } from "@/lib/domain";
+import { reportError } from "@/lib/errors/report-error";
 import { type StageEntry, stageFlags } from "@/lib/game/stage-tally";
 import { getGameRepository } from "@/lib/repositories";
 
@@ -58,7 +59,8 @@ export function useStageGoals(game: PopulatedGame): StageGoalLog {
 
     try {
       await repo.setStageScores(game.id, stage, points);
-    } catch {
+    } catch (cause) {
+      reportError(cause, "stage-goals");
       setScores(before);
       setError("Impossible d'enregistrer les points de la manche.");
     } finally {

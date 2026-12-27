@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ListState } from "@/components/ListState";
+import { LoadError } from "@/components/LoadError";
 import type {
   Boardgame,
   Config,
@@ -12,6 +13,7 @@ import type {
   GameStage,
   Player,
 } from "@/lib/domain";
+import { reportError } from "@/lib/errors/report-error";
 import { initialScoreFor } from "@/lib/game/scoring";
 import { tracksPlayerTurns } from "@/lib/game/turn-time";
 import { useBoardgames } from "@/lib/hooks/use-boardgames";
@@ -26,7 +28,7 @@ import { RecapStep } from "./RecapStep";
 
 export function NewGameFunnel() {
   const router = useRouter();
-  const { boardgames, loading } = useBoardgames();
+  const { boardgames, loading, error: loadError, reload } = useBoardgames();
   const { createGame } = useGames();
 
   const [boardgame, setBoardgame] = useState<Boardgame | null>(null);
@@ -63,7 +65,8 @@ export function NewGameFunnel() {
         stages,
       });
       router.push(`/games/${game.id}/play`);
-    } catch {
+    } catch (cause) {
+      reportError(cause, "game-create");
       setError("Création de la partie impossible.");
       setCreating(false);
     }
@@ -72,9 +75,10 @@ export function NewGameFunnel() {
   if (step === 1) {
     return (
       <FunnelStep title="1 · Choisis un jeu">
+        <LoadError message={loadError} onRetry={reload} />
         <ListState
           loading={loading}
-          empty={boardgames.length === 0}
+          empty={boardgames.length === 0 && loadError === null}
           emptyLabel={<>Aucun jeu. Ajoute-en un dans « Jeux » d&apos;abord.</>}
         >
           <ul className="flex flex-col gap-2">

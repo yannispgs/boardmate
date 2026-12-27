@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { headers } from "next/headers";
 import { BottomNav } from "@/components/BottomNav";
+import { OfflineBanner } from "@/components/OfflineBanner";
 import { SimulationBanner } from "@/components/SimulationBanner";
 import { BLOCKED_HEADER } from "@/lib/auth/blocked";
 import { getMyPermissions } from "@/lib/auth/permissions";
@@ -62,10 +63,14 @@ export default async function RootLayout({
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
-        {/* Above everything, on every screen: a narrowed view has to be
-            visible from wherever it is being read, not only from the page
-            that started it. It draws nothing when nothing is simulated. */}
-        <SimulationBanner />
+        {/* Above everything, on every screen: a lost network and a narrowed
+            view have to be visible from wherever they are met. Each draws
+            nothing when it has nothing to say. One sticky block, so that they
+            stack instead of covering one another. */}
+        <div className="sticky top-0 z-40">
+          <OfflineBanner />
+          <SimulationBanner />
+        </div>
         {children}
         {user && !blocked ? (
           <BottomNav

@@ -1,3 +1,5 @@
+import { reportError } from "@/lib/errors/report-error";
+
 /** What to say when an action fails: a fixed text, or one chosen from the error. */
 export type ActionFailure = string | ((error: unknown) => string);
 
@@ -23,6 +25,7 @@ export async function runThenReload(
   try {
     await action();
   } catch (error_) {
+    reportError(error_, "list-action");
     failed = typeof failure === "string" ? failure : failure(error_);
   }
   await load();

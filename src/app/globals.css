@@ -22,6 +22,8 @@
  */
 :root {
   --nav-h: 0px;
+  /* The offline banner's height: nothing while the phone is online. */
+  --offline-h: 0px;
 }
 
 body:has([data-bottom-nav]) {
@@ -29,8 +31,12 @@ body:has([data-bottom-nav]) {
   padding-bottom: var(--nav-h);
 }
 
+body:has([data-offline-banner]) {
+  --offline-h: calc(3.5rem + env(safe-area-inset-top));
+}
+
 @utility h-screen-nav {
-  height: calc(100dvh - var(--nav-h));
+  height: calc(100dvh - var(--nav-h) - var(--offline-h));
 }
 
 /*

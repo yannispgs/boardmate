@@ -1,7 +1,7 @@
 "use client";
 
-import { ErrorText } from "@/components/ErrorText";
 import { ListState } from "@/components/ListState";
+import { LoadError } from "@/components/LoadError";
 import { getAccountRepository } from "@/lib/repositories";
 
 import { AccountEventLine } from "./AccountEventLine";
@@ -11,14 +11,14 @@ const readEvents = () => getAccountRepository().listMyEvents();
 
 /** The account's journal, most recent first. Read only. */
 export function JournalSection() {
-  const { items, error, loading, empty } = useListSection(
+  const { items, error, retry, loading, empty } = useListSection(
     readEvents,
     "Impossible de lire ton journal.",
   );
 
   return (
     <>
-      <ErrorText message={error} />
+      <LoadError message={error} onRetry={retry} />
       <ListState
         loading={loading}
         empty={empty}

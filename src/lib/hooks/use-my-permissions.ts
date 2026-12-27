@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
-
+import { useCallback, useState } from "react";
+import { reportError } from "@/lib/errors/report-error";
 import { getAccessRepository } from "@/lib/repositories";
+import { useReload } from "./use-reload";
 
 interface UseMyPermissions {
   /** Whether the signed-in account holds the permission behind a control. */
@@ -30,28 +31,27 @@ export function useMyPermissions(): UseMyPermissions {
   const repo = getAccessRepository();
   const [mine, setMine] = useState<string[] | null>(null);
 
-  useEffect(() => {
-    let cancelled = false;
+  useReload(
+    useCallback(
+      async live => {
+        try {
+          const keys = await repo.myPermissions();
 
-    repo
-      .myPermissions()
-      .then(keys => {
-        if (!cancelled) {
-          setMine(keys);
+          if (live()) {
+            setMine(keys);
+          }
+        } catch (cause) {
+          reportError(cause, "my-permissions");
+          // An account that cannot read its own permissions holds none it could
+          // have been offered here anyway — unless it had read them already.
+          if (live()) {
+            setMine(known => known ?? []);
+          }
         }
-      })
-      .catch(() => {
-        // An account that cannot read its own permissions holds none it could
-        // have been offered here anyway.
-        if (!cancelled) {
-          setMine([]);
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [repo]);
+      },
+      [repo],
+    ),
+  );
 
   return {
     can: key => mine?.includes(key) ?? false,

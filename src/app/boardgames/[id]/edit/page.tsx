@@ -28,7 +28,11 @@ export default async function EditBoardgamePage({
   const [boardgame, mine] = await Promise.all([
     createBoardgameRepository(supabase)
       .get(id as BoardgameId)
-      .catch(() => null),
+      .catch(error => {
+        console.error("boardgame settings: boardgame not read", error);
+
+        return null;
+      }),
     getMyPermissions(),
   ]);
   // Read here rather than in each child: this tab is nothing but write

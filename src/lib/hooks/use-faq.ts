@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 
 import type {
   FaqEntry,
@@ -8,12 +8,17 @@ import type {
   FaqEntryUpdate,
   NewFaqEntry,
 } from "@/lib/domain";
+import { reportError } from "@/lib/errors/report-error";
 import { getFaqRepository } from "@/lib/repositories";
+import { createWriteGate } from "@/lib/ui/write-gate";
+import { useReload } from "./use-reload";
 
 export interface UseFaq {
   entries: FaqEntry[];
   loading: boolean;
   error: string | null;
+  /** Reads everything again: what « Réessayer » calls. */
+  reload: () => Promise<void>;
   add: (input: NewFaqEntry) => Promise<void>;
   edit: (id: FaqEntryId, patch: FaqEntryUpdate) => Promise<void>;
   remove: (id: FaqEntryId) => Promise<void>;
@@ -33,43 +38,62 @@ export function useFaq(): UseFaq {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const refresh = useCallback(async () => {
-    try {
-      setEntries(await repo.list());
-      setError(null);
-    } catch {
-      setError("Impossible de charger la FAQ.");
-    } finally {
-      setLoading(false);
-    }
-  }, [repo]);
+  // The list is changed in place rather than read again after a write, so a
+  // read must not land over one still on its way.
+  const [gate] = useState(createWriteGate);
 
-  useEffect(() => {
-    refresh();
-  }, [refresh]);
+  const reload = useReload(
+    useCallback(
+      async live => {
+        try {
+          const list = await gate.read(() => repo.list());
+
+          if (live()) {
+            setEntries(list);
+            setError(null);
+          }
+        } catch (cause) {
+          reportError(cause, "faq-load");
+          if (live()) {
+            setError("Impossible de charger la FAQ.");
+          }
+        } finally {
+          if (live()) {
+            setLoading(false);
+          }
+        }
+      },
+      [repo, gate],
+    ),
+  );
 
   const add = useCallback(
-    async (input: NewFaqEntry) => {
-      const created = await repo.create(input);
-      setEntries(prev => [...prev, created]);
-    },
-    [repo],
+    (input: NewFaqEntry) =>
+      gate.write(async () => {
+        const created = await repo.create(input);
+
+        setEntries(prev => [...prev, created]);
+      }),
+    [repo, gate],
   );
 
   const edit = useCallback(
-    async (id: FaqEntryId, patch: FaqEntryUpdate) => {
-      const saved = await repo.update(id, patch);
-      setEntries(prev => prev.map(e => (e.id === id ? saved : e)));
-    },
-    [repo],
+    (id: FaqEntryId, patch: FaqEntryUpdate) =>
+      gate.write(async () => {
+        const saved = await repo.update(id, patch);
+
+        setEntries(prev => prev.map(e => (e.id === id ? saved : e)));
+      }),
+    [repo, gate],
   );
 
   const remove = useCallback(
-    async (id: FaqEntryId) => {
-      await repo.remove(id);
-      setEntries(prev => prev.filter(e => e.id !== id));
-    },
-    [repo],
+    (id: FaqEntryId) =>
+      gate.write(async () => {
+        await repo.remove(id);
+        setEntries(prev => prev.filter(e => e.id !== id));
+      }),
+    [repo, gate],
   );
 
   const reorder = useCallback(
@@ -84,10 +108,10 @@ export function useFaq(): UseFaq {
           return sortOrder === undefined ? e : { ...e, sortOrder };
         }),
       );
-      await repo.reorder(changes);
+      await gate.write(() => repo.reorder(changes));
     },
-    [repo],
+    [repo, gate],
   );
 
-  return { entries, loading, error, add, edit, remove, reorder };
+  return { entries, loading, error, reload, add, edit, remove, reorder };
 }
