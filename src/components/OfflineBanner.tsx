@@ -16,15 +16,14 @@ export function OfflineBanner() {
   }
 
   return (
-    <div
-      role="status"
+    <output
       data-offline-banner=""
-      className="h-[var(--offline-h)] bg-zinc-800 pt-[env(safe-area-inset-top)] text-white dark:bg-zinc-700"
+      className="block h-[var(--offline-h)] bg-zinc-800 pt-[env(safe-area-inset-top)] text-white dark:bg-zinc-700"
     >
-      <p className="mx-auto flex h-full max-w-2xl items-center px-4 text-sm leading-5">
+      <span className="mx-auto flex h-full max-w-2xl items-center px-4 text-sm leading-5">
         Hors connexion. Tes changements ne peuvent pas être enregistrés pour
         l&apos;instant.
-      </p>
-    </div>
+      </span>
+    </output>
   );
 }

@@ -18,6 +18,8 @@ import { useReload } from "./use-reload";
 
 interface UseConfigs {
   template: ConfigTemplate | null;
+  /** The template was read: only then does `null` mean the game has none. */
+  templateRead: boolean;
   configs: Config[];
   loading: boolean;
   error: string | null;
@@ -44,6 +46,7 @@ interface UseConfigs {
 export function useConfigs(boardgameId: BoardgameId): UseConfigs {
   const repo = getConfigRepository();
   const [template, setTemplate] = useState<ConfigTemplate | null>(null);
+  const [templateRead, setTemplateRead] = useState(false);
   const [configs, setConfigs] = useState<Config[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -72,6 +75,7 @@ export function useConfigs(boardgameId: BoardgameId): UseConfigs {
 
           if (live()) {
             setTemplate(read);
+            setTemplateRead(true);
             setTemplateError(null);
           }
         } catch (cause) {
@@ -137,6 +141,7 @@ export function useConfigs(boardgameId: BoardgameId): UseConfigs {
 
   return {
     template,
+    templateRead,
     configs,
     loading,
     error: templateError ?? error,

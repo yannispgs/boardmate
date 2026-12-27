@@ -20,7 +20,7 @@ const LEAVE = { apply: false, clearError: false };
 
 describe("returnRead", () => {
   it("shows whatever comes back when nothing was on screen", () => {
-    const shown = { game: null, loadFailed: true };
+    const shown = { game: null, loadFailed: true, unsaved: false };
 
     expect(returnRead(shown, party())).toEqual(HEAL);
     expect(returnRead(shown, party({ status: "ended" }))).toEqual(HEAL);
@@ -28,7 +28,7 @@ describe("returnRead", () => {
   });
 
   it("refreshes a party that did not move, and leaves the message", () => {
-    const shown = { game: party(), loadFailed: false };
+    const shown = { game: party(), loadFailed: false, unsaved: false };
 
     expect(returnRead(shown, party())).toEqual({
       apply: true,
@@ -37,7 +37,7 @@ describe("returnRead", () => {
   });
 
   it("leaves the message of a turn written down that moved nothing", () => {
-    const shown = { game: party(), loadFailed: false };
+    const shown = { game: party(), loadFailed: false, unsaved: false };
     const cutShort = party({
       turns: [{}] as unknown as PopulatedGame["turns"],
     });
@@ -52,27 +52,45 @@ describe("returnRead", () => {
     ["the status", { status: "scoring" }],
     ["the launch", { playStartedAt: null }],
   ])("drops the message when %s moved", (_what, over) => {
-    const shown = { game: party(), loadFailed: false };
+    const shown = { game: party(), loadFailed: false, unsaved: false };
 
     expect(returnRead(shown, party(over))).toEqual(HEAL);
   });
 
-  it("follows a party that was abandoned meanwhile", () => {
-    expect(returnRead({ game: party(), loadFailed: false }, null)).toEqual(
-      HEAL,
-    );
+  it("keeps the message of an unsaved score, whoever moved the party", () => {
+    const shown = { game: party(), loadFailed: false, unsaved: true };
+
+    expect(returnRead(shown, party({ turn: 4 }))).toEqual({
+      apply: true,
+      clearError: false,
+    });
   });
+
+  it.each([true, false])(
+    "keeps the party when nothing was read (load failed: %s)",
+    loadFailed => {
+      const shown = { game: party(), loadFailed, unsaved: false };
+
+      expect(returnRead(shown, null)).toEqual(LEAVE);
+    },
+  );
 
   it("does not follow the end of a party, nor swap a finished one", () => {
     const ended = party({ status: "ended" });
 
     for (const game of [party(), party({ status: "scoring" }), ended]) {
-      expect(returnRead({ game, loadFailed: false }, ended)).toEqual(LEAVE);
+      expect(
+        returnRead({ game, loadFailed: false, unsaved: false }, ended),
+      ).toEqual(LEAVE);
     }
   });
 
   it("follows the end when the screen had asked for it and failed", () => {
-    const shown = { game: party({ status: "scoring" }), loadFailed: true };
+    const shown = {
+      game: party({ status: "scoring" }),
+      loadFailed: true,
+      unsaved: false,
+    };
 
     expect(returnRead(shown, party({ status: "ended" }))).toEqual(HEAL);
   });

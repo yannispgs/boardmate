@@ -56,6 +56,8 @@ export function usePlayGame(gameId: GameId): PlayGame {
   // the read on return never lands on top.
   const [gate] = useState(createWriteGate);
   const shown = useRef({ gameId, game, error });
+  // The last failure of a background change, to tell its message from the others.
+  const unsaved = useRef<string | null>(null);
 
   useEffect(() => {
     shown.current = { gameId, game, error };
@@ -92,7 +94,11 @@ export function usePlayGame(gameId: GameId): PlayGame {
       }
 
       const { apply, clearError } = returnRead(
-        { game: now.game, loadFailed: now.error === LOAD_FAILED },
+        {
+          game: now.game,
+          loadFailed: now.error === LOAD_FAILED,
+          unsaved: now.error !== null && now.error === unsaved.current,
+        },
         read,
       );
 
@@ -109,18 +115,26 @@ export function usePlayGame(gameId: GameId): PlayGame {
     }
   });
 
-  async function report(failure: string, mutate: () => Promise<void>) {
+  async function attempt(
+    failure: string,
+    mutate: () => Promise<void>,
+    background: boolean,
+  ) {
     try {
       await gate.write(mutate);
 
       return true;
     } catch (cause) {
       reportError(cause, "play-write");
+      unsaved.current = background ? failure : null;
       setError(failure);
 
       return false;
     }
   }
+
+  const report = (failure: string, mutate: () => Promise<void>) =>
+    attempt(failure, mutate, true);
 
   async function run(failure: string, mutate: () => Promise<void>) {
     if (running.current) {
@@ -131,7 +145,7 @@ export function usePlayGame(gameId: GameId): PlayGame {
     setBusy(true);
 
     try {
-      return await report(failure, mutate);
+      return await attempt(failure, mutate, false);
     } finally {
       running.current = false;
       setBusy(false);

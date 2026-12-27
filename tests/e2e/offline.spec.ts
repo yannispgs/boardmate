@@ -182,10 +182,17 @@ test("counts once a turn that had to be played again after the network returned"
     await expect(page.getByText(NEXT_FAILED)).toBeVisible();
     await expect(current).toContainText(players[0]);
 
-    const read = partyRead(page, gameId);
+    // Renamed meanwhile, so the screen shows when it has taken the read in.
+    const renamed = `${players[1]}b`;
+
+    await adminClient()
+      .from("players")
+      .update({ name: renamed })
+      .eq("name", players[1]);
+    players[1] = renamed;
 
     await context.setOffline(false);
-    await read;
+    await expect(page.getByText(renamed)).not.toHaveCount(0);
 
     // Nothing was replayed behind the table's back, and the message still says
     // the turn is to be played again.
@@ -270,4 +277,44 @@ test("leaves the clock and what is being typed alone when the network returns", 
     await page.getByRole("button", { name: "Annuler" }).click();
     await expect(pausedBadge(page)).toBeVisible();
   });
+});
+
+test("never offers to define a configuration that was not read", async ({
+  page,
+}) => {
+  const TEMPLATE_READS = "**/rest/v1/config_templates?*";
+  const { data } = await adminClient()
+    .from("boardgames")
+    .select("id")
+    .eq("name", CATAN_NAME)
+    .single();
+  const define = page.getByRole("button", { name: "Définir la configuration" });
+  const configsRead = page.waitForResponse(/\/rest\/v1\/configs\?/);
+
+  // The list of configurations is in, the template is still on its way.
+  let refuse = () => {};
+  const held = new Promise<void>(resolve => {
+    refuse = resolve;
+  });
+
+  await page.route(TEMPLATE_READS, async route => {
+    await held;
+    await route.abort();
+  });
+  await page.goto(`/boardgames/${data?.id}/edit`);
+  await configsRead;
+  await expect(page.getByText("Chargement…")).toBeVisible();
+  await expect(define).toHaveCount(0);
+
+  refuse();
+  await expect(
+    page.getByText("Impossible de charger le modèle."),
+  ).toBeVisible();
+  await expect(define).toHaveCount(0);
+
+  await page.unroute(TEMPLATE_READS);
+  await page.getByRole("button", { name: "Réessayer" }).click();
+  await expect(
+    page.getByRole("button", { name: "Modifier les champs" }),
+  ).toBeVisible();
 });

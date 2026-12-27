@@ -6,6 +6,7 @@ import type { RoleId, RoleSimulation } from "@/lib/domain";
 import { simulationSecondsLeft } from "@/lib/domain";
 import { reportError } from "@/lib/errors/report-error";
 import { getAccessRepository } from "@/lib/repositories";
+import { createWriteGate } from "@/lib/ui/write-gate";
 import { useReload } from "./use-reload";
 
 interface UseRoleSimulation {
@@ -60,22 +61,27 @@ export function useRoleSimulation(): UseRoleSimulation {
   const [secondsLeft, setSecondsLeft] = useState(0);
   const [loading, setLoading] = useState(true);
 
-  const read = useCallback(async () => {
-    const current = await repo.currentRoleSimulation();
+  // A read answered from before an extension would bring the old expiry back.
+  const [gate] = useState(createWriteGate);
 
+  const show = useCallback((current: RoleSimulation | null) => {
     setSimulation(current);
     // Seeded here rather than left to the first tick, so the banner never
     // paints « 0:00 » for a frame on its way in.
     setSecondsLeft(
       current === null ? 0 : simulationSecondsLeft(current, Date.now()),
     );
-  }, [repo]);
+  }, []);
 
   useReload(
     useCallback(
       async live => {
         try {
-          await read();
+          const current = await gate.read(() => repo.currentRoleSimulation());
+
+          if (live()) {
+            show(current);
+          }
         } catch (cause) {
           reportError(cause, "role-simulation-read");
           // An account that cannot reach the function is simply not simulating.
@@ -85,7 +91,7 @@ export function useRoleSimulation(): UseRoleSimulation {
           }
         }
       },
-      [read],
+      [repo, gate, show],
     ),
   );
 
@@ -129,9 +135,11 @@ export function useRoleSimulation(): UseRoleSimulation {
       return;
     }
 
-    await repo.startRoleSimulation(simulation.roleIds);
-    await read();
-  }, [repo, read, simulation]);
+    await gate.write(async () => {
+      await repo.startRoleSimulation(simulation.roleIds);
+      show(await repo.currentRoleSimulation());
+    });
+  }, [repo, gate, show, simulation]);
 
   const stop = useCallback(async () => {
     await repo.stopRoleSimulation();

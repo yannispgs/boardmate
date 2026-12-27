@@ -59,6 +59,7 @@ export function ConfigsManager({
 }: Readonly<{ boardgameId: BoardgameId }>) {
   const {
     template,
+    templateRead,
     configs,
     loading,
     error,
@@ -149,19 +150,20 @@ export function ConfigsManager({
     }
   }
 
-  if (loading) {
-    return <p className="text-sm text-zinc-500">Chargement…</p>;
-  }
-
   // An unread configuration must not pass for a missing one: defining it again
   // would overwrite the one the game has.
-  if (!template && error !== null && !editingFields) {
+  if (!templateRead && error !== null) {
     return <LoadError message={error} onRetry={reload} />;
+  }
+
+  if (loading || !templateRead) {
+    return <p className="text-sm text-zinc-500">Chargement…</p>;
   }
 
   if (!template) {
     return (
       <section className="flex flex-col gap-3">
+        <LoadError message={error} onRetry={reload} />
         <h2 className={sectionHeading}>Configuration par défaut</h2>
         {editingFields ? (
           <ConfigTemplateEditor
