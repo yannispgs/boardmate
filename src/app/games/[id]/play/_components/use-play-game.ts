@@ -2,7 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { GameId, PopulatedGame } from "@/lib/domain";
+import { returnRead } from "@/lib/game/return-read";
+import { useRefreshOnReturn } from "@/lib/hooks/use-refresh-on-return";
 import { getGameRepository } from "@/lib/repositories";
+import { createWriteGate } from "@/lib/ui/write-gate";
+
+const LOAD_FAILED = "Impossible de charger la partie.";
 
 /** The game being played, and the two ways the screen writes to it. */
 export interface PlayGame {
@@ -27,7 +32,14 @@ export interface PlayGame {
   report: (failure: string, mutate: () => Promise<void>) => Promise<boolean>;
 }
 
-/** Loads the played game and owns everything the whole screen writes through. */
+/**
+ * Loads the played game and owns everything the whole screen writes through.
+ *
+ * When the network returns the party is read again, never written again: an end
+ * of turn replayed on its own could count twice. That read waits for whatever
+ * the screen has in flight, and only ever hands over a new `game` — the clock,
+ * what is being typed and what was tapped live elsewhere, seeded once.
+ */
 export function usePlayGame(gameId: GameId): PlayGame {
   const repo = getGameRepository();
   const [game, setGame] = useState<PopulatedGame | null>(null);
@@ -39,24 +51,64 @@ export function usePlayGame(gameId: GameId): PlayGame {
   // before that render would find it false and go through.
   const running = useRef(false);
 
-  const reload = useCallback(async () => {
-    try {
-      setGame(await repo.getPopulated(gameId));
-      setError(null);
-    } catch {
-      setError("Impossible de charger la partie.");
-    } finally {
-      setLoading(false);
-    }
-  }, [repo, gameId]);
+  // Everything the screen asks for goes through it, reloads included, so that
+  // the read on return never lands on top.
+  const [gate] = useState(createWriteGate);
+  const shown = useRef({ gameId, game, error });
+
+  useEffect(() => {
+    shown.current = { gameId, game, error };
+  });
+
+  const reload = useCallback(
+    () =>
+      gate.write(async () => {
+        try {
+          setGame(await repo.getPopulated(gameId));
+          setError(null);
+        } catch {
+          setError(LOAD_FAILED);
+        } finally {
+          setLoading(false);
+        }
+      }),
+    [repo, gameId, gate],
+  );
 
   useEffect(() => {
     reload();
   }, [reload]);
 
+  useRefreshOnReturn(async () => {
+    try {
+      const read = await gate.read(() => repo.getPopulated(gameId));
+      const now = shown.current;
+
+      // The screen went on to the next party meanwhile.
+      if (now.gameId !== gameId) {
+        return;
+      }
+
+      const { apply, clearError } = returnRead(
+        { game: now.game, loadFailed: now.error === LOAD_FAILED },
+        read,
+      );
+
+      if (apply) {
+        setGame(read);
+      }
+
+      if (clearError) {
+        setError(null);
+      }
+    } catch {
+      // What is on screen stays, and so does what it already says.
+    }
+  });
+
   async function report(failure: string, mutate: () => Promise<void>) {
     try {
-      await mutate();
+      await gate.write(mutate);
 
       return true;
     } catch {
