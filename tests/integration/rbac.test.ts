@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import type { GameId, PlayerId } from "@/lib/domain";
+import type { BoardgameId, GameId, PlayerId } from "@/lib/domain";
 import type { Database } from "@/lib/supabase/database.types";
 import { createGameRepository } from "@/lib/supabase/repositories/games";
 
@@ -930,6 +930,58 @@ describe("RBAC — a composed role grants exactly what it lists", () => {
         .update({ billable: false })
         .eq("key", key);
       await service.from("roles").delete().eq("id", roleId);
+    }
+  });
+});
+
+describe("a finished game entered after the fact", () => {
+  it("leaves nothing behind when refused, even without the right to delete", async () => {
+    const service = serviceClient();
+    const label = `Ajout-${Date.now()}`;
+    const { data: boardgame } = await service
+      .from("boardgames")
+      .insert({ name: label })
+      .select("id")
+      .single();
+    const { data: player } = await service
+      .from("players")
+      .insert({ name: label })
+      .select("id")
+      .single();
+    const boardgameId = boardgame?.id as BoardgameId;
+    const playerId = player?.id as PlayerId;
+    const scribe = await userWith(["games.read", "games.create"]);
+    const enter = (players: PlayerId[]) =>
+      createGameRepository(scribe.db).createFinished({
+        boardgameId,
+        endedAt: "2026-03-01T20:00:00.000Z",
+        winnerIds: [playerId],
+        players: players.map((id, seatOrder) => ({
+          playerId: id,
+          seatOrder,
+          score: 10,
+          breakdown: null,
+        })),
+      });
+    const recorded = async () =>
+      (await service.from("games").select("id").eq("boardgame_id", boardgameId))
+        .data ?? [];
+
+    try {
+      await expect(
+        enter([playerId, crypto.randomUUID() as PlayerId]),
+      ).rejects.toThrow(/partie terminée/);
+
+      expect(await recorded()).toEqual([]);
+
+      const game = await enter([playerId]);
+
+      expect(await recorded()).toEqual([{ id: game.id }]);
+    } finally {
+      await service.from("games").delete().eq("boardgame_id", boardgameId);
+      await service.from("boardgames").delete().eq("id", boardgameId);
+      await service.from("players").delete().eq("id", playerId);
+      await scribe.dispose();
     }
   });
 });
