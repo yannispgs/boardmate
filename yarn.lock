@@ -1387,7 +1387,7 @@ __metadata:
     "@vitest/coverage-v8": "npm:^5.1.2"
     mcp-handler: "npm:^2.6.0"
     next: "npm:16.5.3"
-    nodemailer: "npm:^11.1.0"
+    nodemailer: "npm:^11.2.0"
     react: "npm:19.3.1"
     react-dom: "npm:19.3.1"
     server-only: "npm:^0.0.1"
@@ -1866,10 +1866,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"nodemailer@npm:^11.1.0":
-  version: 11.1.0
-  resolution: "nodemailer@npm:11.1.0"
-  checksum: 10c0/aecd0e7b8418422b7ecf69bee6ae9165b533429b2878f49cc5751e45dec8634fbf47e2aa9307dd0ecddc2a6834003a6dc0fd955e5a2870880afcca7056ab863e
+"nodemailer@npm:^11.2.0":
+  version: 11.3.0
+  resolution: "nodemailer@npm:11.3.0"
+  checksum: 10c0/f4b55a8a6dc25e5551e9d2f51ab0b40938166760726564b4d9eb5f9b44a025613085f21850a6532c666f2f9ce546c4e2bef93181683eee1a54319a8cf9c36e55
   languageName: node
   linkType: hard
 

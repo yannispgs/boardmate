@@ -221,7 +221,11 @@ test("climbs the phases, counts the laps and settles the top on points", async (
       const detail = page.getByTestId("stage-detail");
 
       await expect(detail.getByText("P1", { exact: true })).toHaveCount(2);
-      await expect(detail).toContainText("25");
+      await expect(
+        detail
+          .getByRole("row", { name: /^Total/ })
+          .getByRole("cell", { name: "25", exact: true }),
+      ).toBeVisible();
 
       // Manche 2: the second player goes out on 0 — but it is the first who
       // clears the last phase, and the climb decides, not the points.

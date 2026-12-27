@@ -235,13 +235,17 @@ describe("climbInTeams", () => {
   ];
   // A climb (Phase 10): the fewest points only separate climbers, so the raw
   // points are no way to rank teams — whoever the climb crowns is.
-  const climb = (winners: string[], contenders?: string[]) => ({
+  const climb = (
+    winners: string[],
+    contenders?: string[],
+    remi: number = 20,
+  ) => ({
     ...totalOutcome(
       [
         { playerId: id("yannou"), score: 90 },
         { playerId: id("lucie"), score: 10 },
-        { playerId: id("lulu"), score: 80 },
-        { playerId: id("remi"), score: 20 },
+        { playerId: id("lulu"), score: 90 },
+        { playerId: id("remi"), score: remi },
       ],
       { type: "lowest" },
       null,
@@ -264,13 +268,27 @@ describe("climbInTeams", () => {
 
   it("level climbers from two teams share the win, no tie-break", () => {
     const outcome = climbInTeams(
-      climb([], ["yannou", "remi"]),
+      climb([], ["yannou", "remi"], 90),
       seats,
       "lowest",
     );
 
     expect(outcome.winners).toEqual(["yannou", "lucie", "lulu", "remi"]);
     expect(outcome.teams?.every(t => t.rank === 1)).toBe(true);
+  });
+
+  it("leaves out a climber as high as the level ones, on more points", () => {
+    const outcome = climbInTeams(
+      climb([], ["yannou", "lulu", "remi"], 95),
+      seats,
+      "lowest",
+    );
+
+    expect(outcome.winners).toEqual(["yannou", "lulu"]);
+    expect(outcome.teams?.map(t => [t.team, t.rank])).toEqual([
+      [1, 1],
+      [2, 2],
+    ]);
   });
 
   it("falls back on the team totals when the climb crowned nobody", () => {

@@ -19,6 +19,7 @@ import {
 import type { ScenarioSpec } from "@/lib/catan/scenario-spec";
 import { serialiseScenario } from "@/lib/catan/scenario-transfer";
 import type { Extension, ExtensionScenario } from "@/lib/domain";
+import { reportError } from "@/lib/errors/report-error";
 import { type ScenarioDraft, useScenarios } from "@/lib/hooks/use-extensions";
 import { useMyPermissions } from "@/lib/hooks/use-my-permissions";
 import { ScenarioInUseError } from "@/lib/repositories/errors";
@@ -98,7 +99,8 @@ export function ScenariosManager({
     try {
       await navigator.clipboard.writeText(serialiseScenario(spec));
       flash(`« ${spec.name} » copié : colle-le où tu veux le remettre.`);
-    } catch {
+    } catch (cause) {
+      reportError(cause, "scenario-copy");
       setError("Copie impossible depuis ce navigateur.");
     }
   }
@@ -113,6 +115,7 @@ export function ScenariosManager({
           `« ${scenario.name} » a déjà été joué : impossible de le supprimer.`,
         );
       } else {
+        reportError(e, "scenario-delete");
         setError("Suppression impossible. Réessaie.");
       }
     }

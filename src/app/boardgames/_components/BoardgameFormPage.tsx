@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { LoadError } from "@/components/LoadError";
 import type { BoardgameId, NewBoardgame } from "@/lib/domain";
 import { useBoardgames } from "@/lib/hooks/use-boardgames";
 import { BoardgameForm } from "./BoardgameForm";
@@ -20,8 +21,15 @@ export function BoardgameFormPage({
   boardgameId?: BoardgameId;
 }>) {
   const router = useRouter();
-  const { boardgames, loading, addBoardgame, editBoardgame, uploadLogo } =
-    useBoardgames();
+  const {
+    boardgames,
+    loading,
+    error,
+    reload,
+    addBoardgame,
+    editBoardgame,
+    uploadLogo,
+  } = useBoardgames();
   const [saved, setSaved] = useState(false);
 
   const back = () => router.push("/boardgames");
@@ -52,6 +60,10 @@ export function BoardgameFormPage({
 
   if (loading && !boardgame) {
     return <p className="text-sm text-zinc-500">Chargement…</p>;
+  }
+
+  if (!boardgame && error !== null) {
+    return <LoadError message={error} onRetry={reload} />;
   }
 
   if (!boardgame) {

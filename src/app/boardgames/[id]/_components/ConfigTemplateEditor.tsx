@@ -9,6 +9,7 @@ import {
   TIMER_FIELDS,
 } from "@/lib/config/template-fields";
 import type { EnumFieldSpec, FieldSpec } from "@/lib/domain";
+import { reportError } from "@/lib/errors/report-error";
 
 const inputClass =
   "rounded-lg border border-black/15 bg-white px-2 py-1.5 text-sm outline-none focus:border-indigo-500 dark:border-white/15 dark:bg-zinc-900";
@@ -90,7 +91,8 @@ export function ConfigTemplateEditor({
     setError(null);
     try {
       await onSave(cleaned);
-    } catch {
+    } catch (cause) {
+      reportError(cause, "config-template");
       setError("Enregistrement impossible. Réessaie.");
       setSubmitting(false);
     }

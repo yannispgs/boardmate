@@ -1,6 +1,7 @@
 "use client";
 
 import { type FormEvent, useRef, useState } from "react";
+import { reportError } from "@/lib/errors/report-error";
 import { createLatestTask } from "@/lib/ui/latest-task";
 import { resolveLogo } from "@/lib/ui/logo-image";
 import { validateLogoUrl } from "./logo-url";
@@ -79,7 +80,8 @@ export function useLogoField(
       if (isLatest()) {
         patch({ url });
       }
-    } catch {
+    } catch (cause) {
+      reportError(cause, "logo-upload");
       if (isLatest()) {
         setError("Envoi du logo impossible.");
       }

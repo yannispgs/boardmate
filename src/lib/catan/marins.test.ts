@@ -386,10 +386,19 @@ describe("trySpecBoard", () => {
   });
 
   it("hands the reason back instead of throwing", () => {
-    expect(trySpecBoard(ARCHIPEL, 6)).toEqual({
+    expect(trySpecBoard(ARCHIPEL, 6)).toStrictEqual({
       ok: false,
       reason: "« Archipel » n'a pas de plateau pour 6 joueurs.",
     });
+  });
+
+  it("says only that it failed when the draw breaks, keeping the cause", () => {
+    // Only checked for shape on the way in: a row with no boards at all.
+    const broken = { name: "Cassé", targetScore: 10 } as ScenarioSpec;
+    const draw = trySpecBoard(broken, 3);
+
+    expect(draw).toMatchObject({ ok: false, reason: "Tirage impossible." });
+    expect(draw.ok ? null : draw.cause).toBeInstanceOf(TypeError);
   });
 });
 

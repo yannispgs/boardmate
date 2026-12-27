@@ -6,6 +6,7 @@ import { Drawer } from "@/components/Drawer";
 import { ErrorText } from "@/components/ErrorText";
 import { OptionPicker, type PickerOption } from "@/components/OptionPicker";
 import type { GameTurnId, PopulatedGame } from "@/lib/domain";
+import { reportError } from "@/lib/errors/report-error";
 import { formatDuration } from "@/lib/game/format-time";
 import {
   type TimeCorrection as Correction,
@@ -202,7 +203,8 @@ export function TimeCorrection({
       });
 
       onSaved();
-    } catch {
+    } catch (cause) {
+      reportError(cause, "time-correction");
       setError("Impossible d'enregistrer la correction.");
       setBusy(false);
     }

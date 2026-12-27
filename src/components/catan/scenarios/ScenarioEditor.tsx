@@ -32,6 +32,7 @@ import {
   type SpecTerrain,
   validateScenarioDraft,
 } from "@/lib/catan/scenario-spec";
+import { reportError } from "@/lib/errors/report-error";
 import type { ScenarioDraft } from "@/lib/hooks/use-extensions";
 import { BoardPortsPanel } from "./BoardPortsPanel";
 import { BoardTabs } from "./BoardTabs";
@@ -182,7 +183,8 @@ export function ScenarioEditor({
         boardSpec: named,
       });
       onClose();
-    } catch {
+    } catch (cause) {
+      reportError(cause, "scenario-save");
       setError("Enregistrement impossible. Réessaie.");
       setSaving(false);
     }

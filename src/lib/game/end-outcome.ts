@@ -15,7 +15,7 @@ import {
   teamWinners,
   wholeTeams,
 } from "./team-mode";
-import { loneLeader } from "./tie-break";
+import { leadersOf, loneLeader } from "./tie-break";
 
 /** Final scores about to be persisted, with the breakdown when there is one. */
 export type FinalScores = Array<{
@@ -125,6 +125,27 @@ export function inTeams(
 }
 
 /**
+ * Who leads a climb: the player it crowned, else those still level at the top —
+ * the contenders on the best points, since climbing as high on worse ones
+ * claims nothing. Nobody on an outcome that names no contender.
+ */
+export function climbLeaders(
+  outcome: EndOutcome,
+  direction: "highest" | "lowest",
+): PlayerId[] {
+  if (outcome.winners.length > 0) {
+    return outcome.winners;
+  }
+
+  const contenders = new Set(outcome.contenders);
+
+  return leadersOf(
+    outcome.scores.filter(s => contenders.has(s.playerId)),
+    direction,
+  );
+}
+
+/**
  * A climb (Phase 10) read in teams. The points only separate climbers there,
  * so summing them would rank teams by something the game does not: the win
  * goes to the whole team of whoever the climb crowned — of every climber
@@ -137,8 +158,7 @@ export function climbInTeams(
   direction: "highest" | "lowest",
 ): EndOutcome {
   const result = teamResult(outcome.scores, seats, direction);
-  const crowned =
-    outcome.winners.length > 0 ? outcome.winners : (outcome.contenders ?? []);
+  const crowned = climbLeaders(outcome, direction);
 
   if (result === null || crowned.length === 0) {
     return inTeams(outcome, seats, direction);

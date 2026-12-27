@@ -3,6 +3,7 @@
 import { type FormEvent, useReducer, useState } from "react";
 import { ErrorText } from "@/components/ErrorText";
 import type { Boardgame, BoardgameId, NewBoardgame } from "@/lib/domain";
+import { reportError } from "@/lib/errors/report-error";
 import {
   type BoardgameFormState,
   boardgameInputOf,
@@ -104,7 +105,8 @@ export function BoardgameForm({
         boardgameInputOf(form, resolved.url, initial?.scoring ?? null),
         initial?.id ?? null,
       );
-    } catch {
+    } catch (cause) {
+      reportError(cause, "boardgame-save");
       setFormError(failure);
     }
   }

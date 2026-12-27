@@ -3,13 +3,15 @@
 import { useState } from "react";
 import { ErrorText } from "@/components/ErrorText";
 import { ListState } from "@/components/ListState";
+import { LoadError } from "@/components/LoadError";
+import { reportError } from "@/lib/errors/report-error";
 import { useFeedback } from "@/lib/hooks/use-feedback";
 import { useMyPermissions } from "@/lib/hooks/use-my-permissions";
 import { FeedbackCardList } from "./FeedbackCardList";
 
 /** The "Retours" idea box: a form to add an idea, then the list of ideas. */
 export function FeedbackManager() {
-  const { items, loading, error, submit } = useFeedback();
+  const { items, loading, error, reload, submit } = useFeedback();
   // Reading the box and filing into it are separate rights: an account can be
   // let in to see what has already been asked without being able to ask.
   const { can } = useMyPermissions();
@@ -31,7 +33,8 @@ export function FeedbackManager() {
       await submit({ message: trimmed });
       setMessage("");
       setSent(true);
-    } catch {
+    } catch (cause) {
+      reportError(cause, "feedback-send");
       setSendError("Impossible d'envoyer le retour.");
     } finally {
       setBusy(false);
@@ -72,11 +75,11 @@ export function FeedbackManager() {
         </form>
       ) : null}
 
-      <ErrorText message={error} />
+      <LoadError message={error} onRetry={reload} />
 
       <ListState
         loading={loading}
-        empty={items.length === 0}
+        empty={items.length === 0 && error === null}
         emptyLabel={<>Aucun retour pour l&apos;instant.</>}
       >
         <FeedbackCardList items={items} />

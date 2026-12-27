@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import type { GameId, GameListItem, GameSessionId } from "@/lib/domain";
+import { reportError } from "@/lib/errors/report-error";
+import { useReload } from "@/lib/hooks/use-reload";
 import { getGameRepository } from "@/lib/repositories";
 
 /**
@@ -23,27 +25,27 @@ export function useSessionGames(
   const repo = getGameRepository();
   const [games, setGames] = useState<GameListItem[]>([]);
 
-  useEffect(() => {
-    let live = true;
+  useReload(
+    useCallback(
+      async live => {
+        try {
+          const loaded = await repo.listBySession(sessionId);
 
-    repo
-      .listBySession(sessionId)
-      .then(loaded => {
-        // A sitting that does not hold the party being played was read before
-        // that party was saved: keeping the previous answer beats showing an
-        // evening its own deal is missing from.
-        if (live && loaded.some(party => party.id === gameId)) {
-          setGames(loaded);
+          // A sitting that does not hold the party being played was read before
+          // that party was saved: keeping the previous answer beats showing an
+          // evening its own deal is missing from.
+          if (live() && loaded.some(party => party.id === gameId)) {
+            setGames(loaded);
+          }
+        } catch (cause) {
+          reportError(cause, "session-games");
+          // Nothing to show reads as a sitting of one, which is the common
+          // case.
         }
-      })
-      .catch(() => {
-        // Nothing to show reads as a sitting of one, which is the common case.
-      });
-
-    return () => {
-      live = false;
-    };
-  }, [repo, sessionId, gameId]);
+      },
+      [repo, sessionId, gameId],
+    ),
+  );
 
   return games;
 }

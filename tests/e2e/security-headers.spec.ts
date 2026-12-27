@@ -28,6 +28,7 @@ test("sends the security headers, and a nonce the page's scripts carry", {
   const headers = response?.headers() ?? {};
 
   expect(headers).toMatchObject(STATIC_HEADERS);
+  expect(headers["x-powered-by"]).toBeUndefined();
   expect(headers["permissions-policy"]).toContain("camera=()");
   expect(headers["reporting-endpoints"]).toBe('csp-endpoint="/api/csp-report"');
 
@@ -41,14 +42,16 @@ test("sends the security headers, and a nonce the page's scripts carry", {
   await expect(
     page.getByRole("link", { name: "Parties" }).first(),
   ).toBeVisible();
-  const nonces = await page
-    .locator("script")
-    .evaluateAll(scripts =>
-      scripts.map(script => (script as HTMLScriptElement).nonce),
-    );
 
-  expect(nonces.length).toBeGreaterThan(0);
-  expect(nonces.every(found => found === nonce)).toBe(true);
+  // The scripts as served, not those in the page: what a nonced script loads
+  // later (the error page's chunk) has no nonce, and 'strict-dynamic' allows it.
+  const html = (await response?.text()) ?? "";
+  const scripts = html.match(/<script\b[^>]*>/gi) ?? [];
+
+  expect(scripts.length).toBeGreaterThan(0);
+  expect(
+    scripts.filter(script => !script.includes(`nonce="${nonce}"`)),
+  ).toEqual([]);
   expect(violations).toEqual([]);
 });
 

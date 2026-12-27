@@ -1,9 +1,9 @@
 "use client";
 
 import { useMemo, useState } from "react";
-
 import { InfoTip } from "@/components/InfoTip";
 import { ListState } from "@/components/ListState";
+import { LoadError } from "@/components/LoadError";
 import { OptionPicker } from "@/components/OptionPicker";
 import type { Boardgame } from "@/lib/domain";
 import type { BoardRow, RecordEntry } from "@/lib/game/record-board";
@@ -41,7 +41,7 @@ export function RecordBoardView({
   /** The extensions the game declares, in their own order. */
   extensions: string[];
 }>) {
-  const { records, teamRecords, loading, error } = useGameStats();
+  const { records, teamRecords, loading, error, reload } = useGameStats();
   const [tabKey, setTabKey] = useState("");
   const [open, setOpen] = useState<OpenCell | null>(null);
 
@@ -52,8 +52,9 @@ export function RecordBoardView({
 
   const tab = board.tabs.find(t => t.key === tabKey) ?? board.tabs[0];
 
-  if (error !== null) {
-    return <p className="text-sm text-red-600 dark:text-red-400">{error}</p>;
+  // Records already read stay on screen when reading them again failed.
+  if (error !== null && records.length + teamRecords.length === 0) {
+    return <LoadError message={error} onRetry={reload} />;
   }
 
   const teams = (

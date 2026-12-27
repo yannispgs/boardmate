@@ -10,6 +10,7 @@ import {
   validateConfigValues,
 } from "@/lib/config/validation";
 import type { ConfigTemplate, ConfigValues } from "@/lib/domain";
+import { reportError } from "@/lib/errors/report-error";
 
 /**
  * Edits a boardgame's *default* configuration — the values (timer included) that
@@ -49,7 +50,8 @@ export function ConfigDefaultsEditor({
     try {
       // On success the parent unmounts this form; no need to reset state.
       await onSave(result.data);
-    } catch {
+    } catch (cause) {
+      reportError(cause, "config-defaults");
       setFormError("Enregistrement impossible. Réessaie.");
       setSubmitting(false);
     }

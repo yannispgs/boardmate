@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import type { GameId, PlayerId } from "@/lib/domain";
+import { reportError } from "@/lib/errors/report-error";
 import { type MoveDirection, moveItem } from "@/lib/game/reorder";
 import { seatOrderRefusal } from "@/lib/game/team-mode";
 import { getGameRepository } from "@/lib/repositories";
@@ -86,7 +87,8 @@ export function useSeatOrder(
         seats.map(seat => seat.id),
       );
       await onSaved();
-    } catch {
+    } catch (cause) {
+      reportError(cause, "seat-order");
       setError("Impossible d'enregistrer le nouvel ordre.");
     } finally {
       setBusy(false);
