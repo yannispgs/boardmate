@@ -227,7 +227,7 @@ describe("climbVerdict", () => {
     expect(
       climbVerdict(ladderOutcome([ann, bob, cid], climbed, 1, false)),
     ).toEqual({
-      candidates: [ann, bob],
+      candidates: [ann],
       asked: false,
       preselected: [ann],
       tied: false,
@@ -247,6 +247,37 @@ describe("climbVerdict", () => {
       preselected: [],
       tied: true,
     });
+  });
+
+  it("leaves out a climber as high, on more points than the level ones", () => {
+    const level = climbed.map(s =>
+      s.playerId === ann ? { ...s, points: 20 } : { ...s, cleared: true },
+    );
+    const verdict = climbVerdict(
+      ladderOutcome(
+        [ann, bob, cid, dee],
+        [
+          ...level.filter(s => s.playerId !== cid),
+          { stage: 1, playerId: cid, points: 60, cleared: true },
+        ],
+        1,
+        false,
+      ),
+    );
+
+    expect(verdict.tied).toBe(true);
+    expect(verdict.candidates).toEqual([ann, bob]);
+    // Cid's team, though as high, isn't in the tie.
+    expect(
+      finishedTeams(
+        [ann, bob, cid, dee],
+        [1, 1, 2, 2],
+        () => 0,
+        HIGH,
+        true,
+        verdict,
+      ).preselected,
+    ).toEqual([ann, bob]);
   });
 
   it("has no candidate on an outcome that names no contender", () => {

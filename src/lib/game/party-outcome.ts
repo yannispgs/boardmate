@@ -27,6 +27,7 @@ import type {
 } from "@/lib/domain";
 import {
   climbInTeams,
+  climbLeaders,
   type EndOutcome,
   type FinalScores,
   inTeams,
@@ -173,9 +174,15 @@ export interface CountVerdict {
   tied: boolean;
 }
 
-/** A climb's end (Phase 10) as the verdict the winner question reads. */
+/**
+ * A climb's end (Phase 10, fewest points first) as the verdict the winner
+ * question reads.
+ */
 export function climbVerdict(climb: EndOutcome): CountVerdict {
-  return { candidates: climb.contenders ?? [], ...crownOrAsk(climb.winners) };
+  return {
+    candidates: climbLeaders(climb, "lowest"),
+    ...crownOrAsk(climb.winners),
+  };
 }
 
 /**
