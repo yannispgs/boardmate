@@ -103,6 +103,8 @@ test("counts Odin manche by manche and stops the game at the bar", async ({
     await expect(recap.getByText("Totaux après cette manche.")).toBeVisible();
     await recap.getByRole("button", { name: "Manche 2" }).click();
 
+    // The recap's button bears the same words as the heading looked for next.
+    await expect(recap).toBeHidden();
     await expect(page.getByText("Manche 2", { exact: true })).toBeVisible();
 
     // A manche mis-heard at the time is reopened and put right, without the
