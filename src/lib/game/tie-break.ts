@@ -63,7 +63,7 @@ export function formatNames(names: string[]): string {
 }
 
 /** The players sharing the best score, in input order. */
-function leadersOf(
+export function leadersOf(
   entries: Array<{ playerId: PlayerId; score: number }>,
   direction: ScoreDirection,
 ): PlayerId[] {

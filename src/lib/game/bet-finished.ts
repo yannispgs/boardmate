@@ -14,6 +14,7 @@ import type { PlayerId, StageBet, StageScore } from "@/lib/domain";
 
 import { betEntryError, withHedge } from "./bet";
 import type { MancheFinished } from "./ladder-finished";
+import { crownOrAsk } from "./party-outcome";
 import { lastStagePoints, stageFinalScores } from "./stage-tally";
 
 /** One donne as typed: each player's points, null until set, and the token. */
@@ -143,15 +144,12 @@ export function betFinished(
   const lastOf = (id: PlayerId) => last[id] ?? 0;
   const lastBest = Math.max(...leaders.map(lastOf));
   const contenders = leaders.filter(id => lastOf(id) === lastBest);
-  const settled = contenders.length === 1;
 
   return {
     error: null,
     scoreOf: id => totals.get(id) ?? null,
     candidates: contenders,
-    asked: !settled,
-    preselected: settled ? contenders : [],
-    tied: !settled,
+    ...crownOrAsk(contenders),
     stageScores,
   };
 }
