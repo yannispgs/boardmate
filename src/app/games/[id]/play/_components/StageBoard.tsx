@@ -89,7 +89,11 @@ export function StageBoard({
     points: Parameters<StageGoalLog["save"]>[1],
   ) {
     setEntryStage(null);
-    await goals.save(stage, points);
+
+    // Nothing written: the manche is still to be closed, points and all.
+    if (!(await goals.save(stage, points))) {
+      return;
+    }
 
     // Only the manche that just ended calls the table round to read the
     // standings out; correcting an old one puts them right where they stand,

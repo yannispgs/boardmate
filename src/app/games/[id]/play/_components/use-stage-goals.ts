@@ -20,8 +20,11 @@ export interface StageGoalLog {
   cleared: (stage: number) => Record<string, boolean>;
   /** Who hedged their bet on one stage, by player — a game played on bets' prefill. */
   hedged: (stage: number) => Record<string, boolean>;
-  /** Records what each player scored on one stage's goal. */
-  save: (stage: number, points: StageEntry[]) => Promise<void>;
+  /**
+   * Records what each player scored on one stage's goal. Returns whether it
+   * took.
+   */
+  save: (stage: number, points: StageEntry[]) => Promise<boolean>;
 }
 
 /**
@@ -59,10 +62,14 @@ export function useStageGoals(game: PopulatedGame): StageGoalLog {
 
     try {
       await repo.setStageScores(game.id, stage, points);
+
+      return true;
     } catch (cause) {
       reportError(cause, "stage-goals");
       setScores(before);
       setError("Impossible d'enregistrer les points de la manche.");
+
+      return false;
     } finally {
       setBusy(false);
     }

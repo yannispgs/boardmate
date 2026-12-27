@@ -58,7 +58,8 @@ export function TurnControls({
   onPass: (() => void) | null;
   /** Null while there is no turn to hand back. */
   onBack: (() => void) | null;
-  onScoreGoal: (points: GoalPoints) => Promise<void>;
+  /** Resolves to false when the points could not be written down. */
+  onScoreGoal: (points: GoalPoints) => Promise<boolean>;
 }>) {
   const [promptOpen, setPromptOpen] = useState(false);
 
@@ -84,7 +85,10 @@ export function TurnControls({
    */
   async function closeStage(points: GoalPoints) {
     setPromptOpen(false);
-    await onScoreGoal(points);
+
+    if (!(await onScoreGoal(points))) {
+      return;
+    }
 
     if (!atFinalTurn) {
       await onNext();

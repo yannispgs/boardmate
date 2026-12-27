@@ -27,10 +27,10 @@ export interface PressDoubt {
   cleared: ClockReading | null;
 }
 
-/** `reading` turned into what takes it off a clock. */
+/** `reading` turned into what takes it off a clock, never into more time. */
 export function takenOff(reading: ClockReading): ClockReading {
   return {
-    activeMs: -reading.activeMs,
+    activeMs: -Math.max(0, reading.activeMs),
     pausedMs: -reading.pausedMs,
     pauses: -reading.pauses,
   };
@@ -68,23 +68,20 @@ export function givenBackOnRefusal(
 
 /**
  * The doubt once the clock was set by hand, `byMs` further on. The table puts
- * right the turn it sees, which is the one the failed press ended.
+ * right the turn it sees, which is the one the failed press ended. Kept below
+ * nothing if it goes there, so that a second correction can undo the first.
  */
 export function correctedDoubt(
   doubt: PressDoubt | null,
   byMs: number,
 ): PressDoubt | null {
-  if (doubt === null || doubt.cleared === null) {
+  if (!doubt?.cleared) {
     return doubt;
   }
 
   return {
     ...doubt,
-    cleared: adjusted(doubt.cleared, {
-      activeMs: byMs,
-      pausedMs: 0,
-      pauses: 0,
-    }),
+    cleared: { ...doubt.cleared, activeMs: doubt.cleared.activeMs + byMs },
   };
 }
 

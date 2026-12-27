@@ -17,3 +17,21 @@ export async function loseAnswers(
 
   return () => page.unroute(calls);
 }
+
+/**
+ * Refuses the reads of the whole party the play screen makes, and only those:
+ * the writes, and what they read first, go through — until the function
+ * returned is called.
+ */
+export async function refusePartyReads(
+  page: Page,
+  gameId: string,
+): Promise<() => Promise<void>> {
+  const reads = (url: URL) =>
+    url.href.includes(`id=eq.${gameId}`) &&
+    url.href.includes("config_templates");
+
+  await page.route(reads, route => route.abort());
+
+  return () => page.unroute(reads);
+}

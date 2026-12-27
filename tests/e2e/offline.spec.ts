@@ -1,7 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 
 import { funnelToPlay } from "./utils/funnel";
-import { loseAnswers } from "./utils/network";
+import { loseAnswers, refusePartyReads } from "./utils/network";
 import { clockSeconds, nudgeClock, pausedBadge } from "./utils/play-screen";
 import {
   adminClient,
@@ -21,6 +21,7 @@ import {
 
 const GAME_READS = "**/rest/v1/games?*";
 const TURN_WRITES = "rpc/advance_turn";
+const PARTY_FAILED = "Impossible de charger la partie.";
 const LIST_FAILED = "Impossible de charger les parties.";
 const NEXT_FAILED = "Impossible de passer au tour suivant.";
 const NOT_COUNTED = "La partie avait déjà changé : cet appui n'a pas compté.";
@@ -160,9 +161,7 @@ test("offers « Réessayer » on a party that could not be loaded", async ({
   await onLaunchedGame(page, async () => {
     await page.route(GAME_READS, route => route.abort());
     await page.reload();
-    await expect(
-      page.getByText("Impossible de charger la partie."),
-    ).toBeVisible();
+    await expect(page.getByText(PARTY_FAILED)).toBeVisible();
 
     await page.unroute(GAME_READS);
     await page.getByRole("button", { name: "Réessayer" }).click();
@@ -295,6 +294,50 @@ test("gives a failed press its time back, until the turn proves recorded", async
       players[1],
     );
     expect(await clockSeconds(page)).toBeGreaterThan(full - 30);
+  });
+});
+
+test("takes a correction made after a failed press for the turn it ended", async ({
+  page,
+}) => {
+  await onLaunchedGame(page, async (_gameId, players) => {
+    const next = page.getByRole("button", { name: "Tour suivant →" });
+    const full = await clockSeconds(page);
+    const answerAgain = await loseAnswers(page, TURN_WRITES);
+
+    await next.click();
+    await expect(page.getByText(NEXT_FAILED)).toBeVisible();
+    await answerAgain();
+    await nudgeClock(page, ["Retirer 30 s"]);
+
+    // Recorded all along: the next player does not pay for the correction.
+    await next.click();
+    await expect(page.locator('[data-current="true"]')).toContainText(
+      players[1],
+    );
+    expect(await clockSeconds(page)).toBeGreaterThan(full - 30);
+  });
+});
+
+test("keeps the next player's time when a turn recorded could not be read back", async ({
+  page,
+}) => {
+  await onLaunchedGame(page, async (gameId, players) => {
+    const current = page.locator('[data-current="true"]');
+    const next = page.getByRole("button", { name: "Tour suivant →" });
+    const full = await clockSeconds(page);
+    const readAgain = await refusePartyReads(page, gameId);
+
+    await next.click();
+    await expect(page.getByText(PARTY_FAILED)).toBeVisible();
+    await expect(current).toContainText(players[0]);
+    await readAgain();
+
+    // Already the next player's time, though the screen is behind.
+    await nudgeClock(page, ["Retirer 30 s"]);
+    await next.click();
+    await expect(current).toContainText(players[1]);
+    expect(await clockSeconds(page)).toBeLessThanOrEqual(full - 30);
   });
 });
 

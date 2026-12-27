@@ -162,6 +162,62 @@ test("scores each manche's goal and carries the total to the sheet", async ({
 });
 
 /**
+ * A manche whose points were not written stays open (full-suite only —
+ * untagged): moving on would leave its goal unpaid without a word.
+ */
+test("stays on a manche while its points are not written", async ({ page }) => {
+  const admin = adminClient();
+  const names = await seedPlayers(PLAYER_COUNT);
+  let gameId = "";
+
+  try {
+    gameId = await seedStageGame(admin, names, [
+      { goalKey: "eggsInHabitat", goalParams: { habitat: "sea" } },
+      { goalKey: "birdsInHabitat", goalParams: { habitat: "forest" } },
+    ]);
+
+    const writes = "**/rest/v1/**game_stage_scores*";
+    const close = page.getByRole("button", { name: "Fin de la manche →" });
+    const points = page.getByRole("dialog", { name: "Points de la manche 1" });
+    const next = points.getByRole("button", { name: "Manche suivante" });
+
+    await page.goto(`/games/${gameId}/play`);
+    await page.route(writes, route =>
+      route.request().method() === "GET" ? route.continue() : route.abort(),
+    );
+    await close.click();
+    await stagePoints(points, names[0]).fill("4");
+    await next.click();
+    await expect(
+      page.getByText("Impossible d'enregistrer les points de la manche."),
+    ).toBeVisible();
+    await expect(close).toBeEnabled();
+    await page.unroute(writes);
+
+    await close.click();
+    await stagePoints(points, names[0]).fill("4");
+    await next.click();
+    await expect(page.getByText("Manche 2 · Tour 1")).toBeVisible();
+    await expect
+      .poll(async () => {
+        const { data } = await admin
+          .from("game_stage_scores")
+          .select("points")
+          .eq("game_id", gameId)
+          .order("points");
+
+        return (data ?? []).map(row => row.points);
+      })
+      .toEqual([0, 4]);
+  } finally {
+    if (gameId) {
+      await admin.from("games").delete().eq("id", gameId);
+    }
+    await admin.from("players").delete().in("name", names);
+  }
+});
+
+/**
  * A manche laid with « Pas d'objectif » (Océanie, full-suite only — untagged):
  * it pays nobody, so closing it asks the table nothing at all — it records
  * everyone's zero and deals the next manche on the spot.

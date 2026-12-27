@@ -55,12 +55,19 @@ describe("correctedDoubt", () => {
   it.each([
     { byMs: 30_000, activeMs: 50_000 },
     { byMs: -5_000, activeMs: 15_000 },
-    { byMs: -60_000, activeMs: 0 },
   ])("moves the time in doubt by $byMs ms", ({ byMs, activeMs }) => {
     expect(correctedDoubt(doubt, byMs)).toEqual({
       ...doubt,
       cleared: { ...failed, activeMs },
     });
+  });
+
+  it("takes nothing off once corrected below nothing, and can be put back", () => {
+    const below = correctedDoubt(doubt, -30_000);
+    const clock = { activeMs: 30_000, pausedMs: 6_000, pauses: 1 };
+
+    expect(givenBackOnRefusal(clock, below)?.activeMs).toBe(30_000);
+    expect(correctedDoubt(below, 30_000)).toEqual(doubt);
   });
 
   it("leaves alone a press that is not in doubt", () => {

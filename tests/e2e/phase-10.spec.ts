@@ -1,6 +1,6 @@
 import { expect, type Locator, test } from "@playwright/test";
 
-import { loseAnswers } from "./utils/network";
+import { loseAnswers, refusePartyReads } from "./utils/network";
 import { clockSeconds, nudgeClock, pausedBadge } from "./utils/play-screen";
 import { stagePoints } from "./utils/stage-prompt";
 import {
@@ -327,6 +327,16 @@ test("banks and opens a manche once when their answers are lost", async ({
         recap.getByText("Impossible d'ouvrir la manche suivante."),
       ).toBeVisible();
       await hearStages();
+
+      // Open by now, but not read back: shut, the recap would leave the table
+      // on the manche before.
+      const readAgain = await refusePartyReads(page, party);
+
+      await open.click();
+      await expect(
+        recap.getByText("Impossible de charger la partie."),
+      ).toBeVisible();
+      await readAgain();
       await open.click();
       await expect(recap).toHaveCount(0);
       await expect(
@@ -344,6 +354,46 @@ test("banks and opens a manche once when their answers are lost", async ({
       expect(data?.game_phases[0]?.stage).toBe(1);
       expect(data?.game_phases[0]?.duration_s).toBeGreaterThanOrEqual(60);
       expect(data?.game_phases[0]?.duration_s).toBeLessThan(120);
+    },
+  );
+});
+
+test("reads no manche out while its points are not written", async ({
+  page,
+}) => {
+  await atLadderTable(
+    { name: "E2E Phase points", steps: ["2 triplés"], timed: true },
+    async ({ admin, party, first, second, idOf }) => {
+      const writes = "**/rest/v1/**game_stage_scores*";
+      const points = page.getByRole("dialog", {
+        name: "Points de la manche 1",
+      });
+      const recap = page.getByRole("dialog", { name: "Fin de la manche 1" });
+      const failed = page.getByText(
+        "Impossible d'enregistrer les points de la manche.",
+      );
+
+      async function writeDown() {
+        await page
+          .getByRole("button", { name: "Fin de la manche 1 →" })
+          .click();
+        await stagePoints(points, second).fill("5");
+        await phaseBox(points, first).click();
+        await points.getByRole("button", { name: "Valider" }).click();
+      }
+
+      await page.goto(`/games/${party}/play`);
+      await page.route(writes, route =>
+        route.request().method() === "GET" ? route.continue() : route.abort(),
+      );
+      await writeDown();
+      await expect(failed).toBeVisible();
+      await expect(recap).toHaveCount(0);
+      await page.unroute(writes);
+
+      await writeDown();
+      await recap.getByRole("button", { name: "Voir le classement" }).click();
+      await expect.poll(() => winnersOf(admin, party)).toEqual([idOf(first)]);
     },
   );
 });
