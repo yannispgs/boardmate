@@ -1,6 +1,7 @@
 "use client";
 
-import type { ClipboardEvent } from "react";
+import { type ClipboardEvent, useEffect, useState } from "react";
+import { createLatestTask } from "@/lib/ui/latest-task";
 import { LOGO_MIME, pastedLogoName } from "@/lib/ui/logo-image";
 import { fieldClass } from "./form-section";
 
@@ -18,6 +19,11 @@ export function LogoPasteZone({
   onPasteImage: (file: File) => void;
   onPasteError: (message: string) => void;
 }>) {
+  // Reading the clipboard can wait on a permission prompt: one answered after
+  // the zone is gone (change cancelled, other source) must not start an upload.
+  const [reads] = useState(createLatestTask);
+  useEffect(() => () => reads.cancel(), [reads]);
+
   // Pull an accepted image out of a paste event (Ctrl/Cmd+V into the drop zone).
   function handlePaste(event: ClipboardEvent<HTMLTextAreaElement>) {
     const item = Array.from(event.clipboardData?.items ?? []).find(i =>
@@ -33,6 +39,8 @@ export function LogoPasteZone({
     const file = item.getAsFile();
 
     if (file) {
+      // The image is here: a clipboard read still waiting is overtaken.
+      reads.cancel();
       onPasteImage(file);
     }
   }
@@ -40,6 +48,13 @@ export function LogoPasteZone({
   // Convenience for the click path: read the clipboard via the async API (needs
   // permission + a secure context). Falls back to the paste zone on failure.
   async function readClipboard() {
+    const isLatest = reads.start();
+    const report = (message: string) => {
+      if (isLatest()) {
+        onPasteError(message);
+      }
+    };
+
     try {
       const items = await navigator.clipboard.read();
 
@@ -48,16 +63,18 @@ export function LogoPasteZone({
 
         if (type) {
           const blob = await item.getType(type);
-          const file = new File([blob], pastedLogoName(type), { type });
-          onPasteImage(file);
+
+          if (isLatest()) {
+            onPasteImage(new File([blob], pastedLogoName(type), { type }));
+          }
 
           return;
         }
       }
 
-      onPasteError("Aucune image dans le presse-papier.");
+      report("Aucune image dans le presse-papier.");
     } catch {
-      onPasteError(
+      report(
         "Accès au presse-papier refusé. Colle l'image (Ctrl/Cmd + V) dans la zone.",
       );
     }

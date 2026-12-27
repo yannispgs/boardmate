@@ -1,6 +1,7 @@
 "use client";
 
 import { type FormEvent, useRef, useState } from "react";
+import { createLatestTask } from "@/lib/ui/latest-task";
 import { resolveLogo } from "@/lib/ui/logo-image";
 import { validateLogoUrl } from "./logo-url";
 
@@ -44,6 +45,9 @@ export function useLogoField(
     uploading: false,
   }));
   const fileRef = useRef<HTMLInputElement>(null);
+  // The upload or link check under way: one cancelled or overtaken by a newer
+  // choice must not bring its result back afterwards.
+  const [pending] = useState(createLatestTask);
 
   function patch(changes: Partial<LogoState>) {
     setLogo(current => ({ ...current, ...changes }));
@@ -55,18 +59,34 @@ export function useLogoField(
     }
   }
 
+  // Drops the upload or link check under way: its result, when it comes, is
+  // ignored. The file already sent stays in Storage (nothing deletes logos).
+  function abandonPending() {
+    pending.cancel();
+    patch({ uploading: false, checkingUrl: false });
+  }
+
   // Uploads any logo image (picked file or pasted from the clipboard) to Storage
   // and previews it. `label` is what the UI shows as the chosen source.
   async function uploadFile(file: File, label: string) {
-    patch({ fileName: label, uploading: true });
+    const isLatest = pending.start();
+    patch({ fileName: label, uploading: true, checkingUrl: false });
     setError(null);
 
     try {
-      patch({ url: await uploadLogo(file) });
+      const url = await uploadLogo(file);
+
+      if (isLatest()) {
+        patch({ url });
+      }
     } catch {
-      setError("Envoi du logo impossible.");
+      if (isLatest()) {
+        setError("Envoi du logo impossible.");
+      }
     } finally {
-      patch({ uploading: false });
+      if (isLatest()) {
+        patch({ uploading: false });
+      }
     }
   }
 
@@ -82,6 +102,7 @@ export function useLogoField(
 
   // Reveal the logo picker (a fresh one) to replace the existing logo.
   function startEdit() {
+    abandonPending();
     patch({
       editing: true,
       source: "file",
@@ -95,11 +116,19 @@ export function useLogoField(
 
   // Cancel a logo change and keep the one already saved.
   function cancelEdit() {
+    abandonPending();
     patch({ editing: false, source: "file", url: saved });
     setError(null);
   }
 
   function switchSource(next: LogoSource) {
+    // Pressing the source already open changes nothing — and must not drop the
+    // link check that leaving the field has just started.
+    if (next === logo.source) {
+      return;
+    }
+
+    abandonPending();
     patch({ source: next });
     setError(null);
 
@@ -113,16 +142,21 @@ export function useLogoField(
   // Validates the pasted URL and, if valid, uses it as the logo (live preview).
   async function checkUrl() {
     const url = logo.urlInput.trim();
+    const isLatest = pending.start();
     setError(null);
 
     if (url === "") {
-      patch({ url: null });
+      patch({ url: null, checkingUrl: false });
 
       return;
     }
 
-    patch({ checkingUrl: true });
+    patch({ checkingUrl: true, uploading: false });
     const result = await validateLogoUrl(url);
+
+    if (!isLatest()) {
+      return;
+    }
 
     if (result.ok) {
       patch({ url, checkingUrl: false });
