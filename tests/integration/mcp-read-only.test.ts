@@ -124,7 +124,10 @@ describe("MCP — the connector only reads", () => {
   it("uploads no logo", async () => {
     const { error } = await authedClient(token)
       .storage.from("logos")
-      .upload(`mcp-ro-${Date.now()}.txt`, new Blob(["x"]));
+      .upload(
+        `mcp-ro-${Date.now()}.png`,
+        new Blob(["x"], { type: "image/png" }),
+      );
 
     expect(error?.message).toContain("row-level security");
   });

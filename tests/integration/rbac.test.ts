@@ -1,6 +1,8 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { GameId, PlayerId } from "@/lib/domain";
+import type { Database } from "@/lib/supabase/database.types";
 import { createGameRepository } from "@/lib/supabase/repositories/games";
 
 import {
@@ -928,6 +930,76 @@ describe("RBAC — a composed role grants exactly what it lists", () => {
         .update({ billable: false })
         .eq("key", key);
       await service.from("roles").delete().eq("id", roleId);
+    }
+  });
+});
+
+describe("logos bucket", () => {
+  const png = new Blob(["fake-logo"], { type: "image/png" });
+
+  function logos(db: SupabaseClient<Database>) {
+    return db.storage.from("logos");
+  }
+
+  it("refuses a file from a signed-in account that edits no boardgame", async () => {
+    const path = `test/${crypto.randomUUID()}.png`;
+    const { error } = await logos(authedClient(nobody.accessToken)).upload(
+      path,
+      png,
+    );
+    await logos(serviceClient()).remove([path]);
+
+    expect(error).not.toBeNull();
+  });
+
+  it.each(["boardgames.create", "boardgames.update"])(
+    "takes a logo from an account holding %s",
+    async key => {
+      const editor = await userWith([key]);
+      const path = `test/${crypto.randomUUID()}.png`;
+
+      try {
+        const { error } = await logos(editor.db).upload(path, png);
+
+        expect(error).toBeNull();
+      } finally {
+        await logos(serviceClient()).remove([path]);
+        await editor.dispose();
+      }
+    },
+  );
+
+  it("takes nothing but a PNG or a JPEG of a reasonable size", async () => {
+    const path = `test/${crypto.randomUUID()}`;
+    const bucket = logos(authedClient(admin.accessToken));
+    const page = await bucket.upload(
+      `${path}.html`,
+      new Blob(["<script></script>"], { type: "text/html" }),
+    );
+    const huge = await bucket.upload(
+      `${path}.png`,
+      new Blob([new Uint8Array(10 * 1024 * 1024 + 1)], { type: "image/png" }),
+    );
+    await logos(serviceClient()).remove([`${path}.html`, `${path}.png`]);
+
+    expect(page.error).not.toBeNull();
+    expect(huge.error).not.toBeNull();
+  });
+
+  it("leaves everybody's logos alone when a bare account overwrites or deletes them", async () => {
+    const path = `test/${crypto.randomUUID()}.png`;
+    const service = logos(serviceClient());
+    await service.upload(path, png);
+
+    try {
+      const bucket = logos(authedClient(nobody.accessToken));
+      await bucket.update(path, new Blob(["taken"], { type: "image/png" }));
+      await bucket.remove([path]);
+      const { data } = await service.download(path);
+
+      expect(await data?.text()).toBe("fake-logo");
+    } finally {
+      await service.remove([path]);
     }
   });
 });
