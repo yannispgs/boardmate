@@ -2504,18 +2504,18 @@ describe("games adapter — the score form, held by one phone", () => {
     expect((await repo().getPopulated(game.id))?.status).toBe("ongoing");
   });
 
-  it("leaves a party stopped between a turn's row and its step where it stopped", async () => {
+  it("leaves a party stopped under a « Tour suivant » where it stopped", async () => {
     const game = await freshGame();
     const admin = serviceClient();
     const { url, anonKey } = localSupabaseEnv();
-    // The stop lands on another phone just as this one, its turn written,
-    // moves the party on.
+    // The stop lands on another phone just as this one, the game read, moves
+    // the party on.
     const racing = createClient<Database>(url, anonKey, {
       auth: { persistSession: false, autoRefreshToken: false },
       global: {
         headers: { Authorization: `Bearer ${user.accessToken}` },
         fetch: async (input, init) => {
-          if (init?.method === "PATCH" && String(input).includes("/games?")) {
+          if (String(input).includes("/rpc/advance_turn")) {
             await admin
               .from("games")
               .update({ status: "scoring" })
@@ -2534,7 +2534,7 @@ describe("games adapter — the score form, held by one phone", () => {
     const stopped = await repo().getPopulated(game.id);
 
     expect(stopped?.turn).toBe(1);
-    expect(stopped?.turns.map(t => t.turnNo)).toEqual([1]);
+    expect(stopped?.turns).toEqual([]);
   });
 
   it("lets a player who passed as the party stopped back in when it resumes", async () => {

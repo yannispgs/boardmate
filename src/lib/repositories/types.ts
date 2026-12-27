@@ -255,6 +255,12 @@ export interface GameRepository {
    * has passed the next generation opens on the seat holding the first-player
    * marker. `"schedule"` follows the game's own calendar — a stage lasts its
    * recorded number of laps, and the marker moves along at each new one.
+   *
+   * All or nothing: the turn, the pass it makes, the phase it closes and the
+   * game's step are written together, and a turn is only ever recorded once.
+   *
+   * @throws TurnMovedError when the game moved or ended while this was sent —
+   *   another phone pressed first, say — with nothing written.
    */
   advanceTurn(
     id: GameId,

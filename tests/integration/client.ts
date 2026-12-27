@@ -134,6 +134,38 @@ export async function deleteTestUser(id: string): Promise<void> {
 }
 
 /**
+ * An account holding exactly the listed permissions and nothing else, through a
+ * throwaway role. Returns a `dispose` so each test drops what it created — the
+ * grid is global state, and a leftover role would answer for the next test.
+ */
+export async function userWith(keys: string[]) {
+  const service = serviceClient();
+  const user = await createTestUser({ admin: false });
+  const suffix = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+  const { data: role } = await service
+    .from("roles")
+    .insert({ key: `spec-${suffix}`, label: `Rôle ${suffix}` })
+    .select("*")
+    .single();
+  const roleId = role?.id as string;
+
+  await service
+    .from("role_permissions")
+    .insert(keys.map(key => ({ role_id: roleId, permission_key: key })));
+  await service
+    .from("user_roles")
+    .insert({ user_id: user.id, role_id: roleId });
+
+  return {
+    db: authedClient(user.accessToken),
+    async dispose() {
+      await deleteTestUser(user.id);
+      await service.from("roles").delete().eq("id", roleId);
+    },
+  };
+}
+
+/**
  * Gives `userId` a live Claude connection — one token family, an access and a
  * refresh token — written straight into the store. Returns the family and the
  * client it belongs to; deleting the client (or the user) deletes the tokens.

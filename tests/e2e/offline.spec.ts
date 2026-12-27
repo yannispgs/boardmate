@@ -19,6 +19,7 @@ import {
  */
 
 const GAME_READS = "**/rest/v1/games?*";
+const TURN_WRITES = "**/rest/v1/rpc/advance_turn";
 const LIST_FAILED = "Impossible de charger les parties.";
 const NEXT_FAILED = "Impossible de passer au tour suivant.";
 
@@ -219,21 +220,15 @@ test("catches up with a turn that was recorded but whose answer was lost", async
     const before = await recorded(gameId);
 
     // The write reaches the database; the phone never hears back.
-    await page.route(GAME_READS, async route => {
-      if (route.request().method() === "PATCH") {
-        await route.fetch();
-        await route.abort();
-
-        return;
-      }
-
-      await route.continue();
+    await page.route(TURN_WRITES, async route => {
+      await route.fetch();
+      await route.abort();
     });
 
     await page.getByRole("button", { name: "Tour suivant →" }).click();
     await expect(page.getByText(NEXT_FAILED)).toBeVisible();
     await expect(current).toContainText(players[0]);
-    await page.unroute(GAME_READS);
+    await page.unroute(TURN_WRITES);
 
     await context.setOffline(true);
     await expect(banner(page)).toBeVisible();
