@@ -1,0 +1,273 @@
+import { expect, type Page, test } from "@playwright/test";
+
+import { funnelToPlay } from "./utils/funnel";
+import { pausedBadge } from "./utils/play-screen";
+import {
+  adminClient,
+  CATAN_MIN_PLAYERS,
+  CATAN_NAME,
+  seedPlayers,
+} from "./utils/supabase";
+
+/**
+ * A phone that loses the network at the table: it says so, a screen that could
+ * not load heals on its own or on « Réessayer », and a party comes back as it
+ * really stands — each turn counted once.
+ *
+ * A failed load is asked for with the reads refused rather than offline: a page
+ * cannot be opened at all without the network.
+ */
+
+const GAME_READS = "**/rest/v1/games?*";
+const LIST_FAILED = "Impossible de charger les parties.";
+const NEXT_FAILED = "Impossible de passer au tour suivant.";
+
+const banner = (page: Page) =>
+  page.getByRole("status").filter({ hasText: "Hors connexion." });
+
+/** Opens the list of parties with every read of it refused. */
+async function openUnreadableList(page: Page): Promise<void> {
+  await page.route(GAME_READS, route => route.abort());
+  await page.goto("/games");
+  await expect(page.getByText(LIST_FAILED)).toBeVisible();
+}
+
+/** What the books say of the party: the turn it is on, and those recorded. */
+async function recorded(gameId: string) {
+  const { data } = await adminClient()
+    .from("games")
+    .select("turn, game_turns(turn_no)")
+    .eq("id", gameId)
+    .single();
+
+  return {
+    turn: data?.turn,
+    turns: (data?.game_turns ?? []).map(row => row.turn_no),
+  };
+}
+
+/** The read of the whole party the play screen makes once back online. */
+const partyRead = (page: Page, gameId: string) =>
+  page.waitForResponse(
+    response =>
+      response.url().includes(`id=eq.${gameId}`) &&
+      response.url().includes("config_templates"),
+  );
+
+/** Plays a scenario on a launched game of Catan, then clears it all away. */
+async function onLaunchedGame(
+  page: Page,
+  scenario: (gameId: string, players: string[]) => Promise<void>,
+): Promise<void> {
+  const players = await seedPlayers(CATAN_MIN_PLAYERS);
+  let gameId = "";
+
+  try {
+    gameId = await funnelToPlay(page, players);
+    await scenario(gameId, players);
+  } finally {
+    const admin = adminClient();
+
+    if (gameId) {
+      await admin.from("games").delete().eq("id", gameId);
+    }
+
+    await admin.from("players").delete().in("name", players);
+  }
+}
+
+test("says the phone is offline, and stops when the network returns", async ({
+  page,
+  context,
+}) => {
+  await page.goto("/");
+  await expect(page.getByText("Outils")).toBeVisible();
+  await expect(banner(page)).toHaveCount(0);
+
+  await context.setOffline(true);
+  await expect(banner(page)).toHaveText(
+    "Hors connexion. Tes changements ne peuvent pas être enregistrés pour l'instant.",
+  );
+
+  await context.setOffline(false);
+  await expect(banner(page)).toHaveCount(0);
+});
+
+test("takes room at the top rather than covering the screen", async ({
+  page,
+  context,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/boardgames");
+  await expect(page.getByText(CATAN_NAME, { exact: true })).toBeVisible();
+
+  await context.setOffline(true);
+  await expect(banner(page)).toBeVisible();
+
+  const said = await banner(page).boundingBox();
+  const heading = await page
+    .getByRole("heading", { level: 1 })
+    .first()
+    .boundingBox();
+
+  expect(said?.y).toBe(0);
+  expect(heading?.y).toBeGreaterThanOrEqual(said?.height ?? Infinity);
+
+  // The list gives the room up, so the page itself still does not scroll — and
+  // the text holds in the banner, even on the narrowest phone.
+  const spills = await page.evaluate(() => {
+    const root = document.documentElement;
+    const text = document.querySelector("[data-offline-banner]");
+
+    return {
+      page: root.scrollHeight - root.clientHeight,
+      text: text === null ? null : text.scrollHeight - text.clientHeight,
+    };
+  });
+
+  expect(spills).toEqual({ page: 0, text: 0 });
+});
+
+test("loads again on its own when the network returns", async ({
+  page,
+  context,
+}) => {
+  await openUnreadableList(page);
+
+  await context.setOffline(true);
+  await expect(banner(page)).toBeVisible();
+  await page.unroute(GAME_READS);
+
+  await context.setOffline(false);
+  await expect(page.getByText(LIST_FAILED)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Réessayer" })).toHaveCount(0);
+});
+
+test("loads again on « Réessayer »", async ({ page }) => {
+  await openUnreadableList(page);
+  await page.unroute(GAME_READS);
+
+  await page.getByRole("button", { name: "Réessayer" }).click();
+  await expect(page.getByText(LIST_FAILED)).toHaveCount(0);
+});
+
+test("offers « Réessayer » on a party that could not be loaded", async ({
+  page,
+}) => {
+  await onLaunchedGame(page, async () => {
+    await page.route(GAME_READS, route => route.abort());
+    await page.reload();
+    await expect(
+      page.getByText("Impossible de charger la partie."),
+    ).toBeVisible();
+
+    await page.unroute(GAME_READS);
+    await page.getByRole("button", { name: "Réessayer" }).click();
+    await expect(
+      page.getByRole("button", { name: "Tour suivant →" }),
+    ).toBeVisible();
+  });
+});
+
+test("counts once a turn that had to be played again after the network returned", async ({
+  page,
+  context,
+}) => {
+  await onLaunchedGame(page, async (gameId, players) => {
+    const current = page.locator('[data-current="true"]');
+    const before = await recorded(gameId);
+
+    await context.setOffline(true);
+    await page.getByRole("button", { name: "Tour suivant →" }).click();
+    await expect(page.getByText(NEXT_FAILED)).toBeVisible();
+    await expect(current).toContainText(players[0]);
+
+    const read = partyRead(page, gameId);
+
+    await context.setOffline(false);
+    await read;
+
+    // Nothing was replayed behind the table's back, and the message still says
+    // the turn is to be played again.
+    await expect(banner(page)).toHaveCount(0);
+    await expect(page.getByText(NEXT_FAILED)).toBeVisible();
+    expect(await recorded(gameId)).toEqual(before);
+
+    await page.getByRole("button", { name: "Tour suivant →" }).click();
+    await expect(current).toContainText(players[1]);
+    await expect(page.getByText(NEXT_FAILED)).toHaveCount(0);
+    expect(await recorded(gameId)).toEqual({
+      turn: (before.turn ?? 0) + 1,
+      turns: [before.turn],
+    });
+  });
+});
+
+test("catches up with a turn that was recorded but whose answer was lost", async ({
+  page,
+  context,
+}) => {
+  await onLaunchedGame(page, async (gameId, players) => {
+    const current = page.locator('[data-current="true"]');
+    const before = await recorded(gameId);
+
+    // The write reaches the database; the phone never hears back.
+    await page.route(GAME_READS, async route => {
+      if (route.request().method() === "PATCH") {
+        await route.fetch();
+        await route.abort();
+
+        return;
+      }
+
+      await route.continue();
+    });
+
+    await page.getByRole("button", { name: "Tour suivant →" }).click();
+    await expect(page.getByText(NEXT_FAILED)).toBeVisible();
+    await expect(current).toContainText(players[0]);
+    await page.unroute(GAME_READS);
+
+    await context.setOffline(true);
+    await expect(banner(page)).toBeVisible();
+    await context.setOffline(false);
+
+    // The turn did go through: the message would invite a second one.
+    await expect(current).toContainText(players[1]);
+    await expect(page.getByText(NEXT_FAILED)).toHaveCount(0);
+    expect(await recorded(gameId)).toEqual({
+      turn: (before.turn ?? 0) + 1,
+      turns: [before.turn],
+    });
+  });
+});
+
+test("leaves the clock and what is being typed alone when the network returns", async ({
+  page,
+  context,
+}) => {
+  await onLaunchedGame(page, async gameId => {
+    await page.getByRole("button", { name: "Mettre en pause" }).click();
+    await expect(pausedBadge(page)).toBeVisible();
+
+    await page.getByRole("button", { name: "Réglages du minuteur" }).click();
+
+    const typed = page
+      .getByRole("dialog", { name: "Réglages du minuteur" })
+      .getByLabel("Durée du 1ᵉʳ tour");
+
+    await typed.fill("123");
+    await context.setOffline(true);
+    await expect(banner(page)).toBeVisible();
+
+    const read = partyRead(page, gameId);
+
+    await context.setOffline(false);
+    await read;
+    await expect(banner(page)).toHaveCount(0);
+    await expect(typed).toHaveValue("123");
+
+    await page.getByRole("button", { name: "Annuler" }).click();
+    await expect(pausedBadge(page)).toBeVisible();
+  });
+});
