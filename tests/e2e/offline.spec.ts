@@ -318,3 +318,31 @@ test("never offers to define a configuration that was not read", async ({
     page.getByRole("button", { name: "Modifier les champs" }),
   ).toBeVisible();
 });
+
+test("keeps the configuration on screen when nothing is read on return", async ({
+  page,
+  context,
+}) => {
+  const TEMPLATE_READS = "**/rest/v1/config_templates?*";
+  const { data } = await adminClient()
+    .from("boardgames")
+    .select("id")
+    .eq("name", CATAN_NAME)
+    .single();
+  const edit = page.getByRole("button", { name: "Modifier les champs" });
+
+  await page.goto(`/boardgames/${data?.id}/edit`);
+  await expect(edit).toBeVisible();
+
+  // What a session that could not be renewed gets: no row, and no error.
+  await page.route(TEMPLATE_READS, route => route.fulfill({ json: [] }));
+  await context.setOffline(true);
+  await expect(banner(page)).toBeVisible();
+
+  const read = page.waitForResponse(TEMPLATE_READS);
+
+  await context.setOffline(false);
+  await (await read).finished();
+  await expect(banner(page)).toHaveCount(0);
+  await expect(edit).toBeVisible();
+});

@@ -74,7 +74,12 @@ export function useConfigs(boardgameId: BoardgameId): UseConfigs {
           const read = await gate.read(() => repo.getTemplate(boardgameId));
 
           if (live()) {
-            setTemplate(read);
+            // A session that could not be renewed reads nothing either: that
+            // does not take away the template this game was seen to have.
+            setTemplate(
+              shown =>
+                read ?? (shown?.boardgameId === boardgameId ? shown : null),
+            );
             setTemplateRead(true);
             setTemplateError(null);
           }
