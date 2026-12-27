@@ -148,6 +148,32 @@ describe("ladderFinished — the manches", () => {
     expect(read.tied).toBe(true);
   });
 
+  it("doesn't offer a climber as high as the level ones, on more points", () => {
+    const last = "c" as PlayerId;
+    const read = ladderFinished(
+      "detail",
+      [...SEATS, last],
+      {},
+      [
+        {
+          [A]: { points: 0, cleared: true },
+          [B]: { points: 10, cleared: true },
+          [last]: { points: 60, cleared: true },
+        },
+        {
+          [A]: { points: 10, cleared: true },
+          [B]: { points: 0, cleared: true },
+          [last]: { points: 5, cleared: true },
+        },
+      ],
+      2,
+      RULES,
+    );
+
+    expect(read.tied).toBe(true);
+    expect(read.candidates).toEqual(SEATS);
+  });
+
   it("waits for every cell of every manche", () => {
     const read = ladderFinished(
       "detail",

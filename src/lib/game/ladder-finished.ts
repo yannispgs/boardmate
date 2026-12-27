@@ -19,7 +19,7 @@ import {
   ladderOutcome,
   pointsFloor,
 } from "./ladder";
-import { crownOrAsk } from "./party-outcome";
+import { climbVerdict } from "./party-outcome";
 
 /** What was kept of the night: the totals, or the manches. */
 export type MancheMode = "total" | "detail";
@@ -94,7 +94,7 @@ export interface MancheFinished {
   /** Each player's total, null while it is still missing. */
   scoreOf: (id: PlayerId) => number | null;
   /** The players the win is between. */
-  candidates: PlayerId[];
+  candidates: readonly PlayerId[];
   /** Whether the table has to name the winner. */
   asked: boolean;
   /** Who is carried as the winner while nobody has been named. */
@@ -154,8 +154,7 @@ export function ladderFinished(
   return {
     error: null,
     scoreOf: id => totalOf.get(id) ?? null,
-    candidates: outcome.contenders,
-    ...crownOrAsk(outcome.winners),
+    ...climbVerdict(outcome),
     stageScores,
   };
 }
