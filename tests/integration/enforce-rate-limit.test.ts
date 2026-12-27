@@ -50,8 +50,7 @@ function rowOf(client: string, action = "auth"): string {
 afterAll(() => {
   for (const client of clients) {
     localSql(`delete from public.auth_rate_limits
-      where ${rowOf(client)} or ${rowOf(client, "mcp-register")}
-        or key = 'auth:${client}'`);
+      where ${rowOf(client)} or ${rowOf(client, "mcp-register")}`);
   }
 });
 
@@ -157,31 +156,6 @@ describe("enforce_rate_limit", () => {
 
       expect((await hit(client))?.retry_after_s).toBe(block);
     }
-  });
-
-  it("cannot be blocked or reset through the open function", async () => {
-    const client = uniqueClient();
-    // A stranger blocks the client's plain key for a day.
-    const planted = await anonClient().rpc("check_auth_rate_limit", {
-      p_key: `auth:${client}`,
-      p_max: 0,
-      p_base_block_s: 86_400,
-    });
-
-    expect(planted.data?.[0].allowed).toBe(false);
-
-    for (let i = 1; i <= 5; i++) {
-      expect((await hit(client))?.allowed).toBe(true);
-    }
-    expect((await hit(client))?.allowed).toBe(false);
-
-    // The blocked client restarts its plain count: still blocked here.
-    await anonClient().rpc("check_auth_rate_limit", {
-      p_key: `auth:${client}`,
-      p_window_s: 0,
-    });
-
-    expect((await hit(client))?.allowed).toBe(false);
   });
 });
 

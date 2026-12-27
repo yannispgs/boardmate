@@ -215,6 +215,18 @@ describe("MCP — OAuth store", () => {
     }
   });
 
+  it("cannot be registered with past the server", async () => {
+    for (const db of [anonClient(), authedClient(admin.accessToken)]) {
+      const { data, error } = await db.rpc("mcp_register_client", {
+        p_name: "Claude",
+        p_redirect_uris: [CALLBACK],
+      });
+
+      expect(error?.code).toBe("42501");
+      expect(data).toBeNull();
+    }
+  });
+
   it("refuses a client once every one in a full store was approved", () => {
     const register = () =>
       localSql(`
