@@ -119,6 +119,46 @@ describe("MCP — OAuth store", () => {
     expect(data).toMatch(/^[0-9a-f-]{36}$/);
   });
 
+  it("makes room in a full store from clients nobody approved", () => {
+    // In a transaction rolled back: the other suites never see a full store.
+    // The oldest client is approved (a code), so the next one goes.
+    const survivors = localSql(`
+      begin;
+      insert into public.mcp_clients (name, redirect_uris, created_at)
+      select 'flood-' || i, array['${CALLBACK}'], timestamptz '2000-01-01' + i * interval '1 minute'
+      from generate_series(1, 1000) as i;
+      insert into public.mcp_codes (hash, client_id, user_id, redirect_uri, code_challenge, expires_at)
+      select 'flood', id, '${admin.id}', '${CALLBACK}', 'x', now()
+      from public.mcp_clients where name = 'flood-1';
+      do $$ begin
+        perform public.mcp_register_client('newcomer', array['${CALLBACK}']);
+      end $$;
+      select string_agg(name, ',' order by created_at)
+      from public.mcp_clients
+      where name in ('flood-1', 'flood-2', 'flood-3', 'newcomer');
+      rollback;
+    `);
+
+    expect(survivors).toBe("flood-1,flood-3,newcomer");
+  });
+
+  it("refuses a client once every one in a full store was approved", () => {
+    const register = () =>
+      localSql(`
+        begin;
+        insert into public.mcp_clients (name, redirect_uris)
+        select 'flood-' || i, array['${CALLBACK}']
+        from generate_series(1, 1000) as i;
+        insert into public.mcp_codes (hash, client_id, user_id, redirect_uri, code_challenge, expires_at)
+        select 'flood-' || id, id, '${admin.id}', '${CALLBACK}', 'x', now()
+        from public.mcp_clients;
+        select public.mcp_register_client('newcomer', array['${CALLBACK}']);
+        rollback;
+      `);
+
+    expect(register).toThrow(/too_many_clients/);
+  });
+
   it("finds a client only with one of its own redirect URIs", async () => {
     const own = await anonClient().rpc("mcp_client", {
       p_client_id: clientId,
