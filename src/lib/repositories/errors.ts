@@ -62,10 +62,13 @@ export class ScoringLockedError extends Error {
 
 /**
  * The game moved on another phone after this one read it — « Tour précédent »
- * stepped it back — so the turn this phone was ending is no longer the one on.
+ * stepped it back, « Tour suivant » was pressed there at the same moment, the
+ * party was ended — so the turn this phone was ending is no longer the one on.
  */
 export class TurnMovedError extends Error {
-  constructor(message = "Le tour a changé sur un autre téléphone.") {
+  constructor(
+    message = "La partie avait déjà changé : cet appui n'a pas compté.",
+  ) {
     super(message);
     this.name = "TurnMovedError";
   }

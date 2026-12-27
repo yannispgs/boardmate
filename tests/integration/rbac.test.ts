@@ -12,6 +12,7 @@ import {
   deleteTestUser,
   serviceClient,
   type TestUser,
+  userWith,
 } from "./client";
 
 // The other half of OWASP A01. `rls.test.ts` proves an anonymous visitor is
@@ -42,38 +43,6 @@ afterAll(async () => {
     [nobody, admin].filter(Boolean).map(user => deleteTestUser(user.id)),
   );
 });
-
-/**
- * An account holding exactly the listed permissions and nothing else, through a
- * throwaway role. Returns a `dispose` so each test drops what it created — the
- * grid is global state, and a leftover role would answer for the next test.
- */
-async function userWith(keys: string[]) {
-  const service = serviceClient();
-  const user = await createTestUser({ admin: false });
-  const suffix = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
-  const { data: role } = await service
-    .from("roles")
-    .insert({ key: `spec-${suffix}`, label: `Rôle ${suffix}` })
-    .select("*")
-    .single();
-  const roleId = role?.id as string;
-
-  await service
-    .from("role_permissions")
-    .insert(keys.map(key => ({ role_id: roleId, permission_key: key })));
-  await service
-    .from("user_roles")
-    .insert({ user_id: user.id, role_id: roleId });
-
-  return {
-    db: authedClient(user.accessToken),
-    async dispose() {
-      await deleteTestUser(user.id);
-      await service.from("roles").delete().eq("id", roleId);
-    },
-  };
-}
 
 /**
  * A throwaway boardgame carrying two games: one still being played, one already

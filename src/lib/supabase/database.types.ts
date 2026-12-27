@@ -1437,6 +1437,17 @@ export type Database = {
           user_id: string
         }[]
       }
+      advance_turn: {
+        Args: {
+          p_from: Json
+          p_game: string
+          p_next: Json
+          p_passing?: boolean
+          p_phase_key?: string
+          p_turn: Json
+        }
+        Returns: undefined
+      }
       approve_existing_sessions: { Args: never; Returns: undefined }
       assert_activation_permission: {
         Args: { p_family: string; p_now: boolean; p_was: boolean }

@@ -11,7 +11,7 @@ import type { GameRow } from "./mapping";
  * arithmetic is pure and unit-tested; the reads around it are not.
  */
 
-/** Where a game stands once the turn that just ended has been recorded. */
+/** Where a game goes once the turn being ended is recorded. */
 interface NextTurn {
   turn: number;
   round: number;
@@ -19,10 +19,12 @@ interface NextTurn {
   /** Unchanged unless the turns running out closed a phase; see `phaseOut`. */
   phase: number;
   playerId: string | null;
+  /** The phase the turns running out closed, to be banked with this turn. */
+  closedPhase: string | null;
 }
 
-/** The same, bar the phase — which only a game played in phases ever moves. */
-type TurnRotation = Omit<NextTurn, "phase">;
+/** The same, bar the phases — which only a game played in phases ever moves. */
+type TurnRotation = Omit<NextTurn, "phase" | "closedPhase">;
 
 /** The turn state `advanceTurn` reads before rotating. */
 export type TurnState = Pick<
@@ -145,6 +147,25 @@ async function nextScheduledTurn(
   );
 }
 
+/** Who has stepped out of the stage the game is in, as recorded so far. */
+async function passedPlayers(
+  supabase: SupabaseClient<Database>,
+  id: GameId,
+  stage: number,
+): Promise<string[]> {
+  const { data: passes, error } = await supabase
+    .from("game_stage_passes")
+    .select("player_id")
+    .eq("game_id", id)
+    .eq("stage", stage);
+  /* c8 ignore next 3 -- defensive guard: a healthy select doesn't error */
+  if (error) {
+    throw new Error(`Lecture des passages: ${error.message}`);
+  }
+
+  return passes.map(p => p.player_id);
+}
+
 /**
  * Whether everybody but the player up has already stepped out of the current
  * generation — their pass then ends a game played as one generation.
@@ -155,17 +176,7 @@ export async function lastOneIn(
   game: TurnState,
   seats: Seat[],
 ): Promise<boolean> {
-  const { data: passes, error } = await supabase
-    .from("game_stage_passes")
-    .select("player_id")
-    .eq("game_id", id)
-    .eq("stage", game.stage);
-  /* c8 ignore next 3 -- defensive guard: a healthy select doesn't error */
-  if (error) {
-    throw new Error(`Lecture des passages: ${error.message}`);
-  }
-
-  const out = new Set(passes.map(p => p.player_id));
+  const out = new Set(await passedPlayers(supabase, id, game.stage));
 
   return seats.every(
     s => s.player_id === game.current_player_id || out.has(s.player_id),
@@ -173,74 +184,34 @@ export async function lastOneIn(
 }
 
 /**
- * Records the pass the player who just played is making, when he is making one,
- * then reads back every seat that has stepped out of the current generation.
- *
- * Kept apart from {@link nextGenerationTurn} so the database round-trips and
- * their guards don't sit in the middle of the seat arithmetic that follows.
- */
-async function passedSeatsOfStage(
-  supabase: SupabaseClient<Database>,
-  id: GameId,
-  game: TurnState,
-  seats: Seat[],
-  passing: boolean,
-): Promise<Set<number>> {
-  /* c8 ignore next -- a live sequential game always has a current player */
-  if (passing && game.current_player_id) {
-    const { error } = await supabase.from("game_stage_passes").insert({
-      game_id: id,
-      player_id: game.current_player_id,
-      stage: game.stage,
-    });
-    /* c8 ignore next 3 -- defensive guard: insert errors surface via e2e */
-    if (error) {
-      throw new Error(`Enregistrement du passage: ${error.message}`);
-    }
-  }
-
-  const { data: passes, error } = await supabase
-    .from("game_stage_passes")
-    .select("player_id")
-    .eq("game_id", id)
-    .eq("stage", game.stage);
-  /* c8 ignore next 3 -- defensive guard: a healthy select doesn't error */
-  if (error) {
-    throw new Error(`Lecture des passages: ${error.message}`);
-  }
-
-  // Seats are read in seat order, so a player's index *is* his seat.
-  const passedIds = new Set(passes.map(p => p.player_id));
-
-  return new Set(
-    seats.flatMap((s, seat) => (passedIds.has(s.player_id) ? [seat] : [])),
-  );
-}
-
-/**
- * Where a game played in generations moves to. Records the pass first, when the
- * player who just played is stepping out, then hands over to the next seat
- * still in — or, once that pass was the last one, opens the next generation on
+ * Where a game played in generations moves to: over to the next seat still in
+ * — or, once the pass being made is the last one, to the next generation, on
  * its first-player marker with everybody back in.
+ *
+ * `passed` is who had stepped out before this turn; the pass the turn itself
+ * makes is not recorded yet and is counted here. The round is the generation's;
+ * a game played as one numbers its rounds otherwise (see {@link nextState}).
  */
-async function nextGenerationTurn(
-  supabase: SupabaseClient<Database>,
-  id: GameId,
+export function generationTurn(
   game: TurnState,
-  seats: Seat[],
+  seats: readonly Seat[],
+  passed: readonly string[],
   {
     passing,
     phaseOut,
     phaseKey,
     single,
   }: Pick<Rotation, "passing" | "phaseOut" | "phaseKey" | "single">,
-): Promise<NextTurn> {
-  const passedSeats = await passedSeatsOfStage(
-    supabase,
-    id,
-    game,
-    seats,
-    passing,
+): NextTurn {
+  const out = new Set<string | null>(passed);
+
+  if (passing) {
+    out.add(game.current_player_id);
+  }
+
+  // Seats are read in seat order, so a player's index *is* his seat.
+  const passedSeats = new Set(
+    seats.flatMap((s, seat) => (out.has(s.player_id) ? [seat] : [])),
   );
   const currentSeat = seats.findIndex(
     s => s.player_id === game.current_player_id,
@@ -272,39 +243,36 @@ async function nextGenerationTurn(
 
   // The turns running out *is* the end of the phase they were played in, and
   // the only moment it can be banked: no button closes a phase played in turns.
-  await bankTurnPhase(
-    supabase,
-    id,
-    game.stage,
-    over && phaseOut !== undefined,
-    phaseKey,
-  );
-
-  const playerId = seatPlayer(seats, seat);
+  // With nobody up they had run out already, and the phase was banked then.
+  const closes =
+    over && phaseOut !== undefined && game.current_player_id !== null;
 
   return {
     turn: game.turn + 1,
     // Laps stop meaning anything once players start dropping out, so the round
     // follows the generation — it is what the turn timer and the score log read.
-    // A game that is one generation has nothing to follow: each player's turns
-    // are counted on their own, so the timer grows with that player's game.
-    round: single ? await ownRound(supabase, id, playerId, stage) : stage,
+    round: stage,
     stage,
     phase: paused ? paused.index : game.phase,
-    playerId,
+    playerId: seatPlayer(seats, seat),
+    closedPhase: closes ? (phaseKey ?? null) : null,
   };
 }
 
 /**
  * The turn `playerId` is about to take, counted on their own turns only — what
- * a round is on a game played as one generation. The stage again when nobody is
- * up, which never happens: the last pass stops the game (see `advanceTurn`).
+ * a round is on a game played as one generation, so that the timer grows with
+ * each player's own game. The stage again when nobody is up, which never
+ * happens: the last pass stops the game (see `advanceTurn`).
+ *
+ * Counted behind the turn being ended, which is not recorded yet: when the
+ * player up plays again — the last one in — it makes one more of theirs.
  */
 async function ownRound(
   supabase: SupabaseClient<Database>,
   id: GameId,
-  playerId: string | null,
-  stage: number,
+  game: TurnState,
+  { playerId, stage }: Pick<NextTurn, "playerId" | "stage">,
 ): Promise<number> {
   /* c8 ignore next 3 -- defensive: the last pass stops the game before this */
   if (playerId === null) {
@@ -315,14 +283,17 @@ async function ownRound(
     .from("game_turns")
     .select("id", { count: "exact", head: true })
     .eq("game_id", id)
-    .eq("player_id", playerId);
+    .eq("player_id", playerId)
+    .lt("turn_no", game.turn);
   /* c8 ignore next 3 -- defensive guard: a healthy count doesn't error */
   if (error) {
     throw new Error(`Lecture des tours du joueur: ${error.message}`);
   }
 
+  const ending = playerId === game.current_player_id ? 1 : 0;
+
   /* c8 ignore next -- a head count always comes back with its number */
-  return (count ?? 0) + 1;
+  return (count ?? 0) + ending + 1;
 }
 
 /**
@@ -362,55 +333,6 @@ export async function bankPhase(
   }
 }
 
-/**
- * Banks the phase the turns were played in, the moment they run out.
- *
- * A phase played in turns has no « Phase terminée » to press — it ends when the
- * last player passes — so without this nothing would ever record it, and the
- * phase would be missing from every per-phase statistic while the simultaneous
- * ones sat right beside it.
- *
- * What is banked is the phase's **envelope**: the turns' own seconds plus the
- * pauses taken during them. A phase belongs to the table, and a table that
- * pauses is still in the phase — that is what makes this figure the same
- * measure as the stopwatch the other phases bank, and therefore stackable with
- * it. Summed from the turn log rather than counted on the screen: the turns are
- * already recorded one by one, and a sum nobody can dispute beats a counter a
- * reload would lose.
- *
- * ⚠️ Reads every turn of the stage, so it assumes a stage holds **one** phase
- * played in turns — true of every game the app runs. A second one would need
- * the turn to carry its phase.
- */
-async function bankTurnPhase(
-  supabase: SupabaseClient<Database>,
-  id: GameId,
-  stage: number,
-  closes: boolean,
-  phaseKey: string | undefined,
-): Promise<void> {
-  if (!closes || phaseKey === undefined) {
-    return;
-  }
-
-  const { data: turns, error } = await supabase
-    .from("game_turns")
-    .select("duration_s, pause_duration_s")
-    .eq("game_id", id)
-    .eq("stage", stage);
-  /* c8 ignore next 3 -- defensive guard: a healthy select doesn't error */
-  if (error) {
-    throw new Error(`Lecture des tours de la phase: ${error.message}`);
-  }
-
-  const envelope = turns.reduce(
-    (total, turn) => total + turn.duration_s + turn.pause_duration_s,
-    0,
-  );
-
-  await bankPhase(supabase, id, { stage, phaseKey, durationS: envelope });
-}
-
 /** How the game rotates, and what the rotation needs to know. */
 interface Rotation {
   /** How the boardgame's stages end; undefined for a game turning in laps. */
@@ -422,13 +344,28 @@ interface Rotation {
   single: boolean;
   /** Where the phases put a generation whose players have all passed. */
   phaseOut: NextPhase | undefined;
-  /** The phase the turns belong to, banked when they run out; see below. */
+  /**
+   * The phase the turns belong to, banked when they run out: a phase played in
+   * turns has no « Phase terminée » to press, and would otherwise be missing
+   * from every per-phase statistic. `advance_turn` banks its **envelope** — the
+   * turns' own seconds plus the pauses taken during them, since a table that
+   * pauses is still in the phase — which makes it the same measure as the
+   * stopwatch the other phases bank.
+   *
+   * ⚠️ It sums every turn of the stage, so a stage is assumed to hold **one**
+   * phase played in turns — true of every game the app runs. A second one would
+   * need the turn to carry its phase.
+   */
   phaseKey: string | undefined;
   /** Where the plain lap arithmetic lands, which two of the three follow. */
   rotated: { turn: number; round: number; seatIndex: number };
 }
 
-/** Where the game stands after the turn that just ended, whichever way it turns. */
+/**
+ * Where the game goes after the turn being ended, whichever way it turns. Reads
+ * only, and before anything is written: the turn, its pass and this step are
+ * recorded together (see `advance_turn`).
+ */
 export async function nextState(
   supabase: SupabaseClient<Database>,
   id: GameId,
@@ -437,7 +374,12 @@ export async function nextState(
   rotation: Rotation,
 ): Promise<NextTurn> {
   if (rotation.advance === "pass") {
-    return nextGenerationTurn(supabase, id, game, seats, rotation);
+    const passed = await passedPlayers(supabase, id, game.stage);
+    const next = generationTurn(game, seats, passed, rotation);
+
+    return rotation.single
+      ? { ...next, round: await ownRound(supabase, id, game, next) }
+      : next;
   }
 
   // Only a generation running out of players ever closes a phase by itself, so
@@ -451,11 +393,12 @@ export async function nextState(
       rotation.simultaneous,
     );
 
-    return { ...scheduled, phase: game.phase };
+    return { ...scheduled, phase: game.phase, closedPhase: null };
   }
 
   return {
     ...lapTurn(game, seats, rotation.rotated, rotation.simultaneous),
     phase: game.phase,
+    closedPhase: null,
   };
 }

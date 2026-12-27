@@ -9,7 +9,11 @@ import type {
 import { activeSeat } from "@/lib/game/generation";
 import { advanceTurn as nextTurnState } from "@/lib/game/turn";
 import { AlreadyClaimedError, TurnMovedError } from "@/lib/repositories/errors";
-import type { ClosingTurn, GameRepository } from "@/lib/repositories/types";
+import type {
+  ClosingTurn,
+  GameRepository,
+  ShownTurn,
+} from "@/lib/repositories/types";
 import type { Database, Json } from "@/lib/supabase/database.types";
 import { UNIQUE_VIOLATION } from "@/lib/supabase/repositories/pg-error-codes";
 import {
@@ -22,67 +26,12 @@ import {
   type TurnState,
 } from "./rotation";
 
-/** Everything the turn that just ended has to be written down with. */
-interface FinishedTurn {
-  elapsedSeconds: number;
-  pauseCount: number;
-  pauseDurationSeconds: number;
-  overtimeSeconds: number;
-  simultaneous: boolean;
-  /** The game plays in stages, so the turn is stamped with the one it is in. */
-  staged: boolean;
-  /** Simultaneous games only: who the table was waiting on, if anybody. */
-  blockedById: PlayerId | null;
-  waitedS: number | null;
-}
-
 /**
- * Logs the turn that just ended. A simultaneous round is one shared turn owned
- * by nobody — naming instead the player the table waited on — where a sequential
- * turn belongs to whoever was up.
- */
-async function recordTurn(
-  supabase: SupabaseClient<Database>,
-  id: GameId,
-  game: TurnState,
-  turn: FinishedTurn,
-): Promise<void> {
-  /* c8 ignore next 3 -- a live sequential game always has a current player */
-  if (!turn.simultaneous && !game.current_player_id) {
-    return;
-  }
-
-  const { error } = await supabase.from("game_turns").insert({
-    game_id: id,
-    player_id: turn.simultaneous ? null : game.current_player_id,
-    blocked_by_player_id: turn.simultaneous ? turn.blockedById : null,
-    waited_s: turn.waitedS,
-    round: game.round,
-    turn_no: game.turn,
-    // The stage this turn belongs to, for the per-stage stats.
-    stage: turn.staged ? game.stage : null,
-    duration_s: Math.max(0, Math.round(turn.elapsedSeconds)),
-    pause_count: Math.max(0, Math.round(turn.pauseCount)),
-    pause_duration_s: Math.max(0, Math.round(turn.pauseDurationSeconds)),
-    overtime_s: Math.max(0, Math.round(turn.overtimeSeconds)),
-  });
-
-  // Another phone stepped the game back after this one read it.
-  /* c8 ignore next 3 -- only a step back landing between two requests of the
-     same « Tour suivant » reaches it; the trigger itself is tested directly */
-  if (error?.code === "BMTRN") {
-    throw new TurnMovedError();
-  }
-
-  /* c8 ignore next 3 -- defensive guard: insert errors surface via e2e */
-  if (error) {
-    throw new Error(`Enregistrement du tour: ${error.message}`);
-  }
-}
-
-/**
- * The turn a party ends on, as `end_game` takes it: the same figures the
- * « Tour suivant » button records, rounded the same way.
+ * A turn as the database takes it, whichever way it ends: « Tour suivant »
+ * (`advance_turn`) or the party with it (`stop_game`, `end_game`). A
+ * simultaneous round is one shared turn owned by nobody — naming instead the
+ * player the table waited on — where a sequential turn belongs to whoever was
+ * up; the database reads who that was off the game itself.
  */
 export function closingRow(turn: ClosingTurn): Json {
   const simultaneous = turn.turnMode === "simultaneous";
@@ -104,13 +53,27 @@ export function closingRow(turn: ClosingTurn): Json {
  * nobody was waited on, or when the turn was not a shared one.
  */
 function waitedOn(
-  turnMode: TurnMode | undefined,
+  turnMode: TurnMode,
   blockedById: PlayerId | null,
-  waitedSeconds: number | undefined,
+  waitedSeconds: number,
 ): number | null {
   return turnMode === "simultaneous" && blockedById !== null
-    ? Math.max(0, Math.round(waitedSeconds ?? 0))
+    ? Math.max(0, Math.round(waitedSeconds))
     : null;
+}
+
+/**
+ * Whether the game stands where the phone shows it. A phone that is behind
+ * would end somebody else's turn, or the same one twice when the answer to its
+ * first press was lost; a phone ahead shows a turn « Tour précédent » undid.
+ */
+function stillShown(game: TurnState, shown: ShownTurn): boolean {
+  return (
+    game.turn === shown.turn &&
+    game.stage === shown.stage &&
+    game.phase === shown.phase &&
+    game.current_player_id === shown.playerId
+  );
 }
 
 /**
@@ -148,19 +111,27 @@ export function gameTurns(
         advance?: StageAdvance;
         passing?: boolean;
         single?: boolean;
-        fromTurn?: number;
+        shown?: ShownTurn;
         phaseOut?: NextPhase;
         phaseKey?: string;
       },
     ) {
-      const simultaneous = opts?.turnMode === "simultaneous";
+      const turnMode = opts?.turnMode ?? "sequential";
+      const simultaneous = turnMode === "simultaneous";
       const advance = opts?.advance;
-      const blockedById = opts?.blockedById ?? null;
-      const waitedS = waitedOn(
-        opts?.turnMode,
-        blockedById,
-        opts?.waitedSeconds,
-      );
+      const passing = opts?.passing === true;
+      const single = opts?.single === true;
+      const endedTurn = closingRow({
+        elapsedSeconds,
+        pauseCount,
+        pauseDurationSeconds,
+        overtimeSeconds,
+        turnMode,
+        blockedById: opts?.blockedById ?? null,
+        waitedSeconds: opts?.waitedSeconds ?? 0,
+        // The turn is stamped with its stage, for the per-stage stats.
+        staged: advance !== undefined,
+      });
 
       const { data: game, error } = await games()
         .select("round, turn, stage, phase, current_player_id")
@@ -170,13 +141,9 @@ export function gameTurns(
         throw new Error(`Lecture de la partie: ${error.message}`);
       }
 
-      // A phone behind the game only means another phone played since: the
-      // turn on is ended, as it always was. A game *behind* the phone was
-      // stepped back by « Tour précédent », and the turn this phone shows is
-      // no longer anybody's. Should the step back land between this read and
-      // the turn's row, the row is refused all the same
-      // (`enforce_turn_sequence`).
-      if (opts?.fromTurn !== undefined && game.turn < opts.fromTurn) {
+      // Should anything move the game between this read and the write below,
+      // `advance_turn` refuses it all the same.
+      if (opts?.shown !== undefined && !stillShown(game, opts.shown)) {
         throw new TurnMovedError();
       }
 
@@ -186,23 +153,10 @@ export function gameTurns(
       // The phone stops it itself; one that is behind the game passes instead,
       // and is stopped here the same way — the turn closing it, nobody passed
       // twice, and the party waiting for its points rather than for a player.
-      if (
-        opts?.single === true &&
-        opts.passing === true &&
-        (await lastOneIn(supabase, id, game, seats))
-      ) {
+      if (single && passing && (await lastOneIn(supabase, id, game, seats))) {
         const { error: stopError } = await supabase.rpc("stop_game", {
           p_game: id,
-          p_closing_turn: closingRow({
-            elapsedSeconds,
-            pauseCount,
-            pauseDurationSeconds,
-            overtimeSeconds,
-            turnMode: opts.turnMode ?? "sequential",
-            blockedById,
-            waitedSeconds: opts.waitedSeconds ?? 0,
-            staged: true,
-          }),
+          p_closing_turn: endedTurn,
         });
 
         // Stopped by another phone in the meantime: the turn has moved on.
@@ -222,48 +176,48 @@ export function gameTurns(
       // "waited on" player); a sequential turn is one per seat.
       const perRound = simultaneous ? 1 : seats.length;
 
-      await recordTurn(supabase, id, game, {
-        elapsedSeconds,
-        pauseCount,
-        pauseDurationSeconds,
-        overtimeSeconds,
-        simultaneous,
-        staged: advance !== undefined,
-        blockedById,
-        waitedS,
-      });
-
       const next = await nextState(supabase, id, game, seats, {
         advance,
         simultaneous,
-        passing: opts?.passing === true,
-        single: opts?.single === true,
+        passing,
+        single,
         phaseOut: opts?.phaseOut,
         phaseKey: opts?.phaseKey,
         rotated: nextTurnState(game.turn, perRound),
       });
 
-      const { data: moved, error: updateError } = await games()
-        .update({
+      // One transaction on the locked game row (see `advance_turn`): the turn,
+      // the pass it makes, the phase it closes and the game's step go in
+      // together, or not at all.
+      const { error: moveError } = await supabase.rpc("advance_turn", {
+        p_game: id,
+        p_from: {
+          turn: game.turn,
+          stage: game.stage,
+          phase: game.phase,
+          player_id: game.current_player_id,
+        },
+        p_turn: endedTurn,
+        p_next: {
           turn: next.turn,
           round: next.round,
           stage: next.stage,
           phase: next.phase,
-          current_player_id: next.playerId,
-        })
-        .eq("id", id)
-        // Stopped by another phone since this turn's row went in: the party
-        // stays on the turn it stopped on, which `stop_game` found recorded.
-        .eq("status", "ongoing")
-        .eq("turn", game.turn)
-        .select("id");
-      /* c8 ignore next 3 -- defensive guard: update errors surface via e2e */
-      if (updateError) {
-        throw new Error(`Mise à jour du tour: ${updateError.message}`);
+          player_id: next.playerId,
+        },
+        // Nobody up has no pass to make.
+        p_passing:
+          advance === "pass" && passing && game.current_player_id !== null,
+        ...(next.closedPhase === null ? {} : { p_phase_key: next.closedPhase }),
+      });
+
+      // Played, stepped back or stopped by another phone since the read.
+      if (moveError?.code === "BMTRN") {
+        throw new TurnMovedError();
       }
 
-      if (moved.length === 0) {
-        throw new TurnMovedError();
+      if (moveError) {
+        throw new Error(`Passage au tour suivant: ${moveError.message}`);
       }
     },
 

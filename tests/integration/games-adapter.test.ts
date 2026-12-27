@@ -832,7 +832,9 @@ describe("games adapter — generations (Terraforming Mars)", () => {
 
     // A phone still showing turn 3 ends it: refused, nothing written.
     await expect(
-      repo().advanceTurn(game.id, 99, 0, 0, 0, { fromTurn: 3 }),
+      repo().advanceTurn(game.id, 99, 0, 0, 0, {
+        shown: { turn: 3, stage: 1, phase: 0, playerId: playerIds[2] ?? null },
+      }),
     ).rejects.toBeInstanceOf(TurnMovedError);
 
     // A phone that read turn 3 before the step back logs it under that
@@ -852,9 +854,10 @@ describe("games adapter — generations (Terraforming Mars)", () => {
     expect(p?.turn).toBe(2);
     expect(p?.turns.map(t => t.turnNo)).toEqual([1]);
 
-    // A phone merely behind (still on turn 1) ends the turn on, as ever:
-    // another phone played since, nobody stepped anything back.
-    await repo().advanceTurn(game.id, 15, 0, 0, 0, { fromTurn: 1 });
+    // A phone that shows the turn on ends it.
+    await repo().advanceTurn(game.id, 15, 0, 0, 0, {
+      shown: { turn: 2, stage: 1, phase: 0, playerId: playerIds[1] ?? null },
+    });
     expect((await repo().getPopulated(game.id))?.turn).toBe(3);
   });
 
@@ -2349,7 +2352,9 @@ describe("games adapter — listing & ending", () => {
     // A phone that missed the stop still shows « Tour suivant »: its turn is
     // refused, and nothing moves.
     await expect(
-      repo().advanceTurn(game.id, 5, 0, 0, 0, { fromTurn: 2 }),
+      repo().advanceTurn(game.id, 5, 0, 0, 0, {
+        shown: { turn: 2, stage: 1, phase: 0, playerId: playerIds[1] ?? null },
+      }),
     ).rejects.toBeInstanceOf(TurnMovedError);
     expect((await repo().getPopulated(game.id))?.turns).toHaveLength(2);
 
@@ -2504,18 +2509,18 @@ describe("games adapter — the score form, held by one phone", () => {
     expect((await repo().getPopulated(game.id))?.status).toBe("ongoing");
   });
 
-  it("leaves a party stopped between a turn's row and its step where it stopped", async () => {
+  it("leaves a party stopped under a « Tour suivant » where it stopped", async () => {
     const game = await freshGame();
     const admin = serviceClient();
     const { url, anonKey } = localSupabaseEnv();
-    // The stop lands on another phone just as this one, its turn written,
-    // moves the party on.
+    // The stop lands on another phone just as this one, the game read, moves
+    // the party on.
     const racing = createClient<Database>(url, anonKey, {
       auth: { persistSession: false, autoRefreshToken: false },
       global: {
         headers: { Authorization: `Bearer ${user.accessToken}` },
         fetch: async (input, init) => {
-          if (init?.method === "PATCH" && String(input).includes("/games?")) {
+          if (String(input).includes("/rpc/advance_turn")) {
             await admin
               .from("games")
               .update({ status: "scoring" })
@@ -2534,7 +2539,7 @@ describe("games adapter — the score form, held by one phone", () => {
     const stopped = await repo().getPopulated(game.id);
 
     expect(stopped?.turn).toBe(1);
-    expect(stopped?.turns.map(t => t.turnNo)).toEqual([1]);
+    expect(stopped?.turns).toEqual([]);
   });
 
   it("lets a player who passed as the party stopped back in when it resumes", async () => {

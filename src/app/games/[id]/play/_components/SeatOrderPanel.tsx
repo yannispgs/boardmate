@@ -35,7 +35,7 @@ export function SeatOrderPanel({
   /** The party seats its teams turn about: only such an order is saved. */
   alternate: boolean;
   /** Re-reads the game once the new order has landed. */
-  onSaved: () => Promise<void>;
+  onSaved: () => Promise<unknown>;
 }>) {
   if (
     !seatingMatters(boardgame) ||
@@ -67,7 +67,7 @@ function SeatOrderEditor({
   gameId: GameId;
   seats: Seat[];
   alternate: boolean;
-  onSaved: () => Promise<void>;
+  onSaved: () => Promise<unknown>;
 }>) {
   const edit = useSeatOrder(gameId, seats, onSaved, alternate);
 

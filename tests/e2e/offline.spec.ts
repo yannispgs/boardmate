@@ -19,8 +19,10 @@ import {
  */
 
 const GAME_READS = "**/rest/v1/games?*";
+const TURN_WRITES = "**/rest/v1/rpc/advance_turn";
 const LIST_FAILED = "Impossible de charger les parties.";
 const NEXT_FAILED = "Impossible de passer au tour suivant.";
+const NOT_COUNTED = "La partie avait déjà changé : cet appui n'a pas compté.";
 
 const banner = (page: Page) =>
   page.getByRole("status").filter({ hasText: "Hors connexion." });
@@ -219,21 +221,15 @@ test("catches up with a turn that was recorded but whose answer was lost", async
     const before = await recorded(gameId);
 
     // The write reaches the database; the phone never hears back.
-    await page.route(GAME_READS, async route => {
-      if (route.request().method() === "PATCH") {
-        await route.fetch();
-        await route.abort();
-
-        return;
-      }
-
-      await route.continue();
+    await page.route(TURN_WRITES, async route => {
+      await route.fetch();
+      await route.abort();
     });
 
     await page.getByRole("button", { name: "Tour suivant →" }).click();
     await expect(page.getByText(NEXT_FAILED)).toBeVisible();
     await expect(current).toContainText(players[0]);
-    await page.unroute(GAME_READS);
+    await page.unroute(TURN_WRITES);
 
     await context.setOffline(true);
     await expect(banner(page)).toBeVisible();
@@ -246,6 +242,39 @@ test("catches up with a turn that was recorded but whose answer was lost", async
       turn: (before.turn ?? 0) + 1,
       turns: [before.turn],
     });
+  });
+});
+
+test("counts once a turn pressed again right after its answer was lost", async ({
+  page,
+}) => {
+  await onLaunchedGame(page, async (gameId, players) => {
+    const current = page.locator('[data-current="true"]');
+    const before = await recorded(gameId);
+
+    await page.route(TURN_WRITES, async route => {
+      await route.fetch();
+      await route.abort();
+    });
+    await page.getByRole("button", { name: "Tour suivant →" }).click();
+    await expect(page.getByText(NEXT_FAILED)).toBeVisible();
+    await expect(current).toContainText(players[0]);
+    await page.unroute(TURN_WRITES);
+
+    // Still showing the turn it ended: the second press only catches up, and
+    // says so.
+    await page.getByRole("button", { name: "Tour suivant →" }).click();
+    await expect(current).toContainText(players[1]);
+    await expect(page.getByText(NEXT_FAILED)).toHaveCount(0);
+    await expect(page.getByText(NOT_COUNTED)).toBeVisible();
+    expect(await recorded(gameId)).toEqual({
+      turn: (before.turn ?? 0) + 1,
+      turns: [before.turn],
+    });
+
+    await page.getByRole("button", { name: "Tour suivant →" }).click();
+    await expect(current).not.toContainText(players[1]);
+    await expect(page.getByText(NOT_COUNTED)).toHaveCount(0);
   });
 });
 
