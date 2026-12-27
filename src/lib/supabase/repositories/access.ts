@@ -135,26 +135,16 @@ export function createAccessRepository(
     },
 
     async setRolePermissions(roleId, permissionKeys) {
-      // Take the grants away first: a role passes through *fewer* rights on its
-      // way to its new shape, never through more. If the second half fails, what
-      // is left standing is the narrower role.
-      const revoke = supabase
-        .from("role_permissions")
-        .delete()
-        .eq("role_id", roleId);
-      const kept = permissionKeys.map(key => `"${key}"`).join(",");
-      // An empty list means « keep none », and `in.()` is not a filter PostgREST
-      // will build — so the exception is the unfiltered delete itself.
-      const { error: revoked } = await (permissionKeys.length === 0
-        ? revoke
-        : revoke.not("permission_key", "in", `(${kept})`));
+      // One call, one transaction: two saves at the same moment follow each
+      // other instead of leaving the role with the union of both.
+      const { error } = await supabase.rpc("set_role_permissions", {
+        p_role_id: roleId,
+        p_permission_keys: permissionKeys,
+      });
 
-      /* c8 ignore next 3 -- defensive guard: a refused delete touches no row */
-      if (revoked) {
-        throw new Error(`Retrait de permissions: ${revoked.message}`);
+      if (error) {
+        throw new Error(`Attribution de permissions: ${error.message}`);
       }
-
-      await grant(supabase, roleId, permissionKeys);
     },
 
     async deleteRole(roleId) {

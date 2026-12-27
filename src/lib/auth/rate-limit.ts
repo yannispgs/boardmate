@@ -1,7 +1,7 @@
 import { headers } from "next/headers";
 
+import { gateClient, loginPassSecret } from "@/lib/auth/login-pass";
 import { formatRetryDelay } from "@/lib/auth/retry-delay";
-import { createClient } from "@/lib/supabase/server";
 
 export interface RateLimitResult {
   allowed: boolean;
@@ -10,26 +10,33 @@ export interface RateLimitResult {
 }
 
 /**
- * Derives a per-client key from the request IP. Vercel/proxies set
+ * Identifies the client by the request IP. Vercel/proxies set
  * `x-forwarded-for`; locally it may be absent, in which case all callers share
  * one bucket (acceptable for dev).
  */
-async function clientKey(): Promise<string> {
+async function clientId(): Promise<string> {
   const h = await headers();
-  const ip =
+
+  return (
     h.get("x-forwarded-for")?.split(",")[0]?.trim() ||
     h.get("x-real-ip") ||
-    "local";
-  return `auth:${ip}`;
+    "local"
+  );
 }
 
+/** What a client is counted for, each with its own limits in the database. */
+type LimitedAction = "auth" | "mcp-register";
+
 /**
- * Enforces the app-level auth rate limit for the current request (see the
- * `check_auth_rate_limit` migration: >5 req/min → escalating block). Fails
- * open if the limiter errors — Supabase's own coarse limits remain the backstop
- * — so a limiter glitch never locks legitimate users out.
+ * Enforces the app-level rate limit of `action` for the current request (see
+ * the `enforce_rate_limit` migration, which holds the limits: past so many
+ * requests a minute → escalating block). Fails open, logged, if the limiter errors — Supabase's own
+ * coarse limits remain the backstop — so a limiter glitch never locks
+ * legitimate users out.
  */
-async function enforceAuthRateLimit(): Promise<RateLimitResult> {
+export async function enforceRateLimit(
+  action: LimitedAction,
+): Promise<RateLimitResult> {
   // Production only. Previews/local stay unthrottled (easier to test, and
   // previews aren't the public surface). VERCEL_ENV is "production" only on the
   // prod deployment.
@@ -37,19 +44,24 @@ async function enforceAuthRateLimit(): Promise<RateLimitResult> {
     return { allowed: true, retryAfterS: 0 };
   }
   try {
-    const supabase = await createClient();
-    const { data, error } = await supabase.rpc("check_auth_rate_limit", {
-      p_key: await clientKey(),
+    const { data, error } = await gateClient().rpc("enforce_rate_limit", {
+      p_secret: loginPassSecret(),
+      p_action: action,
+      p_client: await clientId(),
     });
     if (error) {
-      return { allowed: true, retryAfterS: 0 };
+      throw error;
     }
-    const row = Array.isArray(data) ? data[0] : data;
+
+    const row = data[0];
+
     return {
       allowed: row?.allowed ?? true,
       retryAfterS: row?.retry_after_s ?? 0,
     };
-  } catch {
+  } catch (error) {
+    console.error("rate limit: enforce_rate_limit failed", error);
+
     return { allowed: true, retryAfterS: 0 };
   }
 }
@@ -61,7 +73,7 @@ async function enforceAuthRateLimit(): Promise<RateLimitResult> {
  * check + message.
  */
 export async function authRateLimitError(): Promise<string | null> {
-  const limit = await enforceAuthRateLimit();
+  const limit = await enforceRateLimit("auth");
   if (limit.allowed) {
     return null;
   }
