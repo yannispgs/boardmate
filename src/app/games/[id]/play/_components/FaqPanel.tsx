@@ -138,7 +138,7 @@ export function FaqPanel({
         type="button"
         onClick={() => setOpen(true)}
         aria-label="Ouvrir la FAQ"
-        className="fixed right-3 top-3 z-30 flex items-center justify-center rounded-full bg-indigo-600 p-3 text-white shadow-lg transition hover:bg-indigo-500"
+        className="fixed right-3 top-[calc(0.75rem+var(--offline-h))] z-30 flex items-center justify-center rounded-full bg-indigo-600 p-3 text-white shadow-lg transition hover:bg-indigo-500"
       >
         <HelpIcon className="h-6 w-6" />
       </button>
