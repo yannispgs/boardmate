@@ -1,4 +1,4 @@
-import type { Player, PlayerId, ScoringSpec, TieBreakRule } from "@/lib/domain";
+import type { PlayerId, ScoringSpec, TieBreakRule } from "@/lib/domain";
 
 /** What the « partie terminée » form still has to settle about the winner. */
 export interface FinishedWinners {
@@ -31,7 +31,7 @@ export interface FinishedWinners {
 export function finishedWinners(
   scoring: ScoringSpec | null,
   selected: number,
-  candidates: readonly Player[],
+  candidates: ReadonlyArray<{ id: PlayerId }>,
 ): FinishedWinners {
   if (scoring === null) {
     return { asked: selected >= 1, preselected: [], rules: [], tied: false };

@@ -24,10 +24,6 @@ import {
   type StageGoalRaw,
 } from "@/lib/game/finished-goals";
 import { finishedSetup } from "@/lib/game/finished-setup";
-import {
-  type FinishedWinners,
-  finishedWinners,
-} from "@/lib/game/finished-winner";
 import { localDay } from "@/lib/game/game-filters";
 import type { LadderEntryRules } from "@/lib/game/ladder";
 import {
@@ -39,13 +35,13 @@ import {
   patchManche,
 } from "@/lib/game/ladder-finished";
 import { remapPiles } from "@/lib/game/pair-scoring";
-import { type StagePick, stageGoalPrefill } from "@/lib/game/stage";
 import {
-  formatFor,
-  type TeamTotal,
-  teamTotals,
-  teamWinners,
-} from "@/lib/game/team-mode";
+  finishedTeams,
+  toggledTeam,
+  winnerQuestion,
+} from "@/lib/game/party-outcome";
+import { type StagePick, stageGoalPrefill } from "@/lib/game/stage";
+import { formatFor } from "@/lib/game/team-mode";
 import { useBoardgames } from "@/lib/hooks/use-boardgames";
 import { useExtensions } from "@/lib/hooks/use-extensions";
 import { useGames } from "@/lib/hooks/use-games";
@@ -83,58 +79,13 @@ function readResult(
   climb: MancheFinished | null,
   scoring: ScoringSpec | null,
   selected: Player[],
-): {
-  candidates: Player[];
-  choice: FinishedWinners;
-  scoresComplete: boolean;
-  scoreOf: (id: PlayerId) => number | null;
-} {
-  if (climb === null) {
-    return {
-      candidates: entry.winnerCandidates,
-      choice: finishedWinners(scoring, selected.length, entry.winnerCandidates),
-      scoresComplete: entry.scoresComplete,
-      scoreOf: entry.scoreOf,
-    };
-  }
-
+) {
   return {
-    candidates: selected.filter(p => climb.candidates.includes(p.id)),
-    choice: {
-      asked: climb.asked,
-      preselected: climb.preselected,
-      rules: climb.tied ? (scoring?.tieBreak ?? []) : [],
-      tied: climb.tied,
-    },
-    scoresComplete: climb.error === null,
-    scoreOf: climb.scoreOf,
+    ...winnerQuestion(scoring, selected, entry.winnerCandidates, climb),
+    scoresComplete:
+      climb === null ? entry.scoresComplete : climb.error === null,
+    scoreOf: climb === null ? entry.scoreOf : climb.scoreOf,
   };
-}
-
-/**
- * In a party played in teams: each team's total, and who the table is offered
- * as winners before it picks — the best team(s), once every score is in.
- */
-function readTeams(
-  selected: Player[],
-  teams: number[],
-  scoreOf: (id: PlayerId) => number | null,
-  scoring: ScoringSpec | null,
-  scoresComplete: boolean,
-): { totals: TeamTotal[]; preselected: PlayerId[] } {
-  const totals = teamTotals(
-    selected.map((p, i) => ({
-      playerId: p.id,
-      team: teams[i],
-      score: scoreOf(p.id),
-    })),
-  );
-  const preselected =
-    scoring !== null && scoresComplete
-      ? teamWinners(totals, scoring.winCondition.type)
-      : [];
-
-  return { totals, preselected };
 }
 
 const sectionClass =
@@ -256,21 +207,19 @@ export function FinishedGameForm() {
   const teamResult =
     teamPick.teams === undefined
       ? null
-      : readTeams(selected, teamPick.teams, scoreOf, scoring, scoresComplete);
+      : finishedTeams(
+          selected.map(p => p.id),
+          teamPick.teams,
+          scoreOf,
+          scoring,
+          scoresComplete,
+        );
   const effectiveWinners =
     winnerIds ?? teamResult?.preselected ?? choice.preselected;
 
   /** Lights or darkens a whole team as the winner. */
   function toggleTeam(team: number) {
-    const members =
-      teamResult?.totals.find(t => t.team === team)?.members ?? [];
-    const won = members.every(id => effectiveWinners.includes(id));
-
-    setWinnerIds(
-      won
-        ? effectiveWinners.filter(id => !members.includes(id))
-        : [...effectiveWinners, ...members],
-    );
+    setWinnerIds(toggledTeam(teamResult?.totals ?? [], effectiveWinners, team));
   }
 
   function chooseBoardgame(b: Boardgame) {
