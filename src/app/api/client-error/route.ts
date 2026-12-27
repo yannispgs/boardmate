@@ -5,11 +5,14 @@ import {
   isJsonContentType,
   parseClientErrorBody,
 } from "@/lib/errors/client-error";
+import { createReportBudget } from "@/lib/errors/report-budget";
 import { readCappedText } from "@/lib/http/read-capped-text";
 
 // Where the browser sends the errors it ran into (`reportError`), so their
 // details end up in the server logs and never on a screen. Every answer is
 // empty: the caller does not wait on it, and nothing it sent is ever echoed.
+
+const withinBudget = createReportBudget();
 
 function nothing(status: number): Response {
   return new Response(null, { status });
@@ -28,7 +31,7 @@ export async function POST(request: Request): Promise<Response> {
   // report is dropped unread, so the logs cannot be filled by anyone. (The
   // proxy sends a signed-out caller to the login page before it gets here.)
   const user = await getCurrentUser();
-  if (user === null) {
+  if (user === null || !withinBudget(user.id)) {
     return nothing(204);
   }
 

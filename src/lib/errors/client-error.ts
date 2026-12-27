@@ -47,12 +47,30 @@ function cut(value: string, max: number): string {
   return `${value.slice(0, max)}…`;
 }
 
+/**
+ * `text` with the query and fragment of every URL or path dropped: they can
+ * carry a code or a token. A stack frame keeps its line and column, which come
+ * after the query.
+ */
+function withoutQueries(text: string): string {
+  return text.replace(
+    /(\/[^\s?#"'()]*)[?#]([^\s"')]*)/g,
+    (_, address: string, query: string) =>
+      address + (/:\d+:\d+$/.exec(query)?.[0] ?? ""),
+  );
+}
+
+/** What the browser wrote about the error, short and without secrets. */
+function details(value: string, max: number): string {
+  return withoutQueries(cut(value, max));
+}
+
 /** The optional string fields worth reading off a thrown value. */
 function readExtras(error: Error): Pick<ClientErrorReport, "stack" | "digest"> {
   const { digest } = error as { digest?: unknown };
 
   return {
-    ...(error.stack ? { stack: cut(error.stack, LIMITS.stack) } : {}),
+    ...(error.stack ? { stack: details(error.stack, LIMITS.stack) } : {}),
     ...(typeof digest === "string"
       ? { digest: cut(digest, LIMITS.digest) }
       : {}),
@@ -77,7 +95,7 @@ export function describeClientError(
   if (cause instanceof Error) {
     return {
       ...base,
-      message: cut(cause.message, LIMITS.message),
+      message: details(cause.message, LIMITS.message),
       ...readExtras(cause),
     };
   }
@@ -85,10 +103,11 @@ export function describeClientError(
   const message =
     typeof cause === "string" ? cause : `Non-Error thrown (${typeof cause})`;
 
-  return { ...base, message: cut(message, LIMITS.message) };
+  return { ...base, message: details(message, LIMITS.message) };
 }
 
-const field = (max: number) => z.string().transform(value => cut(value, max));
+const field = (max: number) =>
+  z.string().transform(value => details(value, max));
 
 /** The report as the server accepts it: known fields only, each cut short. */
 const ReportSchema = z.object({

@@ -45,7 +45,7 @@ test("sends the security headers, and a nonce the page's scripts carry", {
   // The scripts as served, not those in the page: what a nonced script loads
   // later (the error page's chunk) has no nonce, and 'strict-dynamic' allows it.
   const html = (await response?.text()) ?? "";
-  const scripts = html.match(/<script\b[^>]*>/g) ?? [];
+  const scripts = html.match(/<script\b[^>]*>/gi) ?? [];
 
   expect(scripts.length).toBeGreaterThan(0);
   expect(

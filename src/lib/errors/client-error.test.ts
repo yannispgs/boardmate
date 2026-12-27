@@ -104,6 +104,30 @@ describe("isJsonContentType", () => {
   });
 });
 
+describe("the addresses in a report", () => {
+  const message =
+    "Failed: https://boardmate.test/oauth/authorize?state=secret#secret and /login?code=secret";
+  const stack =
+    "at f (https://boardmate.test/_next/a.js?dpl=secret:12:34)\nat g (/b.js:5:6)";
+  const cleaned = {
+    message: "Failed: https://boardmate.test/oauth/authorize and /login",
+    stack: "at f (https://boardmate.test/_next/a.js:12:34)\nat g (/b.js:5:6)",
+  };
+
+  it("lose their query when the browser writes it", () => {
+    const error = new Error(message);
+    error.stack = stack;
+
+    expect(describeClientError(error, "ctx", "/p")).toMatchObject(cleaned);
+  });
+
+  it("lose their query when the server reads it", () => {
+    const body = JSON.stringify({ context: "ctx", path: "/p", message, stack });
+
+    expect(parseClientErrorBody(body)).toMatchObject(cleaned);
+  });
+});
+
 describe("clientErrorLogLine", () => {
   const report = { context: "ctx", path: "/p", message: "a\nforged line" };
 
