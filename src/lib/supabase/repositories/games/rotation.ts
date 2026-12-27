@@ -243,7 +243,9 @@ export function generationTurn(
 
   // The turns running out *is* the end of the phase they were played in, and
   // the only moment it can be banked: no button closes a phase played in turns.
-  const closes = over && phaseOut !== undefined;
+  // With nobody up they had run out already, and the phase was banked then.
+  const closes =
+    over && phaseOut !== undefined && game.current_player_id !== null;
 
   return {
     turn: game.turn + 1,

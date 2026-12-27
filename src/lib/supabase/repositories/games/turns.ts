@@ -59,16 +59,25 @@ function waitedOn(
 }
 
 /**
- * Whether a game its players drop out of has nobody left up: the last pass is
- * in, and there is no turn to end until the next generation. A phone that
- * missed the answer to that pass sends it again, and would close — and bank —
- * the phase a second time.
+ * Whether the last pass is already in: nobody is up, and the game has moved on
+ * to the phase after the turns. A phone that missed the answer to that pass
+ * sends it again, and there is no turn left to end.
+ *
+ * Nobody up *before* that phase is another matter: a phone behind closed an
+ * earlier phase over it. The press is what takes the game back where it was,
+ * so it goes through, with nothing left to record.
  */
 function turnsRunOut(
-  game: Pick<TurnState, "current_player_id">,
+  game: Pick<TurnState, "phase" | "current_player_id">,
   advance: StageAdvance | undefined,
+  phaseOut: NextPhase | undefined,
 ): boolean {
-  return advance === "pass" && game.current_player_id === null;
+  return (
+    advance === "pass" &&
+    game.current_player_id === null &&
+    phaseOut?.stageEnds === false &&
+    game.phase >= phaseOut.index
+  );
 }
 
 /**
@@ -145,7 +154,7 @@ export function gameTurns(
         throw new TurnMovedError();
       }
 
-      if (turnsRunOut(game, advance)) {
+      if (turnsRunOut(game, advance, opts?.phaseOut)) {
         throw new TurnMovedError();
       }
 
@@ -207,7 +216,9 @@ export function gameTurns(
           phase: next.phase,
           player_id: next.playerId,
         },
-        p_passing: advance === "pass" && passing,
+        // Nobody up has no pass to make.
+        p_passing:
+          advance === "pass" && passing && game.current_player_id !== null,
         ...(next.closedPhase === null ? {} : { p_phase_key: next.closedPhase }),
       });
 

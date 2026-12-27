@@ -146,6 +146,16 @@ describe("generationTurn", () => {
     ).toMatchObject({ stage: 2, closedPhase: "projects" });
   });
 
+  it("leaves the turns' phase without banking it again when nobody was up", () => {
+    expect(
+      generationTurn(up(null), table, ["p1", "p2", "p3"], {
+        ...rotation,
+        phaseOut: production,
+        phaseKey: "projects",
+      }),
+    ).toMatchObject({ phase: 2, playerId: null, closedPhase: null });
+  });
+
   it("closes no phase while somebody is still in", () => {
     expect(
       generationTurn(up("p1"), table, ["p2"], {

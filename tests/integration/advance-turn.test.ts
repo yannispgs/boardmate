@@ -352,6 +352,38 @@ describe("advance_turn — the pass and the phase go with the turn", () => {
     expect(await books(id)).toEqual(after);
   });
 
+  // The screens do not follow one another: a phone left on the first phase
+  // closes it over a generation everybody has since passed.
+  it.each([true, false])(
+    "finds its way back to the phase after the turns (passing: %s)",
+    async passing => {
+      const id = await startGame("Terraforming Mars");
+
+      for (const seconds of [10, 10, 10]) {
+        await phone().advanceTurn(id, seconds, 0, 0, 0, MARS_PASS);
+      }
+
+      await phone().endPhase(id, {
+        stage: 1,
+        phaseKey: "discovery",
+        durationS: 5,
+        next: { index: 1, stageEnds: false },
+      });
+      const stepped = await books(id);
+
+      expect(stepped).toMatchObject({ phase: 1, playerId: null });
+
+      await phone().advanceTurn(id, 10, 0, 0, 0, { ...MARS_PASS, passing });
+      const after = await books(id);
+
+      expect(after).toMatchObject({ stage: 1, phase: 2, playerId: null });
+      // Nothing was played: no turn, no pass, no second for the phase.
+      expect(after.turns).toEqual(stepped.turns);
+      expect(after.passed).toEqual(stepped.passed);
+      expect(after.phases).toEqual(stepped.phases);
+    },
+  );
+
   it("adds the turns to what the phase already holds", async () => {
     const id = await startGame("Terraforming Mars");
 
