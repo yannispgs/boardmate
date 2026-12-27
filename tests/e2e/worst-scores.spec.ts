@@ -74,6 +74,8 @@ test("picks the game and the table the worst scores are read on", async ({
     await expect(page.getByText("Pires scores", { exact: true })).toBeVisible();
 
     const list = page.getByTestId("worst-scores");
+    // Read whole: the players' names are drawn at random and hold digits too.
+    const total = (points: string) => list.getByText(points, { exact: true });
 
     // The section opens on whichever game comes first in the catalogue, so ask
     // for the one played at two tables rather than assume it is already up.
@@ -87,18 +89,18 @@ test("picks the game and the table the worst scores are read on", async ({
 
     // The two tables tell two different stories, and only one is on screen.
     await three.click();
-    await expect(list).toContainText("250");
-    await expect(list).not.toContainText("60");
+    await expect(total("250")).toBeVisible();
+    await expect(total("60")).toHaveCount(0);
 
     await four.click();
-    await expect(list).toContainText("60");
-    await expect(list).not.toContainText("250");
+    await expect(total("60")).toBeVisible();
+    await expect(total("250")).toHaveCount(0);
 
     // Odin was played at one table only: the size is still stated, since it is
     // what makes two totals comparable — but as a label, not a choice of one.
     await menu.selectOption({ label: "Odin" });
 
-    await expect(list).toContainText("31");
+    await expect(total("31")).toBeVisible();
     await expect(page.getByText("À 3 joueurs")).toBeVisible();
     await expect(page.getByRole("button", { name: "3 joueurs" })).toHaveCount(
       0,
