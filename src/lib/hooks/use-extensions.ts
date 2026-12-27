@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 
 import type { ScenarioSpec } from "@/lib/catan/scenario-spec";
 import type {
@@ -10,42 +10,44 @@ import type {
   ExtensionScenarioId,
 } from "@/lib/domain";
 import { getExtensionRepository } from "@/lib/repositories";
+import { createWriteGate } from "@/lib/ui/write-gate";
+import { useReload } from "./use-reload";
+
+/** One list for all: a fresh one would read as a change on every render. */
+const NONE: Extension[] = [];
 
 /**
  * The active extensions available for a base game (empty when none / while
  * loading). Reloads when the base game changes.
  */
 export function useExtensions(baseGameId: BoardgameId | null): Extension[] {
-  const [extensions, setExtensions] = useState<Extension[]>([]);
+  const [read, setRead] = useState<{
+    of: BoardgameId;
+    list: Extension[];
+  } | null>(null);
 
-  useEffect(() => {
-    if (baseGameId === null) {
-      setExtensions([]);
-
-      return;
-    }
-
-    let active = true;
-
-    getExtensionRepository()
-      .listByBase(baseGameId)
-      .then(list => {
-        if (active) {
-          setExtensions(list);
+  useReload(
+    useCallback(
+      async live => {
+        if (baseGameId === null) {
+          return;
         }
-      })
-      .catch(() => {
-        if (active) {
-          setExtensions([]);
+
+        try {
+          const list = await getExtensionRepository().listByBase(baseGameId);
+
+          if (live()) {
+            setRead({ of: baseGameId, list });
+          }
+        } catch {
+          // Unread reads as none — or as what was already read of this game.
         }
-      });
+      },
+      [baseGameId],
+    ),
+  );
 
-    return () => {
-      active = false;
-    };
-  }, [baseGameId]);
-
-  return extensions;
+  return read !== null && read.of === baseGameId ? read.list : NONE;
 }
 
 /**
@@ -69,26 +71,22 @@ export function usePlayedExtensions(): Extension[] {
 function useListedExtensions(withRetired: boolean): Extension[] {
   const [extensions, setExtensions] = useState<Extension[]>([]);
 
-  useEffect(() => {
-    let active = true;
+  useReload(
+    useCallback(
+      async live => {
+        try {
+          const list = await getExtensionRepository().listAll({ withRetired });
 
-    getExtensionRepository()
-      .listAll({ withRetired })
-      .then(list => {
-        if (active) {
-          setExtensions(list);
+          if (live()) {
+            setExtensions(list);
+          }
+        } catch {
+          // Unread reads as none — or as what was already read.
         }
-      })
-      .catch(() => {
-        if (active) {
-          setExtensions([]);
-        }
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [withRetired]);
+      },
+      [withRetired],
+    ),
+  );
 
   return extensions;
 }
@@ -126,6 +124,8 @@ export function useScenarios(
 ): ScenarioStore {
   const [extension, setExtension] = useState<Extension | null>(initial);
   const [loading, setLoading] = useState(initial === null);
+  // A read must not land over a write and the reload that follows it.
+  const [gate] = useState(createWriteGate);
 
   const reload = useCallback(async () => {
     const found = await getExtensionRepository().getByKey(key);
@@ -133,63 +133,66 @@ export function useScenarios(
     setExtension(found);
   }, [key]);
 
-  useEffect(() => {
-    let active = true;
+  useReload(
+    useCallback(
+      async live => {
+        try {
+          const found = await gate.read(() =>
+            getExtensionRepository().getByKey(key),
+          );
 
-    getExtensionRepository()
-      .getByKey(key)
-      .then(found => {
-        if (active) {
-          setExtension(found);
-          setLoading(false);
+          if (live()) {
+            setExtension(found);
+          }
+        } catch {
+          // Unread shows no scenario, or the ones already there.
+        } finally {
+          if (live()) {
+            setLoading(false);
+          }
         }
-      })
-      .catch(() => {
-        if (active) {
-          setLoading(false);
-        }
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [key]);
+      },
+      [key, gate],
+    ),
+  );
 
   const save = useCallback(
-    async (draft: ScenarioDraft) => {
-      const repo = getExtensionRepository();
+    (draft: ScenarioDraft) =>
+      gate.write(async () => {
+        const repo = getExtensionRepository();
 
-      if (draft.id !== null) {
-        await repo.updateScenario(draft.id, {
-          name: draft.name,
-          targetScore: draft.targetScore,
-          boardSpec: draft.boardSpec,
-        });
-      } else {
-        if (extension === null) {
-          throw new Error("Extension introuvable.");
+        if (draft.id !== null) {
+          await repo.updateScenario(draft.id, {
+            name: draft.name,
+            targetScore: draft.targetScore,
+            boardSpec: draft.boardSpec,
+          });
+        } else {
+          if (extension === null) {
+            throw new Error("Extension introuvable.");
+          }
+
+          await repo.createScenario({
+            extensionId: extension.id,
+            name: draft.name,
+            targetScore: draft.targetScore,
+            boardSpec: draft.boardSpec,
+            sortOrder: extension.scenarios.length,
+          });
         }
 
-        await repo.createScenario({
-          extensionId: extension.id,
-          name: draft.name,
-          targetScore: draft.targetScore,
-          boardSpec: draft.boardSpec,
-          sortOrder: extension.scenarios.length,
-        });
-      }
-
-      await reload();
-    },
-    [extension, reload],
+        await reload();
+      }),
+    [extension, reload, gate],
   );
 
   const remove = useCallback(
-    async (id: ExtensionScenarioId) => {
-      await getExtensionRepository().deleteScenario(id);
-      await reload();
-    },
-    [reload],
+    (id: ExtensionScenarioId) =>
+      gate.write(async () => {
+        await getExtensionRepository().deleteScenario(id);
+        await reload();
+      }),
+    [reload, gate],
   );
 
   return {

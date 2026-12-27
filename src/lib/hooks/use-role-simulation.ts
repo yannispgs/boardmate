@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { RoleId, RoleSimulation } from "@/lib/domain";
 import { simulationSecondsLeft } from "@/lib/domain";
 import { getAccessRepository } from "@/lib/repositories";
+import { useReload } from "./use-reload";
 
 interface UseRoleSimulation {
   simulation: RoleSimulation | null;
@@ -69,23 +70,22 @@ export function useRoleSimulation(): UseRoleSimulation {
     );
   }, [repo]);
 
-  useEffect(() => {
-    let cancelled = false;
-
-    read()
-      .catch(() => {
-        // An account that cannot reach the function is simply not simulating.
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setLoading(false);
+  useReload(
+    useCallback(
+      async live => {
+        try {
+          await read();
+        } catch {
+          // An account that cannot reach the function is simply not simulating.
+        } finally {
+          if (live()) {
+            setLoading(false);
+          }
         }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [read]);
+      },
+      [read],
+    ),
+  );
 
   useEffect(() => {
     if (simulation === null) {

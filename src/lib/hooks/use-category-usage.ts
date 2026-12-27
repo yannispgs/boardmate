@@ -1,10 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 
 import type { BoardgameId } from "@/lib/domain";
 import { breakdownUsage } from "@/lib/game/category-stats";
 import { getGameRepository } from "@/lib/repositories";
+import { useReload } from "./use-reload";
+
+const NONE: Record<string, number> = {};
 
 /**
  * How many finished games already hold points under each category key of a
@@ -21,32 +24,32 @@ export function useCategoryUsage(
   boardgameId: BoardgameId | null,
 ): Record<string, number> {
   const repo = getGameRepository();
-  const [usage, setUsage] = useState<Record<string, number>>({});
+  const [read, setRead] = useState<{
+    of: BoardgameId;
+    usage: Record<string, number>;
+  } | null>(null);
 
-  useEffect(() => {
-    if (!boardgameId) {
-      setUsage({});
-
-      return;
-    }
-
-    let cancelled = false;
-
-    repo
-      .listStats()
-      .then(records => {
-        if (!cancelled) {
-          setUsage(breakdownUsage(records, boardgameId));
+  useReload(
+    useCallback(
+      async live => {
+        if (boardgameId === null) {
+          return;
         }
-      })
-      // A count we couldn't fetch must not stop the owner from editing his
-      // sheet: fall back to no warning rather than to no editor.
-      .catch(() => setUsage({}));
 
-    return () => {
-      cancelled = true;
-    };
-  }, [repo, boardgameId]);
+        try {
+          const usage = breakdownUsage(await repo.listStats(), boardgameId);
 
-  return usage;
+          if (live()) {
+            setRead({ of: boardgameId, usage });
+          }
+        } catch {
+          // A count we couldn't fetch must not stop the owner from editing his
+          // sheet: no warning rather than no editor.
+        }
+      },
+      [repo, boardgameId],
+    ),
+  );
+
+  return read !== null && read.of === boardgameId ? read.usage : NONE;
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 
 import type { ConfirmRequest } from "@/components/ConfirmDialog";
 import {
@@ -8,11 +8,12 @@ import {
   runThenReload,
 } from "@/components/run-then-reload";
 import { useConfirm } from "@/components/use-confirm";
+import { useReload } from "@/lib/hooks/use-reload";
 
 /**
  * What the devices and the Claude connections lists share (and the owner's
  * Administration › Connexions): load the list (an
- * unreadable one shows as empty with its error), ask for a confirmation, run
+ * unreadable one shows as empty with its error, unless it was read before), ask for a confirmation, run
  * the confirmed action (its own error on failure), then load again.
  *
  * `read` must be a stable function (declared outside the component).
@@ -22,18 +23,27 @@ export function useListSection<T>(read: () => Promise<T[]>, readError: string) {
   const [error, setError] = useState<string | null>(null);
   const { requestConfirm, confirmDialog } = useConfirm();
 
-  const load = useCallback(async () => {
-    try {
-      setItems(await read());
-    } catch {
-      setItems([]);
-      setError(readError);
-    }
-  }, [read, readError]);
+  const load = useReload(
+    useCallback(
+      async live => {
+        try {
+          const list = await read();
 
-  useEffect(() => {
-    load();
-  }, [load]);
+          if (live()) {
+            setItems(list);
+            // What an action said stays: only the reading is settled here.
+            setError(current => (current === readError ? null : current));
+          }
+        } catch {
+          if (live()) {
+            setItems(current => current ?? []);
+            setError(readError);
+          }
+        }
+      },
+      [read, readError],
+    ),
+  );
 
   /**
    * Asks first; once confirmed, runs `action`, reporting `failure` if it
@@ -53,6 +63,8 @@ export function useListSection<T>(read: () => Promise<T[]>, readError: string) {
   return {
     items,
     error,
+    /** Reads the list again, offered only when that is what failed. */
+    retry: error === readError ? load : undefined,
     loading: items === null,
     empty: items?.length === 0 && error === null,
     confirmThen,

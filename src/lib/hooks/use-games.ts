@@ -10,6 +10,7 @@ import type {
   NewGame,
 } from "@/lib/domain";
 import { getGameRepository } from "@/lib/repositories";
+import { useRefreshOnReturn } from "./use-refresh-on-return";
 
 interface UseGames {
   /** Ongoing games (in progress). */
@@ -18,6 +19,8 @@ interface UseGames {
   endedGames: GameListItem[];
   loading: boolean;
   error: string | null;
+  /** Reads everything again: what « Réessayer » calls. */
+  reload: () => Promise<void>;
   createGame: (input: NewGame) => Promise<Game>;
   /** Records an already-finished game (counts in stats, no play history). */
   createFinished: (input: NewFinishedGame) => Promise<Game>;
@@ -60,6 +63,8 @@ export function useGames(): UseGames {
     return unsubscribe;
   }, [repo, refresh]);
 
+  useRefreshOnReturn(refresh);
+
   const createGame = useCallback(
     async (input: NewGame) => {
       const game = await repo.create(input);
@@ -91,6 +96,7 @@ export function useGames(): UseGames {
     endedGames,
     loading,
     error,
+    reload: refresh,
     createGame,
     createFinished,
     removeGame,

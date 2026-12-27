@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { GameStatsRecord } from "@/lib/domain";
 import { splitByMode } from "@/lib/game/team-mode";
 import { getGameRepository } from "@/lib/repositories";
+import { useRefreshOnReturn } from "./use-refresh-on-return";
 
 interface UseGameStats {
   /** The classic parties: the only ones an individual stat may read. */
@@ -13,6 +14,8 @@ interface UseGameStats {
   teamRecords: GameStatsRecord[];
   loading: boolean;
   error: string | null;
+  /** Reads everything again: what « Réessayer » calls. */
+  reload: () => Promise<void>;
 }
 
 /**
@@ -53,5 +56,7 @@ export function useGameStats(): UseGameStats {
     return unsubscribe;
   }, [repo, refresh]);
 
-  return { ...stats, loading, error };
+  useRefreshOnReturn(refresh);
+
+  return { ...stats, loading, error, reload: refresh };
 }

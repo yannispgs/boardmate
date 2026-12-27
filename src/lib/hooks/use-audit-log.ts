@@ -1,9 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 
 import type { AuditEntry } from "@/lib/domain";
 import { getAuditRepository } from "@/lib/repositories";
+import { createWriteGate } from "@/lib/ui/write-gate";
+import { useReload } from "./use-reload";
 
 interface UseAuditLog {
   entries: AuditEntry[];
@@ -11,6 +13,8 @@ interface UseAuditLog {
   /** A page is on its way; the list already shows what came before it. */
   loadingMore: boolean;
   error: string | null;
+  /** Reads everything again: what « Réessayer » calls. */
+  reload: () => Promise<void>;
   /** There may be older entries behind the ones already read. */
   hasMore: boolean;
   loadMore: () => Promise<void>;
@@ -18,6 +22,8 @@ interface UseAuditLog {
 
 /** How many entries one page holds; the repository defaults to the same. */
 const PAGE_SIZE = 100;
+
+const READ_FAILED = "Lecture de l'historique impossible. Réessaie.";
 
 /**
  * The modification history, read a page at a time.
@@ -34,41 +40,42 @@ export function useAuditLog(): UseAuditLog {
   const [error, setError] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
 
-  const read = useCallback(
-    async (before?: number) => {
-      const page = await repo.list({ limit: PAGE_SIZE, before });
+  // An older page is appended to what is shown: the first one must not be
+  // swapped underneath it.
+  const [gate] = useState(createWriteGate);
+  // Once older pages are on screen, the first one is no longer read again: the
+  // new entries would push it down, and leave a hole before the second.
+  const paged = useRef(false);
 
-      setHasMore(page.length === PAGE_SIZE);
+  const reload = useReload(
+    useCallback(
+      async live => {
+        try {
+          const page = await gate.read(() => repo.list({ limit: PAGE_SIZE }));
 
-      return page;
-    },
-    [repo],
+          if (!live()) {
+            return;
+          }
+
+          if (!paged.current) {
+            setEntries(page);
+            setHasMore(page.length === PAGE_SIZE);
+          }
+
+          setError(null);
+        } catch {
+          if (live()) {
+            setError(READ_FAILED);
+          }
+        } finally {
+          if (live()) {
+            setLoading(false);
+          }
+        }
+      },
+      [repo, gate],
+    ),
   );
-
-  useEffect(() => {
-    let cancelled = false;
-
-    read()
-      .then(page => {
-        if (!cancelled) {
-          setEntries(page);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setError("Lecture de l'historique impossible. Réessaie.");
-        }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setLoading(false);
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [read]);
 
   const loadMore = useCallback(async () => {
     const oldest = entries.at(-1);
@@ -81,15 +88,19 @@ export function useAuditLog(): UseAuditLog {
     setError(null);
 
     try {
-      const page = await read(oldest.id);
+      await gate.write(async () => {
+        const page = await repo.list({ limit: PAGE_SIZE, before: oldest.id });
 
-      setEntries(current => [...current, ...page]);
+        paged.current = true;
+        setHasMore(page.length === PAGE_SIZE);
+        setEntries(current => [...current, ...page]);
+      });
     } catch {
-      setError("Lecture de l'historique impossible. Réessaie.");
+      setError(READ_FAILED);
     } finally {
       setLoadingMore(false);
     }
-  }, [entries, read]);
+  }, [entries, repo, gate]);
 
-  return { entries, loading, loadingMore, error, hasMore, loadMore };
+  return { entries, loading, loadingMore, error, reload, hasMore, loadMore };
 }

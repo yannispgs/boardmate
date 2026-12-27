@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import type { Account, Permission, Role, RoleId, UserId } from "@/lib/domain";
 import { getAccessRepository } from "@/lib/repositories";
+import { useRefreshOnReturn } from "./use-refresh-on-return";
 
 interface UseAccess {
   permissions: Permission[];
@@ -14,6 +15,8 @@ interface UseAccess {
   mine: string[];
   loading: boolean;
   error: string | null;
+  /** Reads everything again: what « Réessayer » calls. */
+  reload: () => Promise<void>;
   createRole: (
     label: string,
     description: string | null,
@@ -70,6 +73,8 @@ export function useAccess(): UseAccess {
   useEffect(() => {
     refresh();
   }, [refresh]);
+
+  useRefreshOnReturn(refresh);
 
   // Every mutation reloads the whole model instead of patching the list. Three
   // small selects buy the truth: the roles come back in the database's order,
@@ -141,6 +146,7 @@ export function useAccess(): UseAccess {
     mine,
     loading,
     error,
+    reload: refresh,
     createRole,
     saveRole,
     removeRole,

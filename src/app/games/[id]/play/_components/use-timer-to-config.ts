@@ -11,6 +11,7 @@ import {
   scheduleStorageKey,
   scheduleValues,
 } from "@/lib/game/turn-schedule";
+import { useRefreshOnReturn } from "@/lib/hooks/use-refresh-on-return";
 import { getConfigRepository } from "@/lib/repositories";
 
 export interface TimerToConfig {
@@ -66,11 +67,21 @@ export function useTimerToConfig(
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [savedTo, setSavedTo] = useState<SavedTo | null>(null);
+  // Asked again when the network returns, unless the offer is already on screen:
+  // a name may be being typed in it.
+  const [asked, setAsked] = useState(0);
   const config = game.config;
   const configValues = game.configValues;
   const boardgameId = game.boardgameId;
 
+  useRefreshOnReturn(() => {
+    if (own === null) {
+      setAsked(count => count + 1);
+    }
+  });
+
   // Read after the first paint: storage is the browser's.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `asked` only asks again
   useEffect(() => {
     const stored = readStoredSchedule(window.localStorage.getItem(key));
 
@@ -125,6 +136,7 @@ export function useTimerToConfig(
     configValues,
     boardgameId,
     allowed,
+    asked,
   ]);
 
   function dismiss() {

@@ -11,12 +11,17 @@ import type {
   FieldSpec,
 } from "@/lib/domain";
 import { getConfigRepository } from "@/lib/repositories";
+import { createWriteGate } from "@/lib/ui/write-gate";
+import { useRefreshOnReturn } from "./use-refresh-on-return";
+import { useReload } from "./use-reload";
 
 interface UseConfigs {
   template: ConfigTemplate | null;
   configs: Config[];
   loading: boolean;
   error: string | null;
+  /** Reads everything again: what « Réessayer » calls. */
+  reload: () => Promise<void>;
   saveConfig: (
     name: string,
     values: ConfigValues,
@@ -32,7 +37,8 @@ interface UseConfigs {
 /**
  * Loads the config template for a boardgame plus its config instances, and
  * keeps the instances in sync (refetch after local mutation and on Realtime).
- * The template is fixed (authored as data) so it is fetched once.
+ * The template is fixed (authored as data) so it is fetched once, and again
+ * when the network returns.
  */
 export function useConfigs(boardgameId: BoardgameId): UseConfigs {
   const repo = getConfigRepository();
@@ -40,6 +46,10 @@ export function useConfigs(boardgameId: BoardgameId): UseConfigs {
   const [configs, setConfigs] = useState<Config[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [templateError, setTemplateError] = useState<string | null>(null);
+  // Saving the template puts it on screen straight away: a read must not land
+  // over it.
+  const [gate] = useState(createWriteGate);
 
   const refresh = useCallback(async () => {
     try {
@@ -52,29 +62,39 @@ export function useConfigs(boardgameId: BoardgameId): UseConfigs {
     }
   }, [repo, boardgameId]);
 
+  const reloadTemplate = useReload(
+    useCallback(
+      async live => {
+        try {
+          const read = await gate.read(() => repo.getTemplate(boardgameId));
+
+          if (live()) {
+            setTemplate(read);
+            setTemplateError(null);
+          }
+        } catch {
+          if (live()) {
+            setTemplateError("Impossible de charger le modèle.");
+          }
+        }
+      },
+      [repo, boardgameId, gate],
+    ),
+  );
+
   useEffect(() => {
-    let active = true;
-    repo
-      .getTemplate(boardgameId)
-      .then(t => {
-        if (active) {
-          setTemplate(t);
-        }
-      })
-      .catch(() => {
-        if (active) {
-          setError("Impossible de charger le modèle.");
-        }
-      });
     refresh();
-    const unsubscribe = repo.subscribe(() => {
+
+    return repo.subscribe(() => {
       refresh();
     });
-    return () => {
-      active = false;
-      unsubscribe();
-    };
-  }, [repo, boardgameId, refresh]);
+  }, [repo, refresh]);
+
+  useRefreshOnReturn(refresh);
+
+  const reload = useCallback(async () => {
+    await Promise.all([reloadTemplate(), refresh()]);
+  }, [reloadTemplate, refresh]);
 
   const saveConfig = useCallback(
     async (name: string, values: ConfigValues, id?: ConfigId) => {
@@ -97,24 +117,27 @@ export function useConfigs(boardgameId: BoardgameId): UseConfigs {
   );
 
   const saveDefaults = useCallback(
-    async (defaults: ConfigValues) => {
-      setTemplate(await repo.updateTemplateDefaults(boardgameId, defaults));
-    },
-    [repo, boardgameId],
+    (defaults: ConfigValues) =>
+      gate.write(async () => {
+        setTemplate(await repo.updateTemplateDefaults(boardgameId, defaults));
+      }),
+    [repo, boardgameId, gate],
   );
 
   const saveFields = useCallback(
-    async (fields: FieldSpec[]) => {
-      setTemplate(await repo.saveTemplateFields(boardgameId, fields));
-    },
-    [repo, boardgameId],
+    (fields: FieldSpec[]) =>
+      gate.write(async () => {
+        setTemplate(await repo.saveTemplateFields(boardgameId, fields));
+      }),
+    [repo, boardgameId, gate],
   );
 
   return {
     template,
     configs,
     loading,
-    error,
+    error: templateError ?? error,
+    reload,
     saveConfig,
     removeConfig,
     saveDefaults,
