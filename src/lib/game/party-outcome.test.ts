@@ -332,6 +332,7 @@ describe("finishedTeams", () => {
       scoresOf({ ann: 10, bob: 6, cid: 3, dee: 4 }),
       HIGH,
       true,
+      null,
     );
 
     expect(result.totals).toEqual([
@@ -348,6 +349,7 @@ describe("finishedTeams", () => {
       scoresOf({ ann: 10, bob: 6, cid: 3, dee: 4 }),
       LOW,
       true,
+      null,
     );
 
     expect(result.preselected).toEqual([bob, dee]);
@@ -356,12 +358,40 @@ describe("finishedTeams", () => {
   it("proposes nobody before every score is in, nor on an unscored game", () => {
     const scores = scoresOf({ ann: 10 });
 
-    expect(finishedTeams(ids, teams, scores, HIGH, false).preselected).toEqual(
+    expect(
+      finishedTeams(ids, teams, scores, HIGH, false, null).preselected,
+    ).toEqual([]);
+    expect(
+      finishedTeams(ids, teams, scores, null, true, null).preselected,
+    ).toEqual([]);
+  });
+
+  // Ann and Cid have the fewest points, which a climb (won low) would crown.
+  it.each([
+    ["the crowned climber's whole team", crownOrAsk([bob]), [bob], [bob, dee]],
+    [
+      "every team still level on the climb",
+      crownOrAsk([ann, bob]),
+      [ann, bob],
+      ids,
+    ],
+    [
+      "nobody when the totals alone were kept",
+      { asked: true, preselected: [], tied: false },
+      ids,
       [],
+    ],
+  ])("proposes, on a climb, %s", (_case, asked, candidates, expected) => {
+    const result = finishedTeams(
+      ids,
+      teams,
+      scoresOf({ ann: 10, bob: 60, cid: 5, dee: 80 }),
+      LOW,
+      true,
+      { candidates, ...asked },
     );
-    expect(finishedTeams(ids, teams, scores, null, true).preselected).toEqual(
-      [],
-    );
+
+    expect(result.preselected).toEqual(expected);
   });
 });
 

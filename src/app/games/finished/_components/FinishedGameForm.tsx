@@ -213,6 +213,8 @@ export function FinishedGameForm() {
           scoreOf,
           scoring,
           scoresComplete,
+          // Donnes in teams are ranked on their summed points, as at the table.
+          ladder === null ? null : climb,
         );
   const effectiveWinners =
     winnerIds ?? teamResult?.preselected ?? choice.preselected;

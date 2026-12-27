@@ -213,7 +213,10 @@ export function winnerQuestion<P extends { id: PlayerId }>(
 /**
  * A party typed in after the fact in teams: each team's total, in team order,
  * and the best team(s) proposed as winners once every score is in — level
- * teams all of them, the team mode's own rule for a tie.
+ * teams all of them, the team mode's own rule for a tie. A climb (Phase 10,
+ * `climb` set) proposes the whole team of whoever it crowned, or of everyone
+ * still level on it, as {@link climbInTeams} does at the table: its points only
+ * separate climbers. Known by its totals alone, it proposes nobody.
  */
 export function finishedTeams(
   playerIds: readonly PlayerId[],
@@ -221,6 +224,7 @@ export function finishedTeams(
   scoreOf: ScoreOf,
   scoring: ScoringSpec | null,
   complete: boolean,
+  climb: CountVerdict | null,
 ): { totals: TeamTotal[]; preselected: PlayerId[] } {
   const totals = teamTotals(
     playerIds.map((playerId, i) => ({
@@ -229,6 +233,17 @@ export function finishedTeams(
       score: scoreOf(playerId),
     })),
   );
+
+  if (climb !== null) {
+    const crowned = climb.tied ? climb.candidates : climb.preselected;
+    const seats = playerIds.map((playerId, i) => ({
+      playerId,
+      team: teams[i],
+    }));
+
+    return { totals, preselected: wholeTeams(crowned, seats) };
+  }
+
   const preselected =
     scoring !== null && complete
       ? teamWinners(totals, scoreDirectionOf(scoring))
