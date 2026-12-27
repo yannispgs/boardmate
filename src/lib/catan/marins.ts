@@ -649,6 +649,17 @@ export interface SpecBoard {
 }
 
 /**
+ * Why a scenario cannot be drawn, in a sentence written for whoever looks at
+ * it: shown as it is, unlike any other failure of the draw.
+ */
+export class ScenarioDrawError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ScenarioDrawError";
+  }
+}
+
+/**
  * Draws an authored scenario's map for an exact player count — the entry point
  * the editor previews with and the one a scenario read back from the database
  * goes through. Throws when the scenario does not add up
@@ -664,7 +675,7 @@ export function generateSpecBoard(
   const issues = validateScenarioSpec(scenario);
 
   if (issues.length > 0) {
-    throw new Error(
+    throw new ScenarioDrawError(
       `« ${scenario.name} » est incohérent : ${issues.map(specIssueText).join(" ")}`,
     );
   }
@@ -672,7 +683,7 @@ export function generateSpecBoard(
   const spec = marinsBoardFor(scenario, players);
 
   if (spec === undefined) {
-    throw new Error(
+    throw new ScenarioDrawError(
       `« ${scenario.name} » n'a pas de plateau pour ${players} joueurs.`,
     );
   }
@@ -713,9 +724,14 @@ export function generateSpecBoard(
   };
 }
 
-/** A draw that came out, or the reason it could not. */
+/**
+ * A draw that came out, or the reason it could not — a sentence to show. When
+ * the draw broke rather than refused, `cause` holds what was thrown, for the
+ * logs, and the reason only says that it failed.
+ */
 export type SpecDraw =
-  { ok: true; drawn: SpecBoard } | { ok: false; reason: string };
+  | { ok: true; drawn: SpecBoard }
+  | { ok: false; reason: string; cause?: unknown };
 
 /**
  * {@link generateSpecBoard} with the throw turned into an answer. A scenario
@@ -735,10 +751,10 @@ export function trySpecBoard(
       drawn: generateSpecBoard(scenario, players, seed, options),
     };
   } catch (error) {
-    return {
-      ok: false,
-      /* c8 ignore next -- defensive: the draw only ever throws an Error */
-      reason: error instanceof Error ? error.message : "Tirage impossible.",
-    };
+    if (error instanceof ScenarioDrawError) {
+      return { ok: false, reason: error.message };
+    }
+
+    return { ok: false, reason: "Tirage impossible.", cause: error };
   }
 }

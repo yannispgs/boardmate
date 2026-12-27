@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import type { PopulatedGame } from "@/lib/domain";
+import { reportError } from "@/lib/errors/report-error";
 import { getGameRepository } from "@/lib/repositories";
 
 export interface StageLaps {
@@ -60,7 +61,8 @@ export function useStageLaps(
 
     try {
       await repo.setPhaseLaps(game.id, stage, phaseKey, next);
-    } catch {
+    } catch (cause) {
+      reportError(cause, "stage-laps");
       setTapped({ stage, lap });
       setError("Impossible d'enregistrer le tour.");
     } finally {

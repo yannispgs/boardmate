@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { ErrorText } from "@/components/ErrorText";
 import type { PlayerId, PopulatedGame } from "@/lib/domain";
+import { reportError } from "@/lib/errors/report-error";
 import { rankByTotal, scoreCategories } from "@/lib/game/scoring";
 import { getGameRepository } from "@/lib/repositories";
 import {
@@ -98,7 +99,8 @@ export function CategoryBreakdownFill({
         game.tieBreak,
       );
       onSaved();
-    } catch {
+    } catch (cause) {
+      reportError(cause, "score-breakdown");
       setError("Impossible d'enregistrer le détail.");
       setBusy(false);
     }

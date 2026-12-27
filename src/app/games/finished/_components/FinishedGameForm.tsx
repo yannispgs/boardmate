@@ -11,7 +11,9 @@ import type {
   Player,
   PlayerId,
   ScoringSpec,
+  StageLadder,
 } from "@/lib/domain";
+import { reportError } from "@/lib/errors/report-error";
 import {
   type BetManche,
   betFinished,
@@ -86,6 +88,17 @@ function readResult(
       climb === null ? entry.scoresComplete : climb.error === null,
     scoreOf: climb === null ? entry.scoreOf : climb.scoreOf,
   };
+}
+
+/**
+ * The manches' verdict a party in teams is crowned by: a climb's. Donnes in
+ * teams are ranked on their summed points, as at the table.
+ */
+function teamVerdict(
+  ladder: StageLadder | null,
+  manches: MancheFinished | null,
+): MancheFinished | null {
+  return ladder === null ? null : manches;
 }
 
 const sectionClass =
@@ -213,6 +226,7 @@ export function FinishedGameForm() {
           scoreOf,
           scoring,
           scoresComplete,
+          teamVerdict(ladder, climb),
         );
   const effectiveWinners =
     winnerIds ?? teamResult?.preselected ?? choice.preselected;
@@ -426,7 +440,8 @@ export function FinishedGameForm() {
         stageScores: climb === null ? goals.scores : climb.stageScores,
       });
       router.push("/games");
-    } catch {
+    } catch (cause) {
+      reportError(cause, "finished-game");
       setError("Impossible d'enregistrer la partie.");
       setSubmitting(false);
     }

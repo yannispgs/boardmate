@@ -3,6 +3,7 @@
 import { type FormEvent, useState } from "react";
 import { ConfigFieldList } from "@/components/ConfigFieldList";
 import { ErrorText } from "@/components/ErrorText";
+import { LoadError } from "@/components/LoadError";
 import { useConfirm } from "@/components/use-confirm";
 import {
   buildDefaults,
@@ -17,6 +18,7 @@ import type {
   ConfigValues,
   FieldSpec,
 } from "@/lib/domain";
+import { reportError } from "@/lib/errors/report-error";
 import { useConfigs } from "@/lib/hooks/use-configs";
 import { ConfigCardList } from "./ConfigCardList";
 import { ConfigDefaultsEditor } from "./ConfigDefaultsEditor";
@@ -57,9 +59,11 @@ export function ConfigsManager({
 }: Readonly<{ boardgameId: BoardgameId }>) {
   const {
     template,
+    templateRead,
     configs,
     loading,
     error,
+    reload,
     saveConfig,
     removeConfig,
     saveDefaults,
@@ -140,18 +144,26 @@ export function ConfigsManager({
       if (formInit?.editingId === config.id) {
         setFormInit(null);
       }
-    } catch {
+    } catch (cause) {
+      reportError(cause, "config-delete");
       setActionError("Suppression impossible.");
     }
   }
 
-  if (loading) {
+  // An unread configuration must not pass for a missing one: defining it again
+  // would overwrite the one the game has.
+  if (!templateRead && error !== null) {
+    return <LoadError message={error} onRetry={reload} />;
+  }
+
+  if (loading || !templateRead) {
     return <p className="text-sm text-zinc-500">Chargement…</p>;
   }
 
   if (!template) {
     return (
       <section className="flex flex-col gap-3">
+        <LoadError message={error} onRetry={reload} />
         <h2 className={sectionHeading}>Configuration par défaut</h2>
         {editingFields ? (
           <ConfigTemplateEditor
@@ -182,7 +194,7 @@ export function ConfigsManager({
   return (
     <div className="flex flex-col gap-8">
       <ErrorText message={actionError} />
-      <ErrorText message={error} />
+      <LoadError message={error} onRetry={reload} />
 
       {/* 1 · The default configuration (pre-fills every new game / config). */}
       <section className="flex flex-col gap-3">
@@ -321,7 +333,8 @@ function ConfigForm({
     try {
       // On success the parent unmounts this form; no need to reset state.
       await onSubmit(trimmed, result.data, init.editingId);
-    } catch {
+    } catch (cause) {
+      reportError(cause, "config-save");
       setFormError("Enregistrement impossible. Réessaie.");
       setSubmitting(false);
     }

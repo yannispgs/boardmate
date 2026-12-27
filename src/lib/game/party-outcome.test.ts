@@ -227,7 +227,7 @@ describe("climbVerdict", () => {
     expect(
       climbVerdict(ladderOutcome([ann, bob, cid], climbed, 1, false)),
     ).toEqual({
-      candidates: [ann, bob],
+      candidates: [ann],
       asked: false,
       preselected: [ann],
       tied: false,
@@ -247,6 +247,37 @@ describe("climbVerdict", () => {
       preselected: [],
       tied: true,
     });
+  });
+
+  it("leaves out a climber as high, on more points than the level ones", () => {
+    const level = climbed.map(s =>
+      s.playerId === ann ? { ...s, points: 20 } : { ...s, cleared: true },
+    );
+    const verdict = climbVerdict(
+      ladderOutcome(
+        [ann, bob, cid, dee],
+        [
+          ...level.filter(s => s.playerId !== cid),
+          { stage: 1, playerId: cid, points: 60, cleared: true },
+        ],
+        1,
+        false,
+      ),
+    );
+
+    expect(verdict.tied).toBe(true);
+    expect(verdict.candidates).toEqual([ann, bob]);
+    // Cid's team, though as high, isn't in the tie.
+    expect(
+      finishedTeams(
+        [ann, bob, cid, dee],
+        [1, 1, 2, 2],
+        () => 0,
+        HIGH,
+        true,
+        verdict,
+      ).preselected,
+    ).toEqual([ann, bob]);
   });
 
   it("has no candidate on an outcome that names no contender", () => {
@@ -332,6 +363,7 @@ describe("finishedTeams", () => {
       scoresOf({ ann: 10, bob: 6, cid: 3, dee: 4 }),
       HIGH,
       true,
+      null,
     );
 
     expect(result.totals).toEqual([
@@ -348,6 +380,7 @@ describe("finishedTeams", () => {
       scoresOf({ ann: 10, bob: 6, cid: 3, dee: 4 }),
       LOW,
       true,
+      null,
     );
 
     expect(result.preselected).toEqual([bob, dee]);
@@ -356,12 +389,40 @@ describe("finishedTeams", () => {
   it("proposes nobody before every score is in, nor on an unscored game", () => {
     const scores = scoresOf({ ann: 10 });
 
-    expect(finishedTeams(ids, teams, scores, HIGH, false).preselected).toEqual(
+    expect(
+      finishedTeams(ids, teams, scores, HIGH, false, null).preselected,
+    ).toEqual([]);
+    expect(
+      finishedTeams(ids, teams, scores, null, true, null).preselected,
+    ).toEqual([]);
+  });
+
+  // Ann and Cid have the fewest points, which a climb (won low) would crown.
+  it.each([
+    ["the crowned climber's whole team", crownOrAsk([bob]), [bob], [bob, dee]],
+    [
+      "every team still level on the climb",
+      crownOrAsk([ann, bob]),
+      [ann, bob],
+      ids,
+    ],
+    [
+      "nobody when the totals alone were kept",
+      { asked: true, preselected: [], tied: false },
+      ids,
       [],
+    ],
+  ])("proposes, on a climb, %s", (_case, asked, candidates, expected) => {
+    const result = finishedTeams(
+      ids,
+      teams,
+      scoresOf({ ann: 10, bob: 60, cid: 5, dee: 80 }),
+      LOW,
+      true,
+      { candidates, ...asked },
     );
-    expect(finishedTeams(ids, teams, scores, null, true).preselected).toEqual(
-      [],
-    );
+
+    expect(result.preselected).toEqual(expected);
   });
 });
 
@@ -837,6 +898,52 @@ describe("correctedParty", () => {
       expect(party.choice.rules).toEqual([FOOD]);
       expect(party.winners).toEqual([ann]);
       expect(party.tieBreak).toBe(record);
+    });
+
+    /** Ann and Bob level on the top rung, recorded with Ann crowned on it. */
+    function levelClimb(cidScore: number, cidCleared: boolean) {
+      const record: TieBreakRecord = {
+        tied: [ann, bob],
+        steps: [],
+        shared: false,
+      };
+      const stages = climbed.map(s =>
+        s.playerId === cid
+          ? { ...s, points: cidScore, cleared: cidCleared }
+          : s,
+      );
+      const party = correctedParty(
+        correction(
+          {
+            scoring: phase10,
+            seats: [seat(ann, 15, true), seat(bob, 15), seat(cid, 30)],
+            climb: ladderOutcome([ann, bob, cid], stages, 1, false),
+            record,
+          },
+          { ann: 15, bob: 15, cid: cidScore },
+        ),
+      );
+
+      return { party, record };
+    }
+
+    it("keeps the tie-break when a player lower on the climb has fewer points", () => {
+      const { party, record } = levelClimb(5, false);
+
+      expect(party.winners).toEqual([ann]);
+      expect(party.tieBreak).toBe(record);
+    });
+
+    it("keeps the tie-break when a third climber made it on more points", () => {
+      const { party, record } = levelClimb(25, true);
+
+      expect(party.tieBreak).toBe(record);
+    });
+
+    it("drops the tie-break once a third climber is level too", () => {
+      const { party } = levelClimb(15, true);
+
+      expect(party.tieBreak).toBeNull();
     });
 
     it("crowns its winner once the climb settles it", () => {

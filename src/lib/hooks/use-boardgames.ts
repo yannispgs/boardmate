@@ -8,12 +8,16 @@ import type {
   BoardgameUpdate,
   NewBoardgame,
 } from "@/lib/domain";
+import { reportError } from "@/lib/errors/report-error";
 import { getBoardgameRepository } from "@/lib/repositories";
+import { useRefreshOnReturn } from "./use-refresh-on-return";
 
 interface UseBoardgames {
   boardgames: Boardgame[];
   loading: boolean;
   error: string | null;
+  /** Reads everything again: what « Réessayer » calls. */
+  reload: () => Promise<void>;
   addBoardgame: (input: NewBoardgame) => Promise<void>;
   editBoardgame: (id: BoardgameId, patch: BoardgameUpdate) => Promise<void>;
   setActive: (id: BoardgameId, isActive: boolean) => Promise<void>;
@@ -35,7 +39,8 @@ export function useBoardgames(): UseBoardgames {
     try {
       setBoardgames(await repo.list());
       setError(null);
-    } catch {
+    } catch (cause) {
+      reportError(cause, "boardgames-load");
       setError("Impossible de charger les jeux.");
     } finally {
       setLoading(false);
@@ -49,6 +54,8 @@ export function useBoardgames(): UseBoardgames {
     });
     return unsubscribe;
   }, [repo, refresh]);
+
+  useRefreshOnReturn(refresh);
 
   const addBoardgame = useCallback(
     async (input: NewBoardgame) => {
@@ -88,6 +95,7 @@ export function useBoardgames(): UseBoardgames {
     boardgames,
     loading,
     error,
+    reload: refresh,
     addBoardgame,
     editBoardgame,
     setActive,

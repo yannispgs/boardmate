@@ -5,6 +5,7 @@ import { useState } from "react";
 import { ErrorText } from "@/components/ErrorText";
 import { fieldClass } from "@/components/ui";
 import type { BoardgameId, StageSpec } from "@/lib/domain";
+import { reportError } from "@/lib/errors/report-error";
 import { playedInOne } from "@/lib/game/stage";
 import {
   STAGE_COUNT_MAX,
@@ -78,9 +79,8 @@ function StageSettingsForm({
       setSaved(true);
       window.setTimeout(() => setSaved(false), 3000);
     } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : "Enregistrement impossible.",
-      );
+      reportError(cause, "stage-settings");
+      setError("Enregistrement impossible. Réessaie.");
     } finally {
       setSaving(false);
     }

@@ -1,9 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 
 import type { Account, Permission, Role, RoleId, UserId } from "@/lib/domain";
+import { reportError } from "@/lib/errors/report-error";
 import { getAccessRepository } from "@/lib/repositories";
+import { useReload } from "./use-reload";
 
 interface UseAccess {
   permissions: Permission[];
@@ -14,6 +16,8 @@ interface UseAccess {
   mine: string[];
   loading: boolean;
   error: string | null;
+  /** Reads everything again: what « Réessayer » calls. */
+  reload: () => Promise<void>;
   createRole: (
     label: string,
     description: string | null,
@@ -46,30 +50,38 @@ export function useAccess(): UseAccess {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const refresh = useCallback(async () => {
-    try {
-      const [catalogue, list, people, own] = await Promise.all([
-        repo.listPermissions(),
-        repo.listRoles(),
-        repo.listAccounts(),
-        repo.myPermissions(),
-      ]);
+  // Nothing pushes a change to this screen, so an answer older than the last
+  // change would stay on it: only the last read counts.
+  const refresh = useReload(
+    useCallback(
+      async live => {
+        try {
+          const [catalogue, list, people, own] = await Promise.all([
+            repo.listPermissions(),
+            repo.listRoles(),
+            repo.listAccounts(),
+            repo.myPermissions(),
+          ]);
 
-      setPermissions(catalogue);
-      setRoles(list);
-      setAccounts(people);
-      setMine(own);
-      setError(null);
-    } catch {
-      setError("Impossible de charger les rôles et permissions.");
-    } finally {
-      setLoading(false);
-    }
-  }, [repo]);
-
-  useEffect(() => {
-    refresh();
-  }, [refresh]);
+          if (live()) {
+            setPermissions(catalogue);
+            setRoles(list);
+            setAccounts(people);
+            setMine(own);
+            setError(null);
+            setLoading(false);
+          }
+        } catch (cause) {
+          reportError(cause, "access-load");
+          if (live()) {
+            setError("Impossible de charger les rôles et permissions.");
+            setLoading(false);
+          }
+        }
+      },
+      [repo],
+    ),
+  );
 
   // Every mutation reloads the whole model instead of patching the list. Three
   // small selects buy the truth: the roles come back in the database's order,
@@ -141,6 +153,7 @@ export function useAccess(): UseAccess {
     mine,
     loading,
     error,
+    reload: refresh,
     createRole,
     saveRole,
     removeRole,

@@ -27,7 +27,11 @@ export default async function BoardgameRecordsPage({
   const [boardgame, extensions] = await Promise.all([
     createBoardgameRepository(supabase)
       .get(id as BoardgameId)
-      .catch(() => null),
+      .catch(error => {
+        console.error("boardgame records: boardgame not read", error);
+
+        return null;
+      }),
     createExtensionRepository(supabase).listByBase(id as BoardgameId),
   ]);
 

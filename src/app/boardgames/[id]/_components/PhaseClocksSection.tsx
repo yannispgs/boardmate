@@ -11,6 +11,7 @@ import type {
   PhaseMode,
   PhaseSpec,
 } from "@/lib/domain";
+import { reportError } from "@/lib/errors/report-error";
 import {
   clocksFor,
   PHASE_CLOCK_LABELS,
@@ -86,9 +87,8 @@ function PhaseClocksForm({
       setSaved(true);
       window.setTimeout(() => setSaved(false), 3000);
     } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : "Enregistrement impossible.",
-      );
+      reportError(cause, "phase-clocks");
+      setError("Enregistrement impossible. Réessaie.");
     } finally {
       setSaving(false);
     }

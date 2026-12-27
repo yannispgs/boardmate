@@ -3,8 +3,10 @@
 import { useState } from "react";
 import { ErrorText } from "@/components/ErrorText";
 import { ListState } from "@/components/ListState";
+import { LoadError } from "@/components/LoadError";
 import { useConfirm } from "@/components/use-confirm";
 import type { Role } from "@/lib/domain";
+import { reportError } from "@/lib/errors/report-error";
 import { useAccess } from "@/lib/hooks/use-access";
 import type { AccessTab } from "./AccessTabs";
 import { AccessTabs } from "./AccessTabs";
@@ -38,6 +40,7 @@ export function AccessManager({
     mine,
     loading,
     error,
+    reload,
     createRole,
     saveRole,
     removeRole,
@@ -101,7 +104,8 @@ export function AccessManager({
       }
 
       setEditing(null);
-    } catch {
+    } catch (cause) {
+      reportError(cause, "role-save");
       setFormError("Enregistrement impossible. Réessaie.");
     } finally {
       setSaving(false);
@@ -113,7 +117,8 @@ export function AccessManager({
 
     try {
       await removeRole(role);
-    } catch {
+    } catch (cause) {
+      reportError(cause, "role-delete");
       setActionError("Suppression impossible. Réessaie.");
     }
   }
@@ -135,7 +140,8 @@ export function AccessManager({
         <AccessTabs shown={shown} onSelect={setTab} />
       ) : null}
 
-      <ErrorText message={error ?? actionError} />
+      <LoadError message={error} onRetry={reload} />
+      <ErrorText message={actionError} />
 
       {/* The guard behind the hidden tabs rather than a notice on the way in:
           the home screen already withholds the tile, so the only way to read

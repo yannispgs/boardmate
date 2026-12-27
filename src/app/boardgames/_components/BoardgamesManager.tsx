@@ -4,15 +4,17 @@ import Link from "next/link";
 import { useState } from "react";
 import { ErrorText } from "@/components/ErrorText";
 import { ListState } from "@/components/ListState";
+import { LoadError } from "@/components/LoadError";
 import { StickyActionBar } from "@/components/StickyActionBar";
 import { useConfirm } from "@/components/use-confirm";
 import type { Boardgame } from "@/lib/domain";
+import { reportError } from "@/lib/errors/report-error";
 import { useBoardgames } from "@/lib/hooks/use-boardgames";
 import { useMyPermissions } from "@/lib/hooks/use-my-permissions";
 import { BoardgameCardList } from "./BoardgameCardList";
 
 export function BoardgamesManager() {
-  const { boardgames, loading, error, setActive } = useBoardgames();
+  const { boardgames, loading, error, reload, setActive } = useBoardgames();
 
   const active = boardgames.filter(b => b.isActive);
   const inactive = boardgames.filter(b => !b.isActive);
@@ -27,7 +29,8 @@ export function BoardgamesManager() {
     setActionError(null);
     try {
       await setActive(b.id, false);
-    } catch {
+    } catch (cause) {
+      reportError(cause, "boardgame-active");
       setActionError("Désactivation impossible. Réessaie.");
     }
   }
@@ -58,14 +61,14 @@ export function BoardgamesManager() {
     <div className="flex min-h-0 flex-1 flex-col gap-3">
       <ErrorText message={actionError} />
 
-      <ErrorText message={error} />
+      <LoadError message={error} onRetry={reload} />
 
       {/* Only the list of games scrolls; the header above and the action bar
           below stay put. */}
       <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto pb-4">
         <ListState
           loading={loading}
-          empty={boardgames.length === 0}
+          empty={boardgames.length === 0 && error === null}
           emptyLabel={<>Aucun jeu pour l&apos;instant.</>}
         >
           <BoardgameCardList

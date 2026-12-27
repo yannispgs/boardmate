@@ -8,6 +8,7 @@ import { TrashIcon } from "@/components/icons";
 import { dangerIconButtonClass } from "@/components/ui";
 import { useConfirm } from "@/components/use-confirm";
 import type { BoardgameId } from "@/lib/domain";
+import { reportError } from "@/lib/errors/report-error";
 import { useBoardgames } from "@/lib/hooks/use-boardgames";
 import { BoardgameInUseError } from "@/lib/repositories/errors";
 
@@ -42,6 +43,7 @@ export function DangerZone({
             "jeux.",
         );
       } else {
+        reportError(e, "boardgame-delete");
         setError("Suppression impossible. Réessaie.");
       }
     }

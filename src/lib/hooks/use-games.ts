@@ -9,7 +9,9 @@ import type {
   NewFinishedGame,
   NewGame,
 } from "@/lib/domain";
+import { reportError } from "@/lib/errors/report-error";
 import { getGameRepository } from "@/lib/repositories";
+import { useRefreshOnReturn } from "./use-refresh-on-return";
 
 interface UseGames {
   /** Ongoing games (in progress). */
@@ -18,6 +20,8 @@ interface UseGames {
   endedGames: GameListItem[];
   loading: boolean;
   error: string | null;
+  /** Reads everything again: what « Réessayer » calls. */
+  reload: () => Promise<void>;
   createGame: (input: NewGame) => Promise<Game>;
   /** Records an already-finished game (counts in stats, no play history). */
   createFinished: (input: NewFinishedGame) => Promise<Game>;
@@ -45,7 +49,8 @@ export function useGames(): UseGames {
       setGames(ongoing);
       setEndedGames(ended);
       setError(null);
-    } catch {
+    } catch (cause) {
+      reportError(cause, "games-load");
       setError("Impossible de charger les parties.");
     } finally {
       setLoading(false);
@@ -59,6 +64,8 @@ export function useGames(): UseGames {
     });
     return unsubscribe;
   }, [repo, refresh]);
+
+  useRefreshOnReturn(refresh);
 
   const createGame = useCallback(
     async (input: NewGame) => {
@@ -91,6 +98,7 @@ export function useGames(): UseGames {
     endedGames,
     loading,
     error,
+    reload: refresh,
     createGame,
     createFinished,
     removeGame,

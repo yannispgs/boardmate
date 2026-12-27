@@ -15,12 +15,15 @@ import { pickOnWheel } from "./utils/wheel";
  * which hold no climb, so the table names the winner.
  */
 
-async function seedLadder(): Promise<{ id: string; name: string }> {
+async function seedLadder(
+  teamFormats?: Parameters<typeof seedBoardgame>[1]["teamFormats"],
+): Promise<{ id: string; name: string }> {
   const name = `E2E Phase finie ${Date.now().toString(36)}`;
   const id = await seedBoardgame(adminClient(), {
     name,
     minPlayers: 2,
     isTimed: false,
+    teamFormats,
     scoring: {
       timing: "final",
       entry: "total",
@@ -169,6 +172,70 @@ test("reads the winner off the manches typed in, phases and all", async ({
     expect(lines?.filter(l => l.cleared)).toHaveLength(3);
   } finally {
     await dropSeeded(admin, {
+      games,
+      boardgames: [game.id],
+      playerNames: players,
+    });
+  }
+});
+
+test("in teams, proposes the climber's team, though it has more points", async ({
+  page,
+}) => {
+  const players = await seedPlayers(4);
+  const game = await seedLadder([
+    { players: 4, teams: 2, alternateSeats: true },
+  ]);
+  const games: string[] = [];
+
+  try {
+    await openForm(page, game.name, players);
+    await page
+      .getByRole("button", { name: "Par équipes", exact: true })
+      .click();
+    await page.getByText("Manche par manche").click();
+
+    // Dealt round the table: the first and the third against the two others.
+    // Only the first clears both phases, on 165 points for his team to 105.
+    const manches = [
+      [45, 0, 60, 5],
+      [0, 50, 60, 50],
+    ];
+
+    for (const [i, points] of manches.entries()) {
+      for (const [seat, name] of players.entries()) {
+        if (points[seat] < 50) {
+          await phaseBox(page, name, i + 1).check();
+        }
+
+        await setPoints(page, name, i + 1, points[seat]);
+      }
+    }
+
+    const winners = page.getByRole("group", { name: "Équipe gagnante" });
+
+    await expect(
+      winners.getByRole("button", { name: /Équipe 1/ }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await expect(
+      winners.getByRole("button", { name: /Équipe 2/ }),
+    ).toHaveAttribute("aria-pressed", "false");
+
+    await page.getByRole("button", { name: "Enregistrer la partie" }).click();
+    await expect(page).toHaveURL(/\/games$/);
+
+    const rows = await recorded(players);
+    const idOf = await playerIds(players);
+
+    games.push(rows[0]?.game_id as string);
+
+    expect(
+      Object.fromEntries(rows.map(r => [r.player_id, r.is_winner])),
+    ).toEqual(
+      Object.fromEntries(players.map((p, i) => [idOf(p), i % 2 === 0])),
+    );
+  } finally {
+    await dropSeeded(adminClient(), {
       games,
       boardgames: [game.id],
       playerNames: players,

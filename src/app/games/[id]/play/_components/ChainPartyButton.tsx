@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ErrorText } from "@/components/ErrorText";
 import type { Player, PlayerId, PopulatedGame } from "@/lib/domain";
+import { reportError } from "@/lib/errors/report-error";
 import {
   chainedGame,
   chainedSeats,
@@ -87,7 +88,8 @@ export function ChainPartyButton({ game }: Readonly<{ game: PopulatedGame }>) {
       );
 
       router.push(`/games/${next.id}/play`);
-    } catch {
+    } catch (cause) {
+      reportError(cause, "chain-party");
       dealt.current = false;
       setError(DEAL_FAILED);
     }

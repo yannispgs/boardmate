@@ -40,7 +40,11 @@ export default async function BoardgameLayout({
   const supabase = await createClient();
   const boardgame = await createBoardgameRepository(supabase)
     .get(id as BoardgameId)
-    .catch(() => null);
+    .catch(error => {
+      console.error("boardgame page: boardgame not read", error);
+
+      return null;
+    });
 
   if (boardgame === null) {
     notFound();

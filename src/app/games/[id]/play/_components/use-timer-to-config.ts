@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { buildDefaults } from "@/lib/config/validation";
 import type { PopulatedGame, TurnSchedule } from "@/lib/domain";
+import { reportError } from "@/lib/errors/report-error";
 import { justEnded } from "@/lib/game/chained-game";
 import {
   readStoredSchedule,
@@ -11,6 +12,7 @@ import {
   scheduleStorageKey,
   scheduleValues,
 } from "@/lib/game/turn-schedule";
+import { useRefreshOnReturn } from "@/lib/hooks/use-refresh-on-return";
 import { getConfigRepository } from "@/lib/repositories";
 
 export interface TimerToConfig {
@@ -66,11 +68,21 @@ export function useTimerToConfig(
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [savedTo, setSavedTo] = useState<SavedTo | null>(null);
+  // Asked again when the network returns, unless the offer is already on screen:
+  // a name may be being typed in it.
+  const [asked, setAsked] = useState(0);
   const config = game.config;
   const configValues = game.configValues;
   const boardgameId = game.boardgameId;
 
+  useRefreshOnReturn(() => {
+    if (own === null) {
+      setAsked(count => count + 1);
+    }
+  });
+
   // Read after the first paint: storage is the browser's.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `asked` only asks again
   useEffect(() => {
     const stored = readStoredSchedule(window.localStorage.getItem(key));
 
@@ -107,7 +119,8 @@ export function useTimerToConfig(
           setOwn(fits ? stored : null);
         }
       })
-      .catch(() => {
+      .catch(cause => {
+        reportError(cause, "timer-to-config-read");
         // Unsure it fits: not offered this time, and kept for a reload.
         if (!cancelled) {
           setOwn(null);
@@ -125,6 +138,7 @@ export function useTimerToConfig(
     configValues,
     boardgameId,
     allowed,
+    asked,
   ]);
 
   function dismiss() {
@@ -154,7 +168,8 @@ export function useTimerToConfig(
 
       dismiss();
       setSavedTo(done);
-    } catch {
+    } catch (cause) {
+      reportError(cause, "timer-to-config");
       setError(failure);
     } finally {
       setBusy(false);
