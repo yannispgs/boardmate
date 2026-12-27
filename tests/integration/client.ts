@@ -141,7 +141,7 @@ export async function deleteTestUser(id: string): Promise<void> {
 export async function userWith(keys: string[]) {
   const service = serviceClient();
   const user = await createTestUser({ admin: false });
-  const suffix = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+  const suffix = `${Date.now().toString(36)}-${crypto.randomUUID().slice(0, 8)}`;
   const { data: role } = await service
     .from("roles")
     .insert({ key: `spec-${suffix}`, label: `Rôle ${suffix}` })

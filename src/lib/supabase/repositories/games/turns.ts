@@ -19,6 +19,7 @@ import {
   nextState,
   orderedSeats,
   seatPlayer,
+  type TurnState,
 } from "./rotation";
 
 /**
@@ -55,6 +56,19 @@ function waitedOn(
   return turnMode === "simultaneous" && blockedById !== null
     ? Math.max(0, Math.round(waitedSeconds))
     : null;
+}
+
+/**
+ * Whether a game its players drop out of has nobody left up: the last pass is
+ * in, and there is no turn to end until the next generation. A phone that
+ * missed the answer to that pass sends it again, and would close — and bank —
+ * the phase a second time.
+ */
+function turnsRunOut(
+  game: Pick<TurnState, "current_player_id">,
+  advance: StageAdvance | undefined,
+): boolean {
+  return advance === "pass" && game.current_player_id === null;
 }
 
 /**
@@ -131,6 +145,10 @@ export function gameTurns(
         throw new TurnMovedError();
       }
 
+      if (turnsRunOut(game, advance)) {
+        throw new TurnMovedError();
+      }
+
       const seats = await orderedSeats(supabase, id);
 
       // The last one in passing on a game played as one generation ends it.
@@ -175,7 +193,12 @@ export function gameTurns(
       // together, or not at all.
       const { error: moveError } = await supabase.rpc("advance_turn", {
         p_game: id,
-        p_from_turn: game.turn,
+        p_from: {
+          turn: game.turn,
+          stage: game.stage,
+          phase: game.phase,
+          player_id: game.current_player_id,
+        },
         p_turn: endedTurn,
         p_next: {
           turn: next.turn,

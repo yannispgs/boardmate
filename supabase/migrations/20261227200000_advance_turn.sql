@@ -15,9 +15,65 @@ create unique index if not exists game_turns_game_id_turn_no_key
 -- Redundant from here: `game_id` leads the index above.
 drop index if exists public.game_turns_game_id_idx;
 
--- `p_from_turn` is the turn the phone read before working out where the game
--- goes next. Should the game no longer be on it, or no longer be played,
--- nothing is written (BMTRN).
+-- What `stop_game`, `end_game` and `advance_turn` log a turn with, looked up
+-- the way the index above does: by game and turn number, whatever the round.
+-- The rest is as 20261205120000_scores_pending.sql wrote it.
+create or replace function public.record_closing_turn(
+  p_game         uuid,
+  p_round        int,
+  p_turn         int,
+  p_stage        int,
+  p_player       uuid,
+  p_closing_turn jsonb
+)
+  returns void
+  language plpgsql
+  security invoker
+  set search_path to ''
+as $$
+begin
+  if p_closing_turn is null
+     or not (
+       (p_closing_turn ->> 'simultaneous')::boolean
+       or p_player is not null
+     )
+     or exists (
+       select 1
+         from public.game_turns t
+        where t.game_id = p_game
+          and t.turn_no = p_turn
+     )
+  then
+    return;
+  end if;
+
+  insert into public.game_turns (
+    game_id, player_id, blocked_by_player_id, waited_s, round, turn_no,
+    stage, duration_s, pause_count, pause_duration_s, overtime_s
+  )
+  values (
+    p_game,
+    case when (p_closing_turn ->> 'simultaneous')::boolean
+      then null else p_player end,
+    case when (p_closing_turn ->> 'simultaneous')::boolean
+      then (p_closing_turn ->> 'blocked_by_player_id')::uuid end,
+    (p_closing_turn ->> 'waited_s')::int,
+    p_round,
+    p_turn,
+    case when (p_closing_turn ->> 'staged')::boolean then p_stage end,
+    (p_closing_turn ->> 'duration_s')::int,
+    (p_closing_turn ->> 'pause_count')::int,
+    (p_closing_turn ->> 'pause_duration_s')::int,
+    (p_closing_turn ->> 'overtime_s')::int
+  );
+end;
+$$;
+
+-- `p_from` is the game as the phone read it before working out where it goes
+-- next: `turn`, `stage`, `phase` and `player_id`. The turn number alone would
+-- not do: closing a phase or changing the seats leaves it where it is. Should
+-- any of them have moved, or the game no longer be played, nothing is written
+-- (BMTRN).
 --
 -- `p_turn` is the turn's figures, in the shape `record_closing_turn` takes;
 -- whose turn it was, its number, round and stage are read off the locked game
@@ -41,7 +97,7 @@ drop index if exists public.game_turns_game_id_idx;
 -- it did for the separate requests.
 create or replace function public.advance_turn(
   p_game      uuid,
-  p_from_turn int,
+  p_from      jsonb,
   p_turn      jsonb,
   p_next      jsonb,
   p_passing   boolean default false,
@@ -55,7 +111,7 @@ as $$
 declare
   game record;
 begin
-  select g.status, g.round, g.turn, g.stage, g.current_player_id
+  select g.status, g.round, g.turn, g.stage, g.phase, g.current_player_id
     into game
     from public.games g
    where g.id = p_game
@@ -77,15 +133,30 @@ begin
     raise exception 'game not writable' using errcode = '42501';
   end if;
 
-  if game.status <> 'ongoing' or game.turn <> p_from_turn then
+  if game.status <> 'ongoing'
+     or game.turn is distinct from (p_from ->> 'turn')::int
+     or game.stage is distinct from (p_from ->> 'stage')::int
+     or game.phase is distinct from (p_from ->> 'phase')::int
+     or game.current_player_id is distinct from (p_from ->> 'player_id')::uuid
+  then
     raise exception 'turn already played' using errcode = 'BMTRN';
+  end if;
+
+  -- Nobody up: there is no turn to pass, and none left to close a phase with.
+  -- The last pass has done both already, and would bank the phase again. A
+  -- plain turn is let through: it logs nothing and names the next player,
+  -- which is how a game switched to turns by turns midway picks up.
+  if game.current_player_id is null
+     and (p_passing or p_phase_key is not null)
+  then
+    raise exception 'nobody is up' using errcode = 'BMTRN';
   end if;
 
   perform public.record_closing_turn(
     p_game, game.round, game.turn, game.stage, game.current_player_id, p_turn
   );
 
-  if p_passing and game.current_player_id is not null then
+  if p_passing then
     insert into public.game_stage_passes (game_id, player_id, stage)
     values (p_game, game.current_player_id, game.stage)
     on conflict (game_id, player_id, stage) do nothing;
@@ -119,12 +190,14 @@ begin
 end;
 $$;
 
-revoke execute on function public.advance_turn(uuid, int, jsonb, jsonb, boolean, text)
+revoke execute on function public.advance_turn(uuid, jsonb, jsonb, jsonb, boolean, text)
   from public, anon;
-grant execute on function public.advance_turn(uuid, int, jsonb, jsonb, boolean, text)
+grant execute on function public.advance_turn(uuid, jsonb, jsonb, jsonb, boolean, text)
   to authenticated;
 
 -- Down (put the app back first: it calls the function):
---   drop function public.advance_turn(uuid, int, jsonb, jsonb, boolean, text);
+--   drop function public.advance_turn(uuid, jsonb, jsonb, jsonb, boolean, text);
 --   create index game_turns_game_id_idx on public.game_turns (game_id);
 --   drop index public.game_turns_game_id_turn_no_key;
+--   -- record_closing_turn: re-run its definition from
+--   -- 20261205120000_scores_pending.sql.

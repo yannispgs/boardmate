@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { BoardgameId, GameId, PlayerId } from "@/lib/domain";
 import { TurnMovedError } from "@/lib/repositories/errors";
 import type { GameRepository } from "@/lib/repositories/types";
+import type { Json } from "@/lib/supabase/database.types";
 import { createGameRepository } from "@/lib/supabase/repositories/games";
 
 import {
@@ -153,7 +154,7 @@ describe("advance_turn — a turn is recorded once", () => {
     expect(after.turns.map(t => t.turn_no)).toEqual([1]);
   });
 
-  it("leaves nothing behind a call that failed, and takes the next one", async () => {
+  it("records a press once when its first try never left the phone", async () => {
     const id = await startGame("Catan");
     const before = await books(id);
     let cut = true;
@@ -185,6 +186,65 @@ describe("advance_turn — a turn is recorded once", () => {
         duration_s: 14,
       },
     ]);
+  });
+
+  // The turn number stands still through all of these, and where the game goes
+  // next was worked out from what they change.
+  it.each<{ what: string; move: (id: GameId) => Promise<void> }>([
+    {
+      what: "the phase was closed",
+      move: id =>
+        phone().endPhase(id, {
+          stage: 1,
+          phaseKey: "discovery",
+          durationS: 5,
+          next: { index: 1, stageEnds: false },
+        }),
+    },
+    {
+      what: "the generation was closed",
+      move: async id => {
+        await admin.from("games").update({ stage: 2 }).eq("id", id);
+      },
+    },
+    {
+      what: "somebody else was put in the seat",
+      move: id => phone().setSeatOrder(id, [...playerIds].reverse()),
+    },
+  ])("refuses the turn when $what since it was read", async ({ move }) => {
+    const id = await startGame("Terraforming Mars");
+    const late = phone(async (input, init) => {
+      if (String(input).includes(ADVANCE_CALL)) {
+        await move(id);
+      }
+
+      return fetch(input, init);
+    });
+
+    await expect(
+      late.advanceTurn(id, 10, 0, 0, 0, MARS_PASS),
+    ).rejects.toBeInstanceOf(TurnMovedError);
+    expect(await books(id)).toMatchObject({ turn: 1, turns: [], passed: [] });
+  });
+
+  it("stops a party whose turn is already written under another round", async () => {
+    const id = await startGame("Catan");
+
+    await admin.from("game_turns").insert({
+      game_id: id,
+      player_id: playerIds[0],
+      round: 2,
+      turn_no: 1,
+      duration_s: 30,
+    });
+
+    const { error } = await authedClient(user.accessToken).rpc("stop_game", {
+      p_game: id,
+      p_closing_turn: { ...TEN_SECONDS, staged: false },
+    });
+
+    expect(error).toBeNull();
+    expect((await books(id)).turns.map(t => t.duration_s)).toEqual([30]);
   });
 
   it("refuses a second row for a turn, whoever writes it", async () => {
@@ -244,18 +304,24 @@ describe("advance_turn — the pass and the phase go with the turn", () => {
     await phone().advanceTurn(id, 10, 0, 0, 0, MARS_PASS);
     await phone().advanceTurn(id, 10, 1, 5, 0, MARS_PASS);
     const before = await books(id);
-    const lastPass = (stage: number) =>
+    const lastPass = (from: Json, stage: number) =>
       authedClient(user.accessToken).rpc("advance_turn", {
         p_game: id,
-        p_from_turn: 3,
+        p_from: from,
         p_turn: TEN_SECONDS,
         p_next: { turn: 4, round: 1, stage, phase: 2, player_id: null },
         p_passing: true,
         p_phase_key: "projects",
       });
+    const thirdUp = {
+      turn: 3,
+      stage: 1,
+      phase: 0,
+      player_id: playerIds[2] ?? null,
+    };
 
     // No stage 0: the last of the four writes fails, and takes the others back.
-    expect((await lastPass(0)).error?.code).toBe("23514");
+    expect((await lastPass(thirdUp, 0)).error?.code).toBe("23514");
     expect(await books(id)).toEqual(before);
     expect(before.phases).toEqual([]);
 
@@ -272,8 +338,17 @@ describe("advance_turn — the pass and the phase go with the turn", () => {
     // Three turns of 10 s, and the 5 s of pause taken in one of them.
     expect(after.phases).toEqual([{ phase_key: "projects", duration_s: 35 }]);
 
-    // The same press again, its answer lost: the turn is over.
-    expect((await lastPass(1)).error?.code).toBe("BMTRN");
+    // The same press again, its answer lost: the phone reads the game afresh,
+    // finds nobody up, and has no turn to end.
+    await expect(
+      phone().advanceTurn(id, 10, 0, 0, 0, { ...MARS_PASS, fromTurn: 3 }),
+    ).rejects.toBeInstanceOf(TurnMovedError);
+    expect(await books(id)).toEqual(after);
+
+    // Nor does the base take it from a phone that would ask all the same.
+    const nobodyUp = { turn: 4, stage: 1, phase: 2, player_id: null };
+
+    expect((await lastPass(nobodyUp, 1)).error?.code).toBe("BMTRN");
     expect(await books(id)).toEqual(after);
   });
 
@@ -336,7 +411,12 @@ describe("advance_turn — the pass and the phase go with the turn", () => {
 describe("advance_turn — who may end a turn", () => {
   const nextTurn = (id: GameId) => ({
     p_game: id,
-    p_from_turn: 1,
+    p_from: {
+      turn: 1,
+      stage: 1,
+      phase: 0,
+      player_id: playerIds[0] ?? null,
+    },
     p_turn: { ...TEN_SECONDS, staged: false },
     p_next: {
       turn: 2,
@@ -386,7 +466,12 @@ describe("advance_turn — who may end a turn", () => {
       await phone().end(id, [playerIds[0] as PlayerId]);
       const late = await player.db.rpc("advance_turn", {
         ...nextTurn(id),
-        p_from_turn: 2,
+        p_from: {
+          turn: 2,
+          stage: 1,
+          phase: 0,
+          player_id: playerIds[1] ?? null,
+        },
       });
 
       expect(late.error?.code).toBe("BMTRN");

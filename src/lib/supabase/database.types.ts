@@ -1439,7 +1439,7 @@ export type Database = {
       }
       advance_turn: {
         Args: {
-          p_from_turn: number
+          p_from: Json
           p_game: string
           p_next: Json
           p_passing?: boolean
