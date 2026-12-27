@@ -13,5 +13,7 @@ grant update (name, target_score, board_spec, sort_order)
 -- a party won before its first turn. `not valid`: a row already out of bounds
 -- does not stop the migration, it is only asked to comply at its next save.
 alter table public.extension_scenarios
+  drop constraint if exists extension_scenarios_target_score_check;
+alter table public.extension_scenarios
   add constraint extension_scenarios_target_score_check
   check (target_score between 1 and 30) not valid;
