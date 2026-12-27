@@ -2,6 +2,7 @@
 
 import type { PlayerId, PopulatedGame, StageScore } from "@/lib/domain";
 import type { EndOutcome } from "@/lib/game/end-outcome";
+import { tieAsked } from "@/lib/game/party-outcome";
 import type { ScoreRecord } from "@/lib/game/score-records";
 import { useScoreRecords } from "@/lib/hooks/use-score-records";
 import { FinalScoreTable } from "./FinalScoreTable";
@@ -131,7 +132,7 @@ function Reveal({
         records={records}
         teams={outcome.teams}
         tieBreak={
-          outcome.winners.length === 0
+          tieAsked(outcome)
             ? {
                 // No rule in the box means the reveal can only offer to share
                 // the win, so the button says so rather than promising more.

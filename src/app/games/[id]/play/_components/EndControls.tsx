@@ -11,6 +11,7 @@ import type {
   StageScore,
 } from "@/lib/domain";
 import { milestonePrefill } from "@/lib/game/milestones";
+import { typedLeader } from "@/lib/game/party-outcome";
 import {
   derivedKeys,
   mergePrefill,
@@ -19,7 +20,6 @@ import {
 } from "@/lib/game/scoring";
 import { stageGoalPrefill } from "@/lib/game/stage";
 import { teamLabel, teamTotals } from "@/lib/game/team-mode";
-import { loneLeader } from "@/lib/game/tie-break";
 import { completingScore, totalSumError } from "@/lib/game/total-sum";
 import { toggled } from "@/lib/ui/selection";
 import { CategoryScoreEntry } from "../../../_components/CategoryScoreEntry";
@@ -541,12 +541,7 @@ function ScoreEntry({
   // While a score is missing the leader can't be trusted, so highlight nobody —
   // and level leaders are left uncrowned too, so the form doesn't give the ex
   // æquo away before the reveal reaches the place they share.
-  const leader = allEntered
-    ? loneLeader(
-        entries.map(e => ({ playerId: e.playerId, score: e.score ?? 0 })),
-        winnerDirection(scoring.winCondition),
-      )
-    : null;
+  const leader = typedLeader(entries, winnerDirection(scoring.winCondition));
   const highlighted = override ?? leader;
   const blocked = disabled || submitBlocked || !allEntered || refused !== null;
 

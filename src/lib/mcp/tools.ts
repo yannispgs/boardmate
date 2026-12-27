@@ -10,6 +10,7 @@ import {
   playerStats,
   playerSummary,
   resolveByName,
+  ToolAnswerError,
 } from "@/lib/mcp/read-models";
 import type {
   BoardgameRepository,
@@ -135,7 +136,9 @@ export const TOOLS = {
       const game = await repos.games.getPopulated(id as GameId);
 
       if (!game) {
-        throw new Error(`Aucune partie ne porte l'identifiant « ${id} ».`);
+        throw new ToolAnswerError(
+          `Aucune partie ne porte l'identifiant « ${id} ».`,
+        );
       }
 
       return gameDetail(game);
@@ -184,13 +187,21 @@ export const TOOLS = {
   }),
 };
 
+/** A tool's failure, as the model reads it. */
+function toolError(text: string) {
+  return { isError: true, content: [{ type: "text" as const, text }] };
+}
+
 /**
  * Registers every tool on `server`. `reposFor` builds the repositories for the
  * call, from the account's token: each call reads as that account, under the
  * RLS policies, and nothing is shared between calls.
  *
  * A failed read is answered as a tool error the model can read (« aucun joueur
- * ne correspond… »), not as a protocol failure.
+ * ne correspond… »), not as a protocol failure. Only a {@link ToolAnswerError}
+ * is passed on word for word: anything else — a database error, a bug — would
+ * hand the client technical details, so it is logged here and answered with a
+ * generic sentence.
  */
 export function registerTools(
   server: McpServer,
@@ -214,10 +225,13 @@ export function registerTools(
 
           return { content: [{ type: "text", text: JSON.stringify(result) }] };
         } catch (error) {
-          const message =
-            error instanceof Error ? error.message : "Lecture impossible.";
+          if (error instanceof ToolAnswerError) {
+            return toolError(error.message);
+          }
 
-          return { isError: true, content: [{ type: "text", text: message }] };
+          console.error(`mcp: tool ${name} failed`, error);
+
+          return toolError("Lecture impossible.");
         }
       },
     );

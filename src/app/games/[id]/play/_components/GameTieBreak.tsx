@@ -1,6 +1,7 @@
 "use client";
 
 import type { PopulatedGame, StageScore } from "@/lib/domain";
+import { contenderScores } from "@/lib/game/party-outcome";
 import { scoreDirectionOf } from "@/lib/game/scoring";
 import { lastStagePoints } from "@/lib/game/stage-tally";
 import { namedPlayers } from "./named-players";
@@ -39,15 +40,7 @@ export function GameTieBreak({
       players={namedPlayers(game)}
       // Only the contenders can take it: on a laddered game, a lower total
       // on a lower phase is no claim to the win.
-      scores={Object.fromEntries(
-        outcome.scores
-          .filter(
-            s =>
-              outcome.contenders === undefined ||
-              outcome.contenders.includes(s.playerId),
-          )
-          .map(s => [s.playerId, s.score]),
-      )}
+      scores={contenderScores(outcome)}
       direction={scoreDirectionOf(scoring)}
       // The boardgame's own secondary rules; none means the only way out is a
       // shared victory.

@@ -18,6 +18,18 @@ import { normalizeSearch, searchByName } from "@/lib/game/player-search";
 import { scoreDirectionOf } from "@/lib/game/scoring";
 import { splitByMode } from "@/lib/game/team-mode";
 
+/**
+ * A tool's answer that is a refusal, worded for the model to read and pass on
+ * (« Aucun joueur ne correspond à « x ». »). Any other failure is logged on the
+ * server and answered with a generic sentence.
+ */
+export class ToolAnswerError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ToolAnswerError";
+  }
+}
+
 /** Minutes, to one decimal: what a duration is asked in. */
 function minutes(seconds: number): number {
   return Math.round(seconds / 6) / 10;
@@ -64,12 +76,12 @@ export function resolveByName<T extends { id: string; name: string }>(
   }
 
   if (partial.length === 0) {
-    throw new Error(`Aucun ${what} ne correspond à « ${query} ».`);
+    throw new ToolAnswerError(`Aucun ${what} ne correspond à « ${query} ».`);
   }
 
   const names = partial.map(item => item.name).join(", ");
 
-  throw new Error(
+  throw new ToolAnswerError(
     `Plusieurs ${what}s correspondent à « ${query} » : ${names}.`,
   );
 }

@@ -9,7 +9,8 @@ import {
   pilesRemaining,
   scorePiles,
 } from "@/lib/game/pair-scoring";
-import { scoreCategories, winnerDirection } from "@/lib/game/scoring";
+import { sheetLeaders } from "@/lib/game/party-outcome";
+import { scoreCategories, scoreDirectionOf } from "@/lib/game/scoring";
 import {
   type CategoryRaw,
   gridRemaining,
@@ -124,10 +125,12 @@ export function finishedEntry(
     catValues,
     scored: detailComplete ? scored : null,
     scoresComplete,
-    winnerCandidates: leaders(
-      scoring,
+    // The winner is only worth asking about on a TIE: then the table says who
+    // takes it — one of them, or all of them on a shared victory.
+    winnerCandidates: sheetLeaders(
+      scoring !== null,
       // A sheet is always read highest-first, whether it sums or multiplies.
-      sheet !== null || pairs,
+      sheet !== null || pairs ? "highest" : scoreDirectionOf(scoring),
       scoresComplete,
       selected,
       scoreOf,
@@ -135,38 +138,4 @@ export function finishedEntry(
     scoreOf,
     breakdownOf,
   };
-}
-
-/**
- * The players sharing the best score. The winner is only worth asking about on
- * a TIE: then the table says who takes it — one of them, or all of them on a
- * shared victory. Otherwise it's simply the top scorer, no picker. An unscored
- * game has no score, so its winner is always picked (everyone).
- */
-function leaders(
-  scoring: ScoringSpec | null,
-  readHighest: boolean,
-  scoresComplete: boolean,
-  selected: Player[],
-  scoreOf: (id: PlayerId) => number | null,
-): Player[] {
-  if (scoring === null) {
-    return selected;
-  }
-
-  if (!scoresComplete) {
-    return [];
-  }
-
-  const direction = readHighest
-    ? "highest"
-    : winnerDirection(scoring.winCondition);
-  const withScore = selected.map(p => ({ p, score: scoreOf(p.id) as number }));
-  const best = withScore.reduce(
-    (b, x) =>
-      direction === "highest" ? Math.max(b, x.score) : Math.min(b, x.score),
-    withScore[0]?.score ?? 0,
-  );
-
-  return withScore.filter(x => x.score === best).map(x => x.p);
 }
