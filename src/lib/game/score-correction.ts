@@ -36,6 +36,7 @@ import {
 } from "./stage-tally";
 import { type RankedTeam, wholeTeams } from "./team-mode";
 import {
+  leadersOf,
   resolveTieBreak,
   type TieBreakContext,
   tieBreakRecord,
@@ -343,13 +344,13 @@ function topGroup(
   scores: Readonly<Record<string, number>>,
   direction: "highest" | "lowest",
 ): PlayerId[] {
-  const values = Object.values(scores);
-  const best =
-    direction === "highest" ? Math.max(...values) : Math.min(...values);
-
-  return Object.keys(scores)
-    .filter(id => scores[id] === best)
-    .map(id => id as PlayerId);
+  return leadersOf(
+    Object.keys(scores).map(id => ({
+      playerId: id as PlayerId,
+      score: scores[id],
+    })),
+    direction,
+  );
 }
 
 /**

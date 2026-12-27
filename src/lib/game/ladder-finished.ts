@@ -19,6 +19,7 @@ import {
   ladderOutcome,
   pointsFloor,
 } from "./ladder";
+import { crownOrAsk } from "./party-outcome";
 
 /** What was kept of the night: the totals, or the manches. */
 export type MancheMode = "total" | "detail";
@@ -149,16 +150,12 @@ export function ladderFinished(
 
   const outcome = ladderOutcome(playerIds, stageScores, top, false);
   const totalOf = new Map(outcome.scores.map(s => [s.playerId, s.score]));
-  const candidates = outcome.contenders;
-  const settled = outcome.winners.length === 1;
 
   return {
     error: null,
     scoreOf: id => totalOf.get(id) ?? null,
-    candidates,
-    asked: !settled,
-    preselected: outcome.winners,
-    tied: !settled,
+    candidates: outcome.contenders,
+    ...crownOrAsk(outcome.winners),
     stageScores,
   };
 }
