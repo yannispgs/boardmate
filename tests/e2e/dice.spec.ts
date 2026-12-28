@@ -1,5 +1,3 @@
-import { expect, test } from "@playwright/test";
-
 import { funnelToPlay } from "./utils/funnel";
 import {
   adminClient,
@@ -7,6 +5,7 @@ import {
   CATAN_MIN_PLAYERS,
   seedPlayers,
 } from "./utils/supabase";
+import { expect, test } from "./utils/test";
 
 /**
  * Dice tracking (Catan, full-suite only — untagged): the one-tap histogram

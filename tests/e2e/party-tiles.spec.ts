@@ -1,5 +1,3 @@
-import { expect, type Locator, test } from "@playwright/test";
-
 import {
   adminClient,
   dropSeeded,
@@ -12,6 +10,7 @@ import {
   seedTurns,
   TABLE_SENSITIVE_SCORING,
 } from "./utils/supabase";
+import { expect, type Locator, test } from "./utils/test";
 
 /** A full lap of the table, every seat taking the same time. */
 function lap(

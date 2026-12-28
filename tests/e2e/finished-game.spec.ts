@@ -1,5 +1,3 @@
-import { expect, test } from "@playwright/test";
-
 import {
   adminClient,
   CATAN_NAME,
@@ -8,6 +6,7 @@ import {
   seedBoardgame,
   seedPlayers,
 } from "./utils/supabase";
+import { expect, test } from "./utils/test";
 
 /**
  * Recording an already-finished game from the Parties list (full-suite only —

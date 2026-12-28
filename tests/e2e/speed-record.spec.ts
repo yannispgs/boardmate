@@ -1,6 +1,4 @@
-import { expect, test } from "@playwright/test";
 import type { SupabaseClient } from "@supabase/supabase-js";
-
 import {
   adminClient,
   dropSeeded,
@@ -10,6 +8,7 @@ import {
   seedPlayers,
   seedTurns,
 } from "./utils/supabase";
+import { expect, test } from "./utils/test";
 
 /**
  * The mark a race leaves behind (full-suite only — untagged): on a game that

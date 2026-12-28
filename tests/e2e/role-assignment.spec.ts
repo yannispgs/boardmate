@@ -1,6 +1,5 @@
-import { expect, type Page, test } from "@playwright/test";
-
 import { adminClient } from "./utils/supabase";
+import { expect, type Page, test } from "./utils/test";
 
 /**
  * Handing a role to an account and taking it back, from the administration

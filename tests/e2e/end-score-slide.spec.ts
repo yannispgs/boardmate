@@ -1,6 +1,5 @@
-import { expect, test } from "@playwright/test";
-
 import { adminClient, CATAN_ID, seedPlayers } from "./utils/supabase";
+import { expect, test } from "./utils/test";
 
 const CASCADIA_CATS = [
   "ours",

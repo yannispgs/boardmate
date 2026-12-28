@@ -1,5 +1,3 @@
-import { expect, test } from "@playwright/test";
-
 import {
   adminClient,
   boardgameId,
@@ -12,6 +10,7 @@ import {
   seedTurns,
   TERRAFORMING_MARS_NAME,
 } from "./utils/supabase";
+import { expect, test } from "./utils/test";
 
 /**
  * The global statistics page (full-suite only — untagged): averages of every

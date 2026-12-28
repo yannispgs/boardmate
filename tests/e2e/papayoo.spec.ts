@@ -1,7 +1,7 @@
-import { expect, test } from "@playwright/test";
 import { openScoreSheet } from "./utils/end-of-game";
 import { confirmLaunch } from "./utils/funnel";
 import { adminClient, seedPlayers } from "./utils/supabase";
+import { expect, test } from "./utils/test";
 
 /**
  * A trick-taking game played one deal at a time (Papayoo, full-suite only —

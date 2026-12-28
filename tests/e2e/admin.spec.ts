@@ -1,6 +1,5 @@
-import { expect, test } from "@playwright/test";
-
 import { adminClient } from "./utils/supabase";
+import { expect, test } from "./utils/test";
 
 /**
  * The administration screen (full-suite only — untagged): the permission

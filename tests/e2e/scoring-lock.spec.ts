@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { type Browser, expect, type Page, test } from "@playwright/test";
 import { openScoreSheet } from "./utils/end-of-game";
 import { confirmLaunch, funnelToRecap } from "./utils/funnel";
 import { adminClient, seedPlayers } from "./utils/supabase";
+import { type Browser, expect, type Page, test } from "./utils/test";
 
 const OTHER_COUNTING =
   "Un autre joueur est déjà en train de compter les points.";

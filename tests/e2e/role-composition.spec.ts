@@ -1,6 +1,5 @@
-import { expect, type Page, test } from "@playwright/test";
-
 import { adminClient } from "./utils/supabase";
+import { expect, type Page, test } from "./utils/test";
 
 /**
  * Composing a role from the administration screen (full-suite only —

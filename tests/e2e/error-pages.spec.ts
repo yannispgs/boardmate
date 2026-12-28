@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./utils/test";
 
 /**
  * The error pages say one French sentence and nothing technical, and the

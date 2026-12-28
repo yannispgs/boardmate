@@ -1,5 +1,3 @@
-import { expect, test } from "@playwright/test";
-
 import {
   backToGames,
   leaveScoreSheet,
@@ -7,6 +5,7 @@ import {
 } from "./utils/end-of-game";
 import { confirmLaunch } from "./utils/funnel";
 import { adminClient, dropSeeded, seedPlayers } from "./utils/supabase";
+import { expect, test } from "./utils/test";
 
 /**
  * Pair scoring end to end (full-suite only — untagged): play the seeded Splito,

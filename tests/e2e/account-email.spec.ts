@@ -1,8 +1,7 @@
-import { expect, type Page, test } from "@playwright/test";
-
 import { loginViaOtp, uniqueEmail } from "./utils/auth";
 import { waitForCodeTo } from "./utils/mailpit";
 import { adminClient, createAdminAccount } from "./utils/supabase";
+import { expect, type Page, test } from "./utils/test";
 
 // A fresh account each time: changing its address must not touch the shared
 // one every other journey signs in with.

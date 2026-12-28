@@ -1,5 +1,3 @@
-import { expect, test } from "@playwright/test";
-
 import { confirmLaunch, funnelToPlay, funnelToRecap } from "./utils/funnel";
 import {
   adminClient,
@@ -9,6 +7,7 @@ import {
   seedCatanConfig,
   seedPlayers,
 } from "./utils/supabase";
+import { expect, test } from "./utils/test";
 
 /**
  * The new-game funnel (exhaustive, full-suite only — untagged): launching with

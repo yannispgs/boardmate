@@ -1,6 +1,6 @@
-import { expect, test } from "@playwright/test";
 import { confirmLaunch } from "./utils/funnel";
 import { adminClient, seedPlayers } from "./utils/supabase";
+import { expect, test } from "./utils/test";
 
 /**
  * A cooperative game (seeded): there is no individual winner — the whole table

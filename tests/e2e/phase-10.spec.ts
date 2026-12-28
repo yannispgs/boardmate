@@ -1,5 +1,3 @@
-import { expect, type Locator, test } from "@playwright/test";
-
 import { loseAnswers, refusePartyReads } from "./utils/network";
 import { clockSeconds, nudgeClock, pausedBadge } from "./utils/play-screen";
 import { stagePoints } from "./utils/stage-prompt";
@@ -11,6 +9,7 @@ import {
   seedParty,
   seedPlayers,
 } from "./utils/supabase";
+import { expect, type Locator, test } from "./utils/test";
 
 /**
  * A ladder climbed manche by manche (Phase 10, full-suite only — untagged),

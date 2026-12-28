@@ -1,7 +1,6 @@
-import { expect, test } from "@playwright/test";
-
 import { funnelToPlay } from "./utils/funnel";
 import { adminClient, CATAN_MIN_PLAYERS, seedPlayers } from "./utils/supabase";
+import { expect, test } from "./utils/test";
 
 /**
  * One full game, end to end: walk the new-game funnel (jeu → config → joueurs →

@@ -1,5 +1,3 @@
-import { expect, type Page, test } from "@playwright/test";
-
 import { confirmCreate, funnelToRecap } from "./utils/funnel";
 import {
   adminClient,
@@ -8,6 +6,7 @@ import {
   seedFaqEntries,
   seedPlayers,
 } from "./utils/supabase";
+import { expect, type Page, test } from "./utils/test";
 
 const STEP = "E2E Plateau";
 const QUESTION = "E2E Peut-on échanger au port ?";

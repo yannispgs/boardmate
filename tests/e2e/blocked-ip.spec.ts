@@ -1,6 +1,5 @@
-import { expect, test } from "@playwright/test";
-
 import { adminClient } from "./utils/supabase";
+import { expect, test } from "./utils/test";
 
 // A documentation address (RFC 5737), used by no other journey.
 const BLOCKED_IP = "203.0.113.61";

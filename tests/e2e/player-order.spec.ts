@@ -1,6 +1,5 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
-
 import { adminClient, CATAN_NAME, seedPlayers } from "./utils/supabase";
+import { expect, type Locator, type Page, test } from "./utils/test";
 
 /**
  * Putting the picked players in another order without unpicking them

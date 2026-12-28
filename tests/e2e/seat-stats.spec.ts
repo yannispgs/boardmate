@@ -1,6 +1,5 @@
-import { expect, test } from "@playwright/test";
-
 import { adminClient, CATAN_ID, seedPlayers } from "./utils/supabase";
+import { expect, test } from "./utils/test";
 
 /**
  * The turn-order breakdown on the stats "Jeux" tab (full-suite only —

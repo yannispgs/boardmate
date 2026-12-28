@@ -1,7 +1,6 @@
-import type { Request } from "@playwright/test";
-import { expect, test } from "@playwright/test";
-
 import { adminClient, dropSeeded, seedBoardgame } from "./utils/supabase";
+import type { Request } from "./utils/test";
+import { expect, test } from "./utils/test";
 
 /** Long enough that a tab bar waiting on the server would still be on the old tab. */
 const SERVER_DELAY_MS = 6000;

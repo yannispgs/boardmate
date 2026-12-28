@@ -1,6 +1,5 @@
-import { expect, test } from "@playwright/test";
-
 import { adminClient, seedBoardgame } from "./utils/supabase";
+import { expect, test } from "./utils/test";
 
 /**
  * « Phases de la manche » in a game's settings (full-suite only — untagged).

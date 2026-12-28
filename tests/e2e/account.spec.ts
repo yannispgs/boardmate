@@ -1,8 +1,7 @@
-import { expect, type Page, test } from "@playwright/test";
-
 import { loginViaOtp, uniqueEmail } from "./utils/auth";
 import { authorizeUrl, decide, exchange, registerClient } from "./utils/mcp";
 import { adminClient, createAdminAccount } from "./utils/supabase";
+import { expect, type Page, test } from "./utils/test";
 
 const E2E_EMAIL = /e2e-session-.*@example\.com/;
 

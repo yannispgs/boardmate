@@ -1,5 +1,3 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
-
 import {
   adminClient,
   dropSeeded,
@@ -8,6 +6,7 @@ import {
   seedParty,
   seedPlayers,
 } from "./utils/supabase";
+import { expect, type Locator, type Page, test } from "./utils/test";
 import { pickOnWheel } from "./utils/wheel";
 
 /**

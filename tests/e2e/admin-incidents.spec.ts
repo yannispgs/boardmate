@@ -1,8 +1,7 @@
-import { expect, test } from "@playwright/test";
-
 import { uniqueEmail } from "./utils/auth";
 import { clearMailbox, waitForLoginCode } from "./utils/mailpit";
 import { adminClient, createAdminAccount } from "./utils/supabase";
+import { expect, test } from "./utils/test";
 
 /**
  * Administration › Incidents, the owner's alone: no way in for anyone else,

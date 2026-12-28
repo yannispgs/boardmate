@@ -1,8 +1,7 @@
-import { expect, type Page, test } from "@playwright/test";
-
 import { uniqueEmail } from "./utils/auth";
 import { clearMailbox } from "./utils/mailpit";
 import { adminClient, createAdminAccount } from "./utils/supabase";
+import { expect, type Page, test } from "./utils/test";
 
 /**
  * The resend-code rate limit (exhaustive, full-suite only — untagged). After a

@@ -1,29 +1,16 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, test } from "./utils/test";
 
+/** On every response, whoever sends it. */
 const STATIC_HEADERS = {
   "x-frame-options": "DENY",
-  "content-security-policy": "frame-ancestors 'none'",
   "x-content-type-options": "nosniff",
   "referrer-policy": "strict-origin-when-cross-origin",
   "strict-transport-security": "max-age=63072000; includeSubDomains; preload",
 };
 
-/** The report-only policy messages the browser prints for each violation. */
-function collectViolations(page: Page): string[] {
-  const violations: string[] = [];
-  page.on("console", message => {
-    if (message.text().includes("Content Security Policy")) {
-      violations.push(message.text());
-    }
-  });
-
-  return violations;
-}
-
-test("sends the security headers, and a nonce the page's scripts carry", {
+test("enforces the policy, with a nonce every script of the page carries", {
   tag: "@critical",
 }, async ({ page }) => {
-  const violations = collectViolations(page);
   const response = await page.goto("/");
   const headers = response?.headers() ?? {};
 
@@ -31,11 +18,14 @@ test("sends the security headers, and a nonce the page's scripts carry", {
   expect(headers["x-powered-by"]).toBeUndefined();
   expect(headers["permissions-policy"]).toContain("camera=()");
   expect(headers["reporting-endpoints"]).toBe('csp-endpoint="/api/csp-report"');
+  expect(headers["content-security-policy-report-only"]).toBeUndefined();
 
-  const policy = headers["content-security-policy-report-only"] ?? "";
+  // One policy only: a second one would be joined to it by a comma.
+  const policy = headers["content-security-policy"] ?? "";
   const nonce = /'nonce-([^']+)'/.exec(policy)?.[1];
 
-  expect(policy).toContain("default-src 'self'");
+  expect(policy).toMatch(/^default-src 'self'; script-src [^,]+$/);
+  expect(policy).toContain("frame-ancestors 'none'");
   expect(policy).toContain("report-uri /api/csp-report");
   expect(nonce).toBeTruthy();
 
@@ -52,7 +42,53 @@ test("sends the security headers, and a nonce the page's scripts carry", {
   expect(
     scripts.filter(script => !script.includes(`nonce="${nonce}"`)),
   ).toEqual([]);
-  expect(violations).toEqual([]);
+});
+
+test("blocks a script injected in the page, and the app still runs", {
+  tag: "@critical",
+}, async ({ page, cspViolations }) => {
+  // What a hole in the app would let someone slip into its HTML.
+  await page.route("**/tools/wheel", async route => {
+    const response = await route.fetch();
+    const html = await response.text();
+    await route.fulfill({
+      response,
+      body: html.replace(
+        "</head>",
+        "<script>window.injected = 'inline'</script></head>",
+      ),
+    });
+  });
+
+  await page.goto("/tools/wheel");
+  await expect.poll(() => cspViolations.length).toBe(1);
+
+  expect(await page.evaluate(() => "injected" in window)).toBe(false);
+  expect(cspViolations.splice(0)[0]).toContain("script-src");
+
+  // Hydrated all the same: a client-side navigation goes through.
+  await page.evaluate(() => Object.assign(window, { sameDocument: true }));
+  await page.getByRole("link", { name: "Parties" }).first().click();
+  await expect(page).toHaveURL(/\/games$/);
+
+  expect(await page.evaluate(() => "sameDocument" in window)).toBe(true);
+});
+
+test("lets the sounds through", async ({ page }) => {
+  await page.goto("/");
+
+  // Fetched, not played by a media element: the play screen does the same.
+  const sounds = await page.evaluate(() =>
+    Promise.all(
+      ["/sounds/beep.mp3", "/sounds/ring.mp3"].map(async url => {
+        const bytes = await fetch(url).then(answer => answer.arrayBuffer());
+
+        return bytes.byteLength > 0;
+      }),
+    ),
+  );
+
+  expect(sounds).toEqual([true, true]);
 });
 
 test.describe("signed out", () => {
@@ -61,13 +97,35 @@ test.describe("signed out", () => {
   test("sends them on the redirect to the login page too", async ({
     request,
   }) => {
-    const response = await request.get("/players", { maxRedirects: 0 });
+    // `/no-such-file.png` is a page as well: a 404, once signed in.
+    for (const path of ["/players", "/no-such-file.png"]) {
+      const response = await request.get(path, { maxRedirects: 0 });
 
-    expect(response.status()).toBe(307);
-    expect(response.headers()).toMatchObject(STATIC_HEADERS);
-    expect(response.headers()["content-security-policy-report-only"]).toContain(
-      "default-src 'self'",
-    );
+      expect(response.status()).toBe(307);
+      expect(response.headers()).toMatchObject(STATIC_HEADERS);
+      expect(response.headers()["content-security-policy"]).toContain(
+        "'strict-dynamic'",
+      );
+    }
+  });
+
+  test("gives the files a policy of their own", async ({ request }) => {
+    for (const path of [
+      "/icon.svg",
+      "/favicon.ico",
+      "/manifest.webmanifest",
+      "/pwa/icon-192.png",
+      "/sounds/beep.mp3",
+    ]) {
+      const response = await request.get(path, { maxRedirects: 0 });
+      const headers = response.headers();
+
+      expect(response.status(), path).toBe(200);
+      expect(headers).toMatchObject(STATIC_HEADERS);
+      expect(headers["content-security-policy"]).toMatch(
+        /^default-src 'self'; style-src [^,]+$/,
+      );
+    }
   });
 
   test("takes violation reports anonymously, and answers nothing", async ({

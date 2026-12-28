@@ -1,7 +1,6 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
-
 import { loginViaOtp } from "./utils/auth";
 import { adminClient } from "./utils/supabase";
+import { expect, type Locator, type Page, test } from "./utils/test";
 
 /**
  * Runs `act`, which starts or stops a simulation, and comes back once the

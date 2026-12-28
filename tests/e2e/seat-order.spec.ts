@@ -1,7 +1,6 @@
-import { expect, type Page, test } from "@playwright/test";
-
 import { confirmLaunch, funnelToPlay } from "./utils/funnel";
 import { adminClient, seedPlayers } from "./utils/supabase";
+import { expect, type Page, test } from "./utils/test";
 
 /**
  * Correcting the seating of a game already under way, after the table was

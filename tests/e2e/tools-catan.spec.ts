@@ -1,6 +1,5 @@
-import { expect, test } from "@playwright/test";
-
 import { deleteScenarios, seedMarinsScenario } from "./utils/supabase";
+import { expect, test } from "./utils/test";
 
 /**
  * The board generator: from the home menu → "Générer un plateau" → the list of

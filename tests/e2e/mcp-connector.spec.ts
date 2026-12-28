@@ -1,12 +1,3 @@
-import {
-  type APIRequestContext,
-  type APIResponse,
-  type Browser,
-  expect,
-  type Page,
-  test,
-} from "@playwright/test";
-
 import { loginViaOtp, uniqueEmail } from "./utils/auth";
 import { waitForLoginCode } from "./utils/mailpit";
 import {
@@ -18,6 +9,14 @@ import {
   registerClient as registerOAuthClient,
 } from "./utils/mcp";
 import { adminClient, createAdminAccount } from "./utils/supabase";
+import {
+  type APIRequestContext,
+  type APIResponse,
+  type Browser,
+  expect,
+  type Page,
+  test,
+} from "./utils/test";
 
 /**
  * The Claude connector, driven the way Claude drives it, against Boardmate's
@@ -57,8 +56,9 @@ test.afterEach(async () => {
 async function registerClient(
   request: APIRequestContext,
   name: string,
+  redirectUri?: string,
 ): Promise<string> {
-  const clientId = await registerOAuthClient(request, name);
+  const clientId = await registerOAuthClient(request, name, redirectUri);
   clients.push(clientId);
 
   return clientId;
@@ -332,6 +332,39 @@ test.describe("Claude connector", () => {
       challenge,
     );
     await expect(page.getByRole("button", { name: "Autoriser" })).toBeVisible();
+
+    await context.close();
+  });
+
+  test("sends the answer to the client before the page has hydrated too", async ({
+    browser,
+    request,
+  }) => {
+    // The form is then a plain POST answered by a redirect to the client, and
+    // Chrome holds that redirect to the policy's `form-action`. Without
+    // JavaScript, it stays that way. Another origin than the app's: `localhost`
+    // answers for the same server under another name.
+    const target = REDIRECT_URI.replace("127.0.0.1", "localhost");
+    const clientId = await registerClient(
+      request,
+      "Claude E2E sans script",
+      target,
+    );
+    const context = await browser.newContext({
+      storageState: "tests/e2e/.auth/user.json",
+      javaScriptEnabled: false,
+    });
+    const page = await context.newPage();
+
+    await page.goto(authorizeUrl(clientId, target).href);
+    const redirected = page.waitForRequest(req => req.url().startsWith(target));
+    await page.getByRole("button", { name: "Autoriser" }).click();
+
+    const { searchParams } = new URL((await redirected).url());
+    expect(searchParams.get("code")).not.toBeNull();
+    // Arrived there, not stopped on the way (the client's page asks to log in:
+    // the session is the other name's).
+    await page.waitForURL(url => url.hostname === "localhost");
 
     await context.close();
   });

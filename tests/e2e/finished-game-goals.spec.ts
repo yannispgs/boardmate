@@ -1,6 +1,5 @@
-import { expect, type Page, test } from "@playwright/test";
-
 import { adminClient, seedPlayers } from "./utils/supabase";
+import { expect, type Page, test } from "./utils/test";
 
 const PLAYER_COUNT = 2;
 

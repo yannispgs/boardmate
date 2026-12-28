@@ -1,5 +1,3 @@
-import { expect, test } from "@playwright/test";
-
 import {
   adminClient,
   CATAN_NAME,
@@ -7,6 +5,7 @@ import {
   seedMarinsScenario,
   seedPlayers,
 } from "./utils/supabase";
+import { expect, test } from "./utils/test";
 
 /**
  * Selecting a Catan extension + scenario in the launch recap. The scenario

@@ -1,8 +1,8 @@
-import { expect, test } from "@playwright/test";
 import { openScoreSheet } from "./utils/end-of-game";
 import { takeStage } from "./utils/play-screen";
 import { stagePoints } from "./utils/stage-prompt";
 import { adminClient, seedPlayers } from "./utils/supabase";
+import { expect, test } from "./utils/test";
 
 const PLAYER_COUNT = 2;
 

@@ -1,6 +1,6 @@
-import { expect, test } from "@playwright/test";
 import { confirmLaunch } from "./utils/funnel";
 import { adminClient, seedPlayers } from "./utils/supabase";
+import { expect, test } from "./utils/test";
 
 /**
  * A simultaneous-play game (Splito, seeded): everyone plays each round at once,

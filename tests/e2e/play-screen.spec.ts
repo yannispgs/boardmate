@@ -1,5 +1,3 @@
-import { expect, type Page, test } from "@playwright/test";
-
 import { stopGame } from "./utils/end-of-game";
 import { funnelToPlay } from "./utils/funnel";
 import {
@@ -16,6 +14,7 @@ import {
   seedCatanConfig,
   seedPlayers,
 } from "./utils/supabase";
+import { expect, type Page, test } from "./utils/test";
 
 /**
  * The play screen controls (exhaustive, full-suite only — untagged): pause /
