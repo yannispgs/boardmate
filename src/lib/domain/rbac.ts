@@ -169,26 +169,40 @@ export function tickingLimit(
 }
 
 /**
- * What to say once the database has refused to save this role, given what the
- * account holds now: trying again is only worth offering to someone who still
- * has the right to.
+ * The role no longer holds what it held when it was read: saving the boxes as
+ * they are would undo somebody else's change without a word.
+ */
+export class RoleChangedError extends Error {
+  constructor(message = "Ce rôle a changé entre-temps.") {
+    super(message);
+    this.name = "RoleChangedError";
+  }
+}
+
+/**
+ * What to say once the database has refused to save this role, given why and
+ * what the account holds now: trying again is only worth offering to someone
+ * who still has the right to. A role is saved whole or not at all, but an answer
+ * lost on the way does not say which: only a conflict is sure of it.
  */
 export function saveRefusal(
   role: Role | null,
   mine: readonly string[],
+  cause: unknown,
 ): string {
   if (role === null) {
-    // A role is created whole or not at all.
     return mine.includes("roles.create")
       ? "Le rôle n'a pas été créé. Vérifie les cases, puis réessaie."
       : "Le rôle n'a pas été créé : tu n'as plus la permission « Créer un rôle ».";
   }
 
-  // Editing one writes its name first, so « nothing was saved » would not
-  // always be true here.
-  return mine.includes("roles.update")
-    ? "Le rôle n'a pas été enregistré en entier. Vérifie les cases, puis réessaie."
-    : "Enregistrement refusé : tu n'as plus la permission « Modifier les permissions d'un rôle ».";
+  if (!mine.includes("roles.update")) {
+    return "Enregistrement refusé : tu n'as plus la permission « Modifier les permissions d'un rôle ».";
+  }
+
+  return cause instanceof RoleChangedError
+    ? "Ce rôle a changé entre-temps : rien n'a été enregistré. Revois les cases."
+    : "L'enregistrement n'a pas été confirmé. Vérifie les cases, puis réessaie.";
 }
 
 /**

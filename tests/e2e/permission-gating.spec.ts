@@ -58,6 +58,20 @@ async function seedAccount(email: string, roleIds: string[]): Promise<string> {
   return accountId;
 }
 
+/** What the database says a role is called and holds. */
+async function readRole(roleId: string) {
+  const { data } = await adminClient()
+    .from("roles")
+    .select("label, role_permissions(permission_key)")
+    .eq("id", roleId)
+    .single();
+
+  return {
+    label: data?.label,
+    keys: data?.role_permissions.map(link => link.permission_key).sort(),
+  };
+}
+
 /** Takes a permission out of a role behind the screen's back. */
 async function dropPermission(roleId: string, key: string) {
   await adminClient()
@@ -313,24 +327,187 @@ test("catches up with the account's rights after a refused save", async ({
       .getByRole("button", { name: "Enregistrer" })
       .click();
 
-    // The name went through, the permission did not: neither « saved » nor
-    // « nothing saved » would be true.
+    // Refused whole: the name did not go through without the permission.
+    await expect(editor.getByText(/n'a pas été confirmé/)).toBeVisible();
     await expect(
-      editor.getByText(/n'a pas été enregistré en entier/),
-    ).toBeVisible();
-    await expect(
-      page.getByRole("button", { name: `Modifier ${renamed}` }),
+      page.getByRole("button", { name: `Modifier ${target}` }),
     ).toBeAttached();
 
     // The box that got it refused comes off, and does not go back on.
     await faq.uncheck();
     await expect(faq).toBeDisabled();
 
-    // Nothing left to save: the new name is already the role's.
+    // What is left, the name, is saved.
+    await (await review(page, editor))
+      .getByRole("button", { name: "Enregistrer" })
+      .click();
+    await expect(editor).toHaveCount(0);
     await expect(
-      editor.getByRole("button", { name: "Enregistrer" }),
-    ).toBeDisabled();
+      page.getByRole("button", { name: `Modifier ${renamed}` }),
+    ).toBeVisible();
   } finally {
+    await admin.from("roles").delete().in("id", roleIds);
+  }
+});
+
+/**
+ * A permission taken off a role while its editor is open: the boxes still show
+ * it ticked, and saving them must not hand it back without a word.
+ */
+test("does not put back unseen what was taken off a role meanwhile", async ({
+  page,
+}) => {
+  const suffix = Date.now().toString(36);
+  const target = `Archiviste ${suffix}`;
+  const renamed = `Conservateur ${suffix}`;
+  const roleIds: string[] = [];
+
+  try {
+    const targetId = await seedRole(target, ["faq.read", "games.delete"]);
+    roleIds.push(targetId);
+
+    const editor = await openEditor(page, target);
+    const box = (key: string) =>
+      editor.getByRole("checkbox", { name: key, exact: true });
+
+    await editor.getByLabel("Nom du rôle").fill(renamed);
+    await box("faq.update").check();
+
+    await dropPermission(targetId, "games.delete");
+
+    // The recap knows nothing of it yet: only the database can.
+    const first = await review(page, editor);
+    await expect(first.getByText("+ 1 permission ajoutée")).toBeVisible();
+    await expect(first.getByText("games.delete")).toHaveCount(0);
+    await first.getByRole("button", { name: "Enregistrer" }).click();
+
+    await expect(editor.getByText(/a changé entre-temps/)).toBeVisible();
+    expect(await readRole(targetId)).toEqual({
+      label: target,
+      keys: ["faq.read"],
+    });
+
+    // Still ticked, but now announced for what it is: an addition.
+    await expect(box("games.delete")).toBeChecked();
+    const second = await review(page, editor);
+    await expect(second.getByText("+ 2 permissions ajoutées")).toBeVisible();
+    await expect(second.getByText("games.delete")).toBeVisible();
+    await second.getByRole("button", { name: "Annuler" }).click();
+
+    await box("games.delete").uncheck();
+    await (await review(page, editor))
+      .getByRole("button", { name: "Enregistrer" })
+      .click();
+
+    await expect(editor).toHaveCount(0);
+    expect(await readRole(targetId)).toEqual({
+      label: renamed,
+      keys: ["faq.read", "faq.update"],
+    });
+  } finally {
+    await adminClient().from("roles").delete().in("id", roleIds);
+  }
+});
+
+/** Only a name changed in the editor is sent: this one was not. */
+test("leaves alone a name changed by somebody else meanwhile", async ({
+  page,
+}) => {
+  const suffix = Date.now().toString(36);
+  const target = `Greffier ${suffix}`;
+  const renamed = `Notaire ${suffix}`;
+  const roleIds: string[] = [];
+
+  try {
+    const targetId = await seedRole(target, ["faq.read"]);
+    roleIds.push(targetId);
+
+    const editor = await openEditor(page, target);
+    await editor
+      .getByRole("checkbox", { name: "faq.update", exact: true })
+      .check();
+
+    await adminClient()
+      .from("roles")
+      .update({ label: renamed })
+      .eq("id", targetId);
+
+    await (await review(page, editor))
+      .getByRole("button", { name: "Enregistrer" })
+      .click();
+
+    await expect(editor).toHaveCount(0);
+    expect(await readRole(targetId)).toEqual({
+      label: renamed,
+      keys: ["faq.read", "faq.update"],
+    });
+  } finally {
+    await adminClient().from("roles").delete().in("id", roleIds);
+  }
+});
+
+/**
+ * Taking off one's only role the right to read and edit roles goes through, and
+ * the screen it was done from is left with something to show.
+ */
+test("lets an account give up its own right to edit roles", async ({
+  browser,
+}) => {
+  const admin = adminClient();
+  const suffix = Date.now().toString(36);
+  const own = `Démissionnaire ${suffix}`;
+  const email = `quit_${suffix}@example.com`;
+  const roleIds: string[] = [];
+  let accountId: string | undefined;
+  const context = await browser.newContext({
+    storageState: { cookies: [], origins: [] },
+  });
+
+  try {
+    const ownId = await seedRole(own, [
+      "roles.read",
+      "roles.update",
+      "faq.read",
+    ]);
+    roleIds.push(ownId);
+    accountId = await seedAccount(email, roleIds);
+
+    const page = await context.newPage();
+    await loginViaOtp(page, email, { asAdmin: false });
+
+    const crashes: Error[] = [];
+    page.on("pageerror", crash => crashes.push(crash));
+
+    const editor = await openEditor(page, own);
+
+    for (const key of ["roles.read", "roles.update"]) {
+      await editor.getByRole("checkbox", { name: key, exact: true }).uncheck();
+    }
+
+    await (await review(page, editor))
+      .getByRole("button", { name: "Enregistrer" })
+      .click();
+
+    await expect(editor).toHaveCount(0);
+    await expect(
+      page.getByText(/n'a pas la permission « Consulter les rôles »/),
+    ).toBeVisible();
+    await expect(page.getByRole("button", { name: "Rôles" })).toHaveCount(0);
+    await expect(page.getByText("faq.read", { exact: true })).toBeVisible();
+    await expect(page.getByText(/Impossible de charger/)).toHaveCount(0);
+    expect((await readRole(ownId)).keys).toEqual(["faq.read"]);
+
+    // Nor does coming back to it.
+    await page.reload();
+    await expect(page.getByText("faq.read", { exact: true })).toBeVisible();
+    expect(crashes).toEqual([]);
+  } finally {
+    await context.close();
+
+    if (accountId) {
+      await admin.auth.admin.deleteUser(accountId);
+    }
+
     await admin.from("roles").delete().in("id", roleIds);
   }
 });

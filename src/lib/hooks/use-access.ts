@@ -25,6 +25,11 @@ interface UseAccess {
     description: string | null,
     permissionKeys: string[],
   ) => Promise<void>;
+  /**
+   * `role` is the role as the person saving it was shown it: what it holds
+   * there is what the save counts on, and `RoleChangedError` says it no longer
+   * does.
+   */
   saveRole: (
     role: Role,
     label: string,
@@ -123,16 +128,24 @@ export function useAccess(): UseAccess {
       permissionKeys: string[],
     ) =>
       thenRefresh(async () => {
-        if (label !== role.label || description !== role.description) {
-          await repo.updateRoleIdentity(role.id, label, description);
-        }
-
         // An administrator role grants everything by being one; it has no links
         // to rewrite, and writing an empty list would read as taking rights
         // away.
-        if (!role.isAdmin) {
-          await repo.setRolePermissions(role.id, permissionKeys);
+        if (role.isAdmin) {
+          await repo.updateRoleIdentity(role.id, label, description);
+
+          return;
         }
+
+        const renamed =
+          label !== role.label || description !== role.description;
+
+        await repo.setRolePermissions(
+          role.id,
+          permissionKeys,
+          role.permissionKeys,
+          renamed ? { label, description } : undefined,
+        );
       }),
     [repo, thenRefresh],
   );

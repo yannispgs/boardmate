@@ -20,6 +20,7 @@ import {
   mayGiveRole,
   mayTickPermission,
   permissionDiff,
+  RoleChangedError,
   roleDeleteBlocker,
   roleGrants,
   roleKeyFrom,
@@ -433,20 +434,34 @@ describe("tickingLimit", () => {
 });
 
 describe("saveRefusal", () => {
+  const refused = new Error("refusée");
+
   it("offers another try to whoever still has the right", () => {
-    expect(saveRefusal(null, ["roles.create"])).toMatch(/créé.*réessaie/);
-    expect(saveRefusal(role(), ["roles.update"])).toMatch(
-      /pas été enregistré en entier.*réessaie/,
+    expect(saveRefusal(null, ["roles.create"], refused)).toMatch(
+      /créé.*réessaie/,
+    );
+    expect(saveRefusal(role(), ["roles.update"], refused)).toMatch(
+      /pas été confirmé.*réessaie/,
     );
   });
 
   it("names the missing right instead when trying again is no use", () => {
-    expect(saveRefusal(null, ["roles.update"])).toMatch(
+    expect(saveRefusal(null, ["roles.update"], refused)).toMatch(
       /n'as plus la permission « Créer un rôle »/,
     );
-    expect(saveRefusal(role(), ["roles.create"])).toMatch(
+    expect(saveRefusal(role(), ["roles.create"], refused)).toMatch(
       /n'as plus la permission « Modifier les permissions d'un rôle »/,
     );
+  });
+
+  it("asks for the boxes to be read again when the role has changed", () => {
+    const changed = new RoleChangedError();
+
+    expect(saveRefusal(role(), ["roles.update"], changed)).toMatch(
+      /a changé entre-temps.*rien n'a été enregistré.*Revois les cases/,
+    );
+    // Reading them again is no use to whoever lost the right meanwhile.
+    expect(saveRefusal(role(), [], changed)).toMatch(/n'as plus la permission/);
   });
 });
 

@@ -1856,7 +1856,13 @@ export type Database = {
         Returns: undefined
       }
       set_role_permissions: {
-        Args: { p_permission_keys: string[]; p_role_id: string }
+        Args: {
+          p_description?: string
+          p_expected_keys?: string[]
+          p_label?: string
+          p_permission_keys: string[]
+          p_role_id: string
+        }
         Returns: undefined
       }
       simulated_role_ids: { Args: never; Returns: string[] }
