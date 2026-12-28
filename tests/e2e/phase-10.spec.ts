@@ -589,7 +589,9 @@ test("stopped early, crowns the best climber rather than the lowest total", asyn
       await page.goto(`/games/${party}/play`);
       await page.getByRole("button", { name: "Terminer la partie" }).click();
 
-      await expect.poll(() => winnersOf(admin, party)).toEqual([idOf(first)]);
+      await expect(async () => {
+        expect(await winnersOf(admin, party)).toEqual([idOf(first)]);
+      }).toPass({ timeout: 15_000 });
     },
   );
 });

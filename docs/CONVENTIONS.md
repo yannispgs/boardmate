@@ -42,10 +42,10 @@ otherwise. **Updated on every remark from the project owner.**
   place — the proxy for the pages (nonce), `next.config.ts` for the static files
   the proxy skips. On Vercel, a CSP set in `next.config.ts` on a page would
   replace the proxy's before rendering, and the browser would then block every
-  script. A new folder in `public/` is added to both lists (`src/proxy.ts`,
-  `next.config.ts`; `src/proxy.test.ts` checks they agree). No inline script,
-  and no new external host without widening the policy
-  (`src/lib/security/http-headers.ts`).
+  script. A new file or folder in `public/` is added to both lists
+  (`src/proxy.ts`, `next.config.ts`; `src/proxy.test.ts` checks every file of
+  `public/`). No inline script, and no new external host without widening the
+  policy (`src/lib/security/http-headers.ts`).
 
 ## 3. Tailwind CSS v4
 

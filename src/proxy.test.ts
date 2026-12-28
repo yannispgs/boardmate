@@ -1,3 +1,6 @@
+import { readdirSync } from "node:fs";
+import { join, relative } from "node:path";
+
 import type { NextConfig } from "next";
 import {
   unstable_doesMiddlewareMatch,
@@ -34,6 +37,14 @@ const { config, proxy } = await import("./proxy");
 
 const CSP = "content-security-policy";
 const ORIGIN = "https://www.board-mate.app";
+
+/** The address of every file of `public/`. */
+const publicFiles = readdirSync("public", {
+  recursive: true,
+  withFileTypes: true,
+})
+  .filter(entry => entry.isFile())
+  .map(entry => `/${relative("public", join(entry.parentPath, entry.name))}`);
 
 /** What `next.config.ts` alone puts on the response for `path`. */
 async function configHeaders(path: string): Promise<Headers> {
@@ -80,9 +91,8 @@ describe("one Content-Security-Policy per response", () => {
     "/favicon.ico",
     "/icon.svg",
     "/manifest.webmanifest",
-    "/pwa/icon-192.png",
-    "/sounds/beep.mp3",
     "/api/csp-report",
+    ...publicFiles,
   ])("comes from next.config.ts alone on %s", async path => {
     const headers = await configHeaders(path);
 
