@@ -43,9 +43,9 @@ interface LadderTable {
 
 /**
  * Seeds a copy of the game — its ladder's `steps`, points by fives — and a
- * party at manche `stage`, plays `play` at that table, then clears it
- * all away. `seats` is two unless given; `timed` adds the manche stopwatch; `scoring` and `ladder` add to
- * the game's own.
+ * party at manche `stage`, plays `play` at that table, then clears it all
+ * away. `seats` is two unless given; `timed` adds the manche stopwatch;
+ * `scoring` and `ladder` add to the game's own.
  */
 async function atLadderTable(
   setup: Readonly<{
