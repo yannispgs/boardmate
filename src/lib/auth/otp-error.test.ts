@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { isAddressPause, isUnknownAddress } from "./otp-error";
+import {
+  addressPauseSeconds,
+  isAddressPause,
+  isUnknownAddress,
+  logFields,
+} from "./otp-error";
 
 describe("isUnknownAddress", () => {
   it("reads the refusal codes as « that address is nobody »", () => {
@@ -92,5 +97,74 @@ describe("isAddressPause", () => {
     expect(
       isAddressPause({ code: "over_request_rate_limit", message: PAUSE }),
     ).toBe(false);
+  });
+});
+
+describe("addressPauseSeconds", () => {
+  it("reads the seconds GoTrue says are left", () => {
+    expect(
+      addressPauseSeconds({
+        code: "over_email_send_rate_limit",
+        message:
+          "For security purposes, you can only request this after 241 seconds.",
+      }),
+    ).toBe(241);
+  });
+
+  it("is null for the global cap and for any other failure", () => {
+    expect(
+      addressPauseSeconds({
+        code: "over_email_send_rate_limit",
+        message: "email rate limit exceeded",
+      }),
+    ).toBeNull();
+    expect(
+      addressPauseSeconds({
+        code: "unexpected_failure",
+        message:
+          "For security purposes, you can only request this after 5 seconds.",
+      }),
+    ).toBeNull();
+  });
+});
+
+describe("logFields", () => {
+  it("logs the code and status, never the message", () => {
+    expect(
+      logFields({
+        code: "email_address_invalid",
+        status: 400,
+        message: 'Email address "ami@example.com" is invalid',
+      }),
+    ).toEqual({ code: "email_address_invalid", status: 400 });
+  });
+
+  it("keeps the message of the send limit, with any address masked", () => {
+    const fields = logFields({
+      code: "over_email_send_rate_limit",
+      status: 429,
+      message: 'Sending to "ami@example.com" or <x+y@z.fr> is limited',
+    });
+
+    expect(fields).toEqual({
+      code: "over_email_send_rate_limit",
+      status: 429,
+      message: 'Sending to "[address]" or <[address]> is limited',
+    });
+    expect(JSON.stringify(fields)).not.toContain("example.com");
+  });
+
+  it("keeps the global cap's wording as it is", () => {
+    expect(
+      logFields({
+        code: "over_email_send_rate_limit",
+        status: 429,
+        message: "email rate limit exceeded",
+      }),
+    ).toEqual({
+      code: "over_email_send_rate_limit",
+      status: 429,
+      message: "email rate limit exceeded",
+    });
   });
 });

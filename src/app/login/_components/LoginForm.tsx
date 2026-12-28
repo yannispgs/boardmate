@@ -11,8 +11,9 @@ import {
 import {
   CODE_STILL_VALID,
   formatCountdown,
-  MAIL_INTERVAL_S,
+  resendDeadline,
 } from "@/lib/auth/mail-interval";
+import { useSecondsLeft } from "@/lib/hooks/use-seconds-left";
 
 const inputClass =
   "rounded-lg border border-black/15 bg-white px-3 py-2 text-base outline-none focus:border-indigo-500 dark:border-white/15 dark:bg-zinc-900";
@@ -32,15 +33,16 @@ export function LoginForm({
     SignInState,
     FormData
   >(signInWithEmail, {});
-  // Lets the user go back to the email step ("wrong address / resend").
-  const [restart, setRestart] = useState(false);
+  // The answer the user stepped back from ("wrong address"). Any later
+  // answer is a new object, so it shows its own code screen again.
+  const [steppedBackFrom, setSteppedBackFrom] = useState<SignInState>();
 
-  if (sendState.sent && sendState.email && !restart) {
+  if (sendState.sent && sendState.email && sendState !== steppedBackFrom) {
     return (
       <CodeForm
         email={sendState.email}
         next={next}
-        onBack={() => setRestart(true)}
+        onBack={() => setSteppedBackFrom(sendState)}
       />
     );
   }
@@ -71,11 +73,6 @@ export function LoginForm({
   );
 }
 
-// Supabase sends no second code to an address within `MAIL_INTERVAL_S` of the
-// first (and the first stays valid meanwhile), and emails can take a few
-// minutes to arrive — so the resend button waits for that interval, rather
-// than offering what the server would only turn down. It is a courtesy: the
-// interval itself is enforced by Supabase, not here.
 /** Label of the "resend the code" button, across its three states. */
 function resendLabel(resending: boolean, cooldown: number): string {
   if (resending) {
@@ -99,16 +96,22 @@ function CodeForm({
     SignInState,
     FormData
   >(signInWithEmail, {});
-  // A code was just sent when we landed here, so start the cooldown immediately.
-  const [cooldown, setCooldown] = useState(MAIL_INTERVAL_S);
+  // Supabase sends no second code to an address within `MAIL_INTERVAL_S` of
+  // the first (and the first stays valid meanwhile), and emails can take a few
+  // minutes to arrive — so the resend button waits for that interval, rather
+  // than offering what the server would only turn down. It is a courtesy: the
+  // interval itself is enforced by Supabase, not here. A code was just asked
+  // for when we landed here, so it starts at once; a resend that came back as
+  // sent (a pause counts: it is told the same) starts it again, a failed one
+  // does not lock the button.
+  const [deadline, setDeadline] = useState(() => resendDeadline(Date.now()));
+  const cooldown = useSecondsLeft(deadline);
 
   useEffect(() => {
-    if (cooldown <= 0) {
-      return;
+    if (resendState.sent) {
+      setDeadline(resendDeadline(Date.now()));
     }
-    const id = setTimeout(() => setCooldown(c => Math.max(0, c - 1)), 1000);
-    return () => clearTimeout(id);
-  }, [cooldown]);
+  }, [resendState]);
 
   return (
     <div className="flex flex-col gap-3">
@@ -149,16 +152,7 @@ function CodeForm({
       </p>
 
       <div className="flex flex-col items-center gap-2 text-sm">
-        {/* Start the cooldown from inside the form action, not the button's
-            onClick: setting state in onClick disables the submit button before
-            React dispatches the (transition-based) action, which cancels the
-            submission entirely — so the resend never fired. */}
-        <form
-          action={formData => {
-            setCooldown(MAIL_INTERVAL_S);
-            resendAction(formData);
-          }}
-        >
+        <form action={resendAction}>
           <input type="hidden" name="email" value={email} />
           <button
             type="submit"

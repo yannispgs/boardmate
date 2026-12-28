@@ -107,15 +107,18 @@ export function EmailSection({
   const [state, formAction, pending] = useActionState(
     async (prev: EmailChangeState, formData: FormData) => {
       const intent = formData.get("intent");
-      // Codes typed before a resend are dead; so is everything on cancel.
-      if (intent === "resend" || intent === "cancel") {
-        setCodes(NO_CODES);
-      }
+      // Everything typed is dropped on cancel.
       if (intent === "cancel") {
+        setCodes(NO_CODES);
         setAddress("");
       }
 
       const next = await reduce(prev, formData);
+      // Codes typed before a resend are dead — once new ones really went out.
+      // A resend that was refused issued none: what was typed still counts.
+      if (intent === "resend" && !next.error) {
+        setCodes(NO_CODES);
+      }
       setEditing(false);
       if (next.step === "done") {
         setAddress("");

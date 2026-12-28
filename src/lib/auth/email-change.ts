@@ -7,9 +7,9 @@ import { redirect } from "next/navigation";
 import { EMAIL_RE } from "@/lib/auth/email";
 import { settleFailedSignIn } from "@/lib/auth/failed-sign-in";
 import { depositLoginPass, revokeLoginPass } from "@/lib/auth/login-pass";
-import { MAIL_INTERVAL_MIN } from "@/lib/auth/mail-interval";
-import { isAddressPause } from "@/lib/auth/otp-error";
+import { addressPauseSeconds, logFields } from "@/lib/auth/otp-error";
 import { authRateLimitError } from "@/lib/auth/rate-limit";
+import { formatRetryDelay } from "@/lib/auth/retry-delay";
 import { requirePublicEnv } from "@/lib/env";
 import type { Database } from "@/lib/supabase/database.types";
 import { createClient } from "@/lib/supabase/server";
@@ -46,10 +46,19 @@ function codeField(formData: FormData): string {
   return code.length >= 6 && code.length <= 10 ? code : "";
 }
 
-/** Asks Supabase to mail both codes; the error to show, or null once sent. */
+/**
+ * Asks Supabase to mail both codes; the error to show, or null once sent.
+ *
+ * `pending` says the change to this very address is already under way (the
+ * account's `new_email`), so that a request refused for the pause between two
+ * mails still leaves its earlier codes valid: they are the ones to enter, and
+ * the answer is as good as a send. Without it, the pause is an error telling
+ * how long is left.
+ */
 async function requestCodes(
   supabase: Supabase,
   newEmail: string,
+  pending = false,
 ): Promise<string | null> {
   const { error } = await supabase.auth.updateUser({ email: newEmail });
 
@@ -63,15 +72,16 @@ async function requestCodes(
 
   // GoTrue's own per-user pause between two mails (`max_frequency`). The
   // global cap on mails has the same code: only the message tells them apart.
-  if (isAddressPause(error)) {
-    return `Patiente ${MAIL_INTERVAL_MIN} minutes avant de redemander des codes.`;
+  // The user is signed in and asking for their own change: saying how long
+  // is left reveals nothing.
+  const left = addressPauseSeconds(error);
+  if (left !== null) {
+    return pending
+      ? null
+      : `Patiente ${formatRetryDelay(left)} avant de redemander des codes.`;
   }
 
-  console.error("account: email change codes not sent", {
-    code: error.code,
-    status: error.status,
-    message: error.message,
-  });
+  console.error("account: email change codes not sent", logFields(error));
 
   return "Envoi impossible pour le moment. Réessaie dans un instant.";
 }
@@ -97,7 +107,15 @@ export async function startEmailChange(
   }
 
   const error =
-    (await authRateLimitError()) ?? (await requestCodes(supabase, email));
+    (await authRateLimitError()) ??
+    // `new_email` is the address of the change under way, if any: a refusal
+    // for the pause then leaves the codes already mailed for it valid, and
+    // they are what the screen is for (a page reloaded since has lost it).
+    (await requestCodes(
+      supabase,
+      email,
+      user?.new_email?.toLowerCase() === email,
+    ));
 
   return error ? { step: "idle", error } : { step: "codes", newEmail: email };
 }

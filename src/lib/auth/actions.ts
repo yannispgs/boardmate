@@ -7,7 +7,11 @@ import { EMAIL_RE } from "@/lib/auth/email";
 import { settleFailedSignIn } from "@/lib/auth/failed-sign-in";
 import { depositLoginPass } from "@/lib/auth/login-pass";
 import { safeNextPath } from "@/lib/auth/next-path";
-import { isAddressPause, isUnknownAddress } from "@/lib/auth/otp-error";
+import {
+  isAddressPause,
+  isUnknownAddress,
+  logFields,
+} from "@/lib/auth/otp-error";
 import { authRateLimitError } from "@/lib/auth/rate-limit";
 import { createClient } from "@/lib/supabase/server";
 
@@ -98,11 +102,7 @@ export async function signInWithEmail(
   // stays a failure — as does any wording we do not know. See `isAddressPause`.
   if (error && !isUnknownAddress(error) && !isAddressPause(error)) {
     // No address in the log: it says what broke, not who asked.
-    console.error("signInWithEmail: code request failed", {
-      code: error.code,
-      status: error.status,
-      message: error.message,
-    });
+    console.error("signInWithEmail: code request failed", logFields(error));
 
     return {
       error: "Envoi impossible pour le moment. Réessaie dans un instant.",

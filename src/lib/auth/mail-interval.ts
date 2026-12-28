@@ -14,8 +14,26 @@ export const MAIL_INTERVAL_S = 300;
 /** The same pause in whole minutes, for the texts. */
 export const MAIL_INTERVAL_MIN = MAIL_INTERVAL_S / 60;
 
-/** What the code screen says about a code asked for during the pause. */
-export const CODE_STILL_VALID = `Un code demandé il y a moins de ${MAIL_INTERVAL_MIN} minutes reste valable : utilise le dernier reçu.`;
+/**
+ * What the code screen says about asking again. True for everyone, whatever
+ * happened to the code: a code still valid is the latest one, one already
+ * used is not, and no new one comes before the interval is over.
+ */
+export const CODE_STILL_VALID = `Un code demandé il y a moins de ${MAIL_INTERVAL_MIN} minutes reste valable s'il n'a pas déjà servi : utilise le dernier reçu. Sinon, attends ${MAIL_INTERVAL_MIN} minutes avant d'en redemander un.`;
+
+/** The instant (ms) a new code may be asked for, when one was just asked. */
+export function resendDeadline(nowMs: number): number {
+  return nowMs + MAIL_INTERVAL_S * 1000;
+}
+
+/**
+ * Whole seconds left before `deadlineMs`, from the clock rather than from
+ * ticks counted: a timer stops in the background (a locked phone), a clock
+ * does not. Never below zero.
+ */
+export function secondsLeft(deadlineMs: number, nowMs: number): number {
+  return Math.max(0, Math.ceil((deadlineMs - nowMs) / 1000));
+}
 
 /** « 4:59 » for a countdown of 299 seconds. */
 export function formatCountdown(seconds: number): string {

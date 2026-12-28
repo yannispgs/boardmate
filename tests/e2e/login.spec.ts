@@ -70,6 +70,42 @@ test("never mails, nor registers, an address without an account", async ({
   expect(await accountExists(unknown)).toBe(false);
 });
 
+test("shows the code screen of the corrected address after « Changer d'adresse »", async ({
+  page,
+}) => {
+  const wrong = uniqueEmail("e2e-wrong");
+  const right = uniqueEmail("e2e-right");
+  const userId = await createAdminAccount(right);
+  await clearMailbox();
+
+  try {
+    await page.goto("/login");
+    await page.getByLabel("Adresse e-mail").fill(wrong);
+    await page.getByRole("button", { name: "Recevoir un code" }).click();
+    await expect(page.getByText("Entre ton code")).toBeVisible();
+    await expect(page.getByText(wrong)).toBeVisible();
+
+    await page.getByRole("button", { name: "Changer d'adresse" }).click();
+    await page.getByLabel("Adresse e-mail").fill(right);
+    await page.getByRole("button", { name: "Recevoir un code" }).click();
+
+    // The screen of the new address, with a countdown of its own.
+    await expect(page.getByText(right)).toBeVisible();
+    await expect(page.getByText(wrong)).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: /Renvoyer le code \([45]:\d{2}\)/ }),
+    ).toBeDisabled();
+
+    await page
+      .getByLabel("Code de connexion")
+      .fill(await waitForLoginCode(right));
+    await page.getByRole("button", { name: "Se connecter" }).click();
+    await expect(page).toHaveURL("/");
+  } finally {
+    await adminClient().auth.admin.deleteUser(userId);
+  }
+});
+
 test("brings a visitor back to the page they were turned away from", async ({
   page,
 }) => {

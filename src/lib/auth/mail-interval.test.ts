@@ -5,6 +5,8 @@ import {
   formatCountdown,
   MAIL_INTERVAL_MIN,
   MAIL_INTERVAL_S,
+  resendDeadline,
+  secondsLeft,
 } from "./mail-interval";
 
 describe("mail interval", () => {
@@ -12,8 +14,28 @@ describe("mail interval", () => {
     expect(MAIL_INTERVAL_S).toBe(300);
     expect(MAIL_INTERVAL_MIN).toBe(5);
     expect(CODE_STILL_VALID).toBe(
-      "Un code demandé il y a moins de 5 minutes reste valable : utilise le dernier reçu.",
+      "Un code demandé il y a moins de 5 minutes reste valable s'il n'a pas déjà servi : utilise le dernier reçu. Sinon, attends 5 minutes avant d'en redemander un.",
     );
+  });
+});
+
+describe("the resend deadline", () => {
+  it("falls one interval after the request", () => {
+    expect(resendDeadline(1_000)).toBe(1_000 + 300_000);
+  });
+
+  it("counts from the clock, so time spent in the background is counted", () => {
+    const deadline = resendDeadline(0);
+
+    expect(secondsLeft(deadline, 0)).toBe(300);
+    // Nothing ticked for 2 minutes (phone locked): the clock still moved.
+    expect(secondsLeft(deadline, 120_000)).toBe(180);
+    expect(secondsLeft(deadline, 299_001)).toBe(1);
+  });
+
+  it("never goes below zero", () => {
+    expect(secondsLeft(300_000, 300_000)).toBe(0);
+    expect(secondsLeft(300_000, 900_000)).toBe(0);
   });
 });
 

@@ -47,25 +47,61 @@ const SEND_LIMIT_CODE = "over_email_send_rate_limit";
  * purpose: a wording we do not know is not this pause.
  */
 const ADDRESS_PAUSE_MESSAGE =
-  /^For security purposes, you can only request this after \d+ seconds\.?$/;
+  /^For security purposes, you can only request this after (\d+) seconds\.?$/;
 
 /**
- * Is this the pause GoTrue keeps between two mails to ONE address
- * (`max_frequency`)? Nothing is wrong then: the previous code is still valid
- * and nobody has been refused anything.
+ * The seconds left of the pause GoTrue keeps between two mails to ONE address
+ * (`max_frequency`), or `null` when this failure is not that pause. Nothing is
+ * wrong then: the previous code is still valid and nobody has been refused
+ * anything.
  *
  * The GLOBAL cap on mails (« email rate limit exceeded ») carries the very
  * same `over_email_send_rate_limit` code, so the code alone cannot tell them
  * apart: the message does. It stays a real failure, as does any message not
  * recognised here.
- *
- * On a login form, this error also gives away that the address has an
- * account (an unknown one is refused earlier, as a signup): it must lead to
- * the same screen as a send, see `signInWithEmail`.
+ */
+export function addressPauseSeconds(failure: OtpFailure): number | null {
+  if (failure.code !== SEND_LIMIT_CODE) {
+    return null;
+  }
+
+  const left = ADDRESS_PAUSE_MESSAGE.exec(failure.message.trim());
+
+  return left ? Number(left[1]) : null;
+}
+
+/**
+ * Is this the per-address pause? On a login form, this error also gives away
+ * that the address has an account (an unknown one is refused earlier, as a
+ * signup): it must lead to the same screen as a send, see `signInWithEmail`.
  */
 export function isAddressPause(failure: OtpFailure): boolean {
-  return (
-    failure.code === SEND_LIMIT_CODE &&
-    ADDRESS_PAUSE_MESSAGE.test(failure.message.trim())
-  );
+  return addressPauseSeconds(failure) !== null;
+}
+
+/** What is left of an address-like word once masked. */
+const MASKED = "[address]";
+
+/**
+ * What to log of a refused mail request: its code and status, which say what
+ * broke. GoTrue's message is left out — some quote the address
+ * (`Email address "x@y" is invalid`) and a log is no place for it — except
+ * for the send limit, whose wording is what tells a rewording of the pause
+ * from the global cap; even then, anything that looks like an address is
+ * masked.
+ */
+export function logFields(
+  failure: OtpFailure & { status?: number },
+): Record<string, unknown> {
+  const { code, status } = failure;
+
+  if (code !== SEND_LIMIT_CODE) {
+    return { code, status };
+  }
+
+  return {
+    code,
+    status,
+    message: failure.message.replace(/[^\s"'<>()]*@[^\s"'<>()]*/g, MASKED),
+  };
 }

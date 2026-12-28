@@ -169,6 +169,25 @@ describe("signInWithEmail", () => {
     );
   });
 
+  it("never logs the address a GoTrue message quotes", async () => {
+    signInWithOtp.mockResolvedValue({
+      error: {
+        status: 400,
+        code: "email_address_invalid",
+        message: 'Email address "ami@example.com" is invalid',
+      },
+    });
+
+    expect(await signInWithEmail({}, emailForm())).toEqual(FAILED);
+    expect(console.error).toHaveBeenCalledWith(
+      "signInWithEmail: code request failed",
+      { code: "email_address_invalid", status: 400 },
+    );
+    expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain(
+      "ami@example.com",
+    );
+  });
+
   it("treats a message it does not know as a failure", async () => {
     signInWithOtp.mockResolvedValue({
       error: {
