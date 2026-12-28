@@ -8,6 +8,7 @@ import {
   recordForWinners,
   resolveTieBreak,
   tieBreakRecord,
+  tieEntries,
 } from "./tie-break";
 
 const p = (id: string): PlayerId => id as PlayerId;
@@ -75,6 +76,24 @@ describe("loneLeader", () => {
     expect(
       loneLeader([score("a", 10), score("b", 10), score("c", 4)], "highest"),
     ).toBeNull();
+  });
+});
+
+describe("tieEntries", () => {
+  it("leaves out a player who does not contend, even when the lowest wins", () => {
+    const table = [{ id: p("c") }, { id: p("a") }, { id: p("b") }];
+    const entries = tieEntries(table, { a: 25, b: 25 });
+
+    expect(entries).toEqual([score("a", 25), score("b", 25)]);
+    expect(resolveTieBreak(entries, "lowest", [])).toMatchObject({
+      tied: ["a", "b"],
+      winners: ["a", "b"],
+      shared: true,
+    });
+  });
+
+  it("keeps a contender who scored nothing", () => {
+    expect(tieEntries([{ id: p("a") }], { a: 0 })).toEqual([score("a", 0)]);
   });
 });
 

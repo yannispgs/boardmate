@@ -62,6 +62,20 @@ export function formatNames(names: string[]): string {
   return `${names.slice(0, -1).join(", ")} et ${names.at(-1)}`;
 }
 
+/**
+ * What the tie-break ranks: the players `scores` names, in table order. One it
+ * leaves out does not contend — counted as 0, he would lead a game the lowest
+ * total wins.
+ */
+export function tieEntries(
+  players: ReadonlyArray<{ id: PlayerId }>,
+  scores: Readonly<Record<string, number>>,
+): Array<{ playerId: PlayerId; score: number }> {
+  return players
+    .filter(p => scores[p.id] !== undefined)
+    .map(p => ({ playerId: p.id, score: scores[p.id] }));
+}
+
 /** The players sharing the best score, in input order. */
 export function leadersOf(
   entries: Array<{ playerId: PlayerId; score: number }>,
