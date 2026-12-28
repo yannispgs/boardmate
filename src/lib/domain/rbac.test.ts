@@ -441,7 +441,7 @@ describe("saveRefusal", () => {
       /créé.*réessaie/,
     );
     expect(saveRefusal(role(), ["roles.update"], refused)).toMatch(
-      /pas été enregistré.*réessaie/,
+      /pas été confirmé.*réessaie/,
     );
   });
 

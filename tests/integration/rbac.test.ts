@@ -1186,6 +1186,38 @@ describe("RBAC — nobody gives a right he does not hold", () => {
       }
     });
 
+    it("takes a permission listed twice once, and refuses a null one", async () => {
+      const target = await roleWith(["faq.read", "games.delete"]);
+      const db = authedClient(admin.accessToken);
+
+      try {
+        for (const keys of [["faq.read", null], null]) {
+          const { error } = await db.rpc("set_role_permissions", {
+            p_role_id: target.id,
+            p_permission_keys: keys as string[],
+            p_label: "Refusé",
+          });
+
+          expect(error?.code).toBe("22004");
+        }
+
+        expect(await permissionsOf(target.id)).toEqual([
+          "faq.read",
+          "games.delete",
+        ]);
+        expect(await labelOf(target.id)).toBe(target.label);
+
+        const twice = await db.rpc("set_role_permissions", {
+          p_role_id: target.id,
+          p_permission_keys: ["games.read", "games.read"],
+        });
+        expect(twice.error).toBeNull();
+        expect(await permissionsOf(target.id)).toEqual(["games.read"]);
+      } finally {
+        await target.dispose();
+      }
+    });
+
     it("compares what the role holds, not the order it was read in", async () => {
       const target = await roleWith(["faq.read", "games.read"]);
       const db = authedClient(admin.accessToken);

@@ -328,7 +328,7 @@ test("catches up with the account's rights after a refused save", async ({
       .click();
 
     // Refused whole: the name did not go through without the permission.
-    await expect(editor.getByText(/n'a pas été enregistré/)).toBeVisible();
+    await expect(editor.getByText(/n'a pas été confirmé/)).toBeVisible();
     await expect(
       page.getByRole("button", { name: `Modifier ${target}` }),
     ).toBeAttached();
@@ -395,6 +395,43 @@ test("does not put back unseen what was taken off a role meanwhile", async ({
     await second.getByRole("button", { name: "Annuler" }).click();
 
     await box("games.delete").uncheck();
+    await (await review(page, editor))
+      .getByRole("button", { name: "Enregistrer" })
+      .click();
+
+    await expect(editor).toHaveCount(0);
+    expect(await readRole(targetId)).toEqual({
+      label: renamed,
+      keys: ["faq.read", "faq.update"],
+    });
+  } finally {
+    await adminClient().from("roles").delete().in("id", roleIds);
+  }
+});
+
+/** Only a name changed in the editor is sent: this one was not. */
+test("leaves alone a name changed by somebody else meanwhile", async ({
+  page,
+}) => {
+  const suffix = Date.now().toString(36);
+  const target = `Greffier ${suffix}`;
+  const renamed = `Notaire ${suffix}`;
+  const roleIds: string[] = [];
+
+  try {
+    const targetId = await seedRole(target, ["faq.read"]);
+    roleIds.push(targetId);
+
+    const editor = await openEditor(page, target);
+    await editor
+      .getByRole("checkbox", { name: "faq.update", exact: true })
+      .check();
+
+    await adminClient()
+      .from("roles")
+      .update({ label: renamed })
+      .eq("id", targetId);
+
     await (await review(page, editor))
       .getByRole("button", { name: "Enregistrer" })
       .click();

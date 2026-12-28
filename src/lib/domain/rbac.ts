@@ -182,7 +182,8 @@ export class RoleChangedError extends Error {
 /**
  * What to say once the database has refused to save this role, given why and
  * what the account holds now: trying again is only worth offering to someone
- * who still has the right to. A role is saved whole or not at all.
+ * who still has the right to. A role is saved whole or not at all, but an answer
+ * lost on the way does not say which: only a conflict is sure of it.
  */
 export function saveRefusal(
   role: Role | null,
@@ -200,8 +201,8 @@ export function saveRefusal(
   }
 
   return cause instanceof RoleChangedError
-    ? "Ce rôle a changé entre-temps : rien n'a été enregistré. Revois les cases avant d'enregistrer à nouveau."
-    : "Le rôle n'a pas été enregistré. Vérifie les cases, puis réessaie.";
+    ? "Ce rôle a changé entre-temps : rien n'a été enregistré. Revois les cases."
+    : "L'enregistrement n'a pas été confirmé. Vérifie les cases, puis réessaie.";
 }
 
 /**

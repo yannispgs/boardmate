@@ -2,6 +2,7 @@
 -- `roles.assign` go back to giving any permission and any role that is not an
 -- administrator one. Reopens the ways to a right one does not hold. Not while an
 -- app calling `create_role` is deployed: put the previous app back first.
+-- Run 2026-12-28-role-edit-conflict-down.sql before this one.
 begin;
 
 drop policy if exists user_roles_insert on public.user_roles;
@@ -25,6 +26,11 @@ grant update on public.role_permissions, public.user_roles
 
 revoke update (label, description) on public.roles from authenticated;
 grant update on public.roles to anon, authenticated;
+
+-- The version of 20261228130000_role_edit_conflict, should it still be there:
+-- next to the one below, it would make every call ambiguous.
+drop function if exists
+  public.set_role_permissions(uuid, text[], text[], text, text);
 
 -- Back to 20261227130000_set_role_permissions (grants kept by `create or
 -- replace`).

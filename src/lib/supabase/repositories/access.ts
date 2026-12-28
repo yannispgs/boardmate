@@ -12,11 +12,10 @@ import { RoleChangedError, roleKeyFrom } from "@/lib/domain";
 import type { AccessRepository } from "@/lib/repositories/types";
 import type { Database } from "@/lib/supabase/database.types";
 
+import { ROLE_CHANGED } from "./pg-error-codes";
+
 type PermissionRow = Database["public"]["Tables"]["permissions"]["Row"];
 type RoleRow = Database["public"]["Tables"]["roles"]["Row"];
-
-/** SQLSTATE of `set_role_permissions` for a role changed since it was read. */
-const ROLE_CHANGED = "BMROL";
 
 function toPermission(row: PermissionRow): Permission {
   return {

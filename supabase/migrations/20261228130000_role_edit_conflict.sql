@@ -41,6 +41,15 @@ as $$
 declare
   v_held text[];
 begin
+  -- A null compares with nothing: what was meant to be taken off would stay,
+  -- and the call would still answer that all went well.
+  if p_permission_keys is null
+    or array_position(p_permission_keys, null) is not null
+  then
+    raise exception 'null permission key'
+      using errcode = 'null_value_not_allowed';
+  end if;
+
   -- Under RLS this lock asks for the right to read and update the role: no row
   -- means the role is gone or the caller may not touch it.
   perform 1 from public.roles where id = p_role_id for update;
