@@ -30,26 +30,29 @@ function phaseBox(prompt: Locator, name: string): Locator {
     .getByRole("button", { name: /réalisée/ });
 }
 
-/** A two-player table sat at a laddered copy of Phase 10. */
+/** A table sat at a laddered copy of Phase 10. */
 interface LadderTable {
   admin: ReturnType<typeof adminClient>;
   party: string;
   first: string;
   second: string;
+  /** Every player, in table order. */
+  names: string[];
   idOf: (name: string) => string;
 }
 
 /**
  * Seeds a copy of the game — its ladder's `steps`, points by fives — and a
- * party of two at manche `stage`, plays `play` at that table, then clears it
- * all away. `timed` adds the manche stopwatch; `scoring` and `ladder` add to
- * the game's own.
+ * party at manche `stage`, plays `play` at that table, then clears it all
+ * away. `seats` is two unless given; `timed` adds the manche stopwatch;
+ * `scoring` and `ladder` add to the game's own.
  */
 async function atLadderTable(
   setup: Readonly<{
     name: string;
     steps: string[];
     stage?: number;
+    seats?: number;
     timed?: boolean;
     scoring?: Readonly<Record<string, unknown>>;
     ladder?: Readonly<Record<string, unknown>>;
@@ -57,7 +60,7 @@ async function atLadderTable(
   play: (table: LadderTable) => Promise<void>,
 ): Promise<void> {
   const admin = adminClient();
-  const players = await seedPlayers(2);
+  const players = await seedPlayers(setup.seats ?? 2);
   const games: string[] = [];
   let bgId: string | null = null;
 
@@ -102,7 +105,14 @@ async function atLadderTable(
     );
 
     games.push(party);
-    await play({ admin, party, first: players[0], second: players[1], idOf });
+    await play({
+      admin,
+      party,
+      first: players[0],
+      second: players[1],
+      names: players,
+      idOf,
+    });
   } finally {
     await dropSeeded(admin, {
       games,
@@ -472,6 +482,66 @@ test("crowns the higher climb over the lower total", async ({ page }) => {
         .click();
 
       await expect.poll(() => winnersOf(admin, party)).toEqual([idOf(first)]);
+    },
+  );
+});
+
+test("keeps a player lower down out of the tie of the best climbers", async ({
+  page,
+}) => {
+  await atLadderTable(
+    { name: "E2E Phase égalité", steps: ["a", "b"], seats: 3 },
+    async ({ admin, party, first, second, names, idOf }) => {
+      const third = names[2];
+
+      await page.goto(`/games/${party}/play`);
+      await page.getByRole("button", { name: "Fin de la manche 1 →" }).click();
+
+      // Manche 1: the first two lay their phase down.
+      const one = page.getByRole("dialog", { name: "Points de la manche 1" });
+
+      await stagePoints(one, second).fill("25");
+      await stagePoints(one, third).fill("50");
+      await phaseBox(one, first).click();
+      await phaseBox(one, second).click();
+      await one.getByRole("button", { name: "Valider" }).click();
+      await page
+        .getByRole("dialog", { name: "Fin de la manche 1" })
+        .getByRole("button", { name: "Manche 2" })
+        .click();
+      await page.getByRole("button", { name: "Fin de la manche 2 →" }).click();
+
+      // Manche 2: the first two clear the last phase, level on 25 points; the
+      // third stays lower down.
+      const two = page.getByRole("dialog", { name: "Points de la manche 2" });
+
+      await stagePoints(two, first).fill("25");
+      await stagePoints(two, third).fill("50");
+      await phaseBox(two, first).click();
+      await phaseBox(two, second).click();
+      await two.getByRole("button", { name: "Valider" }).click();
+      await page
+        .getByRole("dialog", { name: "Fin de la manche 2" })
+        .getByRole("button", { name: "Voir le classement" })
+        .click();
+
+      // The ranking is revealed from the last place up, to the tie.
+      await page.getByRole("button", { name: "Afficher" }).click();
+      await page.getByRole("button", { name: "Suivant" }).click();
+      await page.getByRole("button", { name: "Victoire partagée" }).click();
+
+      const tie = page.getByRole("dialog", { name: "Égalité" });
+
+      await expect(tie.getByText("terminent à 25 points")).toContainText(first);
+      await expect(tie.getByText("terminent à 25 points")).toContainText(
+        second,
+      );
+      await expect(tie.getByText(third)).toHaveCount(0);
+      await tie.getByRole("button", { name: "Terminer" }).click();
+
+      await expect
+        .poll(async () => (await winnersOf(admin, party)).sort())
+        .toEqual([idOf(first), idOf(second)].sort());
     },
   );
 });

@@ -15,6 +15,7 @@ import {
   recordForWinners,
   resolveTieBreak,
   tieBreakRecord,
+  tieEntries,
 } from "@/lib/game/tie-break";
 import { toggled } from "@/lib/ui/selection";
 
@@ -57,6 +58,7 @@ export function TieBreakPrompt({
   disabled,
 }: Readonly<{
   players: { id: PlayerId; name: string }[];
+  /** The contenders' totals: a player it leaves out cannot win the tie. */
   scores: Record<string, number>;
   direction: ScoreDirection;
   rules: TieBreakRule[];
@@ -80,7 +82,7 @@ export function TieBreakPrompt({
   const nameOf = (id: PlayerId) =>
     players.find(p => p.id === id)?.name ?? "Joueur";
   const result = resolveTieBreak(
-    players.map(p => ({ playerId: p.id, score: scores[p.id] ?? 0 })),
+    tieEntries(players, scores),
     direction,
     rules,
     { currentPlayerId, answers, lastStage, breakdowns },
