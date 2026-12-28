@@ -1100,6 +1100,163 @@ describe("RBAC — nobody gives a right he does not hold", () => {
     });
   });
 
+  describe("set_role_permissions", () => {
+    async function labelOf(roleId: string) {
+      const { data } = await serviceClient()
+        .from("roles")
+        .select("label")
+        .eq("id", roleId)
+        .single();
+
+      return data?.label;
+    }
+
+    it("lets an account give up its right to edit roles, two arguments included", async () => {
+      const keys = ["faq.read", "roles.read", "roles.update"];
+      const before = await userWith(keys);
+      const now = await userWith(keys);
+
+      try {
+        // As the app before this one calls it, then as this one does.
+        const old = await before.db.rpc("set_role_permissions", {
+          p_role_id: before.role.id,
+          p_permission_keys: ["faq.read"],
+        });
+        expect(old.error).toBeNull();
+        expect(await permissionsOf(before.role.id)).toEqual(["faq.read"]);
+
+        const current = await now.db.rpc("set_role_permissions", {
+          p_role_id: now.role.id,
+          p_permission_keys: ["faq.read"],
+          p_expected_keys: keys,
+        });
+        expect(current.error).toBeNull();
+        expect(await permissionsOf(now.role.id)).toEqual(["faq.read"]);
+      } finally {
+        await Promise.all([before.dispose(), now.dispose()]);
+      }
+    });
+
+    it("renames and adds with the rights held before the save took them away", async () => {
+      const keys = ["roles.read", "roles.update"];
+      const editor = await userWith(keys);
+      const reader = await roleWith(["faq.read"]);
+
+      try {
+        await serviceClient()
+          .from("user_roles")
+          .insert({ user_id: editor.user.id, role_id: reader.id });
+
+        const { error } = await editor.db.rpc("set_role_permissions", {
+          p_role_id: editor.role.id,
+          p_permission_keys: ["faq.read"],
+          p_expected_keys: keys,
+          p_label: `${editor.role.label} bis`,
+        });
+        expect(error).toBeNull();
+        expect(await permissionsOf(editor.role.id)).toEqual(["faq.read"]);
+        expect(await labelOf(editor.role.id)).toBe(`${editor.role.label} bis`);
+      } finally {
+        await editor.dispose();
+        await reader.dispose();
+      }
+    });
+
+    it("writes nothing when the role is no longer the one that was read", async () => {
+      const target = await roleWith(["faq.read"]);
+      const db = authedClient(admin.accessToken);
+
+      try {
+        // One permission gone since, one come since, and both at once.
+        for (const seen of [["faq.read", "games.read"], [], ["games.read"]]) {
+          const { error } = await db.rpc("set_role_permissions", {
+            p_role_id: target.id,
+            p_permission_keys: ["faq.update", "games.read"],
+            p_expected_keys: seen,
+            p_label: "Trop tard",
+          });
+
+          expect(error?.code).toBe("BMROL");
+        }
+
+        expect(await permissionsOf(target.id)).toEqual(["faq.read"]);
+        expect(await labelOf(target.id)).toBe(target.label);
+      } finally {
+        await target.dispose();
+      }
+    });
+
+    it("compares what the role holds, not the order it was read in", async () => {
+      const target = await roleWith(["faq.read", "games.read"]);
+      const db = authedClient(admin.accessToken);
+
+      try {
+        for (const seen of [
+          ["games.read", "faq.read"],
+          ["faq.read", "games.read"],
+        ]) {
+          const { error } = await db.rpc("set_role_permissions", {
+            p_role_id: target.id,
+            p_permission_keys: ["faq.read", "games.read"],
+            p_expected_keys: seen,
+          });
+
+          expect(error).toBeNull();
+        }
+      } finally {
+        await target.dispose();
+      }
+    });
+
+    it("still refuses a permission the account lacks, name included", async () => {
+      const editor = await userWith(["roles.read", "roles.update", "faq.read"]);
+      const target = await roleWith(["faq.read"]);
+
+      try {
+        const asked = {
+          p_role_id: target.id,
+          p_permission_keys: ["faq.read", "games.delete"],
+        };
+        const old = await editor.db.rpc("set_role_permissions", asked);
+        expect(old.error?.code).toBe("42501");
+
+        const current = await editor.db.rpc("set_role_permissions", {
+          ...asked,
+          p_expected_keys: ["faq.read"],
+          p_label: "Refusé",
+        });
+        expect(current.error?.code).toBe("42501");
+
+        expect(await permissionsOf(target.id)).toEqual(["faq.read"]);
+        expect(await labelOf(target.id)).toBe(target.label);
+      } finally {
+        await editor.dispose();
+        await target.dispose();
+      }
+    });
+
+    it("is out of reach of a visitor, and of an account that may not edit roles", async () => {
+      const reader = await userWith(["roles.read", "faq.read"]);
+      const target = await roleWith([]);
+      const asked = { p_role_id: target.id, p_permission_keys: ["faq.read"] };
+
+      try {
+        const visitor = await anonClient().rpc("set_role_permissions", asked);
+        expect(visitor.error?.code).toBe("42501");
+
+        const refused = await reader.db.rpc("set_role_permissions", {
+          ...asked,
+          p_expected_keys: [],
+        });
+        expect(refused.error?.code).toBe("42501");
+        expect(await permissionsOf(target.id)).toEqual([]);
+      } finally {
+        await reader.dispose();
+        await target.dispose();
+      }
+    });
+  });
+
   it("answers no for a role that does not exist, and nothing to a visitor", async () => {
     const unknown = { p_role_id: crypto.randomUUID() };
 

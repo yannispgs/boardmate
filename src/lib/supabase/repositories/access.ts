@@ -8,12 +8,15 @@ import type {
   RoleId,
   UserId,
 } from "@/lib/domain";
-import { roleKeyFrom } from "@/lib/domain";
+import { RoleChangedError, roleKeyFrom } from "@/lib/domain";
 import type { AccessRepository } from "@/lib/repositories/types";
 import type { Database } from "@/lib/supabase/database.types";
 
 type PermissionRow = Database["public"]["Tables"]["permissions"]["Row"];
 type RoleRow = Database["public"]["Tables"]["roles"]["Row"];
+
+/** SQLSTATE of `set_role_permissions` for a role changed since it was read. */
+const ROLE_CHANGED = "BMROL";
 
 function toPermission(row: PermissionRow): Permission {
   return {
@@ -136,13 +139,20 @@ export function createAccessRepository(
       }
     },
 
-    async setRolePermissions(roleId, permissionKeys) {
+    async setRolePermissions(roleId, permissionKeys, seenKeys, identity) {
       // One call, one transaction: two saves at the same moment follow each
       // other instead of leaving the role with the union of both.
       const { error } = await supabase.rpc("set_role_permissions", {
         p_role_id: roleId,
         p_permission_keys: permissionKeys,
+        p_expected_keys: seenKeys,
+        p_label: identity?.label,
+        p_description: identity?.description ?? undefined,
       });
+
+      if (error?.code === ROLE_CHANGED) {
+        throw new RoleChangedError();
+      }
 
       if (error) {
         throw new Error(`Attribution de permissions: ${error.message}`);

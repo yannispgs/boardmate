@@ -187,13 +187,13 @@ describe("role simulation — it can only shrink", () => {
       await db.startRoleSimulation([viewed.id]);
 
       await expect(
-        db.setRolePermissions(target.id, ["games.delete"]),
+        db.setRolePermissions(target.id, ["games.delete"], []),
       ).rejects.toThrow(/Attribution/);
       await expect(
         db.assignRole(subject.id as UserId, richer.id),
       ).rejects.toThrow(/Attribution du rôle/);
 
-      await db.setRolePermissions(target.id, ["faq.read"]);
+      await db.setRolePermissions(target.id, ["faq.read"], []);
       await db.assignRole(subject.id as UserId, target.id);
 
       expect(await repo(subject).myPermissions()).toEqual(["faq.read"]);
