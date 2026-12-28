@@ -5,7 +5,13 @@ import { ErrorText } from "@/components/ErrorText";
 import { ListState } from "@/components/ListState";
 import { LoadError } from "@/components/LoadError";
 import { useConfirm } from "@/components/use-confirm";
-import type { Role } from "@/lib/domain";
+import {
+  type AccessModel,
+  lostForGood,
+  type Role,
+  takeBackWarning,
+  type UserId,
+} from "@/lib/domain";
 import { reportError } from "@/lib/errors/report-error";
 import { useAccess } from "@/lib/hooks/use-access";
 import type { AccessTab } from "./AccessTabs";
@@ -28,16 +34,20 @@ type Editing = Role | "new";
 export function AccessManager({
   initialTab,
   isOwner = false,
+  me,
 }: Readonly<{
   initialTab: AccessTab;
   /** The owner's screens (Connexions) are linked from here, for the owner. */
   isOwner?: boolean;
+  /** The signed-in account: what it takes off itself, it may not get back. */
+  me: UserId | null;
 }>) {
   const {
     permissions,
     roles,
     accounts,
     mine,
+    simulatedRoleIds,
     loading,
     error,
     reload,
@@ -86,6 +96,14 @@ export function AccessManager({
   const takenKeys = roles
     .filter(role => role.id !== edited?.id)
     .map(role => role.key);
+
+  const model: AccessModel = {
+    me,
+    permissions,
+    roles,
+    accounts,
+    simulatedRoleIds,
+  };
 
   function open(next: Editing) {
     setFormError(null);
@@ -205,6 +223,9 @@ export function AccessManager({
             mine={mine}
             loading={loading}
             mayAssign={mayAssign}
+            warningFor={(account, role) =>
+              takeBackWarning(model, account, role)
+            }
             onAssign={assignRole}
             onUnassign={unassignRole}
           />
@@ -216,6 +237,7 @@ export function AccessManager({
           role={edited}
           permissions={permissions}
           mine={mine}
+          lostWith={ticked => lostForGood(model, edited, ticked)}
           takenKeys={takenKeys}
           saving={saving}
           error={formError}

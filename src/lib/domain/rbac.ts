@@ -135,6 +135,35 @@ export function mayGiveRole(role: Role, mine: readonly string[]): boolean {
 }
 
 /**
+ * Why the boxes of the role being written are not all there to tick, in the
+ * words the screen shows, or `null` when they are. A billable permission is out
+ * of reach whoever asks, and says so on its own line.
+ *
+ * Without `roles.update` the two cases part: a new role may still be created,
+ * empty, whereas nothing in an existing one can be saved any more.
+ */
+export function tickingLimit(
+  role: Role | null,
+  mine: readonly string[],
+  permissions: readonly Permission[],
+): string | null {
+  if (!mine.includes("roles.update")) {
+    return role === null
+      ? "Tu peux créer ce rôle, mais pas y ajouter de permissions : il te faudrait « Modifier les permissions d'un rôle »."
+      : "Tu n'as plus la permission « Modifier les permissions d'un rôle » : tes changements seront refusés.";
+  }
+
+  const outOfReach = permissions.some(
+    permission =>
+      !permission.billable && !mayTickPermission(permission.key, role, mine),
+  );
+
+  return outOfReach
+    ? "Tu ne peux ajouter que des permissions que tu as toi-même : les autres sont grisées."
+    : null;
+}
+
+/**
  * The key a new role is filed under, derived from the name it was given:
  * lowercase, accents dropped, anything else turned into a single dash.
  *
@@ -257,6 +286,110 @@ export function permissionDiff(
       key => before.includes(key) && !after.includes(key),
     ),
   };
+}
+
+/**
+ * Everything the signed-in account's own rights follow from. Read whole, so
+ * that a change can be tried on it before it is made.
+ */
+export interface AccessModel {
+  /** The signed-in account. */
+  me: UserId | null;
+  permissions: readonly Permission[];
+  roles: readonly Role[];
+  accounts: readonly Account[];
+  /** The roles it is looking through, or `null` outside a simulated view. */
+  simulatedRoleIds: readonly RoleId[] | null;
+}
+
+/**
+ * The permissions the signed-in account holds under this model. Restates
+ * `my_permissions()`: what its roles grant, narrowed by a simulated view to
+ * what the simulated roles list in so many words.
+ */
+export function heldPermissions({
+  me,
+  permissions,
+  roles,
+  accounts,
+  simulatedRoleIds,
+}: AccessModel): string[] {
+  const worn = accounts
+    .filter(account => account.userId === me)
+    .flatMap(account => accountRoles(account, roles));
+  const lookedThrough = roles.filter(role =>
+    simulatedRoleIds?.includes(role.id),
+  );
+
+  return permissions
+    .map(permission => permission.key)
+    .filter(
+      key =>
+        worn.some(role => roleGrants(role, key)) &&
+        (simulatedRoleIds === null ||
+          lookedThrough.some(role => role.permissionKeys.includes(key))),
+    );
+}
+
+/**
+ * What to say before taking this role back from that account, when whoever
+ * takes it could not give it again — or `undefined` when he could.
+ *
+ * Judged on what he holds once it is done: taking a role off himself takes its
+ * permissions with it, and maybe the very right to hand roles out.
+ */
+export function takeBackWarning(
+  model: AccessModel,
+  account: Account,
+  role: Role,
+): string | undefined {
+  const left = heldPermissions({
+    ...model,
+    accounts: model.accounts.map(other =>
+      other.userId === account.userId
+        ? { ...other, roleIds: other.roleIds.filter(id => id !== role.id) }
+        : other,
+    ),
+  });
+
+  if (
+    left.includes("roles.read") &&
+    left.includes("roles.assign") &&
+    mayGiveRole(role, left)
+  ) {
+    return undefined;
+  }
+
+  return account.userId === model.me
+    ? "Tu ne pourras pas te le rendre toi-même : il te manquera des permissions pour ça."
+    : "Tu ne pourras pas le lui rendre : tu n'as pas toutes ses permissions.";
+}
+
+/**
+ * The permissions this role loses once saved with `ticked`, and that whoever
+ * saves it could not put back. Judged, as above, on what he holds afterwards:
+ * he may wear the role, or be looking through it.
+ */
+export function lostForGood(
+  model: AccessModel,
+  role: Role | null,
+  ticked: readonly string[],
+): string[] {
+  const { removed } = permissionDiff(
+    role?.permissionKeys ?? [],
+    ticked,
+    model.permissions,
+  );
+  const left = heldPermissions({
+    ...model,
+    roles: model.roles.map(other =>
+      other.id === role?.id ? { ...other, permissionKeys: [...ticked] } : other,
+    ),
+  });
+  const mayStillEdit =
+    left.includes("roles.read") && left.includes("roles.update");
+
+  return removed.filter(key => !mayStillEdit || !left.includes(key));
 }
 
 /**

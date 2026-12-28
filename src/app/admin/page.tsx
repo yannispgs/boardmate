@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 
 import { ScreenHeader } from "@/components/ScreenHeader";
+import { getCurrentUser } from "@/lib/auth/session";
+import type { UserId } from "@/lib/domain";
 import { createClient } from "@/lib/supabase/server";
 import { AccessManager } from "./_components/AccessManager";
 import { accessTabFromParam } from "./_components/access-tab";
@@ -23,7 +25,10 @@ export default async function AdminPage({
   // The owner's screens are linked for the owner only. A courtesy, not the
   // gate: each of those screens and its SQL functions check again.
   const supabase = await createClient();
-  const { data: isOwner } = await supabase.rpc("is_owner");
+  const [{ data: isOwner }, user] = await Promise.all([
+    supabase.rpc("is_owner"),
+    getCurrentUser(),
+  ]);
 
   return (
     <main className="mx-auto flex h-screen-nav w-full max-w-2xl flex-col px-6">
@@ -35,6 +40,7 @@ export default async function AdminPage({
       <AccessManager
         initialTab={accessTabFromParam(onglet)}
         isOwner={isOwner === true}
+        me={(user?.id as UserId | undefined) ?? null}
       />
     </main>
   );

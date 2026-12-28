@@ -14,6 +14,7 @@ import {
   permissionDiff,
   type Role,
   roleKeyFrom,
+  tickingLimit,
 } from "@/lib/domain";
 import { PermissionCardList } from "./PermissionCardList";
 import { RoleChangeRecap } from "./RoleChangeRecap";
@@ -33,6 +34,7 @@ export function RoleEditor({
   role,
   permissions,
   mine,
+  lostWith,
   takenKeys,
   saving,
   error,
@@ -44,6 +46,8 @@ export function RoleEditor({
   permissions: Permission[];
   /** The permissions of the signed-in account: the only ones it may add. */
   mine: string[];
+  /** What saving these boxes takes off the role without a way to put it back. */
+  lostWith: (ticked: string[]) => string[];
   /** The keys the other roles already go by — the name has to be free. */
   takenKeys: string[];
   saving: boolean;
@@ -66,13 +70,8 @@ export function RoleEditor({
   const explained = description.trim() === "" ? null : description.trim();
   const key = roleKeyFrom(trimmed);
   const before = role?.permissionKeys ?? [];
-  // A billable permission is out of reach whoever asks, and says so itself.
-  const outOfReach = permissions.some(
-    permission =>
-      !permission.billable && !mayTickPermission(permission.key, role, mine),
-  );
+  const limit = tickingLimit(role, mine, permissions);
   const diff = permissionDiff(before, ticked, permissions);
-  const lost = diff.removed.filter(removed => !mine.includes(removed));
   const renamed = trimmed !== (role?.label ?? "");
   const rewritten = explained !== (role?.description ?? null);
   const untouched =
@@ -115,7 +114,7 @@ export function RoleEditor({
           descriptionChanged={role !== null && rewritten}
           description={explained}
           diff={diff}
-          lost={lost}
+          lost={lostWith(ticked)}
           permissions={permissions}
         />
       ),
@@ -187,11 +186,9 @@ export function RoleEditor({
             </p>
           ) : (
             <>
-              {outOfReach ? (
+              {limit ? (
                 <p className="text-sm text-zinc-500 dark:text-zinc-400">
-                  {mine.includes("roles.update")
-                    ? "Tu ne peux ajouter que des permissions que tu as toi-même : les autres sont grisées."
-                    : "Tu peux créer ce rôle, mais pas y ajouter de permissions : il te faudrait « Modifier les permissions d'un rôle »."}
+                  {limit}
                 </p>
               ) : null}
 

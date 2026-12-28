@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
+import { loginViaOtp } from "./utils/auth";
 import { adminClient } from "./utils/supabase";
 
 /**
@@ -39,6 +40,31 @@ async function seedRole(label: string, keys: string[]): Promise<string> {
     .insert(keys.map(key => ({ role_id: roleId, permission_key: key })));
 
   return roleId;
+}
+
+/** Creates an account wearing exactly these roles, and returns its id. */
+async function seedAccount(email: string, roleIds: string[]): Promise<string> {
+  const admin = adminClient();
+  const { data: created } = await admin.auth.admin.createUser({
+    email,
+    email_confirm: true,
+  });
+  const accountId = created?.user?.id as string;
+
+  await admin
+    .from("user_roles")
+    .insert(roleIds.map(id => ({ user_id: accountId, role_id: id })));
+
+  return accountId;
+}
+
+/** Takes a permission out of a role behind the screen's back. */
+async function dropPermission(roleId: string, key: string) {
+  await adminClient()
+    .from("role_permissions")
+    .delete()
+    .eq("role_id", roleId)
+    .eq("permission_key", key);
 }
 
 /**
@@ -196,14 +222,7 @@ test("offers no permission and no role beyond what the account holds", async ({
     const richerId = await seedRole(richer, ["games.delete"]);
     roleIds.push(richerId);
 
-    const { data: created } = await admin.auth.admin.createUser({
-      email,
-      email_confirm: true,
-    });
-    accountId = created?.user?.id as string;
-    await admin
-      .from("user_roles")
-      .insert({ user_id: accountId, role_id: richerId });
+    accountId = await seedAccount(email, [richerId]);
 
     await lookThrough(page, own);
     const editor = await openEditor(page, richer);
@@ -288,11 +307,7 @@ test("catches up with the account's rights after a refused save", async ({
     await editor.getByLabel("Nom du rôle").fill(renamed);
     await faq.check();
 
-    await admin
-      .from("role_permissions")
-      .delete()
-      .eq("role_id", ownId)
-      .eq("permission_key", "faq.read");
+    await dropPermission(ownId, "faq.read");
 
     await (await review(page, editor))
       .getByRole("button", { name: "Enregistrer" })
@@ -353,15 +368,13 @@ test("leaves no role behind when creating one is refused", async ({ page }) => {
     await faq.check();
 
     // The right goes while the editor is open.
-    await admin
-      .from("role_permissions")
-      .delete()
-      .eq("role_id", ownId)
-      .eq("permission_key", "faq.read");
+    await dropPermission(ownId, "faq.read");
 
     await editor.getByRole("button", { name: "Enregistrer" }).click();
     await recap.getByRole("button", { name: "Enregistrer" }).click();
+    // The reason shown is the refusal, not a name the refused try left taken.
     await expect(editor.getByText(/n'a pas été créé/)).toBeVisible();
+    await expect(editor.getByText("Un rôle porte déjà ce nom.")).toHaveCount(0);
 
     await faq.uncheck();
     await editor.getByRole("button", { name: "Enregistrer" }).click();
@@ -403,6 +416,99 @@ test("lets an account that only creates roles tick nothing", async ({
     await expect(editor.getByRole("checkbox", { disabled: false })).toHaveCount(
       0,
     );
+  } finally {
+    await adminClient().from("roles").delete().in("id", roleIds);
+  }
+});
+
+/**
+ * What one takes off oneself is compared with what is left afterwards: the
+ * rights that came with the role are gone by the time one would want it back.
+ */
+test("warns whoever takes away a right he only holds through that role", async ({
+  browser,
+}) => {
+  const admin = adminClient();
+  const suffix = Date.now().toString(36);
+  const steward = `Régisseur ${suffix}`;
+  const extra = `Rédacteur ${suffix}`;
+  const email = `self_${suffix}@example.com`;
+  const roleIds: string[] = [];
+  let accountId: string | undefined;
+  const context = await browser.newContext({
+    storageState: { cookies: [], origins: [] },
+  });
+
+  try {
+    roleIds.push(
+      await seedRole(steward, ["roles.read", "roles.assign", "roles.update"]),
+      await seedRole(extra, ["faq.create"]),
+    );
+    accountId = await seedAccount(email, roleIds);
+
+    const page = await context.newPage();
+    await loginViaOtp(page, email, { asAdmin: false });
+
+    // Off the role he wears: the other one leaves him the means to edit it, not
+    // the permission itself.
+    const editor = await openEditor(page, extra);
+    await editor
+      .getByRole("checkbox", { name: "faq.create", exact: true })
+      .uncheck();
+    await expect(
+      (await review(page, editor)).getByText(
+        "Tu ne pourras pas remettre toi-même : faq.create.",
+      ),
+    ).toBeVisible();
+
+    // Off himself.
+    await page.goto("/admin");
+    await page.getByRole("button", { name: "Comptes" }).click();
+    await page
+      .getByRole("listitem")
+      .filter({ hasText: email })
+      .getByRole("button", { name: `Retirer ${extra}` })
+      .click();
+    await expect(
+      page.getByText(/Tu ne pourras pas te le rendre toi-même/),
+    ).toBeVisible();
+  } finally {
+    await context.close();
+
+    if (accountId) {
+      await admin.auth.admin.deleteUser(accountId);
+    }
+
+    await admin.from("roles").delete().in("id", roleIds);
+  }
+});
+
+/** The right to edit goes while the editor is open on an existing role. */
+test("says an edit will be refused, not that a role can be created", async ({
+  page,
+}) => {
+  const suffix = Date.now().toString(36);
+  const own = `Copiste ${suffix}`;
+  const target = `Novice ${suffix}`;
+  const roleIds: string[] = [];
+
+  try {
+    const ownId = await seedRole(own, ["roles.read", "roles.update"]);
+    roleIds.push(ownId, await seedRole(target, ["roles.read"]));
+
+    await lookThrough(page, own);
+    const editor = await openEditor(page, target);
+    await editor.getByLabel("Nom du rôle").fill(`Expert ${suffix}`);
+
+    await dropPermission(ownId, "roles.update");
+    await (await review(page, editor))
+      .getByRole("button", { name: "Enregistrer" })
+      .click();
+
+    await expect(
+      editor.getByText(/tes changements seront refusés/),
+    ).toBeVisible();
+    await expect(editor.getByText(/Tu peux créer ce rôle/)).toHaveCount(0);
   } finally {
     await adminClient().from("roles").delete().in("id", roleIds);
   }

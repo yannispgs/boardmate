@@ -29,6 +29,7 @@ export function AccountsPanel({
   mine,
   loading,
   mayAssign,
+  warningFor,
   onAssign,
   onUnassign,
 }: Readonly<{
@@ -39,6 +40,8 @@ export function AccountsPanel({
   loading: boolean;
   /** `roles.assign`. Without it the whole tab is read-only. */
   mayAssign: boolean;
+  /** What to say before taking a role back that could not be given again. */
+  warningFor: (account: Account, role: Role) => string | undefined;
   onAssign: (userId: UserId, roleId: RoleId) => Promise<void>;
   onUnassign: (userId: UserId, roleId: RoleId) => Promise<void>;
 }>) {
@@ -78,9 +81,7 @@ export function AccountsPanel({
     requestConfirm({
       message: `Retirer le rôle « ${role.label} » à ${account.email} ?`,
       confirmLabel: "Retirer",
-      warning: mayGiveRole(role, mine)
-        ? undefined
-        : "Tu ne pourras pas le lui rendre : tu n'as pas toutes ses permissions.",
+      warning: warningFor(account, role),
       onConfirm: () => takeBack(account, role),
     });
   }
