@@ -149,7 +149,7 @@ describe("logFields", () => {
     expect(fields).toEqual({
       code: "over_email_send_rate_limit",
       status: 429,
-      message: 'Sending to "[address]" or <[address]> is limited',
+      message: "Sending to [address] or [address] is limited",
     });
     expect(JSON.stringify(fields)).not.toContain("example.com");
   });
@@ -160,8 +160,9 @@ describe("logFields", () => {
 
     expect(masked("a@b.fr")).toBe("[address]");
     expect(masked("(a@b.fr)\t'c@d.fr',  e@f@g.fr")).toBe(
-      "([address])\t'[address]',  [address]",
+      "[address]\t[address]  [address]",
     );
+    expect(masked("to o'brien@x.fr now")).toBe("to [address] now");
     expect(masked('limit  of "30" (per hour)')).toBe(
       'limit  of "30" (per hour)',
     );

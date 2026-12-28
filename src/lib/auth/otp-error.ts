@@ -82,8 +82,11 @@ export function isAddressPause(failure: OtpFailure): boolean {
 /** What is left of an address-like word once masked. */
 const MASKED = "[address]";
 
-/** What a word of a message ends at: a space, a quote or a bracket. */
-const SEPARATOR = /([\s"'<>()])/;
+/**
+ * What a word of a message ends at. Only a space: a quote or a bracket may be
+ * part of an address (`o'brien@x.fr`), so those around one are masked with it.
+ */
+const SEPARATOR = /(\s)/;
 
 /**
  * The message with every word that holds an « @ » masked. Cut into words

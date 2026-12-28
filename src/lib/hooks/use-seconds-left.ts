@@ -15,9 +15,12 @@ export function useSecondsLeft(deadlineMs: number): number {
   const subscribe = useCallback(
     (onChange: () => void) => {
       const id = setInterval(() => {
+        // Judged before the reading `onChange` triggers: a deadline falling in
+        // between then costs one more tick, not a count stuck at 1.
+        const over = Date.now() >= deadlineMs;
         onChange();
 
-        if (Date.now() >= deadlineMs) {
+        if (over) {
           clearInterval(id);
         }
       }, 1000);
