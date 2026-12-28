@@ -5,13 +5,22 @@ import { ErrorText } from "@/components/ErrorText";
 import { ListState } from "@/components/ListState";
 import { LoadError } from "@/components/LoadError";
 import { useConfirm } from "@/components/use-confirm";
-import type { Role } from "@/lib/domain";
+import {
+  type AccessModel,
+  lostForGood,
+  type Role,
+  saveRefusal,
+  takeBackWarning,
+  type UserId,
+} from "@/lib/domain";
 import { reportError } from "@/lib/errors/report-error";
 import { useAccess } from "@/lib/hooks/use-access";
 import type { AccessTab } from "./AccessTabs";
 import { AccessTabs } from "./AccessTabs";
 import { AccountsPanel } from "./AccountsPanel";
 import { AuditHistoryLink } from "./AuditHistoryLink";
+import { NewRoleButton } from "./NewRoleButton";
+import { NoRolesNotice } from "./NoRolesNotice";
 import { OwnerLinks } from "./OwnerLinks";
 import { PermissionCardList } from "./PermissionCardList";
 import { RoleEditor } from "./RoleEditor";
@@ -21,6 +30,22 @@ import { RolesPanel } from "./RolesPanel";
 type Editing = Role | "new";
 
 /**
+ * The existing role being edited, or `null` when there is none. Taken from the
+ * list as last read, not as it was when the editor opened: a refused save
+ * re-reads it, and what is left to save is counted from there.
+ */
+function editedRole(
+  editing: Editing | null,
+  roles: readonly Role[],
+): Role | null {
+  if (editing === null || editing === "new") {
+    return null;
+  }
+
+  return roles.find(role => role.id === editing.id) ?? editing;
+}
+
+/**
  * The access model, read from three angles: the permission catalogue, the roles
  * that bundle it, and the accounts that wear them — and, for whoever holds the
  * rights to it, composing a role and handing it over right there.
@@ -28,16 +53,20 @@ type Editing = Role | "new";
 export function AccessManager({
   initialTab,
   isOwner = false,
+  me,
 }: Readonly<{
   initialTab: AccessTab;
   /** The owner's screens (Connexions) are linked from here, for the owner. */
   isOwner?: boolean;
+  /** The signed-in account: what it takes off itself, it may not get back. */
+  me: UserId | null;
 }>) {
   const {
     permissions,
     roles,
     accounts,
     mine,
+    simulatedRoleIds,
     loading,
     error,
     reload,
@@ -52,7 +81,7 @@ export function AccessManager({
   const [saving, setSaving] = useState(false);
   // Two error slots, because they are read in two places: what the editor did
   // wrong belongs under the editor, what a tap on the list did wrong above it.
-  const [formError, setFormError] = useState<string | null>(null);
+  const [saveRefused, setSaveRefused] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const { requestConfirm, confirmDialog } = useConfirm();
 
@@ -77,18 +106,21 @@ export function AccessManager({
   const mayAssign = mine.includes("roles.assign");
   const mayReadAudit = mine.includes("audit.read");
 
-  // Taken from the list as last read, not as it was when the editor opened: a
-  // refused save re-reads it, and what is left to save is counted from there.
-  const edited =
-    editing === "new" || editing === null
-      ? null
-      : (roles.find(role => role.id === editing.id) ?? editing);
+  const edited = editedRole(editing, roles);
   const takenKeys = roles
     .filter(role => role.id !== edited?.id)
     .map(role => role.key);
 
+  const model: AccessModel = {
+    me,
+    permissions,
+    roles,
+    accounts,
+    simulatedRoleIds,
+  };
+
   function open(next: Editing) {
-    setFormError(null);
+    setSaveRefused(false);
     setActionError(null);
     setEditing(next);
   }
@@ -98,7 +130,7 @@ export function AccessManager({
     description: string | null,
     permissionKeys: string[],
   ) {
-    setFormError(null);
+    setSaveRefused(false);
     setSaving(true);
 
     try {
@@ -111,11 +143,7 @@ export function AccessManager({
       setEditing(null);
     } catch (cause) {
       reportError(cause, "role-save");
-      // Not « nothing was saved »: the name goes first, so it may have gone
-      // through before the permissions were refused.
-      setFormError(
-        "Le rôle n'a pas été enregistré en entier. Vérifie les cases, puis réessaie.",
-      );
+      setSaveRefused(true);
     } finally {
       setSaving(false);
     }
@@ -152,27 +180,12 @@ export function AccessManager({
       <LoadError message={error} onRetry={reload} />
       <ErrorText message={actionError} />
 
-      {/* The guard behind the hidden tabs rather than a notice on the way in:
-          the home screen already withholds the tile, so the only way to read
-          this sentence is to have typed the address — or to be looking through
-          a simulated role that took the right away. */}
-      {!loading && !mayReadRoles ? (
-        <p className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm text-amber-800 dark:text-amber-200">
-          Ton compte n&apos;a pas la permission « Consulter les rôles » : les
-          onglets « Rôles » et « Comptes » ne te sont pas proposés. Demande à un
-          administrateur de te l&apos;attribuer.
-        </p>
-      ) : null}
+      <NoRolesNotice shown={!loading && !mayReadRoles} />
 
-      {shown === "roles" && mayCreate ? (
-        <button
-          type="button"
-          onClick={() => open("new")}
-          className="self-start rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-indigo-500"
-        >
-          Nouveau rôle
-        </button>
-      ) : null}
+      <NewRoleButton
+        shown={shown === "roles" && mayCreate}
+        onClick={() => open("new")}
+      />
 
       <div className="min-h-0 flex-1 overflow-y-auto">
         {shown === "permissions" ? (
@@ -203,6 +216,9 @@ export function AccessManager({
             mine={mine}
             loading={loading}
             mayAssign={mayAssign}
+            warningFor={(account, role) =>
+              takeBackWarning(model, account, role)
+            }
             onAssign={assignRole}
             onUnassign={unassignRole}
           />
@@ -214,9 +230,11 @@ export function AccessManager({
           role={edited}
           permissions={permissions}
           mine={mine}
+          lostWith={ticked => lostForGood(model, edited, ticked)}
           takenKeys={takenKeys}
           saving={saving}
-          error={formError}
+          // Worded from the rights as re-read after the refusal.
+          error={saveRefused ? saveRefusal(edited, mine) : null}
           onSave={save}
           onClose={() => setEditing(null)}
         />

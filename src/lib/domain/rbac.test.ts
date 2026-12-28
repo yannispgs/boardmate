@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type {
+  AccessModel,
   Account,
   Permission,
   Role,
@@ -13,6 +14,8 @@ import {
   assignableRoles,
   formatSecondsLeft,
   groupBySection,
+  heldPermissions,
+  lostForGood,
   mayDeleteRole,
   mayGiveRole,
   mayTickPermission,
@@ -21,8 +24,11 @@ import {
   roleGrants,
   roleKeyFrom,
   roleRemovalBlocker,
+  saveRefusal,
   simulatableRoles,
   simulationSecondsLeft,
+  takeBackWarning,
+  tickingLimit,
 } from "./rbac";
 
 function permission(
@@ -381,5 +387,273 @@ describe("formatSecondsLeft", () => {
 
   it("prints zero", () => {
     expect(formatSecondsLeft(0)).toBe("0:00");
+  });
+});
+
+describe("tickingLimit", () => {
+  const catalogue = [
+    permission("faq.read", "FAQ", 1),
+    permission("roles.update", "Rôles", 2),
+    { ...permission("ai.use", "IA", 3), billable: true },
+  ];
+
+  it("says nothing when every box is within reach, billable ones aside", () => {
+    expect(
+      tickingLimit(
+        null,
+        ["faq.read", "roles.create", "roles.update"],
+        catalogue,
+      ),
+    ).toBeNull();
+  });
+
+  it("says why some boxes are greyed", () => {
+    expect(tickingLimit(role(), ["roles.update"], catalogue)).toMatch(
+      /que des permissions que tu as toi-même/,
+    );
+  });
+
+  it("lets a role be created empty without the right to fill it", () => {
+    expect(tickingLimit(null, ["faq.read", "roles.create"], catalogue)).toMatch(
+      /^Tu peux créer ce rôle/,
+    );
+  });
+
+  it("announces the refusal on an existing role instead", () => {
+    expect(tickingLimit(role(), ["faq.read"], catalogue)).toMatch(
+      /tes changements seront refusés/,
+    );
+  });
+
+  it("announces the refusal of a new role without the right to create", () => {
+    expect(tickingLimit(null, ["roles.update"], catalogue)).toMatch(
+      /ce rôle sera refusé/,
+    );
+  });
+});
+
+describe("saveRefusal", () => {
+  it("offers another try to whoever still has the right", () => {
+    expect(saveRefusal(null, ["roles.create"])).toMatch(/créé.*réessaie/);
+    expect(saveRefusal(role(), ["roles.update"])).toMatch(
+      /pas été enregistré en entier.*réessaie/,
+    );
+  });
+
+  it("names the missing right instead when trying again is no use", () => {
+    expect(saveRefusal(null, ["roles.update"])).toMatch(
+      /n'as plus la permission « Créer un rôle »/,
+    );
+    expect(saveRefusal(role(), ["roles.create"])).toMatch(
+      /n'as plus la permission « Modifier les permissions d'un rôle »/,
+    );
+  });
+});
+
+describe("what is left after a change", () => {
+  const me = "user-1" as UserId;
+  const catalogue = [
+    "faq.create",
+    "roles.assign",
+    "roles.read",
+    "roles.update",
+  ].map((key, index) => permission(key, "Tout", index));
+  const steward = role({
+    id: "steward" as RoleId,
+    permissionKeys: ["roles.assign", "roles.read", "roles.update"],
+  });
+  const writer = role({
+    id: "writer" as RoleId,
+    permissionKeys: ["faq.create"],
+  });
+  const empty = role({ id: "empty" as RoleId });
+  const admin = role({ id: "admin" as RoleId, isAdmin: true });
+  const other: Account = {
+    ...account([writer.id]),
+    userId: "user-2" as UserId,
+  };
+
+  /** The signed-in account wearing these roles, next to another account. */
+  function wearing(
+    worn: Role[],
+    overrides: Partial<AccessModel> = {},
+  ): AccessModel {
+    return {
+      me,
+      permissions: catalogue,
+      roles: [steward, writer, empty, admin],
+      accounts: [account(worn.map(one => one.id)), other],
+      simulatedRoleIds: null,
+      ...overrides,
+    };
+  }
+
+  /** The same model, `changed` standing for the role it shares its id with. */
+  function withRole(model: AccessModel, changed: Role): AccessModel {
+    return {
+      ...model,
+      roles: model.roles.map(one => (one.id === changed.id ? changed : one)),
+    };
+  }
+
+  describe("heldPermissions", () => {
+    it("adds up what the worn roles grant", () => {
+      expect(heldPermissions(wearing([writer]))).toEqual(["faq.create"]);
+      expect(heldPermissions(wearing([writer, steward]))).toHaveLength(4);
+    });
+
+    it("gives an administrator the whole catalogue", () => {
+      expect(heldPermissions(wearing([admin]))).toHaveLength(4);
+    });
+
+    it("holds nothing for whoever is not signed in", () => {
+      expect(heldPermissions(wearing([admin], { me: null }))).toEqual([]);
+    });
+
+    it("narrows to what the simulated roles list, and to what is held", () => {
+      expect(
+        heldPermissions(wearing([admin], { simulatedRoleIds: [writer.id] })),
+      ).toEqual(["faq.create"]);
+      expect(
+        heldPermissions(wearing([writer], { simulatedRoleIds: [steward.id] })),
+      ).toEqual([]);
+    });
+
+    it("reads nothing into a simulated administrator role", () => {
+      expect(
+        heldPermissions(wearing([admin], { simulatedRoleIds: [admin.id] })),
+      ).toEqual([]);
+    });
+  });
+
+  describe("takeBackWarning", () => {
+    const own = account([]);
+
+    it("warns when the role takes its own permissions away", () => {
+      expect(takeBackWarning(wearing([steward, writer]), own, writer)).toMatch(
+        /te le rendre toi-même/,
+      );
+    });
+
+    it("warns when the right to hand roles out goes with it", () => {
+      const assigner = { ...writer, permissionKeys: ["roles.assign"] };
+      const model = withRole(withRole(wearing([steward, writer]), assigner), {
+        ...steward,
+        permissionKeys: ["roles.read"],
+      });
+
+      expect(takeBackWarning(model, own, assigner)).toMatch(/toi-même/);
+    });
+
+    it("warns when the right to read the accounts goes with it", () => {
+      const reader = { ...writer, permissionKeys: ["roles.read"] };
+      const model = withRole(withRole(wearing([steward, writer]), reader), {
+        ...steward,
+        permissionKeys: ["roles.assign"],
+      });
+
+      expect(takeBackWarning(model, own, reader)).toMatch(/toi-même/);
+    });
+
+    it("stays quiet when another role still covers it", () => {
+      const twin = { ...steward, id: empty.id };
+
+      expect(
+        takeBackWarning(withRole(wearing([steward, twin]), twin), own, twin),
+      ).toBeUndefined();
+      expect(
+        takeBackWarning(wearing([steward, empty]), own, empty),
+      ).toBeUndefined();
+    });
+
+    it("stays quiet for an administrator, who keeps everything", () => {
+      expect(
+        takeBackWarning(wearing([admin, writer]), own, writer),
+      ).toBeUndefined();
+    });
+
+    it("judges a simulated view on the simulated rights", () => {
+      const simulated = { simulatedRoleIds: [steward.id] };
+
+      expect(
+        takeBackWarning(wearing([admin, writer], simulated), own, writer),
+      ).toMatch(/toi-même/);
+      expect(
+        takeBackWarning(wearing([admin, steward], simulated), own, steward),
+      ).toBeUndefined();
+    });
+
+    it("compares with the rights as they stand for somebody else", () => {
+      expect(
+        takeBackWarning(wearing([steward, writer]), other, writer),
+      ).toBeUndefined();
+      expect(takeBackWarning(wearing([steward]), other, writer)).toMatch(
+        /le lui rendre/,
+      );
+    });
+  });
+
+  it("warns of nothing when the signed-in account could not be read", () => {
+    const unread = wearing([admin, writer], { me: null });
+
+    expect(takeBackWarning(unread, other, writer)).toBeUndefined();
+    expect(lostForGood(unread, writer, [])).toEqual([]);
+  });
+
+  describe("lostForGood", () => {
+    it("names a permission held through that role only", () => {
+      expect(lostForGood(wearing([steward, writer]), writer, [])).toEqual([
+        "faq.create",
+      ]);
+    });
+
+    it("names all of them once the role can no longer be edited", () => {
+      const both = {
+        ...steward,
+        permissionKeys: ["faq.create", "roles.read", "roles.update"],
+      };
+      const model = withRole(wearing([steward, writer]), both);
+
+      // `faq.create` is still held through the other role, to no avail.
+      expect(lostForGood(model, both, ["roles.read"])).toEqual([
+        "faq.create",
+        "roles.update",
+      ]);
+      expect(lostForGood(model, both, ["roles.update"])).toEqual([
+        "faq.create",
+        "roles.read",
+      ]);
+    });
+
+    it("leaves out what can be put back", () => {
+      expect(lostForGood(wearing([admin, writer]), writer, [])).toEqual([]);
+
+      const twin = { ...empty, permissionKeys: ["faq.create"] };
+      expect(
+        lostForGood(
+          withRole(wearing([steward, writer, twin]), twin),
+          writer,
+          [],
+        ),
+      ).toEqual([]);
+    });
+
+    it("names what one does not hold in a role one does not wear", () => {
+      expect(lostForGood(wearing([steward]), writer, [])).toEqual([
+        "faq.create",
+      ]);
+    });
+
+    it("follows an edit of the very role being simulated", () => {
+      const simulated = { simulatedRoleIds: [steward.id, writer.id] };
+
+      expect(lostForGood(wearing([admin], simulated), writer, [])).toEqual([
+        "faq.create",
+      ]);
+    });
+
+    it("has nothing to say about a role being created", () => {
+      expect(lostForGood(wearing([steward]), null, ["roles.read"])).toEqual([]);
+    });
   });
 });

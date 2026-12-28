@@ -615,9 +615,9 @@ export interface AccessRepository {
    */
   myPermissions(): Promise<string[]>;
   /**
-   * Creates a role and grants it the permissions ticked for it. Needs
-   * `roles.create`, plus `roles.update` for the grants themselves — the two
-   * halves are written under the policies that own them, never as one.
+   * Creates a role with the permissions ticked for it, all or nothing: a
+   * refused one leaves no role behind. Needs `roles.create`, plus
+   * `roles.update` as soon as it holds a permission.
    */
   createRole(
     label: string,

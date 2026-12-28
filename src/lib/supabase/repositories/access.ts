@@ -99,17 +99,19 @@ export function createAccessRepository(
     },
 
     async createRole(label, description, permissionKeys) {
-      const { data, error } = await supabase
-        .from("roles")
-        .insert({ key: roleKeyFrom(label), label, description })
-        .select("*")
-        .single();
+      // One call, one transaction: a role must never be seen before its
+      // permissions are in it. Empty, anybody who hands roles out could take
+      // it, and hold what it receives next.
+      const { data, error } = await supabase.rpc("create_role", {
+        p_key: roleKeyFrom(label),
+        p_label: label,
+        p_permission_keys: permissionKeys,
+        p_description: description ?? undefined,
+      });
 
       if (error) {
         throw new Error(`Création du rôle: ${error.message}`);
       }
-
-      await grant(supabase, data.id, permissionKeys);
 
       return toRole({
         ...data,
@@ -271,28 +273,4 @@ export function createAccessRepository(
       };
     },
   };
-}
-
-/**
- * Attaches permissions to a role, ignoring the ones it already has — the grid
- * hands over the whole ticked list, not the difference, and the primary key is
- * what decides which of them are new.
- */
-async function grant(
-  supabase: SupabaseClient<Database>,
-  roleId: string,
-  permissionKeys: string[],
-): Promise<void> {
-  if (permissionKeys.length === 0) {
-    return;
-  }
-
-  const { error } = await supabase.from("role_permissions").upsert(
-    permissionKeys.map(key => ({ role_id: roleId, permission_key: key })),
-    { ignoreDuplicates: true },
-  );
-
-  if (error) {
-    throw new Error(`Attribution de permissions: ${error.message}`);
-  }
 }

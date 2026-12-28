@@ -14,6 +14,8 @@ interface UseAccess {
   accounts: Account[];
   /** The permissions of the signed-in account. */
   mine: string[];
+  /** The roles it is looking through, or `null` outside a simulated view. */
+  simulatedRoleIds: RoleId[] | null;
   loading: boolean;
   error: string | null;
   /** Reads everything again: what « Réessayer » calls. */
@@ -36,10 +38,10 @@ interface UseAccess {
 
 /**
  * Loads the whole access model in one go: the catalogue, the roles, the
- * accounts that wear them, and what the signed-in account itself holds. The
- * screen needs all of it to say anything useful — a grid with no roles and a
- * grid the reader may not see are different situations, and only `mine` tells
- * them apart.
+ * accounts that wear them, what the signed-in account itself holds, and the
+ * simulated view it may be held through. The screen needs all of it to say
+ * anything useful — a grid with no roles and a grid the reader may not see are
+ * different situations, and only `mine` tells them apart.
  */
 export function useAccess(): UseAccess {
   const repo = getAccessRepository();
@@ -47,6 +49,9 @@ export function useAccess(): UseAccess {
   const [roles, setRoles] = useState<Role[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [mine, setMine] = useState<string[]>([]);
+  const [simulatedRoleIds, setSimulatedRoleIds] = useState<RoleId[] | null>(
+    null,
+  );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -56,11 +61,12 @@ export function useAccess(): UseAccess {
     useCallback(
       async live => {
         try {
-          const [catalogue, list, people, own] = await Promise.all([
+          const [catalogue, list, people, own, simulation] = await Promise.all([
             repo.listPermissions(),
             repo.listRoles(),
             repo.listAccounts(),
             repo.myPermissions(),
+            repo.currentRoleSimulation(),
           ]);
 
           if (live()) {
@@ -68,6 +74,7 @@ export function useAccess(): UseAccess {
             setRoles(list);
             setAccounts(people);
             setMine(own);
+            setSimulatedRoleIds(simulation?.roleIds ?? null);
             setError(null);
             setLoading(false);
           }
@@ -152,6 +159,7 @@ export function useAccess(): UseAccess {
     roles,
     accounts,
     mine,
+    simulatedRoleIds,
     loading,
     error,
     reload: refresh,
