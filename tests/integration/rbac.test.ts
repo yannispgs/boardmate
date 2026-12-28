@@ -924,15 +924,18 @@ describe("RBAC — nobody gives a right he does not hold", () => {
     const richer = await roleWith(["games.delete"]);
 
     try {
-      await insider.db
+      const reticked = await insider.db
         .from("role_permissions")
         .update({ permission_key: "games.delete" })
         .eq("role_id", insider.role.id)
         .eq("permission_key", "roles.read");
-      await insider.db
+      expect(reticked.error?.code).toBe("42501");
+
+      const swapped = await insider.db
         .from("user_roles")
         .update({ role_id: richer.id })
         .eq("user_id", insider.user.id);
+      expect(swapped.error?.code).toBe("42501");
 
       expect(await permissionsOf(insider.role.id)).toEqual([
         "roles.assign",
@@ -983,6 +986,118 @@ describe("RBAC — nobody gives a right he does not hold", () => {
       await editor.dispose();
       await richer.dispose();
     }
+  });
+
+  describe("create_role", () => {
+    /** The arguments of a creation nobody else in the run is making. */
+    function newRole(keys: string[]) {
+      const key = `cree-${crypto.randomUUID()}`;
+
+      return {
+        p_key: key,
+        p_label: key,
+        p_description: "Ce qu'il fait.",
+        p_permission_keys: keys,
+      };
+    }
+
+    function roleNamed(key: string) {
+      return serviceClient()
+        .from("roles")
+        .select("id, role_permissions(permission_key)")
+        .eq("key", key);
+    }
+
+    async function dropRole(key: string) {
+      await serviceClient().from("roles").delete().eq("key", key);
+    }
+
+    it("writes the role and what it holds, a key listed twice included", async () => {
+      const creator = await userWith([
+        "roles.read",
+        "roles.create",
+        "roles.update",
+        "faq.read",
+      ]);
+      const role = newRole(["faq.read", "roles.read", "faq.read"]);
+
+      try {
+        const { data, error } = await creator.db.rpc("create_role", role);
+        expect(error).toBeNull();
+        expect(data).toMatchObject({
+          key: role.p_key,
+          label: role.p_label,
+          description: "Ce qu'il fait.",
+          is_admin: false,
+          is_system: false,
+        });
+        expect(await permissionsOf(data?.id as string)).toEqual([
+          "faq.read",
+          "roles.read",
+        ]);
+      } finally {
+        await creator.dispose();
+        await dropRole(role.p_key);
+      }
+    });
+
+    it("leaves no role behind when one of its permissions is refused", async () => {
+      const creator = await userWith([
+        "roles.read",
+        "roles.create",
+        "roles.update",
+        "faq.read",
+      ]);
+      const richer = newRole(["faq.read", "games.delete"]);
+      const unknown = newRole(["inconnue"]);
+
+      try {
+        const refused = await creator.db.rpc("create_role", richer);
+        expect(refused.error?.code).toBe("42501");
+        expect((await roleNamed(richer.p_key)).data).toEqual([]);
+
+        const invented = await authedClient(admin.accessToken).rpc(
+          "create_role",
+          unknown,
+        );
+        expect(invented.error).not.toBeNull();
+        expect((await roleNamed(unknown.p_key)).data).toEqual([]);
+      } finally {
+        await creator.dispose();
+        await dropRole(richer.p_key);
+        await dropRole(unknown.p_key);
+      }
+    });
+
+    it("asks for the right to create, then for the right to compose", async () => {
+      const composer = await userWith(["roles.read", "roles.update"]);
+      const creator = await userWith(["roles.read", "roles.create"]);
+      const empty = newRole([]);
+      const filled = newRole(["roles.read"]);
+
+      try {
+        const uncreated = await composer.db.rpc("create_role", empty);
+        expect(uncreated.error?.code).toBe("42501");
+
+        const uncomposed = await creator.db.rpc("create_role", filled);
+        expect(uncomposed.error?.code).toBe("42501");
+        expect((await roleNamed(filled.p_key)).data).toEqual([]);
+
+        const bare = await creator.db.rpc("create_role", empty);
+        expect(bare.error).toBeNull();
+        expect((await roleNamed(empty.p_key)).data).toHaveLength(1);
+      } finally {
+        await Promise.all([composer.dispose(), creator.dispose()]);
+        await dropRole(empty.p_key);
+        await dropRole(filled.p_key);
+      }
+    });
+
+    it("is out of reach of an anonymous visitor", async () => {
+      const { error } = await anonClient().rpc("create_role", newRole([]));
+
+      expect(error?.code).toBe("42501");
+    });
   });
 
   it("answers no for a role that does not exist, and nothing to a visitor", async () => {

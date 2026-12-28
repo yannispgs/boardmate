@@ -1,6 +1,7 @@
 -- Undoes 20261228120000_role_grant_boundary.sql: `roles.update` and
 -- `roles.assign` go back to giving any permission and any role that is not an
--- administrator one. Reopens the three ways to a right one does not hold.
+-- administrator one. Reopens the ways to a right one does not hold. Not while an
+-- app calling `create_role` is deployed: put the previous app back first.
 begin;
 
 drop policy if exists user_roles_insert on public.user_roles;
@@ -17,6 +18,10 @@ create policy role_permissions_insert on public.role_permissions
   );
 
 drop function if exists public.can_give_role(uuid);
+drop function if exists public.create_role(text, text, text[], text);
+
+grant update on public.role_permissions, public.user_roles
+  to anon, authenticated;
 
 revoke update (label, description) on public.roles from authenticated;
 grant update on public.roles to anon, authenticated;

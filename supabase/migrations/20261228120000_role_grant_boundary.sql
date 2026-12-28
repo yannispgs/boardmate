@@ -12,11 +12,13 @@
 -- « Holds » is `has_permission()`, so a simulated view gives no more than the
 -- roles it looks through, and the Claude connector gives nothing.
 --
--- No lock between giving a role and adding to it. If a permission enters a role
--- while somebody is being given that role, the outcome is the one of the two
--- requests made one after the other — the role first, the permission next —
--- and that is allowed: whoever added the permission holds it, and it reaches
--- everybody who wears the role.
+-- What this does not judge is a permission added later: it reaches everybody
+-- already wearing the role, whoever they are. So no lock is needed between
+-- giving a role and adding to it — whichever lands first, the outcome is the one
+-- of the two requests made one after the other. It does mean that a role must
+-- never be seen before its permissions are in it: empty, it is anybody's to
+-- take, and what it receives next goes to whoever took it. Hence `create_role`
+-- below.
 
 /**
  * Whether the caller may give this role: it exists, it is not an administrator
@@ -77,6 +79,12 @@ create policy user_roles_insert on public.user_roles
 revoke update on public.roles from anon, authenticated;
 grant update (label, description) on public.roles to authenticated;
 
+-- No policy lets anybody update these two tables, and nothing tries: a grant is
+-- inserted or deleted. Said a second time in the privileges, so that a policy
+-- added one day for another reason does not open a way around the two above.
+revoke update on public.role_permissions, public.user_roles
+  from anon, authenticated;
+
 -- Saving a role, as in 20261227130000_set_role_permissions, but writing only
 -- the permissions really missing. `on conflict do nothing` was not enough: the
 -- insert policy is asked about every proposed row, the ones that turn out to be
@@ -120,3 +128,41 @@ begin
   on conflict do nothing;
 end;
 $$;
+
+-- Creating a role with what it holds, in one transaction: nobody can be given
+-- it, nor give it to himself, between the two, and a refused permission leaves
+-- no empty role behind.
+--
+-- SECURITY INVOKER for the same reason as above: `roles.create` for the role,
+-- `roles.update` and the permission itself for each one it holds, the billable
+-- guard — the policies and triggers decide, as for a direct write.
+create or replace function public.create_role(
+  p_key text,
+  p_label text,
+  p_permission_keys text[],
+  p_description text default null
+)
+returns public.roles
+language plpgsql
+security invoker
+set search_path to ''
+as $$
+declare
+  v_role public.roles;
+begin
+  insert into public.roles (key, label, description)
+  values (p_key, p_label, p_description)
+  returning * into v_role;
+
+  insert into public.role_permissions (role_id, permission_key)
+  select distinct v_role.id, k.key
+  from unnest(p_permission_keys) as k (key);
+
+  return v_role;
+end;
+$$;
+
+revoke execute on function public.create_role(text, text, text[], text)
+  from public, anon;
+grant execute on function public.create_role(text, text, text[], text)
+  to authenticated;
