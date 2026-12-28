@@ -74,21 +74,28 @@ test("blocks a script injected in the page, and the app still runs", {
   expect(await page.evaluate(() => "sameDocument" in window)).toBe(true);
 });
 
-test("lets the sounds through", async ({ page }) => {
-  await page.goto("/");
+test("lets the sounds and the live updates through", async ({ page }) => {
+  // Live updates: the list opens a WebSocket to Supabase, which answers.
+  const answered = page
+    .waitForEvent("websocket")
+    .then(socket => socket.waitForEvent("framereceived"));
+  await page.goto("/boardgames");
+  await answered;
 
-  // Fetched, not played by a media element: the play screen does the same.
-  const sounds = await page.evaluate(() =>
+  // The sounds, loaded as the play screen does: fetched, not through a media
+  // element. It swallows a failure, so no journey would notice.
+  const sizes = await page.evaluate(() =>
     Promise.all(
       ["/sounds/beep.mp3", "/sounds/ring.mp3"].map(async url => {
-        const bytes = await fetch(url).then(answer => answer.arrayBuffer());
+        const response = await fetch(url);
+        const bytes = await response.arrayBuffer();
 
-        return bytes.byteLength > 0;
+        return response.ok ? bytes.byteLength : 0;
       }),
     ),
   );
 
-  expect(sounds).toEqual([true, true]);
+  expect(Math.min(...sizes)).toBeGreaterThan(0);
 });
 
 test.describe("signed out", () => {
