@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useState } from "react";
 
 import { ErrorText } from "@/components/ErrorText";
 import {
@@ -10,6 +10,7 @@ import {
 } from "@/lib/auth/actions";
 import {
   CODE_STILL_VALID,
+  deadlineAfterResend,
   formatCountdown,
   resendDeadline,
 } from "@/lib/auth/mail-interval";
@@ -36,13 +37,23 @@ export function LoginForm({
   // The answer the user stepped back from ("wrong address"). Any later
   // answer is a new object, so it shows its own code screen again.
   const [steppedBackFrom, setSteppedBackFrom] = useState<SignInState>();
+  // When a new code may be asked for, for each address stepped back from: the
+  // countdown goes on where it was if the same one is entered again.
+  const [deadlines, setDeadlines] = useState<ReadonlyMap<string, number>>(
+    () => new Map(),
+  );
+  const { email } = sendState;
 
-  if (sendState.sent && sendState.email && sendState !== steppedBackFrom) {
+  if (sendState.sent && email && sendState !== steppedBackFrom) {
     return (
       <CodeForm
-        email={sendState.email}
+        email={email}
         next={next}
-        onBack={() => setSteppedBackFrom(sendState)}
+        previousDeadline={deadlines.get(email)}
+        onBack={deadline => {
+          setDeadlines(current => new Map(current).set(email, deadline));
+          setSteppedBackFrom(sendState);
+        }}
       />
     );
   }
@@ -59,7 +70,7 @@ export function LoginForm({
           required
           autoComplete="email"
           placeholder="toi@exemple.com"
-          defaultValue={sendState.email}
+          defaultValue={email}
           className={inputClass}
         />
       </label>
@@ -89,29 +100,41 @@ function resendLabel(resending: boolean, cooldown: number): string {
 function CodeForm({
   email,
   next,
+  previousDeadline,
   onBack,
-}: Readonly<{ email: string; next?: string; onBack: () => void }>) {
+}: Readonly<{
+  email: string;
+  next?: string;
+  /** What the last countdown for this address ran to, if there was one. */
+  previousDeadline?: number;
+  /** Steps back to the address, handing over the countdown's deadline. */
+  onBack: (deadline: number) => void;
+}>) {
   const [verifyState, verifyAction, verifying] = useActionState(verifyCode, {});
-  const [resendState, resendAction, resending] = useActionState<
-    SignInState,
-    FormData
-  >(signInWithEmail, {});
   // Supabase sends no second code to an address within `MAIL_INTERVAL_S` of
   // the first (and the first stays valid meanwhile), and emails can take a few
   // minutes to arrive — so the resend button waits for that interval, rather
   // than offering what the server would only turn down. It is a courtesy: the
   // interval itself is enforced by Supabase, not here. A code was just asked
-  // for when we landed here, so it starts at once; a resend that came back as
-  // sent (a pause counts: it is told the same) starts it again, a failed one
+  // for when we landed here, so it starts at once — or goes on, if this same
+  // address was asked for before « Changer d'adresse ». A resend that came back
+  // as sent (a pause counts: it is told the same) starts it again, a failed one
   // does not lock the button.
-  const [deadline, setDeadline] = useState(() => resendDeadline(Date.now()));
+  const [deadline, setDeadline] = useState(() =>
+    resendDeadline(Date.now(), previousDeadline),
+  );
   const cooldown = useSecondsLeft(deadline);
+  const [resendState, resendAction, resending] = useActionState<
+    SignInState,
+    FormData
+  >(async (prev, formData) => {
+    const answer = await signInWithEmail(prev, formData);
+    // Set before the answer is shown, not in an effect after it: the button
+    // would be offered for a moment in between.
+    setDeadline(current => deadlineAfterResend(answer, Date.now(), current));
 
-  useEffect(() => {
-    if (resendState.sent) {
-      setDeadline(resendDeadline(Date.now()));
-    }
-  }, [resendState]);
+    return answer;
+  }, {});
 
   return (
     <div className="flex flex-col gap-3">
@@ -166,7 +189,7 @@ function CodeForm({
 
         <button
           type="button"
-          onClick={onBack}
+          onClick={() => onBack(deadline)}
           className="text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"
         >
           Changer d&apos;adresse

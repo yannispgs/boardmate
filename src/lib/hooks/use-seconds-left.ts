@@ -1,38 +1,36 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 
 import { secondsLeft } from "@/lib/auth/mail-interval";
 
 /**
- * Whole seconds left before `deadlineMs`, read from the clock every second
- * and again as soon as the page is shown (a phone in the background or
- * locked stops its timers, then comes back to a count that is behind).
- * Stops ticking once the deadline has passed.
+ * Whole seconds left before `deadlineMs`. The clock is read on every render,
+ * never kept from an earlier one, so a new deadline counts from the present
+ * at once. It is read again every second, and as soon as the page is shown (a
+ * phone in the background or locked stops its timers, then comes back to a
+ * count that is behind). Stops ticking once the deadline has passed.
  */
 export function useSecondsLeft(deadlineMs: number): number {
-  const [now, setNow] = useState(() => Date.now());
+  const subscribe = useCallback(
+    (onChange: () => void) => {
+      const id = setInterval(() => {
+        onChange();
 
-  useEffect(() => {
-    let id: ReturnType<typeof setInterval> | undefined;
-    const refresh = () => {
-      const at = Date.now();
-      setNow(at);
+        if (Date.now() >= deadlineMs) {
+          clearInterval(id);
+        }
+      }, 1000);
+      document.addEventListener("visibilitychange", onChange);
 
-      if (at >= deadlineMs) {
+      return () => {
         clearInterval(id);
-      }
-    };
+        document.removeEventListener("visibilitychange", onChange);
+      };
+    },
+    [deadlineMs],
+  );
+  const read = () => secondsLeft(deadlineMs, Date.now());
 
-    refresh();
-    id = setInterval(refresh, 1000);
-    document.addEventListener("visibilitychange", refresh);
-
-    return () => {
-      clearInterval(id);
-      document.removeEventListener("visibilitychange", refresh);
-    };
-  }, [deadlineMs]);
-
-  return secondsLeft(deadlineMs, now);
+  return useSyncExternalStore(subscribe, read, read);
 }
