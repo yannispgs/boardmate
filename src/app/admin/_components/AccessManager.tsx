@@ -9,6 +9,7 @@ import {
   type AccessModel,
   lostForGood,
   type Role,
+  RoleChangedError,
   saveRefusal,
   takeBackWarning,
   type UserId,
@@ -43,6 +44,13 @@ function editedRole(
   }
 
   return roles.find(role => role.id === editing.id) ?? editing;
+}
+
+/** A role somebody else changed is an answer, not a fault to look into. */
+function reportSaveError(cause: unknown) {
+  if (!(cause instanceof RoleChangedError)) {
+    reportError(cause, "role-save");
+  }
 }
 
 /**
@@ -81,7 +89,7 @@ export function AccessManager({
   const [saving, setSaving] = useState(false);
   // Two error slots, because they are read in two places: what the editor did
   // wrong belongs under the editor, what a tap on the list did wrong above it.
-  const [saveRefused, setSaveRefused] = useState(false);
+  const [saveError, setSaveError] = useState<unknown>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const { requestConfirm, confirmDialog } = useConfirm();
 
@@ -120,17 +128,20 @@ export function AccessManager({
   };
 
   function open(next: Editing) {
-    setSaveRefused(false);
+    setSaveError(null);
     setActionError(null);
     setEditing(next);
   }
 
+  // Runs as it was when the recap opened, so `edited` is the role that recap
+  // compared the boxes with — even if the list was read again since. That is
+  // what the database checks: what it changes is what was announced.
   async function save(
     label: string,
     description: string | null,
     permissionKeys: string[],
   ) {
-    setSaveRefused(false);
+    setSaveError(null);
     setSaving(true);
 
     try {
@@ -142,8 +153,8 @@ export function AccessManager({
 
       setEditing(null);
     } catch (cause) {
-      reportError(cause, "role-save");
-      setSaveRefused(true);
+      reportSaveError(cause);
+      setSaveError(cause);
     } finally {
       setSaving(false);
     }
@@ -234,7 +245,7 @@ export function AccessManager({
           takenKeys={takenKeys}
           saving={saving}
           // Worded from the rights as re-read after the refusal.
-          error={saveRefused ? saveRefusal(edited, mine) : null}
+          error={saveError ? saveRefusal(edited, mine, saveError) : null}
           onSave={save}
           onClose={() => setEditing(null)}
         />

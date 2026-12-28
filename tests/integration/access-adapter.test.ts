@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { UserId } from "@/lib/domain";
-import { MAX_ROLE_DESCRIPTION } from "@/lib/domain";
+import { MAX_ROLE_DESCRIPTION, RoleChangedError } from "@/lib/domain";
 import { createAccessRepository } from "@/lib/supabase/repositories/access";
 import {
   authedClient,
@@ -291,7 +291,11 @@ describe("access adapter — composing a role", () => {
       "games.read",
     ]);
 
-    await repo(admin).setRolePermissions(role.id, ["faq.read", "faq.update"]);
+    await repo(admin).setRolePermissions(
+      role.id,
+      ["faq.read", "faq.update"],
+      role.permissionKeys,
+    );
 
     const listed = (await repo(admin).listRoles()).find(r => r.id === role.id);
 
@@ -308,27 +312,86 @@ describe("access adapter — composing a role", () => {
       ["games.read", "games.create"],
     ];
 
+    const service = serviceClient();
+
     // Several rounds: a single one may not overlap.
     for (let round = 0; round < 10; round += 1) {
-      await Promise.all(
-        saves.map(keys => repo(admin).setRolePermissions(role.id, keys)),
+      // Both made from the same reading, of an empty role: the second to land
+      // is told it has changed.
+      const outcomes = await Promise.allSettled(
+        saves.map(keys => repo(admin).setRolePermissions(role.id, keys, [])),
       );
+      const refused = outcomes.filter(one => one.status === "rejected");
 
-      const { data } = await serviceClient()
+      expect(refused).toHaveLength(1);
+      expect(refused[0].reason).toBeInstanceOf(RoleChangedError);
+
+      const { data } = await service
         .from("role_permissions")
-        .select("permission_key")
-        .eq("role_id", role.id);
+        .delete()
+        .eq("role_id", role.id)
+        .select("permission_key");
       const held = data?.map(link => link.permission_key) ?? [];
 
-      expect(saves.map(keys => [...keys].sort())).toContainEqual(held.sort());
+      expect(held.toSorted()).toEqual(
+        saves[outcomes.findIndex(one => one.status === "fulfilled")].toSorted(),
+      );
     }
+  });
+
+  it("does not put back unseen a permission taken off since the role was read", async () => {
+    const role = await compose(`Périmé ${Date.now()}`, [
+      "faq.read",
+      "games.read",
+    ]);
+    const db = repo(admin);
+    const ticked = ["faq.read", "games.read", "faq.update"];
+    const identity = { label: `${role.label} bis`, description: "Relu." };
+    const reread = async () =>
+      (await db.listRoles()).find(r => r.id === role.id);
+
+    await db.setRolePermissions(role.id, ["faq.read"], role.permissionKeys);
+
+    await expect(
+      db.setRolePermissions(role.id, ticked, role.permissionKeys, identity),
+    ).rejects.toBeInstanceOf(RoleChangedError);
+
+    const current = await reread();
+    expect(current?.permissionKeys).toEqual(["faq.read"]);
+    expect(current?.label).toBe(role.label);
+
+    // Read again, the same boxes are a choice, and go through — with the name.
+    await db.setRolePermissions(
+      role.id,
+      ticked,
+      current?.permissionKeys ?? [],
+      identity,
+    );
+
+    const saved = await reread();
+    expect(saved?.permissionKeys.toSorted()).toEqual(ticked.toSorted());
+    expect(saved).toMatchObject(identity);
+
+    // A name alone, with nothing to explain it, clears the sentence.
+    await db.setRolePermissions(role.id, ticked, ticked, {
+      label: role.label,
+      description: null,
+    });
+    expect(await reread()).toMatchObject({
+      label: role.label,
+      description: null,
+    });
   });
 
   it("changes nothing when one of the permissions is refused", async () => {
     const role = await compose(`Intact ${Date.now()}`, ["faq.read"]);
 
     await expect(
-      repo(admin).setRolePermissions(role.id, ["games.read", "inconnue"]),
+      repo(admin).setRolePermissions(
+        role.id,
+        ["games.read", "inconnue"],
+        role.permissionKeys,
+      ),
     ).rejects.toThrow(/Attribution/);
 
     const listed = (await repo(admin).listRoles()).find(r => r.id === role.id);
@@ -349,16 +412,24 @@ describe("access adapter — composing a role", () => {
 
     try {
       // Kept, not given: `games.delete` was there before him.
-      await db.setRolePermissions(role.id, ["games.delete", "faq.read"]);
+      await db.setRolePermissions(
+        role.id,
+        ["games.delete", "faq.read"],
+        ["games.delete"],
+      );
       expect(await held()).toEqual(["faq.read", "games.delete"]);
 
-      await db.setRolePermissions(role.id, ["faq.read"]);
+      await db.setRolePermissions(
+        role.id,
+        ["faq.read"],
+        ["games.delete", "faq.read"],
+      );
       expect(await held()).toEqual(["faq.read"]);
 
       // Taken off is taken off: putting it back is giving it. And the refusal
       // undoes the removal sent along with it.
       await expect(
-        db.setRolePermissions(role.id, ["games.delete"]),
+        db.setRolePermissions(role.id, ["games.delete"], ["faq.read"]),
       ).rejects.toThrow(/Attribution/);
       expect(await held()).toEqual(["faq.read"]);
     } finally {
@@ -370,7 +441,7 @@ describe("access adapter — composing a role", () => {
   it("empties a role of everything it held", async () => {
     const role = await compose(`Dépouillé ${Date.now()}`, ["faq.read"]);
 
-    await repo(admin).setRolePermissions(role.id, []);
+    await repo(admin).setRolePermissions(role.id, [], ["faq.read"]);
 
     const listed = (await repo(admin).listRoles()).find(r => r.id === role.id);
 
@@ -484,7 +555,7 @@ describe("access adapter — composing a role", () => {
       repo(nobody).updateRoleIdentity(role.id, "Intrus", null),
     ).rejects.toThrow(/refusée/);
     await expect(
-      repo(nobody).setRolePermissions(role.id, ["faq.read"]),
+      repo(nobody).setRolePermissions(role.id, ["faq.read"], []),
     ).rejects.toThrow(/Attribution/);
     await expect(repo(nobody).deleteRole(role.id)).rejects.toThrow(/refusée/);
 

@@ -18,6 +18,9 @@ export const CURRENT_SESSION = "BMCUR";
 /** Unknown id, or one that belongs to someone else. */
 export const ACCOUNT_ITEM_NOT_FOUND = "BMNOF";
 
+/** Saving a role that changed since it was read (Administration › Accès). */
+export const ROLE_CHANGED = "BMROL";
+
 // Application codes raised by the owner's SQL functions (Administration ›
 // Connexions).
 

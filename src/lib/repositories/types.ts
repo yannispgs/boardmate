@@ -637,8 +637,17 @@ export interface AccessRepository {
    * Brings a role's grants to exactly `permissionKeys`, all or nothing: two
    * saves at the same moment end with one of the two lists, never their union.
    * Only the difference is written, so the history says what really changed.
+   *
+   * `seenKeys` is what the role held when the change was decided: it throws
+   * `RoleChangedError` when that is no longer so. `identity` renames the role
+   * along with it, and is left alone when omitted.
    */
-  setRolePermissions(roleId: RoleId, permissionKeys: string[]): Promise<void>;
+  setRolePermissions(
+    roleId: RoleId,
+    permissionKeys: string[],
+    seenKeys: string[],
+    identity?: Pick<Role, "label" | "description">,
+  ): Promise<void>;
   /**
    * Drops a role. Refused by the database when somebody still wears it — the
    * foreign key cascades, so nothing but that guard stands between a delete and
