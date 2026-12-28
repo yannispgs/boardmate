@@ -494,7 +494,8 @@ test("never offers to define a configuration that was not read", async ({
   });
   await page.goto(`/boardgames/${data?.id}/edit`);
   await configsRead;
-  await expect(page.getByText("Chargement…")).toBeVisible();
+  // Another part of the page may still be loading: only this one stays.
+  await expect(page.getByText("Chargement…")).toHaveCount(1);
   await expect(define).toHaveCount(0);
 
   refuse();

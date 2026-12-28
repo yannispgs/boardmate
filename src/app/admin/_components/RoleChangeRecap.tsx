@@ -65,6 +65,7 @@ export function RoleChangeRecap({
   descriptionChanged,
   description,
   diff,
+  lost,
   permissions,
 }: Readonly<{
   /** The name it goes by today, or `null` when the role is being created. */
@@ -75,6 +76,8 @@ export function RoleChangeRecap({
   /** What it will say, `null` when it is being cleared or was never written. */
   description: string | null;
   diff: PermissionDiff;
+  /** Among the removed, the ones whoever saves could not put back. */
+  lost: string[];
   permissions: Permission[];
 }>) {
   const byKey = new Map(
@@ -113,6 +116,12 @@ export function RoleChangeRecap({
         verb="retirée"
         tone="text-red-700 dark:text-red-300"
       />
+
+      {lost.length > 0 ? (
+        <p className="text-amber-700 dark:text-amber-300">
+          Tu ne pourras pas remettre toi-même : {lost.join(", ")}.
+        </p>
+      ) : null}
 
       {untouched ? (
         <p className="text-zinc-500 dark:text-zinc-400">

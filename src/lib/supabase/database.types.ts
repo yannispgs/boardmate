@@ -1471,6 +1471,7 @@ export type Database = {
         }
         Returns: undefined
       }
+      can_give_role: { Args: { p_role_id: string }; Returns: boolean }
       check_auth_rate_limit: {
         Args: {
           p_base_block_s?: number
@@ -1543,6 +1544,29 @@ export type Database = {
         SetofOptions: {
           from: "*"
           to: "games"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      create_role: {
+        Args: {
+          p_description?: string
+          p_key: string
+          p_label: string
+          p_permission_keys: string[]
+        }
+        Returns: {
+          created_at: string
+          description: string | null
+          id: string
+          is_admin: boolean
+          is_system: boolean
+          key: string
+          label: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "roles"
           isOneToOne: true
           isSetofReturn: false
         }

@@ -18,9 +18,10 @@ const ACTION_CLASSES: Record<PermissionAction, string> = {
 export interface PermissionToggle {
   checked: boolean;
   /**
-   * The box is shown but refuses the tap — a billable permission on a role that
-   * is not an administrator one, which the database refuses too. The 💰 and its
-   * bubble already say why, right on the same line.
+   * The box is shown but refuses the tap, as the database would: a billable
+   * permission on a role that is not an administrator one — the 💰 and its
+   * bubble say why, right on the same line — or one the account does not hold
+   * itself, which the editor says above the grid.
    */
   locked: boolean;
   onChange: (checked: boolean) => void;
@@ -40,6 +41,10 @@ export function PermissionCard({
   permission,
   toggle,
 }: Readonly<{ permission: Permission; toggle?: PermissionToggle }>) {
+  // The whole line, not only its small box, or it reads as one to be ticked.
+  // All but the info icon: it still opens, and says what the permission is.
+  const dimmed = toggle?.locked ? "opacity-40" : "";
+
   return (
     <li className="flex items-center gap-2 px-3 py-2">
       {toggle ? (
@@ -49,11 +54,13 @@ export function PermissionCard({
           disabled={toggle.locked}
           onChange={event => toggle.onChange(event.target.checked)}
           aria-label={permission.key}
-          className="size-4 shrink-0 accent-indigo-600 disabled:opacity-40"
+          className={`size-4 shrink-0 accent-indigo-600 ${dimmed}`}
         />
       ) : null}
 
-      <code className="truncate text-[13px] text-zinc-700 dark:text-zinc-200">
+      <code
+        className={`truncate text-[13px] text-zinc-700 dark:text-zinc-200 ${dimmed}`}
+      >
         {permission.key}
       </code>
 
@@ -67,10 +74,12 @@ export function PermissionCard({
         ) : null}
       </InfoTip>
 
-      {permission.billable ? <span className="text-xs">💰</span> : null}
+      {permission.billable ? (
+        <span className={`text-xs ${dimmed}`}>💰</span>
+      ) : null}
 
       <span
-        className={`ml-auto shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${ACTION_CLASSES[permission.action]}`}
+        className={`ml-auto shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${ACTION_CLASSES[permission.action]} ${dimmed}`}
       >
         {permission.action}
       </span>

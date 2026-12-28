@@ -77,7 +77,12 @@ export function AccessManager({
   const mayAssign = mine.includes("roles.assign");
   const mayReadAudit = mine.includes("audit.read");
 
-  const edited = editing === "new" ? null : editing;
+  // Taken from the list as last read, not as it was when the editor opened: a
+  // refused save re-reads it, and what is left to save is counted from there.
+  const edited =
+    editing === "new" || editing === null
+      ? null
+      : (roles.find(role => role.id === editing.id) ?? editing);
   const takenKeys = roles
     .filter(role => role.id !== edited?.id)
     .map(role => role.key);
@@ -106,7 +111,11 @@ export function AccessManager({
       setEditing(null);
     } catch (cause) {
       reportError(cause, "role-save");
-      setFormError("Enregistrement impossible. Réessaie.");
+      // Not « nothing was saved »: the name goes first, so it may have gone
+      // through before the permissions were refused.
+      setFormError(
+        "Le rôle n'a pas été enregistré en entier. Vérifie les cases, puis réessaie.",
+      );
     } finally {
       setSaving(false);
     }
@@ -191,6 +200,7 @@ export function AccessManager({
           <AccountsPanel
             accounts={accounts}
             roles={roles}
+            mine={mine}
             loading={loading}
             mayAssign={mayAssign}
             onAssign={assignRole}
@@ -203,6 +213,7 @@ export function AccessManager({
         <RoleEditor
           role={edited}
           permissions={permissions}
+          mine={mine}
           takenKeys={takenKeys}
           saving={saving}
           error={formError}

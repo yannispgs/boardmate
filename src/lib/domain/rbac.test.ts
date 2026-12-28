@@ -14,6 +14,8 @@ import {
   formatSecondsLeft,
   groupBySection,
   mayDeleteRole,
+  mayGiveRole,
+  mayTickPermission,
   permissionDiff,
   roleDeleteBlocker,
   roleGrants,
@@ -116,6 +118,51 @@ describe("roleGrants", () => {
     const admin = role({ isAdmin: true, permissionKeys: [] });
 
     expect(roleGrants(admin, "anything.at.all")).toBe(true);
+  });
+});
+
+describe("mayTickPermission", () => {
+  const reader = role({ permissionKeys: ["faq.read"] });
+
+  const composer = ["roles.update", "games.read"];
+
+  it("offers what one holds, on a new role as on an existing one", () => {
+    expect(mayTickPermission("games.read", null, composer)).toBe(true);
+    expect(mayTickPermission("games.read", reader, composer)).toBe(true);
+  });
+
+  it("offers nothing to whoever creates roles but composes none", () => {
+    expect(
+      mayTickPermission("games.read", null, ["roles.create", "games.read"]),
+    ).toBe(false);
+  });
+
+  it("withholds what one does not hold", () => {
+    expect(mayTickPermission("faq.read", null, composer)).toBe(false);
+    expect(mayTickPermission("games.read", reader, [])).toBe(false);
+  });
+
+  it("leaves alone what the role already has", () => {
+    expect(mayTickPermission("faq.read", reader, [])).toBe(true);
+  });
+});
+
+describe("mayGiveRole", () => {
+  const keeper = role({ permissionKeys: ["faq.read", "faq.update"] });
+
+  it("asks for every permission of the role", () => {
+    expect(mayGiveRole(keeper, ["faq.read", "faq.update", "games.read"])).toBe(
+      true,
+    );
+    expect(mayGiveRole(keeper, ["faq.read"])).toBe(false);
+  });
+
+  it("lets anybody give a role that holds nothing", () => {
+    expect(mayGiveRole(role(), [])).toBe(true);
+  });
+
+  it("never gives an administrator role, though it lists nothing", () => {
+    expect(mayGiveRole(role({ isAdmin: true }), ["faq.read"])).toBe(false);
   });
 });
 

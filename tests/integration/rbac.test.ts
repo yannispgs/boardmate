@@ -10,6 +10,7 @@ import {
   authedClient,
   createTestUser,
   deleteTestUser,
+  roleWith,
   serviceClient,
   type TestUser,
   userWith,
@@ -729,8 +730,9 @@ describe("RBAC — keys finer than CRUD", () => {
 
   it("separates composing a role from handing it out", async () => {
     const service = serviceClient();
-    const composer = await userWith(["roles.read", "roles.update"]);
-    const granter = await userWith(["roles.read", "roles.assign"]);
+    // Both hold `faq.read` too: nobody gives what he does not hold.
+    const composer = await userWith(["roles.read", "roles.update", "faq.read"]);
+    const granter = await userWith(["roles.read", "roles.assign", "faq.read"]);
     const subject = await createTestUser({ admin: false });
     const { data: role } = await service
       .from("roles")
@@ -770,6 +772,345 @@ describe("RBAC — keys finer than CRUD", () => {
       await deleteTestUser(subject.id);
       await service.from("roles").delete().eq("id", roleId);
     }
+  });
+});
+
+// Straight at PostgREST, which is where the boundary is: the screens only spare
+// the reader a refusal.
+describe("RBAC — nobody gives a right he does not hold", () => {
+  type Db = SupabaseClient<Database>;
+
+  function addPermission(db: Db, roleId: string, key: string) {
+    return db
+      .from("role_permissions")
+      .insert({ role_id: roleId, permission_key: key })
+      .select("*");
+  }
+
+  function giveRole(db: Db, userId: string, roleId: string) {
+    return db
+      .from("user_roles")
+      .insert({ user_id: userId, role_id: roleId })
+      .select("*");
+  }
+
+  async function permissionsOf(roleId: string) {
+    const { data } = await serviceClient()
+      .from("role_permissions")
+      .select("permission_key")
+      .eq("role_id", roleId);
+
+    return data?.map(link => link.permission_key).sort();
+  }
+
+  async function rolesOf(userId: string) {
+    const { data } = await serviceClient()
+      .from("user_roles")
+      .select("role_id")
+      .eq("user_id", userId);
+
+    return data?.map(link => link.role_id).sort();
+  }
+
+  it("adds to a role only a permission the account holds", async () => {
+    const composer = await userWith(["roles.read", "roles.update", "faq.read"]);
+    const target = await roleWith([]);
+
+    try {
+      const lacked = await addPermission(
+        composer.db,
+        target.id,
+        "games.delete",
+      );
+      expect(lacked.error?.code).toBe("42501");
+
+      // His own role is no exception: that would be a promotion.
+      const onHimself = await addPermission(
+        composer.db,
+        composer.role.id,
+        "games.delete",
+      );
+      expect(onHimself.error?.code).toBe("42501");
+
+      const held = await addPermission(composer.db, target.id, "faq.read");
+      expect(held.error).toBeNull();
+
+      expect(await permissionsOf(target.id)).toEqual(["faq.read"]);
+    } finally {
+      await composer.dispose();
+      await target.dispose();
+    }
+  });
+
+  it("refuses a role holding one permission too many, to oneself included", async () => {
+    const granter = await userWith(["roles.read", "roles.assign", "faq.read"]);
+    const subject = await createTestUser({ admin: false });
+    const richer = await roleWith(["faq.read", "games.delete"]);
+    const within = await roleWith(["faq.read"]);
+
+    try {
+      for (const userId of [subject.id, granter.user.id]) {
+        const refused = await giveRole(granter.db, userId, richer.id);
+        expect(refused.error?.code).toBe("42501");
+
+        const given = await giveRole(granter.db, userId, within.id);
+        expect(given.error).toBeNull();
+      }
+
+      expect(await rolesOf(subject.id)).toEqual([within.id]);
+      expect(await rolesOf(granter.user.id)).toEqual(
+        [granter.role.id, within.id].sort(),
+      );
+    } finally {
+      await granter.dispose();
+      await deleteTestUser(subject.id);
+      await Promise.all([richer.dispose(), within.dispose()]);
+    }
+  });
+
+  it("measures the role as it is, not as the account is allowed to see it", async () => {
+    // Without `roles.read` the grid is empty to him: checked under his own
+    // rights, every role would look like one that holds nothing.
+    const granter = await userWith(["roles.assign"]);
+    const richer = await roleWith(["games.delete"]);
+
+    try {
+      const seen = await granter.db.from("role_permissions").select("*");
+      expect(seen.data).toEqual([]);
+
+      const { error } = await granter.db
+        .from("user_roles")
+        .insert({ user_id: granter.user.id, role_id: richer.id });
+      expect(error?.code).toBe("42501");
+      expect(await rolesOf(granter.user.id)).toEqual([granter.role.id]);
+    } finally {
+      await granter.dispose();
+      await richer.dispose();
+    }
+  });
+
+  it("lets an administrator give anything that may be given", async () => {
+    const service = serviceClient();
+    const { data: catalogue } = await service
+      .from("permissions")
+      .select("key")
+      .eq("billable", false);
+    const keys = catalogue?.map(permission => permission.key) ?? [];
+    const subject = await createTestUser({ admin: false });
+    const target = await roleWith([]);
+    const db = authedClient(admin.accessToken);
+
+    try {
+      const composed = await db
+        .from("role_permissions")
+        .insert(keys.map(key => ({ role_id: target.id, permission_key: key })));
+      expect(composed.error).toBeNull();
+      expect(await permissionsOf(target.id)).toEqual(keys.sort());
+
+      const given = await giveRole(db, subject.id, target.id);
+      expect(given.error).toBeNull();
+    } finally {
+      await deleteTestUser(subject.id);
+      await target.dispose();
+    }
+  });
+
+  it("gives nothing by rewriting a row that is already there", async () => {
+    const insider = await userWith([
+      "roles.read",
+      "roles.update",
+      "roles.assign",
+    ]);
+    const richer = await roleWith(["games.delete"]);
+
+    try {
+      const reticked = await insider.db
+        .from("role_permissions")
+        .update({ permission_key: "games.delete" })
+        .eq("role_id", insider.role.id)
+        .eq("permission_key", "roles.read");
+      expect(reticked.error?.code).toBe("42501");
+
+      const swapped = await insider.db
+        .from("user_roles")
+        .update({ role_id: richer.id })
+        .eq("user_id", insider.user.id);
+      expect(swapped.error?.code).toBe("42501");
+
+      expect(await permissionsOf(insider.role.id)).toEqual([
+        "roles.assign",
+        "roles.read",
+        "roles.update",
+      ]);
+      expect(await rolesOf(insider.user.id)).toEqual([insider.role.id]);
+    } finally {
+      await insider.dispose();
+      await richer.dispose();
+    }
+  });
+
+  it("keeps a role's identity out of reach, or he would step into another", async () => {
+    // Assignments and permissions follow `roles.id`: whoever may rewrite it
+    // slides a richer role under the one he wears. Aimed at a role of the
+    // test's own — the administrator row is everybody's.
+    const editor = await userWith([
+      "roles.read",
+      "roles.create",
+      "roles.update",
+    ]);
+    const richer = await roleWith(["games.delete"]);
+
+    try {
+      const moved = await editor.db
+        .from("roles")
+        .update({ id: crypto.randomUUID() })
+        .eq("id", richer.id)
+        .select("*");
+      expect(moved.error?.code).toBe("42501");
+
+      const merged = await editor.db
+        .from("roles")
+        .upsert(
+          { id: crypto.randomUUID(), key: richer.key, label: richer.label },
+          { onConflict: "key" },
+        );
+      expect(merged.error?.code).toBe("42501");
+
+      const renamed = await editor.db
+        .from("roles")
+        .update({ label: `${richer.label} bis` })
+        .eq("id", richer.id)
+        .select("*");
+      expect(renamed.data?.length).toBe(1);
+    } finally {
+      await editor.dispose();
+      await richer.dispose();
+    }
+  });
+
+  describe("create_role", () => {
+    /** The arguments of a creation nobody else in the run is making. */
+    function newRole(keys: string[]) {
+      const key = `cree-${crypto.randomUUID()}`;
+
+      return {
+        p_key: key,
+        p_label: key,
+        p_description: "Ce qu'il fait.",
+        p_permission_keys: keys,
+      };
+    }
+
+    function roleNamed(key: string) {
+      return serviceClient()
+        .from("roles")
+        .select("id, role_permissions(permission_key)")
+        .eq("key", key);
+    }
+
+    async function dropRole(key: string) {
+      await serviceClient().from("roles").delete().eq("key", key);
+    }
+
+    it("writes the role and what it holds, a key listed twice included", async () => {
+      const creator = await userWith([
+        "roles.read",
+        "roles.create",
+        "roles.update",
+        "faq.read",
+      ]);
+      const role = newRole(["faq.read", "roles.read", "faq.read"]);
+
+      try {
+        const { data, error } = await creator.db.rpc("create_role", role);
+        expect(error).toBeNull();
+        expect(data).toMatchObject({
+          key: role.p_key,
+          label: role.p_label,
+          description: "Ce qu'il fait.",
+          is_admin: false,
+          is_system: false,
+        });
+        expect(await permissionsOf(data?.id as string)).toEqual([
+          "faq.read",
+          "roles.read",
+        ]);
+      } finally {
+        await creator.dispose();
+        await dropRole(role.p_key);
+      }
+    });
+
+    it("leaves no role behind when one of its permissions is refused", async () => {
+      const creator = await userWith([
+        "roles.read",
+        "roles.create",
+        "roles.update",
+        "faq.read",
+      ]);
+      const richer = newRole(["faq.read", "games.delete"]);
+      const unknown = newRole(["inconnue"]);
+
+      try {
+        const refused = await creator.db.rpc("create_role", richer);
+        expect(refused.error?.code).toBe("42501");
+        expect((await roleNamed(richer.p_key)).data).toEqual([]);
+
+        const invented = await authedClient(admin.accessToken).rpc(
+          "create_role",
+          unknown,
+        );
+        expect(invented.error).not.toBeNull();
+        expect((await roleNamed(unknown.p_key)).data).toEqual([]);
+      } finally {
+        await creator.dispose();
+        await dropRole(richer.p_key);
+        await dropRole(unknown.p_key);
+      }
+    });
+
+    it("asks for the right to create, then for the right to compose", async () => {
+      const composer = await userWith(["roles.read", "roles.update"]);
+      const creator = await userWith(["roles.read", "roles.create"]);
+      const empty = newRole([]);
+      const filled = newRole(["roles.read"]);
+
+      try {
+        const uncreated = await composer.db.rpc("create_role", empty);
+        expect(uncreated.error?.code).toBe("42501");
+
+        const uncomposed = await creator.db.rpc("create_role", filled);
+        expect(uncomposed.error?.code).toBe("42501");
+        expect((await roleNamed(filled.p_key)).data).toEqual([]);
+
+        const bare = await creator.db.rpc("create_role", empty);
+        expect(bare.error).toBeNull();
+        expect((await roleNamed(empty.p_key)).data).toHaveLength(1);
+      } finally {
+        await Promise.all([composer.dispose(), creator.dispose()]);
+        await dropRole(empty.p_key);
+        await dropRole(filled.p_key);
+      }
+    });
+
+    it("is out of reach of an anonymous visitor", async () => {
+      const { error } = await anonClient().rpc("create_role", newRole([]));
+
+      expect(error?.code).toBe("42501");
+    });
+  });
+
+  it("answers no for a role that does not exist, and nothing to a visitor", async () => {
+    const unknown = { p_role_id: crypto.randomUUID() };
+
+    const asked = await authedClient(admin.accessToken).rpc(
+      "can_give_role",
+      unknown,
+    );
+    expect(asked.data).toBe(false);
+
+    const anonymous = await anonClient().rpc("can_give_role", unknown);
+    expect(anonymous.error?.code).toBe("42501");
   });
 });
 

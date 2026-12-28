@@ -1,14 +1,16 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import type { RoleId } from "@/lib/domain";
+import type { RoleId, UserId } from "@/lib/domain";
 import { createAccessRepository } from "@/lib/supabase/repositories/access";
 import {
   anonClient,
   authedClient,
   createTestUser,
   deleteTestUser,
+  roleWith,
   serviceClient,
   type TestUser,
+  userWith,
 } from "./client";
 
 // Looking at the application as a role, while staying signed in as oneself.
@@ -43,52 +45,6 @@ afterAll(async () => {
 
 function repo(user: TestUser) {
   return createAccessRepository(authedClient(user.accessToken));
-}
-
-/** A throwaway role holding exactly the listed keys, and nothing else. */
-async function roleWith(keys: string[]) {
-  const service = serviceClient();
-  const suffix = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
-  const { data } = await service
-    .from("roles")
-    .insert({ key: `sim-${suffix}`, label: `Simulé ${suffix}` })
-    .select("*")
-    .single();
-  const id = data?.id as RoleId;
-
-  if (keys.length > 0) {
-    await service
-      .from("role_permissions")
-      .insert(keys.map(key => ({ role_id: id, permission_key: key })));
-  }
-
-  return {
-    id,
-    label: data?.label as string,
-    async dispose() {
-      await service.from("roles").delete().eq("id", id);
-    },
-  };
-}
-
-/** An account wearing exactly the listed keys, through a role of its own. */
-async function userWith(keys: string[]) {
-  const service = serviceClient();
-  const user = await createTestUser({ admin: false });
-  const role = await roleWith(keys);
-
-  await service
-    .from("user_roles")
-    .insert({ user_id: user.id, role_id: role.id });
-
-  return {
-    user,
-    roleId: role.id,
-    async dispose() {
-      await deleteTestUser(user.id);
-      await role.dispose();
-    },
-  };
 }
 
 describe("role simulation — what it narrows", () => {
@@ -209,6 +165,41 @@ describe("role simulation — it can only shrink", () => {
     } finally {
       await modest.dispose();
       await generous.dispose();
+    }
+  });
+
+  it("gives no more than the roles it looks through", async () => {
+    // Whoever tries a role out has to meet its refusals, or the view would lie
+    // about what that role can do.
+    const viewed = await roleWith([
+      "roles.read",
+      "roles.update",
+      "roles.assign",
+      "faq.read",
+    ]);
+    const target = await roleWith([]);
+    const richer = await roleWith(["games.delete"]);
+    const watcher = await createTestUser();
+    const subject = await createTestUser({ admin: false });
+    const db = repo(watcher);
+
+    try {
+      await db.startRoleSimulation([viewed.id]);
+
+      await expect(
+        db.setRolePermissions(target.id, ["games.delete"]),
+      ).rejects.toThrow(/Attribution/);
+      await expect(
+        db.assignRole(subject.id as UserId, richer.id),
+      ).rejects.toThrow(/Attribution du rôle/);
+
+      await db.setRolePermissions(target.id, ["faq.read"]);
+      await db.assignRole(subject.id as UserId, target.id);
+
+      expect(await repo(subject).myPermissions()).toEqual(["faq.read"]);
+    } finally {
+      await Promise.all([watcher, subject].map(u => deleteTestUser(u.id)));
+      await Promise.all([viewed, target, richer].map(r => r.dispose()));
     }
   });
 

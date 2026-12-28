@@ -35,11 +35,14 @@ function seen(lastSignInAt: string | null): string {
 export function AccountCard({
   account,
   roles,
+  outOfReach,
   onAssign,
   onUnassign,
 }: Readonly<{
   account: Account;
   roles: Role[];
+  /** The roles the reader may not give: listed in the picker, greyed. */
+  outOfReach: Role[];
   /** Both omitted when the reader lacks `roles.assign`: the card is read-only. */
   onAssign?: (account: Account, roleId: RoleId) => void;
   onUnassign?: (account: Account, role: Role) => void;
@@ -120,7 +123,11 @@ export function AccountCard({
             </option>
 
             {offerable.map(role => (
-              <option key={role.id} value={role.id}>
+              <option
+                key={role.id}
+                value={role.id}
+                disabled={outOfReach.includes(role)}
+              >
                 {role.label}
               </option>
             ))}
