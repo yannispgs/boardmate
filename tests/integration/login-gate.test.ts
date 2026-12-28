@@ -7,11 +7,19 @@ import {
   createTestUser,
   deleteTestUser,
   depositLoginPass,
+  passOfKind,
   serviceClient,
   type TestUser,
 } from "./client";
 import { dbContainer, localSql } from "./db";
 import { localSupabaseEnv } from "./env";
+import {
+  codeTo,
+  MAILPIT,
+  requestedChange,
+  verify,
+  verifyChange,
+} from "./gotrue";
 
 // The login gate: the `custom_access_token` hook refuses any session Supabase
 // is about to issue unless Boardmate's server deposited a login pass for that
@@ -160,8 +168,6 @@ async function passesOf(userId: string) {
 
   return data;
 }
-
-const MAILPIT = "http://127.0.0.1:54324";
 
 /** The sign-in link of the first mail to `email` (it gets only one). */
 async function loginLinkTo(email: string): Promise<string> {
@@ -872,64 +878,6 @@ describe("e-mail link clicked late", () => {
   });
 });
 
-/** The latest code mailed to `to` since `sinceMs` (sign-in or address change). */
-async function codeTo(to: string, sinceMs: number): Promise<string> {
-  let code = "";
-  await expect
-    .poll(
-      async () => {
-        const search = await fetch(
-          `${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:${to}`)}`,
-        );
-        const { messages } = (await search.json()) as {
-          messages: {
-            ID: string;
-            Created: string;
-            To: { Address: string }[];
-          }[];
-        };
-        // The search matches substrings: `moved-x@…` is found for `x@…`.
-        const latest = messages
-          .filter(m => m.To.some(({ Address }) => Address === to))
-          .filter(m => Date.parse(m.Created) >= sinceMs)
-          .sort((a, b) => b.Created.localeCompare(a.Created))[0];
-        if (!latest) {
-          return "";
-        }
-        const mail = (await (
-          await fetch(`${MAILPIT}/api/v1/message/${latest.ID}`)
-        ).json()) as { Text: string; HTML: string };
-        code =
-          /(?:>|code:\s*)(\d{6,10})</i.exec(
-            `${mail.Text}\n${mail.HTML}`,
-          )?.[1] ?? "";
-
-        return code;
-      },
-      { timeout: 15_000, interval: 250 },
-    )
-    .not.toBe("");
-
-  return code;
-}
-
-/** GoTrue's own verify, as a direct caller would send it. */
-async function verify(body: Record<string, string>, jwt?: string) {
-  const { url, anonKey } = localSupabaseEnv();
-  const res = await fetch(`${url}/auth/v1/verify`, {
-    method: "POST",
-    headers: {
-      apikey: anonKey,
-      "Content-Type": "application/json",
-      "X-Forwarded-For": "198.51.100.90",
-      ...(jwt ? { Authorization: `Bearer ${jwt}` } : {}),
-    },
-    body: JSON.stringify(body),
-  });
-
-  return { status: res.status, body: await res.json() };
-}
-
 /** The `auth_method` of the account's only out-of-app incident. */
 async function refusedMethod(userId: string): Promise<string | null> {
   const rows = (await incidentsOf(userId)).filter(
@@ -981,33 +929,10 @@ describe("authentication methods the hook is told", () => {
 
   it("an address change's completing code", async () => {
     const user = await freshUser();
-    const newEmail = `moved-${user.email}`;
-    const since = Date.now();
-    const { url, anonKey } = localSupabaseEnv();
-    const asked = await fetch(`${url}/auth/v1/user`, {
-      method: "PUT",
-      headers: {
-        apikey: anonKey,
-        Authorization: `Bearer ${user.accessToken}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ email: newEmail }),
-    });
-    expect(asked.status).toBe(200);
-    const first = await verify({
-      type: "email_change",
-      email: user.email,
-      token: await codeTo(user.email, since),
-    });
-    expect(first.status).toBe(200);
-    const second = await verify({
-      type: "email_change",
-      email: newEmail,
-      token: await codeTo(newEmail, since),
-    });
-    expect(second.status).toBe(403);
+    const change = await addressChangeHalfway(user);
+    expect((await change.complete()).status).toBe(403);
 
-    expect(await refusedMethod(user.id)).toBe("otp");
+    expect(await refusedMethod(user.id)).toBe("email_change");
   });
 
   it("a refresh of a session the gate no longer knows", async () => {
@@ -1028,25 +953,6 @@ describe("authentication methods the hook is told", () => {
   });
 });
 
-/** A pass of kind `via` from `ip`, as the app's server deposits it. */
-async function passOfKind(
-  email: string,
-  via: "otp" | "link" | "email_change" | "test",
-  ip: string,
-) {
-  const { data, error } = await anonClient().rpc("issue_login_pass", {
-    p_secret: SECRET,
-    p_via: via,
-    p_email: email,
-    p_auth_code: null as unknown as string,
-    p_ip: ip,
-    p_country: "FR",
-    p_city: null as unknown as string,
-    p_user_agent: "vitest",
-  });
-  expect({ data, error }).toEqual({ data: "ok", error: null });
-}
-
 /** A code sign-in straight to GoTrue (from 198.51.100.90, as declared). */
 async function codeSignIn(email: string) {
   const since = Date.now();
@@ -1062,33 +968,14 @@ async function codeSignIn(email: string) {
 /** An address change asked for with the account's session; its first code
  * (the old address's) confirmed. What's left is the new address's code. */
 async function addressChangeHalfway(user: TestUser) {
-  const newEmail = `moved-${user.email}`;
-  const since = Date.now();
-  const { url, anonKey } = localSupabaseEnv();
-  const asked = await fetch(`${url}/auth/v1/user`, {
-    method: "PUT",
-    headers: {
-      apikey: anonKey,
-      Authorization: `Bearer ${user.accessToken}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ email: newEmail }),
-  });
-  expect(asked.status).toBe(200);
-  const first = await verify({
-    type: "email_change",
-    email: user.email,
-    token: await codeTo(user.email, since),
-  });
+  const { newEmail, sentAt, oldCode, newCode } = await requestedChange(user);
+  const first = await verifyChange(user.email, await oldCode());
   expect(first.status).toBe(200);
 
   return {
-    complete: async () =>
-      verify({
-        type: "email_change",
-        email: newEmail,
-        token: await codeTo(newEmail, since),
-      }),
+    newEmail,
+    sentAt,
+    complete: async () => verifyChange(newEmail, await newCode()),
   };
 }
 
@@ -1110,7 +997,10 @@ describe("a pass and the sign-in it was issued for", () => {
     // The app confirms an address change: its pass is live (from the app's
     // visitor), and the same person signs in with an ordinary code, from
     // another declared IP.
-    await passOfKind(user.email, "email_change", "198.51.100.80");
+    await passOfKind(user.email, "email_change", "198.51.100.80", {
+      newEmail: `moved-${user.email}`,
+      sentAt: new Date().toISOString(),
+    });
     const answer = await codeSignIn(user.email);
 
     expect(answer.status).toBe(403);
@@ -1125,7 +1015,7 @@ describe("a pass and the sign-in it was issued for", () => {
     const user = await freshUser();
     const journal = journalKinds(user.id);
     const change = await addressChangeHalfway(user);
-    await passOfKind(user.email, "email_change", "198.51.100.81");
+    await passOfKind(user.email, "email_change", "198.51.100.81", change);
     const answer = await change.complete();
 
     expect(answer.status).toBe(200);
@@ -1141,7 +1031,7 @@ describe("a pass and the sign-in it was issued for", () => {
     const answer = await change.complete();
 
     expect(answer.status).toBe(403);
-    expect(await refusedMethod(user.id)).toBe("otp");
+    expect(await refusedMethod(user.id)).toBe("email_change");
     expect((await passesOf(user.id)).at(-1)?.consumed_at).toBeNull();
   });
 
@@ -1175,7 +1065,10 @@ describe("a pass and the sign-in it was issued for", () => {
   it("the latest pass of the right kind is the one used", async () => {
     const user = await freshUser();
     await passOfKind(user.email, "otp", "198.51.100.86");
-    await passOfKind(user.email, "email_change", "198.51.100.87");
+    await passOfKind(user.email, "email_change", "198.51.100.87", {
+      newEmail: `moved-${user.email}`,
+      sentAt: new Date().toISOString(),
+    });
     const answer = await codeSignIn(user.email);
 
     expect(answer.status).toBe(200);

@@ -72,13 +72,13 @@ Aujourd'hui, rien de tout cela n'est visible pour l'utilisateur : seul l'écran 
 - **Affichage** : l'adresse actuelle et un bouton « Changer ».
 - **Parcours** :
   1. L'utilisateur saisit la nouvelle adresse. « Envoyer les codes » appelle `updateUser({ email })` : Supabase envoie un code à l'adresse actuelle **et** un code à la nouvelle.
-  2. Deux champs, chacun avec son bouton « Valider » : « Code reçu sur ton adresse actuelle » et « Code reçu sur {nouvelle adresse} », dans n'importe quel ordre (`verifyOtp({ type: "email_change" })` avec l'adresse correspondante). Un code validé laisse place à « ✓ Confirmé » ; l'adresse ne change pas encore.
-  3. Quand les deux codes sont confirmés, l'adresse change et l'écran affiche la nouvelle. La seconde vérification ouvre une nouvelle session : celle qu'elle remplace est révoquée, pour ne pas laisser un appareil fantôme dans la liste.
+  2. Deux champs, « Code reçu sur ton adresse actuelle » et « Code reçu sur {nouvelle adresse} », et un seul bouton « Valider » *(révisé le 2026-12-28)*. Le serveur vérifie d'abord le code de l'adresse actuelle, puis celui de la nouvelle ; chaque code prouve sa propre adresse. Si seul le second est faux, l'écran ne redemande que celui-là.
+  3. L'adresse change quand les deux codes sont vérifiés ensemble, et l'écran affiche la nouvelle. L'appareil garde sa session : celle que la vérification ouvre est refermée aussitôt, pour ne pas laisser un appareil fantôme dans la liste.
 - Supabase Auth exige les deux codes (double confirmation, sans confirmation automatique — vérifié le 2026-12-12) ; la config locale est alignée sur la prod (`enable_confirmations = true`).
 - **Erreurs** : code faux ou expiré, adresse déjà utilisée, trop de tentatives (réutiliser `authRateLimitError`). Les messages suivent le ton de l'écran de connexion.
 - **Annulation** : abandonner en cours de route laisse l'ancienne adresse active.
 - **Changement à moitié validé** (*choix de conception*) : pas d'écran de reprise.
-  - Tant que l'écran de saisie est ouvert, un bouton « Renvoyer les codes » renvoie un nouveau code aux deux adresses. Les anciens codes ne valent plus : un code déjà confirmé est à saisir de nouveau.
+  - Tant que l'écran de saisie est ouvert, un bouton « Renvoyer les codes » renvoie un nouveau code aux deux adresses. Les anciens codes ne valent plus : les deux sont à saisir de nouveau.
   - Si l'utilisateur quitte l'écran, la demande en attente expire seule au bout d'une heure, et il recommence de zéro.
 
 ### Rôles

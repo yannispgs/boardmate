@@ -75,3 +75,25 @@ export function dbContainer(): string {
 
   return container;
 }
+
+/**
+ * Changes an account's address the way the owner does by hand: the very block
+ * of `docs/CONVENTIONS.md` §4, its two addresses filled in.
+ */
+export function moveAddressByHand(oldEmail: string, newEmail: string): void {
+  const doc = readFileSync(
+    join(process.cwd(), "docs", "CONVENTIONS.md"),
+    "utf8",
+  );
+  const block = /```sql\n(\s*do \$\$\s+declare\s+v_old [\s\S]*?)```/.exec(
+    doc,
+  )?.[1];
+  if (!block) {
+    throw new Error("The address change block is not in docs/CONVENTIONS.md");
+  }
+  localSql(
+    block
+      .replace("old@example.com", () => oldEmail)
+      .replace("new@example.com", () => newEmail),
+  );
+}
