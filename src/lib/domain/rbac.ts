@@ -107,10 +107,12 @@ export function roleGrants(role: Role, permissionKey: string): boolean {
 }
 
 /**
- * May this permission be ticked on this role by somebody holding `mine`? Only a
- * permission he holds himself — or one the role already has, which he may take
- * off and put back before saving: keeping it gives nothing. The insert policy on
- * `role_permissions` and `set_role_permissions` are what actually decide.
+ * May this permission be ticked on this role by somebody holding `mine`? Only
+ * when he may compose roles — creating one asks for it too, as soon as it holds
+ * anything — and holds the permission himself. Or when the role already has it:
+ * he may take it off and put it back before saving, since keeping it gives
+ * nothing. The insert policy on `role_permissions` and `set_role_permissions`
+ * are what actually decide.
  */
 export function mayTickPermission(
   permissionKey: string,
@@ -118,7 +120,7 @@ export function mayTickPermission(
   mine: readonly string[],
 ): boolean {
   return (
-    mine.includes(permissionKey) ||
+    (mine.includes("roles.update") && mine.includes(permissionKey)) ||
     (role !== null && roleGrants(role, permissionKey))
   );
 }

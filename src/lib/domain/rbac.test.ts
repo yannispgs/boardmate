@@ -124,13 +124,21 @@ describe("roleGrants", () => {
 describe("mayTickPermission", () => {
   const reader = role({ permissionKeys: ["faq.read"] });
 
+  const composer = ["roles.update", "games.read"];
+
   it("offers what one holds, on a new role as on an existing one", () => {
-    expect(mayTickPermission("games.read", null, ["games.read"])).toBe(true);
-    expect(mayTickPermission("games.read", reader, ["games.read"])).toBe(true);
+    expect(mayTickPermission("games.read", null, composer)).toBe(true);
+    expect(mayTickPermission("games.read", reader, composer)).toBe(true);
+  });
+
+  it("offers nothing to whoever creates roles but composes none", () => {
+    expect(
+      mayTickPermission("games.read", null, ["roles.create", "games.read"]),
+    ).toBe(false);
   });
 
   it("withholds what one does not hold", () => {
-    expect(mayTickPermission("games.read", null, ["faq.read"])).toBe(false);
+    expect(mayTickPermission("faq.read", null, composer)).toBe(false);
     expect(mayTickPermission("games.read", reader, [])).toBe(false);
   });
 

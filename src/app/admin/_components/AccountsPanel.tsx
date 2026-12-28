@@ -78,6 +78,9 @@ export function AccountsPanel({
     requestConfirm({
       message: `Retirer le rôle « ${role.label} » à ${account.email} ?`,
       confirmLabel: "Retirer",
+      warning: mayGiveRole(role, mine)
+        ? undefined
+        : "Tu ne pourras pas le lui rendre : tu n'as pas toutes ses permissions.",
       onConfirm: () => takeBack(account, role),
     });
   }

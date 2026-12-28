@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import { adminClient } from "./utils/supabase";
 
@@ -152,33 +152,61 @@ test("withholds the controls the account has no permission for", async ({
   }
 });
 
+/** Opens the editor on a role, from the tab that lists them. */
+async function openEditor(page: Page, label: string) {
+  await page.goto("/admin");
+  await page.getByRole("button", { name: "Rôles" }).click();
+  await page.getByRole("button", { name: `Modifier ${label}` }).click();
+
+  return page.getByRole("dialog", { name: "Modifier le rôle" });
+}
+
+/** Presses « Enregistrer » in the editor, and hands back the recap it opens. */
+async function review(page: Page, editor: Locator) {
+  await editor.getByRole("button", { name: "Enregistrer" }).click();
+
+  return page.getByRole("dialog").filter({ hasText: /Enregistrer les modif/ });
+}
+
 /**
  * Composing and handing out stop at what the account holds itself: the rest is
- * shown, greyed, with the reason above it.
+ * shown, greyed, with the reason above it — and what could not be given back is
+ * said before it is taken away.
  */
 test("offers no permission and no role beyond what the account holds", async ({
   page,
 }) => {
+  const admin = adminClient();
   const suffix = Date.now().toString(36);
   const own = `Intendant ${suffix}`;
   const richer = `Archiviste ${suffix}`;
-  const roleIds = [
-    await seedRole(own, [
-      "roles.read",
-      "roles.update",
-      "roles.assign",
-      "faq.read",
-    ]),
-    await seedRole(richer, ["games.delete"]),
-  ];
+  const email = `gate_${suffix}@example.com`;
+  const roleIds: string[] = [];
+  let accountId: string | undefined;
 
   try {
-    await lookThrough(page, own);
-    await page.goto("/admin");
-    await page.getByRole("button", { name: "Rôles" }).click();
-    await page.getByRole("button", { name: `Modifier ${richer}` }).click();
+    roleIds.push(
+      await seedRole(own, [
+        "roles.read",
+        "roles.update",
+        "roles.assign",
+        "faq.read",
+      ]),
+    );
+    const richerId = await seedRole(richer, ["games.delete"]);
+    roleIds.push(richerId);
 
-    const editor = page.getByRole("dialog", { name: "Modifier le rôle" });
+    const { data: created } = await admin.auth.admin.createUser({
+      email,
+      email_confirm: true,
+    });
+    accountId = created?.user?.id as string;
+    await admin
+      .from("user_roles")
+      .insert({ user_id: accountId, role_id: richerId });
+
+    await lookThrough(page, own);
+    const editor = await openEditor(page, richer);
     const box = (key: string) =>
       editor.getByRole("checkbox", { name: key, exact: true });
 
@@ -190,6 +218,11 @@ test("offers no permission and no role beyond what the account holds", async ({
 
     // Already in the role: it comes off, and back on while nothing is saved.
     await box("games.delete").uncheck();
+    const recap = await review(page, editor);
+    await expect(
+      recap.getByText("Tu ne pourras pas remettre toi-même : games.delete."),
+    ).toBeVisible();
+    await recap.getByRole("button", { name: "Annuler" }).click();
     await box("games.delete").check();
 
     await page.goto("/admin");
@@ -201,11 +234,118 @@ test("offers no permission and no role beyond what the account holds", async ({
 
     const picker = page.getByLabel(/^Rôle à attribuer à/).first();
     await expect(
-      picker.getByRole("option", { name: richer, exact: true }),
-    ).toBeDisabled();
-    await expect(
       picker.getByRole("option", { name: own, exact: true }),
     ).toBeEnabled();
+
+    // Whoever wears it is not offered it again: read on somebody else's card.
+    const account = page.getByRole("listitem").filter({ hasText: email });
+    await expect(
+      page
+        .getByRole("option", { name: richer, exact: true, disabled: true })
+        .first(),
+    ).toBeAttached();
+
+    await account.getByRole("button", { name: `Retirer ${richer}` }).click();
+    await expect(
+      page.getByText(/Tu ne pourras pas le lui rendre/),
+    ).toBeVisible();
+  } finally {
+    if (accountId) {
+      await admin.auth.admin.deleteUser(accountId);
+    }
+
+    await admin.from("roles").delete().in("id", roleIds);
+  }
+});
+
+/**
+ * A right lost while the editor is open: the save is refused by the database,
+ * and the screen has to catch up, or trying again would fail the same way for
+ * ever.
+ */
+test("catches up with the account's rights after a refused save", async ({
+  page,
+}) => {
+  const admin = adminClient();
+  const suffix = Date.now().toString(36);
+  const own = `Greffier ${suffix}`;
+  const target = `Stagiaire ${suffix}`;
+  const renamed = `Apprenti ${suffix}`;
+  const roleIds: string[] = [];
+
+  try {
+    const ownId = await seedRole(own, [
+      "roles.read",
+      "roles.update",
+      "faq.read",
+    ]);
+    roleIds.push(ownId, await seedRole(target, ["roles.read"]));
+
+    await lookThrough(page, own);
+    const editor = await openEditor(page, target);
+    const faq = editor.getByRole("checkbox", { name: "faq.read", exact: true });
+
+    await editor.getByLabel("Nom du rôle").fill(renamed);
+    await faq.check();
+
+    await admin
+      .from("role_permissions")
+      .delete()
+      .eq("role_id", ownId)
+      .eq("permission_key", "faq.read");
+
+    await (await review(page, editor))
+      .getByRole("button", { name: "Enregistrer" })
+      .click();
+
+    // The name went through, the permission did not: neither « saved » nor
+    // « nothing saved » would be true.
+    await expect(
+      editor.getByText(/n'a pas été enregistré en entier/),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: `Modifier ${renamed}` }),
+    ).toBeAttached();
+
+    // The box that got it refused comes off, and does not go back on.
+    await faq.uncheck();
+    await expect(faq).toBeDisabled();
+
+    // Nothing left to save: the new name is already the role's.
+    await expect(
+      editor.getByRole("button", { name: "Enregistrer" }),
+    ).toBeDisabled();
+  } finally {
+    await admin.from("roles").delete().in("id", roleIds);
+  }
+});
+
+/** Creating a role is one right, filling it another: the boxes say so. */
+test("lets an account that only creates roles tick nothing", async ({
+  page,
+}) => {
+  const own = `Baptiseur ${Date.now().toString(36)}`;
+  const roleIds: string[] = [];
+
+  try {
+    roleIds.push(await seedRole(own, ["roles.read", "roles.create"]));
+
+    await lookThrough(page, own);
+    await page.goto("/admin");
+    await page.getByRole("button", { name: "Rôles" }).click();
+    await page.getByRole("button", { name: "Nouveau rôle" }).click();
+
+    const editor = page.getByRole("dialog", { name: "Nouveau rôle" });
+    await expect(
+      editor.getByText(/mais pas y ajouter de permissions/),
+    ).toBeVisible();
+    // Held by the account, and still not its to put in a role.
+    await expect(
+      editor.getByRole("checkbox", { name: "roles.read", exact: true }),
+    ).toBeDisabled();
+    await expect(editor.getByRole("checkbox", { disabled: false })).toHaveCount(
+      0,
+    );
   } finally {
     await adminClient().from("roles").delete().in("id", roleIds);
   }

@@ -87,63 +87,64 @@ export function useAccess(): UseAccess {
   // small selects buy the truth: the roles come back in the database's order,
   // the assignment counts are the ones the delete guard will read, and a
   // permission the database refused is simply not there.
+  //
+  // After a failure too: what was refused was most likely offered by a list
+  // gone stale — a right lost, a role made richer since — and trying again from
+  // the same list would only be refused again.
+  const thenRefresh = useCallback(
+    async (write: () => Promise<unknown>) => {
+      try {
+        await write();
+      } finally {
+        await refresh();
+      }
+    },
+    [refresh],
+  );
 
   const createRole = useCallback(
-    async (
-      label: string,
-      description: string | null,
-      permissionKeys: string[],
-    ) => {
-      await repo.createRole(label, description, permissionKeys);
-      await refresh();
-    },
-    [repo, refresh],
+    (label: string, description: string | null, permissionKeys: string[]) =>
+      thenRefresh(() => repo.createRole(label, description, permissionKeys)),
+    [repo, thenRefresh],
   );
 
   const saveRole = useCallback(
-    async (
+    (
       role: Role,
       label: string,
       description: string | null,
       permissionKeys: string[],
-    ) => {
-      if (label !== role.label || description !== role.description) {
-        await repo.updateRoleIdentity(role.id, label, description);
-      }
+    ) =>
+      thenRefresh(async () => {
+        if (label !== role.label || description !== role.description) {
+          await repo.updateRoleIdentity(role.id, label, description);
+        }
 
-      // An administrator role grants everything by being one; it has no links to
-      // rewrite, and writing an empty list would read as taking rights away.
-      if (!role.isAdmin) {
-        await repo.setRolePermissions(role.id, permissionKeys);
-      }
-
-      await refresh();
-    },
-    [repo, refresh],
+        // An administrator role grants everything by being one; it has no links
+        // to rewrite, and writing an empty list would read as taking rights
+        // away.
+        if (!role.isAdmin) {
+          await repo.setRolePermissions(role.id, permissionKeys);
+        }
+      }),
+    [repo, thenRefresh],
   );
 
   const removeRole = useCallback(
-    async (role: Role) => {
-      await repo.deleteRole(role.id);
-      await refresh();
-    },
-    [repo, refresh],
+    (role: Role) => thenRefresh(() => repo.deleteRole(role.id)),
+    [repo, thenRefresh],
   );
 
   const assignRole = useCallback(
-    async (userId: UserId, roleId: RoleId) => {
-      await repo.assignRole(userId, roleId);
-      await refresh();
-    },
-    [repo, refresh],
+    (userId: UserId, roleId: RoleId) =>
+      thenRefresh(() => repo.assignRole(userId, roleId)),
+    [repo, thenRefresh],
   );
 
   const unassignRole = useCallback(
-    async (userId: UserId, roleId: RoleId) => {
-      await repo.unassignRole(userId, roleId);
-      await refresh();
-    },
-    [repo, refresh],
+    (userId: UserId, roleId: RoleId) =>
+      thenRefresh(() => repo.unassignRole(userId, roleId)),
+    [repo, thenRefresh],
   );
 
   return {

@@ -72,6 +72,7 @@ export function RoleEditor({
       !permission.billable && !mayTickPermission(permission.key, role, mine),
   );
   const diff = permissionDiff(before, ticked, permissions);
+  const lost = diff.removed.filter(removed => !mine.includes(removed));
   const renamed = trimmed !== (role?.label ?? "");
   const rewritten = explained !== (role?.description ?? null);
   const untouched =
@@ -114,6 +115,7 @@ export function RoleEditor({
           descriptionChanged={role !== null && rewritten}
           description={explained}
           diff={diff}
+          lost={lost}
           permissions={permissions}
         />
       ),
@@ -187,24 +189,32 @@ export function RoleEditor({
             <>
               {outOfReach ? (
                 <p className="text-sm text-zinc-500 dark:text-zinc-400">
-                  Tu ne peux ajouter que des permissions que tu as toi-même :
-                  les autres sont grisées.
+                  {mine.includes("roles.update")
+                    ? "Tu ne peux ajouter que des permissions que tu as toi-même : les autres sont grisées."
+                    : "Tu peux créer ce rôle, mais pas y ajouter de permissions : il te faudrait « Modifier les permissions d'un rôle »."}
                 </p>
               ) : null}
 
               <PermissionCardList
                 permissions={permissions}
                 headingBackground="bg-[var(--background)]"
-                toggleFor={permission => ({
-                  checked: ticked.includes(permission.key),
-                  // The database refuses a billable permission on a role that
-                  // is not an administrator one, and one the account does not
-                  // hold itself; the box says so before the tap.
-                  locked:
-                    permission.billable ||
-                    !mayTickPermission(permission.key, role, mine),
-                  onChange: checked => toggle(permission.key, checked),
-                })}
+                toggleFor={permission => {
+                  const checked = ticked.includes(permission.key);
+
+                  return {
+                    checked,
+                    // The database refuses a billable permission on a role that
+                    // is not an administrator one, and one the account does not
+                    // hold itself; the box says so before the tap. A ticked one
+                    // always comes off: the account may have lost the right to
+                    // add it since, and could not save the role otherwise.
+                    locked:
+                      permission.billable ||
+                      (!checked &&
+                        !mayTickPermission(permission.key, role, mine)),
+                    onChange: next => toggle(permission.key, next),
+                  };
+                }}
               />
             </>
           )}
