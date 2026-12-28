@@ -237,6 +237,9 @@ enable_confirmations = true
 # If enabled, users will need to reauthenticate or have logged in recently to change their password.
 secure_password_change = false
 # Controls the minimum amount of time that must pass before sending another signup confirmation or password reset email.
+# Local only: 1 s so the tests never wait. The hosted projects keep 5 minutes
+# (`MAIL_INTERVAL_S` in src/lib/auth/mail-interval.ts), which the app's resend
+# button and texts follow.
 max_frequency = "1s"
 # Number of characters used in the email OTP.
 otp_length = 6

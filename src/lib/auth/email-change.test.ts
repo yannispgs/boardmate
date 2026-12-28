@@ -4,6 +4,7 @@ const updateUser = vi.hoisted(() => vi.fn());
 const verifyOtp = vi.hoisted(() => vi.fn());
 const depositLoginPass = vi.hoisted(() => vi.fn());
 const revokeLoginPass = vi.hoisted(() => vi.fn());
+const NEW = vi.hoisted(() => "new@example.com");
 
 vi.mock("@/lib/auth/rate-limit", () => ({
   authRateLimitError: vi.fn(async () => null),
@@ -12,7 +13,10 @@ vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
     auth: {
       updateUser,
-      getUser: async () => ({ data: { user: { email: "old@example.com" } } }),
+      // A change to that new address is already under way.
+      getUser: async () => ({
+        data: { user: { email: "old@example.com", new_email: NEW } },
+      }),
       getSession: async () => ({ data: { session: null } }),
     },
   }),
@@ -42,27 +46,46 @@ import {
   startEmailChange,
 } from "./email-change";
 
-const WAIT = "Patiente une minute avant de redemander des codes.";
+const WAIT = "Patiente 59 s avant de redemander des codes.";
+const FAILED = "Envoi impossible pour le moment. Réessaie dans un instant.";
+const pause = (seconds: number) => ({
+  code: "over_email_send_rate_limit",
+  message: `For security purposes, you can only request this after ${seconds} seconds.`,
+});
+const PAUSE = pause(59);
+
+function newAddressForm(): FormData {
+  const form = new FormData();
+  form.set("email", NEW);
+
+  return form;
+}
 
 describe("email change: GoTrue send rate limit", () => {
   beforeEach(() => {
     updateUser.mockReset();
-    updateUser.mockResolvedValue({
-      error: { code: "over_email_send_rate_limit" },
-    });
+    updateUser.mockResolvedValue({ error: PAUSE });
   });
 
-  it("asks to wait a minute when starting", async () => {
-    const form = new FormData();
-    form.set("email", "new@example.com");
-
-    expect(await startEmailChange({ step: "idle" }, form)).toEqual({
+  // Never the code screen, though the change to this address is under way: both
+  // its fields would be open again, with no trace of a code already confirmed.
+  it("says how long is left when starting again for the same address", async () => {
+    expect(await startEmailChange({ step: "idle" }, newAddressForm())).toEqual({
       step: "idle",
       error: WAIT,
     });
   });
 
-  it("asks to wait a minute when resending, keeping the flags", async () => {
+  it("tells the wait in minutes once it is a minute or more", async () => {
+    updateUser.mockResolvedValue({ error: pause(241) });
+
+    expect(await startEmailChange({ step: "idle" }, newAddressForm())).toEqual({
+      step: "idle",
+      error: "Patiente 5 min avant de redemander des codes.",
+    });
+  });
+
+  it("says how long is left when resending, keeping the flags", async () => {
     expect(
       await resendCodes({
         step: "codes",
@@ -76,6 +99,58 @@ describe("email change: GoTrue send rate limit", () => {
       confirmedNew: false,
       error: WAIT,
     });
+  });
+});
+
+describe("email change: the global cap on mails", () => {
+  beforeEach(() => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    updateUser.mockReset();
+  });
+
+  // Same code as the per-address pause, another message: a real failure, not
+  // « wait a while », and one that is logged.
+  it.each([
+    ["the global cap", "email rate limit exceeded"],
+    ["a wording it does not know", "Try again later"],
+  ])("is a failure, logged, for %s", async (_name, message) => {
+    updateUser.mockResolvedValue({
+      error: { code: "over_email_send_rate_limit", status: 429, message },
+    });
+    const form = new FormData();
+    form.set("email", "new@example.com");
+
+    expect(await startEmailChange({ step: "idle" }, form)).toEqual({
+      step: "idle",
+      error: FAILED,
+    });
+    expect(console.error).toHaveBeenCalledWith(
+      "account: email change codes not sent",
+      { code: "over_email_send_rate_limit", status: 429, message },
+    );
+  });
+});
+
+describe("email change: what is logged", () => {
+  it("never holds the address a message quotes", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    updateUser.mockReset();
+    updateUser.mockResolvedValue({
+      error: {
+        code: "email_address_invalid",
+        status: 400,
+        message: 'Email address "new@example.com" is invalid',
+      },
+    });
+
+    expect(await startEmailChange({ step: "idle" }, newAddressForm())).toEqual({
+      step: "idle",
+      error: FAILED,
+    });
+    expect(console.error).toHaveBeenCalledWith(
+      "account: email change codes not sent",
+      { code: "email_address_invalid", status: 400 },
+    );
   });
 });
 

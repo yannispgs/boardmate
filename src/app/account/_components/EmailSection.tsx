@@ -10,16 +10,16 @@ import {
   resendCodes,
   startEmailChange,
 } from "@/lib/auth/email-change";
+import { codesAfter, NO_CODES, type TypedCodes } from "@/lib/auth/typed-codes";
 
 const IDLE: EmailChangeState = { step: "idle" };
-const NO_CODES = { old: "", new: "" };
 
 const primaryClass =
   "rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-indigo-500 disabled:opacity-60";
 const secondaryClass =
   "rounded-lg border border-black/15 px-4 py-2 text-sm transition hover:bg-black/5 disabled:opacity-60 dark:border-white/15 dark:hover:bg-white/5";
 
-type Which = keyof typeof NO_CODES;
+type Which = keyof TypedCodes;
 type Action = (formData: FormData) => void;
 
 /**
@@ -107,19 +107,14 @@ export function EmailSection({
   const [state, formAction, pending] = useActionState(
     async (prev: EmailChangeState, formData: FormData) => {
       const intent = formData.get("intent");
-      // Codes typed before a resend are dead; so is everything on cancel.
-      if (intent === "resend" || intent === "cancel") {
-        setCodes(NO_CODES);
-      }
-      if (intent === "cancel") {
-        setAddress("");
-      }
-
       const next = await reduce(prev, formData);
+
+      setCodes(current => codesAfter(current, intent, next));
       setEditing(false);
-      if (next.step === "done") {
+      if (intent === "cancel" || next.step === "done") {
         setAddress("");
-        setCodes(NO_CODES);
+      }
+      if (next.step === "done") {
         onChanged();
       }
 
