@@ -1,5 +1,4 @@
-import type { Page } from "@playwright/test";
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 
 import { adminClient } from "./utils/supabase";
 
@@ -25,15 +24,58 @@ async function reloading(page: Page, act: () => Promise<void>) {
   await expect(page.locator("html:not([data-before-reload])")).toHaveCount(1);
 }
 
+/** Creates a role holding exactly these permissions, and returns its id. */
+async function seedRole(label: string, keys: string[]): Promise<string> {
+  const admin = adminClient();
+  const { data: role } = await admin
+    .from("roles")
+    .insert({ key: label.toLowerCase().replace(" ", "-"), label })
+    .select("id")
+    .single();
+  const roleId = role?.id as string;
+
+  await admin
+    .from("role_permissions")
+    .insert(keys.map(key => ({ role_id: roleId, permission_key: key })));
+
+  return roleId;
+}
+
+/**
+ * Starts looking at the application through a role, which is the one way to be
+ * somebody narrower without a second account. The role needs `roles.read`, so
+ * that the panel that starts the simulation survives it.
+ */
+async function lookThrough(page: Page, label: string) {
+  await page.goto("/admin");
+  await page.getByRole("button", { name: "Rôles" }).click();
+
+  const panel = page.getByTestId("role-simulation");
+  await panel.getByRole("button", { name: label }).click();
+  await reloading(page, () =>
+    panel.getByRole("button", { name: "Lancer la vue simulée" }).click(),
+  );
+
+  await expect(page.getByText(/Vue simulée/)).toBeVisible();
+}
+
+// Unconditionally: a view left running would follow the shared session into
+// every scenario that comes after this one.
+test.afterEach(async () => {
+  await adminClient()
+    .from("permission_simulations")
+    .delete()
+    .not("user_id", "is", null);
+});
+
 /**
  * The interface offers only what the account may do (full-suite only —
  * untagged).
  *
- * Read through a simulated role, which is the one way to be somebody narrower
- * without a second account: the role below may read every screen and write
- * nothing, so every control on them has to be gone. The database would have
- * refused each of these writes anyway — what is asserted here is that the
- * reader is no longer invited to attempt them.
+ * The role below may read every screen and write nothing, so every control on
+ * them has to be gone. The database would have refused each of these writes
+ * anyway — what is asserted here is that the reader is no longer invited to
+ * attempt them.
  */
 test("withholds the controls the account has no permission for", async ({
   page,
@@ -43,12 +85,15 @@ test("withholds the controls the account has no permission for", async ({
   const label = `Lecteur ${suffix}`;
   const player = `Gate ${suffix}`;
 
-  const { data: role } = await admin
-    .from("roles")
-    .insert({ key: `lecteur-${suffix}`, label })
-    .select("id")
-    .single();
-  const roleId = role?.id as string;
+  // Reading rights only, deliberately.
+  const roleId = await seedRole(label, [
+    "players.read",
+    "boardgames.read",
+    "games.read",
+    "faq.read",
+    "feedback.read",
+    "roles.read",
+  ]);
 
   const { data: seeded } = await admin
     .from("players")
@@ -58,31 +103,7 @@ test("withholds the controls the account has no permission for", async ({
   const playerId = seeded?.id as string;
 
   try {
-    // Reading rights only, deliberately: `roles.read` is in there so the panel
-    // that starts the simulation survives it, and nothing else writes.
-    await admin
-      .from("role_permissions")
-      .insert(
-        [
-          "players.read",
-          "boardgames.read",
-          "games.read",
-          "faq.read",
-          "feedback.read",
-          "roles.read",
-        ].map(key => ({ role_id: roleId, permission_key: key })),
-      );
-
-    await page.goto("/admin");
-    await page.getByRole("button", { name: "Rôles" }).click();
-
-    const panel = page.getByTestId("role-simulation");
-    await panel.getByRole("button", { name: label }).click();
-    await reloading(page, () =>
-      panel.getByRole("button", { name: "Lancer la vue simulée" }).click(),
-    );
-
-    await expect(page.getByText(/Vue simulée/)).toBeVisible();
+    await lookThrough(page, label);
 
     // Players: the row keeps the name and loses both controls, and the bar at
     // the bottom no longer offers to add one.
@@ -126,13 +147,66 @@ test("withholds the controls the account has no permission for", async ({
       page.getByRole("button", { name: `Désactiver ${player}` }),
     ).toBeVisible();
   } finally {
-    // Before the role, and unconditionally: a view left running would follow
-    // the shared session into every scenario that comes after this one.
-    await admin
-      .from("permission_simulations")
-      .delete()
-      .not("user_id", "is", null);
     await admin.from("players").delete().eq("id", playerId);
     await admin.from("roles").delete().eq("id", roleId);
+  }
+});
+
+/**
+ * Composing and handing out stop at what the account holds itself: the rest is
+ * shown, greyed, with the reason above it.
+ */
+test("offers no permission and no role beyond what the account holds", async ({
+  page,
+}) => {
+  const suffix = Date.now().toString(36);
+  const own = `Intendant ${suffix}`;
+  const richer = `Archiviste ${suffix}`;
+  const roleIds = [
+    await seedRole(own, [
+      "roles.read",
+      "roles.update",
+      "roles.assign",
+      "faq.read",
+    ]),
+    await seedRole(richer, ["games.delete"]),
+  ];
+
+  try {
+    await lookThrough(page, own);
+    await page.goto("/admin");
+    await page.getByRole("button", { name: "Rôles" }).click();
+    await page.getByRole("button", { name: `Modifier ${richer}` }).click();
+
+    const editor = page.getByRole("dialog", { name: "Modifier le rôle" });
+    const box = (key: string) =>
+      editor.getByRole("checkbox", { name: key, exact: true });
+
+    await expect(
+      editor.getByText(/que des permissions que tu as toi-même/),
+    ).toBeVisible();
+    await expect(box("players.delete")).toBeDisabled();
+    await expect(box("faq.read")).toBeEnabled();
+
+    // Already in the role: it comes off, and back on while nothing is saved.
+    await box("games.delete").uncheck();
+    await box("games.delete").check();
+
+    await page.goto("/admin");
+    await page.getByRole("button", { name: "Comptes" }).click();
+
+    await expect(
+      page.getByText(/qu'un rôle dont tu as toutes les permissions/),
+    ).toBeVisible();
+
+    const picker = page.getByLabel(/^Rôle à attribuer à/).first();
+    await expect(
+      picker.getByRole("option", { name: richer, exact: true }),
+    ).toBeDisabled();
+    await expect(
+      picker.getByRole("option", { name: own, exact: true }),
+    ).toBeEnabled();
+  } finally {
+    await adminClient().from("roles").delete().in("id", roleIds);
   }
 });

@@ -191,6 +191,7 @@ export function AccessManager({
           <AccountsPanel
             accounts={accounts}
             roles={roles}
+            mine={mine}
             loading={loading}
             mayAssign={mayAssign}
             onAssign={assignRole}
@@ -203,6 +204,7 @@ export function AccessManager({
         <RoleEditor
           role={edited}
           permissions={permissions}
+          mine={mine}
           takenKeys={takenKeys}
           saving={saving}
           error={formError}

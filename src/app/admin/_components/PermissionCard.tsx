@@ -18,9 +18,10 @@ const ACTION_CLASSES: Record<PermissionAction, string> = {
 export interface PermissionToggle {
   checked: boolean;
   /**
-   * The box is shown but refuses the tap — a billable permission on a role that
-   * is not an administrator one, which the database refuses too. The 💰 and its
-   * bubble already say why, right on the same line.
+   * The box is shown but refuses the tap, as the database would: a billable
+   * permission on a role that is not an administrator one — the 💰 and its
+   * bubble say why, right on the same line — or one the account does not hold
+   * itself, which the editor says above the grid.
    */
   locked: boolean;
   onChange: (checked: boolean) => void;

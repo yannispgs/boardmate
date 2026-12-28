@@ -107,6 +107,32 @@ export function roleGrants(role: Role, permissionKey: string): boolean {
 }
 
 /**
+ * May this permission be ticked on this role by somebody holding `mine`? Only a
+ * permission he holds himself — or one the role already has, which he may take
+ * off and put back before saving: keeping it gives nothing. The insert policy on
+ * `role_permissions` and `set_role_permissions` are what actually decide.
+ */
+export function mayTickPermission(
+  permissionKey: string,
+  role: Role | null,
+  mine: readonly string[],
+): boolean {
+  return (
+    mine.includes(permissionKey) ||
+    (role !== null && roleGrants(role, permissionKey))
+  );
+}
+
+/**
+ * May this role be given by somebody holding `mine`? Only when he holds
+ * everything in it, himself included in who he gives it to. Restates
+ * `can_give_role`, the function the insert policy on `user_roles` asks.
+ */
+export function mayGiveRole(role: Role, mine: readonly string[]): boolean {
+  return !role.isAdmin && role.permissionKeys.every(key => mine.includes(key));
+}
+
+/**
  * The key a new role is filed under, derived from the name it was given:
  * lowercase, accents dropped, anything else turned into a single dash.
  *

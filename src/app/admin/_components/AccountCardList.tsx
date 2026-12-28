@@ -7,11 +7,13 @@ import { AccountCard } from "./AccountCard";
 export function AccountCardList({
   accounts,
   roles,
+  outOfReach,
   onAssign,
   onUnassign,
 }: Readonly<{
   accounts: Account[];
   roles: Role[];
+  outOfReach: Role[];
   onAssign?: (account: Account, roleId: RoleId) => void;
   onUnassign?: (account: Account, role: Role) => void;
 }>) {
@@ -22,6 +24,7 @@ export function AccountCardList({
           key={account.userId}
           account={account}
           roles={roles}
+          outOfReach={outOfReach}
           onAssign={onAssign}
           onUnassign={onUnassign}
         />
