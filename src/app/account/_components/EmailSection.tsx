@@ -5,12 +5,12 @@ import { useActionState, useState } from "react";
 import { ErrorText } from "@/components/ErrorText";
 import { cardClass, fieldClass } from "@/components/ui";
 import {
-  confirmEmailCode,
+  confirmEmailCodes,
   type EmailChangeState,
   resendCodes,
   startEmailChange,
 } from "@/lib/auth/email-change";
-import { codesAfter, NO_CODES, type TypedCodes } from "@/lib/auth/typed-codes";
+import { codesAfter, NO_CODES } from "@/lib/auth/typed-codes";
 
 const IDLE: EmailChangeState = { step: "idle" };
 
@@ -19,12 +19,9 @@ const primaryClass =
 const secondaryClass =
   "rounded-lg border border-black/15 px-4 py-2 text-sm transition hover:bg-black/5 disabled:opacity-60 dark:border-white/15 dark:hover:bg-white/5";
 
-type Which = keyof TypedCodes;
-type Action = (formData: FormData) => void;
-
 /**
  * Which server action answers a submission: the button pressed (`intent`),
- * else the code form it came from (`which`), else the new address.
+ * else « Valider » at the codes, else the new address.
  */
 function reduce(
   prev: EmailChangeState,
@@ -38,63 +35,42 @@ function reduce(
   if (intent === "resend") {
     return resendCodes(prev);
   }
-  if (formData.has("which")) {
-    return confirmEmailCode(prev, formData);
+  if (prev.step === "codes") {
+    return confirmEmailCodes(prev, formData);
   }
 
   return startEmailChange(prev, formData);
 }
 
-/** One of the two code fields, or « ✓ Confirmé » once its code went through. */
-function CodeForm({
-  which,
+/** One of the two code fields. */
+function CodeField({
+  name,
   label,
-  confirmed,
   value,
   onChange,
-  action,
-  pending,
 }: Readonly<{
-  which: Which;
+  name: string;
   label: string;
-  confirmed: boolean | undefined;
   value: string;
   onChange: (value: string) => void;
-  action: Action;
-  pending: boolean;
 }>) {
-  if (confirmed) {
-    return (
-      <div className="flex flex-col gap-1 text-sm">
-        <span>{label}</span>
-        <span className="font-medium text-emerald-700 dark:text-emerald-400">
-          ✓ Confirmé
-        </span>
-      </div>
-    );
-  }
-
   return (
-    <form action={action} className="flex flex-wrap items-end gap-2">
-      <input type="hidden" name="which" value={which} />
-      <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm">
-        <span>{label}</span>
-        <input
-          name="code"
-          inputMode="numeric"
-          autoComplete="one-time-code"
-          required
-          value={value}
-          onChange={event => onChange(event.target.value)}
-          className={fieldClass}
-        />
-      </label>
-      <button type="submit" disabled={pending} className={primaryClass}>
-        Valider
-      </button>
-    </form>
+    <label className="flex flex-col gap-1 text-sm">
+      <span>{label}</span>
+      <input
+        name={name}
+        inputMode="numeric"
+        autoComplete="one-time-code"
+        required
+        value={value}
+        onChange={event => onChange(event.target.value)}
+        className={fieldClass}
+      />
+    </label>
   );
 }
+
+const OLD_LABEL = "Code reçu sur ton adresse actuelle";
 
 /** The address, and the two-code dance that changes it. */
 export function EmailSection({
@@ -140,39 +116,47 @@ export function EmailSection({
   function body() {
     if (state.step === "codes") {
       return (
-        <>
-          <CodeForm
-            which="old"
-            label="Code reçu sur ton adresse actuelle"
-            confirmed={state.confirmedOld}
-            value={codes.old}
-            onChange={old => setCodes(current => ({ ...current, old }))}
-            action={formAction}
-            pending={pending}
-          />
-          <CodeForm
-            which="new"
+        <form action={formAction} className="flex flex-col gap-3">
+          {state.oldProof ? (
+            <div className="flex flex-col gap-1 text-sm">
+              <span>{OLD_LABEL}</span>
+              <span className="font-medium text-emerald-700 dark:text-emerald-400">
+                ✓ Confirmé
+              </span>
+            </div>
+          ) : (
+            <CodeField
+              name="oldCode"
+              label={OLD_LABEL}
+              value={codes.old}
+              onChange={old => setCodes(current => ({ ...current, old }))}
+            />
+          )}
+          <CodeField
+            name="newCode"
             label={`Code reçu sur ${state.newEmail}`}
-            confirmed={state.confirmedNew}
             value={codes.new}
             onChange={code => setCodes(current => ({ ...current, new: code }))}
-            action={formAction}
-            pending={pending}
           />
           <ErrorText message={state.error} />
-          <form action={formAction} className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2">
+            {/* First of the three: the one the Enter key presses. */}
+            <button type="submit" disabled={pending} className={primaryClass}>
+              Valider
+            </button>
             <button
               type="submit"
               name="intent"
               value="resend"
+              formNoValidate
               disabled={pending}
               className={secondaryClass}
             >
               Renvoyer les codes
             </button>
             {cancelButton}
-          </form>
-        </>
+          </div>
+        </form>
       );
     }
 

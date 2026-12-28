@@ -1,8 +1,11 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
+import type { EmailChangeState } from "@/lib/auth/email-change";
 import { createAccountRepository } from "@/lib/supabase/repositories/account";
 import { depositLoginPass, serviceClient } from "./client";
+import { localSql } from "./db";
 import { localSupabaseEnv } from "./env";
+import { codeTo } from "./gotrue";
 
 // A cookie store that does NOT mirror writes within a request: the worst case
 // for code that reads the session back after `verifyOtp` in the same action.
@@ -51,8 +54,6 @@ function jarSessionId(): string {
     .session_id;
 }
 
-const MAILPIT = "http://127.0.0.1:54324";
-
 function form(fields: Record<string, string>): FormData {
   const data = new FormData();
   for (const [name, value] of Object.entries(fields)) {
@@ -62,40 +63,19 @@ function form(fields: Record<string, string>): FormData {
   return data;
 }
 
-/** The code of the latest mail to `to`, or "" while none has arrived. */
-async function latestCode(to: string): Promise<string> {
-  const search = await (
-    await fetch(`${MAILPIT}/api/v1/search?query=to:${to}`)
-  ).json();
-  const id = search.messages?.[0]?.ID;
-  if (!id) {
-    return "";
-  }
+/** « Valider », with what is typed in both fields. */
+const codes = (oldCode: string, newCode: string) => form({ oldCode, newCode });
 
-  const mail = await (await fetch(`${MAILPIT}/api/v1/message/${id}`)).json();
+/** A well-formed code that is not `code`. */
+const wrongFor = (code: string) =>
+  code.replace(/^./, first => (first === "9" ? "0" : "9"));
 
-  return />\s*(\d{6,10})\s*</.exec(`${mail.Text}\n${mail.HTML}`)?.[1] ?? "";
-}
-
-/**
- * Waits for the code mailed to `to` (both mails use the email_change
- * template), through Vitest's own poller rather than a hand-rolled loop.
- */
-async function waitForCode(to: string): Promise<string> {
-  let code = "";
-  await expect
-    .poll(
-      async () => {
-        code = await latestCode(to);
-
-        return code;
-      },
-      { timeout: 10_000, interval: 250, message: `No mail for ${to}` },
-    )
-    .not.toBe("");
-
-  return code;
-}
+const INVALID_OLD =
+  "Code de ton adresse actuelle invalide ou expiré. Vérifie l'e-mail reçu.";
+const INVALID_NEW =
+  "Code de ta nouvelle adresse invalide ou expiré. Vérifie l'e-mail reçu.";
+const STALE =
+  "Ces codes ne sont plus valables. Renvoie les codes pour recommencer.";
 
 const PASSWORD = "Passw0rd!xyz";
 
@@ -136,14 +116,15 @@ async function startedChange(prefix: string) {
   return {
     actions,
     admin,
+    userId,
     oldEmail,
     newEmail,
     state,
     extra,
+    oldCode: () => codeTo(oldEmail),
+    newCode: () => codeTo(newEmail),
     emailNow: async () =>
       (await admin.auth.admin.getUserById(userId)).data.user?.email,
-    sessionCount: async () =>
-      (await createAccountRepository(await createClient()).sessions()).length,
     journalKinds: async () =>
       (
         await admin
@@ -152,25 +133,72 @@ async function startedChange(prefix: string) {
           .eq("user_id", userId)
           .order("id")
       ).data?.map(e => e.kind),
-    livePasses: async () =>
-      (
-        await admin
-          .from("login_passes")
-          .select("id", { count: "exact", head: true })
-          .eq("user_id", userId)
-          .is("consumed_at", null)
-          .gt("expires_at", new Date().toISOString())
-      ).count,
+    /** Every pass deposited for the change, and how many are still alive. */
+    passes: async () => {
+      const { data } = await admin
+        .from("login_passes")
+        .select("consumed_at, expires_at")
+        .eq("user_id", userId)
+        .eq("via", "email_change");
+
+      return {
+        deposited: data?.length,
+        live: data?.filter(
+          p => !p.consumed_at && Date.parse(p.expires_at) > Date.now(),
+        ).length,
+      };
+    },
+    /**
+     * What the gate recorded, and how much of it is excused: a report by the
+     * app within the minute, as the reaction reads it.
+     */
+    incidents: () => {
+      const [recorded, excused] = localSql(
+        `select count(*), count(*) filter (where exists (
+           select 1 from public.app_refusals r
+           where r.user_id = i.user_id
+             and abs(extract(epoch from r.occurred_at - i.occurred_at)) <= 60
+         ))
+         from public.security_incidents i where i.user_id = '${userId}'`,
+      ).split("|");
+
+      return { recorded: Number(recorded), excused: Number(excused) };
+    },
     sessionIds: async () =>
       (await createAccountRepository(await createClient()).sessions()).map(
         s => s.id,
       ),
     cleanup: async () => {
+      // Never left for the `security-incidents` cron job to act on.
+      await admin.from("security_incidents").delete().eq("user_id", userId);
       for (const id of [userId, ...extra].filter(Boolean)) {
         await admin.auth.admin.deleteUser(id); // NOSONAR: a few deletions, in order.
       }
     },
   };
+}
+
+/**
+ * « Renvoyer les codes » until they go out; when that was. Polled: the auth
+ * server refuses a second send to the same user within `max_frequency` (1 s).
+ */
+async function resend(
+  c: Awaited<ReturnType<typeof startedChange>>,
+  state: EmailChangeState,
+): Promise<number> {
+  let askedAt = 0;
+  await expect
+    .poll(
+      () => {
+        askedAt = Date.now();
+
+        return c.actions.resendCodes(state);
+      },
+      { timeout: 10_000, interval: 500 },
+    )
+    .toEqual({ step: "codes", newEmail: c.newEmail });
+
+  return askedAt;
 }
 
 describe("email change server actions", () => {
@@ -180,35 +208,22 @@ describe("email change server actions", () => {
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = anonKey;
   });
 
-  it("changes nothing on the old code alone, then finishes on the new one", async () => {
+  it("moves the address with both codes, in one submission", async () => {
     const c = await startedChange("both");
 
     try {
-      rateLimitCheck.mockClear();
-      let state = await c.actions.confirmEmailCode(
-        c.state,
-        form({ which: "old", code: await waitForCode(c.oldEmail) }),
-      );
-      endRequest();
-      expect(rateLimitCheck).toHaveBeenCalledTimes(1);
-      expect(state).toEqual({
-        step: "codes",
-        newEmail: c.newEmail,
-        confirmedOld: true,
-        confirmedNew: false,
-      });
-      expect(await c.emailNow()).toBe(c.oldEmail);
-
       const original = jarSessionId();
       expect(original).not.toBe("");
+      rateLimitCheck.mockClear();
 
-      // The second code opens a session: the action deposits its pass itself.
-      state = await c.actions.confirmEmailCode(
-        state,
-        form({ which: "new", code: await waitForCode(c.newEmail) }),
+      const state = await c.actions.confirmEmailCodes(
+        c.state,
+        codes(await c.oldCode(), await c.newCode()),
       );
       endRequest();
+
       expect(state).toEqual({ step: "done", newEmail: c.newEmail });
+      expect(rateLimitCheck).toHaveBeenCalledTimes(1);
       expect(await c.emailNow()).toBe(c.newEmail);
       // The browser keeps its session: the one the second code opened is
       // closed, so no request still in flight can find its session revoked.
@@ -218,85 +233,187 @@ describe("email change server actions", () => {
       // journal says the address changed, not « Connexion » then « Appareil
       // déconnecté ».
       expect(await c.journalKinds()).toEqual(["login", "email_changed"]);
-      // Nor did the first code leave a pass alive.
-      expect(await c.livePasses()).toBe(0);
+      expect(await c.passes()).toEqual({ deposited: 1, live: 0 });
+      expect(c.incidents()).toEqual({ recorded: 0, excused: 0 });
     } finally {
       await c.cleanup();
     }
   });
 
-  it("changes nothing on the new code alone", async () => {
-    const c = await startedChange("newonly");
+  it("takes the right codes after a mistyped one, nothing being used up", async () => {
+    const c = await startedChange("mistyped");
 
     try {
-      const state = await c.actions.confirmEmailCode(
+      const [old, fresh] = [await c.oldCode(), await c.newCode()];
+      const short = await c.actions.confirmEmailCodes(
         c.state,
-        form({ which: "new", code: await waitForCode(c.newEmail) }),
+        codes(old, "12"),
       );
-      endRequest();
-
-      expect(state).toEqual({
+      expect(short).toEqual({
         step: "codes",
         newEmail: c.newEmail,
-        confirmedOld: false,
-        confirmedNew: true,
+        error: INVALID_NEW,
       });
-      expect(await c.emailNow()).toBe(c.oldEmail);
-      expect(await c.sessionCount()).toBe(1);
+      const wrong = await c.actions.confirmEmailCodes(
+        short,
+        codes(wrongFor(old), fresh),
+      );
+      expect(wrong).toEqual({
+        step: "codes",
+        newEmail: c.newEmail,
+        error: INVALID_OLD,
+      });
+      expect(await c.passes()).toEqual({ deposited: 0, live: 0 });
+
+      expect(
+        (await c.actions.confirmEmailCodes(wrong, codes(old, fresh))).step,
+      ).toBe("done");
     } finally {
       await c.cleanup();
     }
   });
 
-  it("refuses a wrong code and keeps the flags", async () => {
+  it("asks only for the new address's code once the current one is proven", async () => {
     const c = await startedChange("wrong");
 
     try {
-      let state = await c.actions.confirmEmailCode(
+      const [old, fresh] = [await c.oldCode(), await c.newCode()];
+      const wrong = await c.actions.confirmEmailCodes(
         c.state,
-        form({ which: "old", code: await waitForCode(c.oldEmail) }),
+        codes(old, wrongFor(fresh)),
       );
-      endRequest();
-      const realNewCode = await waitForCode(c.newEmail);
-      const wrongCode = realNewCode === "000000" ? "111111" : "000000";
-
-      state = await c.actions.confirmEmailCode(
-        state,
-        form({ which: "new", code: wrongCode }),
-      );
-      expect(state).toEqual({
+      expect(wrong).toEqual({
         step: "codes",
         newEmail: c.newEmail,
-        confirmedOld: true,
-        confirmedNew: false,
-        error: "Code invalide ou expiré. Vérifie l'e-mail reçu.",
+        oldProof: expect.any(String),
+        error: INVALID_NEW,
       });
-
-      // Not a code at all: refused before asking the auth server.
-      state = await c.actions.confirmEmailCode(
-        state,
-        form({ which: "new", code: "12" }),
-      );
-      expect(state.error).toBe(
-        "Code invalide ou expiré. Vérifie l'e-mail reçu.",
-      );
-      expect(state.confirmedOld).toBe(true);
       expect(await c.emailNow()).toBe(c.oldEmail);
+      expect(await c.passes()).toEqual({ deposited: 1, live: 0 });
+
+      expect(
+        await c.actions.confirmEmailCodes(wrong, form({ newCode: fresh })),
+      ).toEqual({ step: "done", newEmail: c.newEmail });
+      expect(await c.emailNow()).toBe(c.newEmail);
     } finally {
       await c.cleanup();
     }
   });
 
-  it("stays at the codes and keeps the flags when a resend fails", async () => {
+  it("takes a proof only for its account, its addresses and its send", async () => {
+    const { signOldAddressProof } = await import(
+      "@/lib/auth/email-change-proof"
+    );
+    const c = await startedChange("proof");
+
+    try {
+      const { data } = await c.admin.auth.admin.getUserById(c.userId);
+      const change = {
+        userId: c.userId,
+        oldEmail: c.oldEmail,
+        newEmail: c.newEmail,
+        sentAt: data.user?.email_change_sent_at ?? "",
+      };
+      expect(change.sentAt).not.toBe("");
+      const newCode = await c.newCode();
+
+      for (const other of [
+        { userId: crypto.randomUUID() },
+        { oldEmail: `x${c.oldEmail}` },
+        { newEmail: `x${c.newEmail}` },
+        { sentAt: new Date(Date.parse(change.sentAt) - 1000).toISOString() },
+      ]) {
+        expect(
+          // NOSONAR: one after the other, on the same account.
+          await c.actions.confirmEmailCodes(
+            {
+              ...c.state,
+              oldProof: signOldAddressProof({ ...change, ...other }),
+            },
+            form({ newCode }),
+          ),
+        ).toEqual({ step: "codes", newEmail: c.newEmail, error: STALE });
+      }
+      expect(await c.emailNow()).toBe(c.oldEmail);
+      expect(await c.passes()).toEqual({ deposited: 0, live: 0 });
+    } finally {
+      await c.cleanup();
+    }
+  });
+
+  // Supabase Auth leaves out the trailing zeros of the date it gives.
+  it.each(["123456", "120000", "000001", "000000"])(
+    "names the send to the microsecond (.%s)",
+    async micros => {
+      const c = await startedChange("micros");
+
+      try {
+        const sentAt = localSql(
+          `update auth.users
+           set email_change_sent_at = date_trunc('second', email_change_sent_at)
+             + interval '${Number(micros)} microseconds'
+           where id = '${c.userId}'
+           returning to_char(email_change_sent_at, 'HH24:MI:SS.US')`,
+        );
+        expect(sentAt.endsWith(`.${micros}`)).toBe(true);
+
+        // Read by the server, then taken from the proof.
+        const typed = codes(await c.oldCode(), wrongFor(await c.newCode()));
+        const once = await c.actions.confirmEmailCodes(c.state, typed);
+        expect(once.error).toBe(INVALID_NEW);
+        expect(
+          (
+            await c.actions.confirmEmailCodes(
+              once,
+              form({ newCode: await c.newCode() }),
+            )
+          ).step,
+        ).toBe("done");
+        expect(
+          localSql(
+            `select string_agg(to_char(change_sent_at, 'HH24:MI:SS.US'), ' ')
+             from public.login_passes
+             where user_id = '${c.userId}' and via = 'email_change'`,
+          ),
+        ).toBe(`${sentAt} ${sentAt}`);
+      } finally {
+        await c.cleanup();
+      }
+    },
+  );
+
+  it("moves the address once when the form is sent twice at the same time", async () => {
+    const c = await startedChange("twice");
+
+    try {
+      const typed = codes(await c.oldCode(), await c.newCode());
+      const answers = await Promise.all([
+        c.actions.confirmEmailCodes(c.state, typed),
+        c.actions.confirmEmailCodes(c.state, typed),
+      ]);
+
+      // Whichever went first, the change is made and told, no pass is left
+      // behind and no refusal goes unexplained.
+      expect(answers.map(({ step }) => step)).toContain("done");
+      expect(await c.emailNow()).toBe(c.newEmail);
+      expect((await c.passes()).live).toBe(0);
+      const { recorded, excused } = c.incidents();
+      expect(excused).toBe(recorded);
+    } finally {
+      await c.cleanup();
+    }
+  });
+
+  it("keeps the proof when a resend fails, drops it once new codes went out", async () => {
     const c = await startedChange("resend");
 
     try {
-      const state = await c.actions.confirmEmailCode(
+      const [old, fresh] = [await c.oldCode(), await c.newCode()];
+      const state = await c.actions.confirmEmailCodes(
         c.state,
-        form({ which: "old", code: await waitForCode(c.oldEmail) }),
+        codes(old, wrongFor(fresh)),
       );
-      endRequest();
-      expect(state.confirmedOld).toBe(true);
+      expect(state.oldProof).toBeTruthy();
 
       // Someone else takes the new address in the meantime.
       const { data } = await c.admin.auth.admin.createUser({
@@ -304,40 +421,28 @@ describe("email change server actions", () => {
         email_confirm: true,
       });
       c.extra.push(data.user?.id ?? "");
-
-      // No new code went out: the confirmation of the old address holds.
       expect(await c.actions.resendCodes(state)).toEqual({
-        step: "codes",
-        newEmail: c.newEmail,
-        confirmedOld: true,
-        confirmedNew: false,
+        ...state,
         error: "Cette adresse est déjà utilisée.",
       });
 
       rateLimitCheck.mockResolvedValueOnce("Trop de tentatives." as never);
       expect(await c.actions.resendCodes(state)).toEqual({
-        step: "codes",
-        newEmail: c.newEmail,
-        confirmedOld: true,
-        confirmedNew: false,
+        ...state,
         error: "Trop de tentatives.",
       });
 
       // Once the address is free again, a resend issues new codes for both:
-      // the earlier confirmation no longer counts. Polled: the auth server
-      // refuses a second send to the same user within `max_frequency` (1 s).
+      // the earlier proof no longer counts, even sent again.
       await c.admin.auth.admin.deleteUser(c.extra.pop() ?? "");
-      await expect
-        .poll(() => c.actions.resendCodes(state), {
-          timeout: 10_000,
-          interval: 500,
-        })
-        .toEqual({
-          step: "codes",
-          newEmail: c.newEmail,
-          confirmedOld: false,
-          confirmedNew: false,
-        });
+      const resentAt = await resend(c, state);
+      expect(
+        await c.actions.confirmEmailCodes(
+          state,
+          form({ newCode: await codeTo(c.newEmail, resentAt) }),
+        ),
+      ).toEqual({ step: "codes", newEmail: c.newEmail, error: STALE });
+      expect(await c.emailNow()).toBe(c.oldEmail);
     } finally {
       await c.cleanup();
     }
@@ -360,7 +465,14 @@ describe("email change server actions", () => {
         ),
       ).toEqual({ step: "idle", error: "C'est déjà ton adresse." });
 
+      const typed = codes(await c.oldCode(), await c.newCode());
       jar.clear();
+      expect(await c.actions.confirmEmailCodes(c.state, typed)).toEqual({
+        step: "codes",
+        newEmail: c.newEmail,
+        error: STALE,
+      });
+      expect(await c.emailNow()).toBe(c.oldEmail);
       expect(
         await c.actions.startEmailChange(
           { step: "idle" },

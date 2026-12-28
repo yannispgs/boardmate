@@ -21,3 +21,19 @@ const GATE_MESSAGE = "Connexion refusée";
 export function isGateRefusal(failure: AuthFailure | null): boolean {
   return failure?.status === 403 && failure.message === GATE_MESSAGE;
 }
+
+/** Supabase Auth's own words when the database refuses to write the address. */
+const ADDRESS_CHANGE_MESSAGE = "Error confirm email";
+
+/**
+ * Did the database refuse an address change
+ * (`supabase/migrations/20261228140000_email_change_pass.sql`)? Supabase Auth
+ * answers its client with an internal error of that message; any other one is
+ * an outage.
+ */
+export function isAddressChangeRefusal(failure: AuthFailure): boolean {
+  return (
+    isGateRefusal(failure) ||
+    (failure.status === 500 && failure.message === ADDRESS_CHANGE_MESSAGE)
+  );
+}
