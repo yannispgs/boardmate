@@ -24,6 +24,7 @@ import {
   roleGrants,
   roleKeyFrom,
   roleRemovalBlocker,
+  saveRefusal,
   simulatableRoles,
   simulationSecondsLeft,
   takeBackWarning,
@@ -398,7 +399,11 @@ describe("tickingLimit", () => {
 
   it("says nothing when every box is within reach, billable ones aside", () => {
     expect(
-      tickingLimit(null, ["faq.read", "roles.update"], catalogue),
+      tickingLimit(
+        null,
+        ["faq.read", "roles.create", "roles.update"],
+        catalogue,
+      ),
     ).toBeNull();
   });
 
@@ -409,7 +414,7 @@ describe("tickingLimit", () => {
   });
 
   it("lets a role be created empty without the right to fill it", () => {
-    expect(tickingLimit(null, ["faq.read"], catalogue)).toMatch(
+    expect(tickingLimit(null, ["faq.read", "roles.create"], catalogue)).toMatch(
       /^Tu peux créer ce rôle/,
     );
   });
@@ -417,6 +422,30 @@ describe("tickingLimit", () => {
   it("announces the refusal on an existing role instead", () => {
     expect(tickingLimit(role(), ["faq.read"], catalogue)).toMatch(
       /tes changements seront refusés/,
+    );
+  });
+
+  it("announces the refusal of a new role without the right to create", () => {
+    expect(tickingLimit(null, ["roles.update"], catalogue)).toMatch(
+      /ce rôle sera refusé/,
+    );
+  });
+});
+
+describe("saveRefusal", () => {
+  it("offers another try to whoever still has the right", () => {
+    expect(saveRefusal(null, ["roles.create"])).toMatch(/créé.*réessaie/);
+    expect(saveRefusal(role(), ["roles.update"])).toMatch(
+      /pas été enregistré en entier.*réessaie/,
+    );
+  });
+
+  it("names the missing right instead when trying again is no use", () => {
+    expect(saveRefusal(null, ["roles.update"])).toMatch(
+      /n'as plus la permission « Créer un rôle »/,
+    );
+    expect(saveRefusal(role(), ["roles.create"])).toMatch(
+      /n'as plus la permission « Modifier les permissions d'un rôle »/,
     );
   });
 });
@@ -562,6 +591,13 @@ describe("what is left after a change", () => {
         /le lui rendre/,
       );
     });
+  });
+
+  it("warns of nothing when the signed-in account could not be read", () => {
+    const unread = wearing([admin, writer], { me: null });
+
+    expect(takeBackWarning(unread, other, writer)).toBeUndefined();
+    expect(lostForGood(unread, writer, [])).toEqual([]);
   });
 
   describe("lostForGood", () => {

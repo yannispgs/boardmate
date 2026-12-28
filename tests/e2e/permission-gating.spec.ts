@@ -508,6 +508,9 @@ test("says an edit will be refused, not that a role can be created", async ({
     await expect(
       editor.getByText(/tes changements seront refusés/),
     ).toBeVisible();
+    // Nor that trying again could help.
+    await expect(editor.getByText(/Enregistrement refusé/)).toBeVisible();
+    await expect(editor.getByText(/réessaie/)).toHaveCount(0);
     await expect(editor.getByText(/Tu peux créer ce rôle/)).toHaveCount(0);
   } finally {
     await adminClient().from("roles").delete().in("id", roleIds);

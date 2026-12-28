@@ -140,13 +140,18 @@ export function mayGiveRole(role: Role, mine: readonly string[]): boolean {
  * of reach whoever asks, and says so on its own line.
  *
  * Without `roles.update` the two cases part: a new role may still be created,
- * empty, whereas nothing in an existing one can be saved any more.
+ * empty, whereas nothing in an existing one can be saved any more. Without
+ * `roles.create`, a new one cannot be saved at all.
  */
 export function tickingLimit(
   role: Role | null,
   mine: readonly string[],
   permissions: readonly Permission[],
 ): string | null {
+  if (role === null && !mine.includes("roles.create")) {
+    return "Tu n'as plus la permission « Créer un rôle » : ce rôle sera refusé.";
+  }
+
   if (!mine.includes("roles.update")) {
     return role === null
       ? "Tu peux créer ce rôle, mais pas y ajouter de permissions : il te faudrait « Modifier les permissions d'un rôle »."
@@ -161,6 +166,29 @@ export function tickingLimit(
   return outOfReach
     ? "Tu ne peux ajouter que des permissions que tu as toi-même : les autres sont grisées."
     : null;
+}
+
+/**
+ * What to say once the database has refused to save this role, given what the
+ * account holds now: trying again is only worth offering to someone who still
+ * has the right to.
+ */
+export function saveRefusal(
+  role: Role | null,
+  mine: readonly string[],
+): string {
+  if (role === null) {
+    // A role is created whole or not at all.
+    return mine.includes("roles.create")
+      ? "Le rôle n'a pas été créé. Vérifie les cases, puis réessaie."
+      : "Le rôle n'a pas été créé : tu n'as plus la permission « Créer un rôle ».";
+  }
+
+  // Editing one writes its name first, so « nothing was saved » would not
+  // always be true here.
+  return mine.includes("roles.update")
+    ? "Le rôle n'a pas été enregistré en entier. Vérifie les cases, puis réessaie."
+    : "Enregistrement refusé : tu n'as plus la permission « Modifier les permissions d'un rôle ».";
 }
 
 /**
@@ -333,7 +361,8 @@ export function heldPermissions({
 
 /**
  * What to say before taking this role back from that account, when whoever
- * takes it could not give it again — or `undefined` when he could.
+ * takes it could not give it again — or `undefined` when he could, or when
+ * who that is could not be read.
  *
  * Judged on what he holds once it is done: taking a role off himself takes its
  * permissions with it, and maybe the very right to hand roles out.
@@ -343,6 +372,10 @@ export function takeBackWarning(
   account: Account,
   role: Role,
 ): string | undefined {
+  if (model.me === null) {
+    return undefined;
+  }
+
   const left = heldPermissions({
     ...model,
     accounts: model.accounts.map(other =>
@@ -368,13 +401,18 @@ export function takeBackWarning(
 /**
  * The permissions this role loses once saved with `ticked`, and that whoever
  * saves it could not put back. Judged, as above, on what he holds afterwards:
- * he may wear the role, or be looking through it.
+ * he may wear the role, or be looking through it. None when who that is could
+ * not be read.
  */
 export function lostForGood(
   model: AccessModel,
   role: Role | null,
   ticked: readonly string[],
 ): string[] {
+  if (model.me === null) {
+    return [];
+  }
+
   const { removed } = permissionDiff(
     role?.permissionKeys ?? [],
     ticked,

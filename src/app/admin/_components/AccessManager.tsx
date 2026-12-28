@@ -9,6 +9,7 @@ import {
   type AccessModel,
   lostForGood,
   type Role,
+  saveRefusal,
   takeBackWarning,
   type UserId,
 } from "@/lib/domain";
@@ -62,7 +63,7 @@ export function AccessManager({
   const [saving, setSaving] = useState(false);
   // Two error slots, because they are read in two places: what the editor did
   // wrong belongs under the editor, what a tap on the list did wrong above it.
-  const [formError, setFormError] = useState<string | null>(null);
+  const [saveRefused, setSaveRefused] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const { requestConfirm, confirmDialog } = useConfirm();
 
@@ -106,7 +107,7 @@ export function AccessManager({
   };
 
   function open(next: Editing) {
-    setFormError(null);
+    setSaveRefused(false);
     setActionError(null);
     setEditing(next);
   }
@@ -116,7 +117,7 @@ export function AccessManager({
     description: string | null,
     permissionKeys: string[],
   ) {
-    setFormError(null);
+    setSaveRefused(false);
     setSaving(true);
 
     try {
@@ -129,13 +130,7 @@ export function AccessManager({
       setEditing(null);
     } catch (cause) {
       reportError(cause, "role-save");
-      // A role is created whole or not at all. Editing one writes its name
-      // first, so « nothing was saved » would not always be true there.
-      setFormError(
-        edited === null
-          ? "Le rôle n'a pas été créé. Vérifie les cases, puis réessaie."
-          : "Le rôle n'a pas été enregistré en entier. Vérifie les cases, puis réessaie.",
-      );
+      setSaveRefused(true);
     } finally {
       setSaving(false);
     }
@@ -240,7 +235,8 @@ export function AccessManager({
           lostWith={ticked => lostForGood(model, edited, ticked)}
           takenKeys={takenKeys}
           saving={saving}
-          error={formError}
+          // Worded from the rights as re-read after the refusal.
+          error={saveRefused ? saveRefusal(edited, mine) : null}
           onSave={save}
           onClose={() => setEditing(null)}
         />
