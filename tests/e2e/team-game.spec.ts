@@ -1533,5 +1533,9 @@ test("a page of parties in teams only still filters its team section", async ({
       boardgames,
       playerNames: players,
     });
+    // The page re-reads its games whenever some change, so a read may be in
+    // flight here: left alone, the handler above would outlive the test, and
+    // its fetch, cut short, would fail this one or the next.
+    await page.unrouteAll({ behavior: "wait" });
   }
 });
