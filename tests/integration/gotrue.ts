@@ -6,7 +6,8 @@ import type { TestUser } from "./client";
 import { localSupabaseEnv } from "./env";
 
 // Supabase Auth's own endpoints and the mails it sends, for the tests of what
-// the database does when it writes an account or opens a session.
+// the database does when it writes an account or opens a session. Called as any
+// holder of the public key could, without the app.
 
 /** The local stack's mail catcher. */
 export const MAILPIT = "http://127.0.0.1:54324";
@@ -65,6 +66,22 @@ export async function verify(body: Record<string, string>) {
   });
 
   return { status: res.status, body: await res.json() };
+}
+
+/** The same check by link: where Supabase Auth sends the browser next. */
+export async function followLink(email: string, code: string): Promise<URL> {
+  const { url, anonKey } = localSupabaseEnv();
+  const link = new URL(`${url}/auth/v1/verify`);
+  link.searchParams.set("type", "email_change");
+  link.searchParams.set("apikey", anonKey);
+  link.searchParams.set(
+    "token",
+    `pkce_${createHash("sha224").update(`${email}${code}`).digest("hex")}`,
+  );
+  const res = await fetch(link, { redirect: "manual" });
+  expect(res.status).toBe(303);
+
+  return new URL(res.headers.get("location") ?? "", url);
 }
 
 /**

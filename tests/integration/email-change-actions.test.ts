@@ -3,9 +3,9 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { EmailChangeState } from "@/lib/auth/email-change";
 import { createAccountRepository } from "@/lib/supabase/repositories/account";
 import { depositLoginPass, serviceClient } from "./client";
-import { localSql } from "./db";
+import { localSql, moveAddressByHand } from "./db";
 import { localSupabaseEnv } from "./env";
-import { codeTo } from "./gotrue";
+import { codeTo, verifyChange } from "./gotrue";
 
 // A cookie store that does NOT mirror writes within a request: the worst case
 // for code that reads the session back after `verifyOtp` in the same action.
@@ -273,6 +273,68 @@ describe("email change server actions", () => {
     }
   });
 
+  // Each code proves its own address, the current one's first: without it, no
+  // pass is ever deposited.
+  it.each([
+    [
+      "the new address's code in both fields",
+      (_old: string, fresh: string) => codes(fresh, fresh),
+      INVALID_OLD,
+    ],
+    [
+      "the two codes swapped",
+      (old: string, fresh: string) => codes(fresh, old),
+      INVALID_OLD,
+    ],
+    [
+      "a wrong code for the current address",
+      (old: string, fresh: string) => codes(wrongFor(old), fresh),
+      INVALID_OLD,
+    ],
+    [
+      "no code for the current address",
+      (_old: string, fresh: string) => codes("", fresh),
+      INVALID_OLD,
+    ],
+    [
+      "one code under other field names",
+      (_old: string, fresh: string) => form({ which: "new", code: fresh }),
+      INVALID_OLD,
+    ],
+    [
+      "a new address's code that is not one",
+      (old: string) => codes(old, "12"),
+      INVALID_NEW,
+    ],
+  ])(
+    "refuses %s, twice, then takes the right ones",
+    async (_name, typed, error) => {
+      const c = await startedChange("refused");
+
+      try {
+        const [old, fresh] = [await c.oldCode(), await c.newCode()];
+        const refused = { step: "codes", newEmail: c.newEmail, error };
+        const first = await c.actions.confirmEmailCodes(
+          c.state,
+          typed(old, fresh),
+        );
+        expect(first).toEqual(refused);
+        expect(
+          await c.actions.confirmEmailCodes(first, typed(old, fresh)),
+        ).toEqual(refused);
+        expect(await c.emailNow()).toBe(c.oldEmail);
+        expect(await c.passes()).toEqual({ deposited: 0, live: 0 });
+
+        // Nothing was used up: the same codes, rightly typed, still serve.
+        expect(
+          (await c.actions.confirmEmailCodes(first, codes(old, fresh))).step,
+        ).toBe("done");
+      } finally {
+        await c.cleanup();
+      }
+    },
+  );
+
   it("asks only for the new address's code once the current one is proven", async () => {
     const c = await startedChange("wrong");
 
@@ -290,6 +352,11 @@ describe("email change server actions", () => {
       });
       expect(await c.emailNow()).toBe(c.oldEmail);
       expect(await c.passes()).toEqual({ deposited: 1, live: 0 });
+
+      // Its pass gone, no code completes the change outside the form.
+      expect((await verifyChange(c.oldEmail, old)).status).toBe(403);
+      expect((await verifyChange(c.newEmail, fresh)).status).toBe(403);
+      expect(await c.emailNow()).toBe(c.oldEmail);
 
       expect(
         await c.actions.confirmEmailCodes(wrong, form({ newCode: fresh })),
@@ -400,6 +467,123 @@ describe("email change server actions", () => {
       const { recorded, excused } = c.incidents();
       expect(excused).toBe(recorded);
     } finally {
+      await c.cleanup();
+    }
+  });
+
+  it("starts over with new codes when one was already used outside the form", async () => {
+    const c = await startedChange("half");
+
+    try {
+      const [old, fresh] = [await c.oldCode(), await c.newCode()];
+      expect((await verifyChange(c.newEmail, fresh)).status).toBe(200);
+
+      const state = await c.actions.confirmEmailCodes(
+        c.state,
+        codes(old, fresh),
+      );
+      expect(state).toEqual({
+        step: "codes",
+        newEmail: c.newEmail,
+        error: STALE,
+      });
+      expect(await c.emailNow()).toBe(c.oldEmail);
+      expect(await c.passes()).toEqual({ deposited: 0, live: 0 });
+      // The app asked for it, and says so.
+      expect(c.incidents()).toEqual({ recorded: 1, excused: 1 });
+
+      const resentAt = await resend(c, state);
+      expect(
+        await c.actions.confirmEmailCodes(
+          { step: "codes", newEmail: c.newEmail },
+          codes(
+            await codeTo(c.oldEmail, resentAt),
+            await codeTo(c.newEmail, resentAt),
+          ),
+        ),
+      ).toEqual({ step: "done", newEmail: c.newEmail });
+      expect(await c.emailNow()).toBe(c.newEmail);
+    } finally {
+      await c.cleanup();
+    }
+  });
+
+  // The pass names the send whose codes the form checks, whatever goes out
+  // while it does.
+  it("leaves the next send to its own codes, out while the form is checked", async () => {
+    const c = await startedChange("between");
+    const send = globalThis.fetch;
+    const answers: number[] = [];
+    let resentAt = 0;
+
+    try {
+      const typed = codes(await c.oldCode(), await c.newCode());
+      vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+        const { url } = new Request(input, init);
+        if (url.endsWith("/rpc/retire_current_address_code") && !resentAt) {
+          resentAt = await resend(c, c.state);
+        }
+        const answer = await send(input, init);
+        if (url.endsWith("/rpc/issue_login_pass")) {
+          // The pass is there: the next send's own code, straight away.
+          const next = await codeTo(c.newEmail, resentAt);
+          for (let i = 0; i < 2; i += 1) {
+            answers.push((await verifyChange(c.newEmail, next)).status);
+          }
+        }
+
+        return answer;
+      });
+
+      const state = await c.actions.confirmEmailCodes(c.state, typed);
+
+      expect(answers).toEqual([200, 403]);
+      expect(await c.emailNow()).toBe(c.oldEmail);
+      expect(state.error).toBe(INVALID_NEW);
+      expect(await c.passes()).toEqual({ deposited: 1, live: 0 });
+
+      // The proof was of the earlier send: new codes are asked for.
+      vi.restoreAllMocks();
+      expect(
+        await c.actions.confirmEmailCodes(
+          state,
+          form({ newCode: await codeTo(c.newEmail, resentAt) }),
+        ),
+      ).toEqual({ step: "codes", newEmail: c.newEmail, error: STALE });
+      expect(await c.emailNow()).toBe(c.oldEmail);
+    } finally {
+      vi.restoreAllMocks();
+      await c.cleanup();
+    }
+  }, 30_000);
+
+  // The report names the account by its address, which another tab may change
+  // between the refusal and the report.
+  it("excuses its refusal wherever the address went in the meantime", async () => {
+    const c = await startedChange("moved");
+    const send = globalThis.fetch;
+    let moves = 0;
+
+    try {
+      const [old, fresh] = [await c.oldCode(), await c.newCode()];
+      expect((await verifyChange(c.newEmail, fresh)).status).toBe(200);
+      vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+        const { url } = new Request(input, init);
+        if (url.endsWith("/rpc/report_app_refusal") && moves === 0) {
+          moves += 1;
+          moveAddressByHand(c.oldEmail, c.newEmail);
+        }
+
+        return send(input, init);
+      });
+
+      await c.actions.confirmEmailCodes(c.state, codes(old, fresh));
+
+      expect(moves).toBe(1);
+      expect(await c.emailNow()).toBe(c.newEmail);
+      expect(c.incidents()).toEqual({ recorded: 1, excused: 1 });
+    } finally {
+      vi.restoreAllMocks();
       await c.cleanup();
     }
   });
