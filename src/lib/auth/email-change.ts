@@ -46,19 +46,10 @@ function codeField(formData: FormData): string {
   return code.length >= 6 && code.length <= 10 ? code : "";
 }
 
-/**
- * Asks Supabase to mail both codes; the error to show, or null once sent.
- *
- * `pending` says the change to this very address is already under way (the
- * account's `new_email`), so that a request refused for the pause between two
- * mails still leaves its earlier codes valid: they are the ones to enter, and
- * the answer is as good as a send. Without it, the pause is an error telling
- * how long is left.
- */
+/** Asks Supabase to mail both codes; the error to show, or null once sent. */
 async function requestCodes(
   supabase: Supabase,
   newEmail: string,
-  pending = false,
 ): Promise<string | null> {
   const { error } = await supabase.auth.updateUser({ email: newEmail });
 
@@ -76,9 +67,7 @@ async function requestCodes(
   // is left reveals nothing.
   const left = addressPauseSeconds(error);
   if (left !== null) {
-    return pending
-      ? null
-      : `Patiente ${formatRetryDelay(left)} avant de redemander des codes.`;
+    return `Patiente ${formatRetryDelay(left)} avant de redemander des codes.`;
   }
 
   console.error("account: email change codes not sent", logFields(error));
@@ -107,15 +96,7 @@ export async function startEmailChange(
   }
 
   const error =
-    (await authRateLimitError()) ??
-    // `new_email` is the address of the change under way, if any: a refusal
-    // for the pause then leaves the codes already mailed for it valid, and
-    // they are what the screen is for (a page reloaded since has lost it).
-    (await requestCodes(
-      supabase,
-      email,
-      user?.new_email?.toLowerCase() === email,
-    ));
+    (await authRateLimitError()) ?? (await requestCodes(supabase, email));
 
   return error ? { step: "idle", error } : { step: "codes", newEmail: email };
 }

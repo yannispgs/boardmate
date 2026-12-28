@@ -62,8 +62,10 @@ otherwise. **Updated on every remark from the project owner.**
   the pause no new code goes out and the previous one stays valid (1 h), so the
   login form answers the same « Entre ton code » screen as for a send
   (`isAddressPause`); the **global** cap (`email rate limit exceeded`) shares
-  the error code but stays a failure, told apart by its message. OTP expiry:
-  1 h.
+  the error code but stays a failure, told apart by its message. The address
+  change answers the pause with the time left instead, and never brings its
+  code screen back: opened anew, it would ask for both codes with no trace of
+  a confirmation already made. OTP expiry: 1 h.
 
 ## 5. Zod
 

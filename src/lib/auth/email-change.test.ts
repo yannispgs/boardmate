@@ -3,10 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const updateUser = vi.hoisted(() => vi.fn());
 const verifyOtp = vi.hoisted(() => vi.fn());
 const depositLoginPass = vi.hoisted(() => vi.fn());
-const account = vi.hoisted(() => ({
-  user: { email: "old@example.com" } as { email: string; new_email?: string },
-}));
 const revokeLoginPass = vi.hoisted(() => vi.fn());
+const NEW = vi.hoisted(() => "new@example.com");
 
 vi.mock("@/lib/auth/rate-limit", () => ({
   authRateLimitError: vi.fn(async () => null),
@@ -15,7 +13,10 @@ vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
     auth: {
       updateUser,
-      getUser: async () => ({ data: { user: account.user } }),
+      // A change to that new address is already under way.
+      getUser: async () => ({
+        data: { user: { email: "old@example.com", new_email: NEW } },
+      }),
       getSession: async () => ({ data: { session: null } }),
     },
   }),
@@ -53,25 +54,23 @@ const pause = (seconds: number) => ({
 });
 const PAUSE = pause(59);
 
-function newAddressForm(email = "new@example.com"): FormData {
+function newAddressForm(): FormData {
   const form = new FormData();
-  form.set("email", email);
+  form.set("email", NEW);
 
   return form;
 }
 
 describe("email change: GoTrue send rate limit", () => {
   beforeEach(() => {
-    account.user = { email: "old@example.com" };
     updateUser.mockReset();
     updateUser.mockResolvedValue({ error: PAUSE });
   });
 
-  it("says how long is left when starting", async () => {
-    const form = new FormData();
-    form.set("email", "new@example.com");
-
-    expect(await startEmailChange({ step: "idle" }, form)).toEqual({
+  // Never the code screen, though the change to this address is under way: both
+  // its fields would be open again, with no trace of a code already confirmed.
+  it("says how long is left when starting again for the same address", async () => {
+    expect(await startEmailChange({ step: "idle" }, newAddressForm())).toEqual({
       step: "idle",
       error: WAIT,
     });
@@ -84,34 +83,6 @@ describe("email change: GoTrue send rate limit", () => {
       step: "idle",
       error: "Patiente 5 min avant de redemander des codes.",
     });
-  });
-
-  // The page was reloaded during the pause: the codes mailed for this address
-  // are valid, and the account says the change to it is under way.
-  it("opens the code screen when the change to that very address is pending", async () => {
-    account.user = { email: "old@example.com", new_email: "New@example.com" };
-
-    expect(await startEmailChange({ step: "idle" }, newAddressForm())).toEqual({
-      step: "codes",
-      newEmail: "new@example.com",
-    });
-  });
-
-  it("does not, for another address than the pending one", async () => {
-    account.user = { email: "old@example.com", new_email: "other@example.com" };
-
-    expect(await startEmailChange({ step: "idle" }, newAddressForm())).toEqual({
-      step: "idle",
-      error: WAIT,
-    });
-  });
-
-  it("never claims new codes on a resend, pending change or not", async () => {
-    account.user = { email: "old@example.com", new_email: "new@example.com" };
-
-    expect(
-      (await resendCodes({ step: "codes", newEmail: "new@example.com" })).error,
-    ).toBe(WAIT);
   });
 
   it("says how long is left when resending, keeping the flags", async () => {

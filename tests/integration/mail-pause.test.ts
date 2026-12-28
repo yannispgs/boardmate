@@ -67,27 +67,25 @@ describe("the pause between two mails to one address, on the real server", () =>
     expect(addressPauseSeconds(error)).toBeLessThanOrEqual(1);
   });
 
-  it("is recognised on an address change, which then says it is pending", async () => {
+  it("is recognised on an address change", async () => {
     const user = await createTestUser({ admin: false });
     created.push(user.id);
     const newEmail = `moved_${user.email}`;
     const { url, anonKey } = localSupabaseEnv();
-    const asUser = (method: "GET" | "PUT", body?: object) =>
-      fetch(`${url}/auth/v1/user`, {
-        method,
-        headers: {
-          apikey: anonKey,
-          Authorization: `Bearer ${user.accessToken}`,
-          "Content-Type": "application/json",
-        },
-        ...(body ? { body: JSON.stringify(body) } : {}),
-      });
 
     // The session of an admin-made user has no refresh token for the SDK to
     // hold, so the REST call is made as it is: GoTrue words the refusal
     // `error_code` / `msg`, which the SDK would hand over as `code` / `message`.
     const error = await untilRefused(async () => {
-      const answer = await asUser("PUT", { email: newEmail });
+      const answer = await fetch(`${url}/auth/v1/user`, {
+        method: "PUT",
+        headers: {
+          apikey: anonKey,
+          Authorization: `Bearer ${user.accessToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ email: newEmail }),
+      });
       if (answer.ok) {
         return null;
       }
@@ -98,11 +96,5 @@ describe("the pause between two mails to one address, on the real server", () =>
 
     expect(error.code).toBe("over_email_send_rate_limit");
     expect(isAddressPause(error)).toBe(true);
-
-    // What lets the app reopen the code screen for that same address.
-    const pending = (await (await asUser("GET")).json()) as {
-      new_email?: string;
-    };
-    expect(pending.new_email).toBe(newEmail);
   });
 });
