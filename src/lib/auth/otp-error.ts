@@ -36,3 +36,36 @@ export function isUnknownAddress(failure: OtpFailure): boolean {
 
   return UNKNOWN_MESSAGE.test(failure.message);
 }
+
+/** GoTrue's code for both of its limits on mail sending (see below). */
+const SEND_LIMIT_CODE = "over_email_send_rate_limit";
+
+/**
+ * The per-address pause, word for word as GoTrue words it (`internal/api/
+ * errors.go`, `generateFrequencyLimitErrorMessage`): « For security purposes,
+ * you can only request this after N seconds. ». Anchored and strict on
+ * purpose: a wording we do not know is not this pause.
+ */
+const ADDRESS_PAUSE_MESSAGE =
+  /^For security purposes, you can only request this after \d+ seconds\.?$/;
+
+/**
+ * Is this the pause GoTrue keeps between two mails to ONE address
+ * (`max_frequency`)? Nothing is wrong then: the previous code is still valid
+ * and nobody has been refused anything.
+ *
+ * The GLOBAL cap on mails (« email rate limit exceeded ») carries the very
+ * same `over_email_send_rate_limit` code, so the code alone cannot tell them
+ * apart: the message does. It stays a real failure, as does any message not
+ * recognised here.
+ *
+ * On a login form, this error also gives away that the address has an
+ * account (an unknown one is refused earlier, as a signup): it must lead to
+ * the same screen as a send, see `signInWithEmail`.
+ */
+export function isAddressPause(failure: OtpFailure): boolean {
+  return (
+    failure.code === SEND_LIMIT_CODE &&
+    ADDRESS_PAUSE_MESSAGE.test(failure.message.trim())
+  );
+}

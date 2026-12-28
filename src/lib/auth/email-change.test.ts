@@ -42,17 +42,20 @@ import {
   startEmailChange,
 } from "./email-change";
 
-const WAIT = "Patiente une minute avant de redemander des codes.";
+const WAIT = "Patiente 5 minutes avant de redemander des codes.";
+const FAILED = "Envoi impossible pour le moment. Réessaie dans un instant.";
+const PAUSE = {
+  code: "over_email_send_rate_limit",
+  message: "For security purposes, you can only request this after 59 seconds.",
+};
 
 describe("email change: GoTrue send rate limit", () => {
   beforeEach(() => {
     updateUser.mockReset();
-    updateUser.mockResolvedValue({
-      error: { code: "over_email_send_rate_limit" },
-    });
+    updateUser.mockResolvedValue({ error: PAUSE });
   });
 
-  it("asks to wait a minute when starting", async () => {
+  it("asks to wait 5 minutes when starting", async () => {
     const form = new FormData();
     form.set("email", "new@example.com");
 
@@ -62,7 +65,7 @@ describe("email change: GoTrue send rate limit", () => {
     });
   });
 
-  it("asks to wait a minute when resending, keeping the flags", async () => {
+  it("asks to wait 5 minutes when resending, keeping the flags", async () => {
     expect(
       await resendCodes({
         step: "codes",
@@ -76,6 +79,35 @@ describe("email change: GoTrue send rate limit", () => {
       confirmedNew: false,
       error: WAIT,
     });
+  });
+});
+
+describe("email change: the global cap on mails", () => {
+  beforeEach(() => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    updateUser.mockReset();
+  });
+
+  // Same code as the per-address pause, another message: a real failure, not
+  // « wait 5 minutes », and one that is logged.
+  it.each([
+    ["the global cap", "email rate limit exceeded"],
+    ["a wording it does not know", "Try again later"],
+  ])("is a failure, logged, for %s", async (_name, message) => {
+    updateUser.mockResolvedValue({
+      error: { code: "over_email_send_rate_limit", status: 429, message },
+    });
+    const form = new FormData();
+    form.set("email", "new@example.com");
+
+    expect(await startEmailChange({ step: "idle" }, form)).toEqual({
+      step: "idle",
+      error: FAILED,
+    });
+    expect(console.error).toHaveBeenCalledWith(
+      "account: email change codes not sent",
+      { code: "over_email_send_rate_limit", status: 429, message },
+    );
   });
 });
 

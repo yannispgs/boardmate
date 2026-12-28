@@ -7,6 +7,8 @@ import { redirect } from "next/navigation";
 import { EMAIL_RE } from "@/lib/auth/email";
 import { settleFailedSignIn } from "@/lib/auth/failed-sign-in";
 import { depositLoginPass, revokeLoginPass } from "@/lib/auth/login-pass";
+import { MAIL_INTERVAL_MIN } from "@/lib/auth/mail-interval";
+import { isAddressPause } from "@/lib/auth/otp-error";
 import { authRateLimitError } from "@/lib/auth/rate-limit";
 import { requirePublicEnv } from "@/lib/env";
 import type { Database } from "@/lib/supabase/database.types";
@@ -59,10 +61,17 @@ async function requestCodes(
     return "Cette adresse est déjà utilisée.";
   }
 
-  // GoTrue's own per-user pause between two mails (`smtp_max_frequency`).
-  if (error.code === "over_email_send_rate_limit") {
-    return "Patiente une minute avant de redemander des codes.";
+  // GoTrue's own per-user pause between two mails (`max_frequency`). The
+  // global cap on mails has the same code: only the message tells them apart.
+  if (isAddressPause(error)) {
+    return `Patiente ${MAIL_INTERVAL_MIN} minutes avant de redemander des codes.`;
   }
+
+  console.error("account: email change codes not sent", {
+    code: error.code,
+    status: error.status,
+    message: error.message,
+  });
 
   return "Envoi impossible pour le moment. Réessaie dans un instant.";
 }

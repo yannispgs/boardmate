@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isUnknownAddress } from "./otp-error";
+import { isAddressPause, isUnknownAddress } from "./otp-error";
 
 describe("isUnknownAddress", () => {
   it("reads the refusal codes as « that address is nobody »", () => {
@@ -39,5 +39,58 @@ describe("isUnknownAddress", () => {
     expect(isUnknownAddress({ message: "Database is not available" })).toBe(
       false,
     );
+  });
+});
+
+describe("isAddressPause", () => {
+  const PAUSE =
+    "For security purposes, you can only request this after 59 seconds.";
+
+  it("recognises the per-address pause, whatever the interval", () => {
+    for (const seconds of [0, 1, 59, 299, 300]) {
+      expect(
+        isAddressPause({
+          code: "over_email_send_rate_limit",
+          message: `For security purposes, you can only request this after ${seconds} seconds.`,
+        }),
+      ).toBe(true);
+    }
+    // Without the final full stop, and with stray spaces around.
+    expect(
+      isAddressPause({
+        code: "over_email_send_rate_limit",
+        message:
+          " For security purposes, you can only request this after 5 seconds ",
+      }),
+    ).toBe(true);
+  });
+
+  it("does not take the global cap for it, though the code is the same", () => {
+    expect(
+      isAddressPause({
+        code: "over_email_send_rate_limit",
+        message: "email rate limit exceeded",
+      }),
+    ).toBe(false);
+  });
+
+  it("treats a message it does not know as a failure", () => {
+    expect(
+      isAddressPause({
+        code: "over_email_send_rate_limit",
+        message: "For security purposes, you can only request this later",
+      }),
+    ).toBe(false);
+    expect(
+      isAddressPause({ code: "over_email_send_rate_limit", message: "" }),
+    ).toBe(false);
+  });
+
+  it("needs the code as well as the wording", () => {
+    expect(isAddressPause({ message: PAUSE })).toBe(false);
+    expect(isAddressPause({ code: null, message: PAUSE })).toBe(false);
+    expect(
+      isAddressPause({ code: "over_request_rate_limit", message: PAUSE }),
+    ).toBe(false);
   });
 });

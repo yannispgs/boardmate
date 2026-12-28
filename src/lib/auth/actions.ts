@@ -7,7 +7,7 @@ import { EMAIL_RE } from "@/lib/auth/email";
 import { settleFailedSignIn } from "@/lib/auth/failed-sign-in";
 import { depositLoginPass } from "@/lib/auth/login-pass";
 import { safeNextPath } from "@/lib/auth/next-path";
-import { isUnknownAddress } from "@/lib/auth/otp-error";
+import { isAddressPause, isUnknownAddress } from "@/lib/auth/otp-error";
 import { authRateLimitError } from "@/lib/auth/rate-limit";
 import { createClient } from "@/lib/supabase/server";
 
@@ -53,7 +53,9 @@ function textField(formData: FormData, name: string): string {
  * configuration.
  *
  * It only ever mails an address that already has an account, and answers the
- * same thing either way — the two comments below say why.
+ * same thing either way — the comments below say why: an unknown address, a
+ * known one just mailed and a known one still in its pause between two mails
+ * all get the same `{ sent: true, email }`.
  */
 export async function signInWithEmail(
   _prev: SignInState,
@@ -88,7 +90,20 @@ export async function signInWithEmail(
     },
   });
 
-  if (error && !isUnknownAddress(error)) {
+  // The pause between two mails to one address (`max_frequency`) is no
+  // failure: the previous code is still valid, and the code screen says so.
+  // It is also what a KNOWN address answers while paused, which an unknown
+  // one never does: showing it as a refusal would tell who has an account.
+  // The global cap on mails shares its error code but not its message, and
+  // stays a failure — as does any wording we do not know. See `isAddressPause`.
+  if (error && !isUnknownAddress(error) && !isAddressPause(error)) {
+    // No address in the log: it says what broke, not who asked.
+    console.error("signInWithEmail: code request failed", {
+      code: error.code,
+      status: error.status,
+      message: error.message,
+    });
+
     return {
       error: "Envoi impossible pour le moment. Réessaie dans un instant.",
       email,

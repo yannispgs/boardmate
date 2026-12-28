@@ -23,7 +23,7 @@ test("rate-limits the resend button with a countdown", async ({ page }) => {
 
   // The resend control shows a countdown and is disabled while it runs.
   const resend = page.getByRole("button", {
-    name: /Renvoyer le code \(\d+s\)/,
+    name: /Renvoyer le code \(\d+:\d{2}\)/,
   });
   await expect(resend).toBeVisible();
   await expect(resend).toBeDisabled();

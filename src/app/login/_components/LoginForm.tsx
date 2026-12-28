@@ -8,6 +8,11 @@ import {
   signInWithEmail,
   verifyCode,
 } from "@/lib/auth/actions";
+import {
+  CODE_STILL_VALID,
+  formatCountdown,
+  MAIL_INTERVAL_S,
+} from "@/lib/auth/mail-interval";
 
 const inputClass =
   "rounded-lg border border-black/15 bg-white px-3 py-2 text-base outline-none focus:border-indigo-500 dark:border-white/15 dark:bg-zinc-900";
@@ -66,11 +71,11 @@ export function LoginForm({
   );
 }
 
-// A new code invalidates the previous one, and emails can take a few minutes
-// to arrive — so the resend button is rate-limited client-side to 60s to stop
-// users from invalidating an in-flight code and restarting the wait.
-const RESEND_COOLDOWN_S = 60;
-
+// Supabase sends no second code to an address within `MAIL_INTERVAL_S` of the
+// first (and the first stays valid meanwhile), and emails can take a few
+// minutes to arrive — so the resend button waits for that interval, rather
+// than offering what the server would only turn down. It is a courtesy: the
+// interval itself is enforced by Supabase, not here.
 /** Label of the "resend the code" button, across its three states. */
 function resendLabel(resending: boolean, cooldown: number): string {
   if (resending) {
@@ -78,7 +83,7 @@ function resendLabel(resending: boolean, cooldown: number): string {
   }
 
   if (cooldown > 0) {
-    return `Renvoyer le code (${cooldown}s)`;
+    return `Renvoyer le code (${formatCountdown(cooldown)})`;
   }
 
   return "Renvoyer le code";
@@ -95,7 +100,7 @@ function CodeForm({
     FormData
   >(signInWithEmail, {});
   // A code was just sent when we landed here, so start the cooldown immediately.
-  const [cooldown, setCooldown] = useState(RESEND_COOLDOWN_S);
+  const [cooldown, setCooldown] = useState(MAIL_INTERVAL_S);
 
   useEffect(() => {
     if (cooldown <= 0) {
@@ -140,7 +145,7 @@ function CodeForm({
       </form>
 
       <p className="text-center text-xs text-zinc-500 dark:text-zinc-400">
-        Le code peut mettre quelques minutes à arriver.
+        Le code peut mettre quelques minutes à arriver. {CODE_STILL_VALID}
       </p>
 
       <div className="flex flex-col items-center gap-2 text-sm">
@@ -150,7 +155,7 @@ function CodeForm({
             submission entirely — so the resend never fired. */}
         <form
           action={formData => {
-            setCooldown(RESEND_COOLDOWN_S);
+            setCooldown(MAIL_INTERVAL_S);
             resendAction(formData);
           }}
         >

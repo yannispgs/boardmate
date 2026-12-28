@@ -15,7 +15,8 @@ export function uniqueEmail(prefix = "e2e"): string {
  * GoTrue refuses a second code to the same address within `max_frequency` of
  * the previous one (`[auth.email]` in supabase/config.toml: 1 s), even once
  * that code was used: `over_email_send_rate_limit`, which the login page shows
- * as « Envoi impossible pour le moment ». Two sign-ins in a row for one
+ * as the code screen all the same, with no new code behind it (the app treats
+ * the pause as a send, see `isAddressPause`). Two sign-ins in a row for one
  * address can come closer than that on a fast runner, so each request waits
  * for its turn — a margin past the second.
  */

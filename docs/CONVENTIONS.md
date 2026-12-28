@@ -55,6 +55,15 @@ otherwise. **Updated on every remark from the project owner.**
 - DB types are generated (`supabase gen types typescript`) and fed to the client
   generic, so queries are typed.
 - Schema changes are **versioned SQL migrations** under `supabase/migrations/`.
+- **Hosted Auth settings** (dashboard, not in the repo): the minimum interval
+  between two e-mails to one address (`max_frequency`) is **5 minutes (300 s)**
+  — mirrored by `MAIL_INTERVAL_S` in `src/lib/auth/mail-interval.ts`, which
+  the resend button and the texts read. Local keeps 1 s for the tests. During
+  the pause no new code goes out and the previous one stays valid (1 h), so the
+  login form answers the same « Entre ton code » screen as for a send
+  (`isAddressPause`); the **global** cap (`email rate limit exceeded`) shares
+  the error code but stays a failure, told apart by its message. OTP expiry:
+  1 h.
 
 ## 5. Zod
 
