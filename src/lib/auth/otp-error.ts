@@ -82,26 +82,38 @@ export function isAddressPause(failure: OtpFailure): boolean {
 /** What is left of an address-like word once masked. */
 const MASKED = "[address]";
 
+/** What a word of a message ends at: a space, a quote or a bracket. */
+const SEPARATOR = /([\s"'<>()])/;
+
 /**
- * What to log of a refused mail request: its code and status, which say what
- * broke. GoTrue's message is left out — some quote the address
- * (`Email address "x@y" is invalid`) and a log is no place for it — except
- * for the send limit, whose wording is what tells a rewording of the pause
- * from the global cap; even then, anything that looks like an address is
- * masked.
+ * The message with every word that holds an « @ » masked. Cut into words
+ * first, rather than matched by one pattern around the « @ », so that the time
+ * taken only grows with the length of the message.
+ */
+function maskAddresses(message: string): string {
+  return message
+    .split(SEPARATOR)
+    .map(word => (word.includes("@") ? MASKED : word))
+    .join("");
+}
+
+/**
+ * What to log of a refused mail request: its name, code and status, which say
+ * what broke — the name alone when the server could not be reached
+ * (`AuthRetryableFetchError`: no code then). GoTrue's message is left out —
+ * some quote the address (`Email address "x@y" is invalid`) and a log is no
+ * place for it — except for the send limit, whose wording is what tells a
+ * rewording of the pause from the global cap; even then, anything that looks
+ * like an address is masked.
  */
 export function logFields(
-  failure: OtpFailure & { status?: number },
+  failure: OtpFailure & { name?: string; status?: number },
 ): Record<string, unknown> {
-  const { code, status } = failure;
+  const { name, code, status } = failure;
 
   if (code !== SEND_LIMIT_CODE) {
-    return { code, status };
+    return { name, code, status };
   }
 
-  return {
-    code,
-    status,
-    message: failure.message.replace(/[^\s"'<>()]*@[^\s"'<>()]*/g, MASKED),
-  };
+  return { name, code, status, message: maskAddresses(failure.message) };
 }

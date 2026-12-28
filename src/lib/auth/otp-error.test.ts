@@ -154,6 +154,56 @@ describe("logFields", () => {
     expect(JSON.stringify(fields)).not.toContain("example.com");
   });
 
+  it("masks every address, however it is wrapped, and nothing else", () => {
+    const masked = (message: string) =>
+      logFields({ code: "over_email_send_rate_limit", message }).message;
+
+    expect(masked("a@b.fr")).toBe("[address]");
+    expect(masked("(a@b.fr)\t'c@d.fr',  e@f@g.fr")).toBe(
+      "([address])\t'[address]',  [address]",
+    );
+    expect(masked('limit  of "30" (per hour)')).toBe(
+      'limit  of "30" (per hour)',
+    );
+    expect(masked("")).toBe("");
+  });
+
+  // Quadratic, this would run for minutes and hit the test's own timeout.
+  it("masks a very long message in linear time", () => {
+    const word = "a".repeat(1_000_000);
+
+    expect(
+      logFields({
+        code: "over_email_send_rate_limit",
+        message: `${word} ${word}@example.com`,
+      }).message,
+    ).toBe(`${word} [address]`);
+  });
+
+  it("names the error when the server could not be reached", () => {
+    // No code then, and a status of 0: the name is all there is to go by.
+    expect(
+      logFields({
+        name: "AuthRetryableFetchError",
+        status: 0,
+        message: "fetch failed",
+      }),
+    ).toEqual({ name: "AuthRetryableFetchError", status: 0 });
+    expect(
+      logFields({
+        name: "AuthApiError",
+        code: "over_email_send_rate_limit",
+        status: 429,
+        message: "email rate limit exceeded",
+      }),
+    ).toEqual({
+      name: "AuthApiError",
+      code: "over_email_send_rate_limit",
+      status: 429,
+      message: "email rate limit exceeded",
+    });
+  });
+
   it("keeps the global cap's wording as it is", () => {
     expect(
       logFields({
