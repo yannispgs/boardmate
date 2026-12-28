@@ -19,6 +19,8 @@ import type { AccessTab } from "./AccessTabs";
 import { AccessTabs } from "./AccessTabs";
 import { AccountsPanel } from "./AccountsPanel";
 import { AuditHistoryLink } from "./AuditHistoryLink";
+import { NewRoleButton } from "./NewRoleButton";
+import { NoRolesNotice } from "./NoRolesNotice";
 import { OwnerLinks } from "./OwnerLinks";
 import { PermissionCardList } from "./PermissionCardList";
 import { RoleEditor } from "./RoleEditor";
@@ -178,27 +180,12 @@ export function AccessManager({
       <LoadError message={error} onRetry={reload} />
       <ErrorText message={actionError} />
 
-      {/* The guard behind the hidden tabs rather than a notice on the way in:
-          the home screen already withholds the tile, so the only way to read
-          this sentence is to have typed the address — or to be looking through
-          a simulated role that took the right away. */}
-      {!loading && !mayReadRoles ? (
-        <p className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm text-amber-800 dark:text-amber-200">
-          Ton compte n&apos;a pas la permission « Consulter les rôles » : les
-          onglets « Rôles » et « Comptes » ne te sont pas proposés. Demande à un
-          administrateur de te l&apos;attribuer.
-        </p>
-      ) : null}
+      <NoRolesNotice shown={!loading && !mayReadRoles} />
 
-      {shown === "roles" && mayCreate ? (
-        <button
-          type="button"
-          onClick={() => open("new")}
-          className="self-start rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-indigo-500"
-        >
-          Nouveau rôle
-        </button>
-      ) : null}
+      <NewRoleButton
+        shown={shown === "roles" && mayCreate}
+        onClick={() => open("new")}
+      />
 
       <div className="min-h-0 flex-1 overflow-y-auto">
         {shown === "permissions" ? (
