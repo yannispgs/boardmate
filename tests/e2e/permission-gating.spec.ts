@@ -320,6 +320,63 @@ test("catches up with the account's rights after a refused save", async ({
   }
 });
 
+/**
+ * A role is created whole or not at all: refused, it leaves nothing behind, so
+ * the same name is still free for the next try.
+ */
+test("leaves no role behind when creating one is refused", async ({ page }) => {
+  const admin = adminClient();
+  const suffix = Date.now().toString(36);
+  const own = `Fondateur ${suffix}`;
+  const label = `Nouveau venu ${suffix}`;
+  const roleIds: string[] = [];
+
+  try {
+    const ownId = await seedRole(own, [
+      "roles.read",
+      "roles.create",
+      "roles.update",
+      "faq.read",
+    ]);
+    roleIds.push(ownId);
+
+    await lookThrough(page, own);
+    await page.goto("/admin");
+    await page.getByRole("button", { name: "Rôles" }).click();
+    await page.getByRole("button", { name: "Nouveau rôle" }).click();
+
+    const editor = page.getByRole("dialog", { name: "Nouveau rôle" });
+    const recap = page.getByRole("dialog").filter({ hasText: /Créer le rôle/ });
+    const faq = editor.getByRole("checkbox", { name: "faq.read", exact: true });
+
+    await editor.getByLabel("Nom du rôle").fill(label);
+    await faq.check();
+
+    // The right goes while the editor is open.
+    await admin
+      .from("role_permissions")
+      .delete()
+      .eq("role_id", ownId)
+      .eq("permission_key", "faq.read");
+
+    await editor.getByRole("button", { name: "Enregistrer" }).click();
+    await recap.getByRole("button", { name: "Enregistrer" }).click();
+    await expect(editor.getByText(/n'a pas été créé/)).toBeVisible();
+
+    await faq.uncheck();
+    await editor.getByRole("button", { name: "Enregistrer" }).click();
+    await recap.getByRole("button", { name: "Enregistrer" }).click();
+
+    await expect(editor).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: `Modifier ${label}` }),
+    ).toBeVisible();
+  } finally {
+    await admin.from("roles").delete().in("id", roleIds);
+    await admin.from("roles").delete().eq("label", label);
+  }
+});
+
 /** Creating a role is one right, filling it another: the boxes say so. */
 test("lets an account that only creates roles tick nothing", async ({
   page,

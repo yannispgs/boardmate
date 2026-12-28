@@ -111,10 +111,12 @@ export function AccessManager({
       setEditing(null);
     } catch (cause) {
       reportError(cause, "role-save");
-      // Not « nothing was saved »: the name goes first, so it may have gone
-      // through before the permissions were refused.
+      // A role is created whole or not at all. Editing one writes its name
+      // first, so « nothing was saved » would not always be true there.
       setFormError(
-        "Le rôle n'a pas été enregistré en entier. Vérifie les cases, puis réessaie.",
+        edited === null
+          ? "Le rôle n'a pas été créé. Vérifie les cases, puis réessaie."
+          : "Le rôle n'a pas été enregistré en entier. Vérifie les cases, puis réessaie.",
       );
     } finally {
       setSaving(false);

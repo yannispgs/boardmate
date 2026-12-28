@@ -270,14 +270,19 @@ describe("access adapter — composing a role", () => {
     expect(listed?.assignedCount).toBe(0);
   });
 
-  it("says so when a new role's permissions are refused", async () => {
+  it("leaves no role behind when a new role's permissions are refused", async () => {
     const label = `Refusé ${Date.now()}`;
 
     await expect(
       repo(admin).createRole(label, null, ["inconnue"]),
-    ).rejects.toThrow(/Attribution/);
+    ).rejects.toThrow(/Création du rôle/);
 
-    await serviceClient().from("roles").delete().eq("label", label);
+    const { count } = await serviceClient()
+      .from("roles")
+      .select("id", { count: "exact", head: true })
+      .eq("label", label);
+
+    expect(count).toBe(0);
   });
 
   it("keeps what stays ticked, adds what was ticked, drops what was not", async () => {
