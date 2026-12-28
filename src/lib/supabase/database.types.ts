@@ -1471,6 +1471,7 @@ export type Database = {
         }
         Returns: undefined
       }
+      can_give_role: { Args: { p_role_id: string }; Returns: boolean }
       check_auth_rate_limit: {
         Args: {
           p_base_block_s?: number

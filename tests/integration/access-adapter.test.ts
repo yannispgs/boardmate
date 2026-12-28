@@ -7,8 +7,10 @@ import {
   authedClient,
   createTestUser,
   deleteTestUser,
+  roleWith,
   serviceClient,
   type TestUser,
+  userWith,
 } from "./client";
 
 let admin: TestUser;
@@ -192,6 +194,23 @@ describe("access adapter — handing a role over", () => {
     }
   });
 
+  it("refuses a role richer than the account giving it", async () => {
+    const granter = await userWith(["roles.read", "roles.assign"]);
+    const role = await compose(`Trop riche ${Date.now()}`);
+
+    try {
+      await expect(
+        repo(granter.user).assignRole(granter.user.id as UserId, role.id),
+      ).rejects.toThrow(/Attribution du rôle/);
+
+      expect(await repo(granter.user).myPermissions()).not.toContain(
+        "faq.read",
+      );
+    } finally {
+      await granter.dispose();
+    }
+  });
+
   it("never lets an administrator role be handed out from the app", async () => {
     const [seeded] = (await repo(admin).listRoles()).filter(
       role => role.isAdmin,
@@ -310,6 +329,37 @@ describe("access adapter — composing a role", () => {
     const listed = (await repo(admin).listRoles()).find(r => r.id === role.id);
 
     expect(listed?.permissionKeys).toEqual(["faq.read"]);
+  });
+
+  it("saves a role holding a permission the account lacks, without adding one", async () => {
+    const editor = await userWith(["roles.read", "roles.update", "faq.read"]);
+    const role = await roleWith(["games.delete"]);
+    const db = repo(editor.user);
+
+    async function held() {
+      const listed = (await db.listRoles()).find(r => r.id === role.id);
+
+      return [...(listed?.permissionKeys ?? [])].sort();
+    }
+
+    try {
+      // Kept, not given: `games.delete` was there before him.
+      await db.setRolePermissions(role.id, ["games.delete", "faq.read"]);
+      expect(await held()).toEqual(["faq.read", "games.delete"]);
+
+      await db.setRolePermissions(role.id, ["faq.read"]);
+      expect(await held()).toEqual(["faq.read"]);
+
+      // Taken off is taken off: putting it back is giving it. And the refusal
+      // undoes the removal sent along with it.
+      await expect(
+        db.setRolePermissions(role.id, ["games.delete"]),
+      ).rejects.toThrow(/Attribution/);
+      expect(await held()).toEqual(["faq.read"]);
+    } finally {
+      await editor.dispose();
+      await role.dispose();
+    }
   });
 
   it("empties a role of everything it held", async () => {

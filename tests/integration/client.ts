@@ -1,5 +1,6 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
+import type { RoleId } from "@/lib/domain";
 import type { Database } from "@/lib/supabase/database.types";
 import { localSupabaseEnv } from "./env";
 
@@ -134,33 +135,53 @@ export async function deleteTestUser(id: string): Promise<void> {
 }
 
 /**
- * An account holding exactly the listed permissions and nothing else, through a
- * throwaway role. Returns a `dispose` so each test drops what it created — the
- * grid is global state, and a leftover role would answer for the next test.
+ * A throwaway role holding exactly the listed permissions, worn by nobody.
+ * Returns a `dispose` so each test drops what it created — the grid is global
+ * state, and a leftover role would answer for the next test.
  */
-export async function userWith(keys: string[]) {
+export async function roleWith(keys: string[]) {
   const service = serviceClient();
-  const user = await createTestUser({ admin: false });
   const suffix = `${Date.now().toString(36)}-${crypto.randomUUID().slice(0, 8)}`;
   const { data: role } = await service
     .from("roles")
     .insert({ key: `spec-${suffix}`, label: `Rôle ${suffix}` })
     .select("*")
     .single();
-  const roleId = role?.id as string;
+  const id = role?.id as RoleId;
 
   await service
     .from("role_permissions")
-    .insert(keys.map(key => ({ role_id: roleId, permission_key: key })));
-  await service
-    .from("user_roles")
-    .insert({ user_id: user.id, role_id: roleId });
+    .insert(keys.map(key => ({ role_id: id, permission_key: key })));
 
   return {
+    id,
+    key: role?.key as string,
+    label: role?.label as string,
+    async dispose() {
+      await service.from("roles").delete().eq("id", id);
+    },
+  };
+}
+
+/**
+ * An account holding exactly the listed permissions and nothing else, through a
+ * {@link roleWith} of its own.
+ */
+export async function userWith(keys: string[]) {
+  const user = await createTestUser({ admin: false });
+  const role = await roleWith(keys);
+
+  await serviceClient()
+    .from("user_roles")
+    .insert({ user_id: user.id, role_id: role.id });
+
+  return {
+    user,
+    role,
     db: authedClient(user.accessToken),
     async dispose() {
       await deleteTestUser(user.id);
-      await service.from("roles").delete().eq("id", roleId);
+      await role.dispose();
     },
   };
 }
