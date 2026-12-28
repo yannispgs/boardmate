@@ -51,15 +51,13 @@ export interface HttpHeader {
 }
 
 /**
- * The headers that are the same on every response, static files included:
- * enforced now (unlike the full policy, see {@link contentSecurityPolicy}).
- * The enforced CSP carries only `frame-ancestors`, the modern twin of
- * `X-Frame-Options` — no page of the app may be framed (clickjacking).
+ * The headers that are the same on every response, static files included. The
+ * Content-Security-Policy is not one of them: see {@link contentSecurityPolicy}
+ * for the pages and {@link staticContentPolicy} for the files.
  */
 export function staticSecurityHeaders(): HttpHeader[] {
   return [
     { key: "X-Frame-Options", value: "DENY" },
-    { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
     { key: "X-Content-Type-Options", value: "nosniff" },
     { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
     {
@@ -71,6 +69,24 @@ export function staticSecurityHeaders(): HttpHeader[] {
       value: DISABLED_FEATURES.map(feature => `${feature}=()`).join(", "),
     },
   ];
+}
+
+/**
+ * The Content-Security-Policy of the responses the proxy never sees: the
+ * built files, the icons, the sounds, the manifest, the report route. None is
+ * a page, so it only matters when one is opened on its own (an SVG is a
+ * document) or answers a 404 page: the app's own files, and no inline script.
+ */
+export function staticContentPolicy(): string {
+  return [
+    `default-src 'self'`,
+    `style-src 'self' 'unsafe-inline'`,
+    `object-src 'none'`,
+    `base-uri 'none'`,
+    `form-action 'none'`,
+    `frame-ancestors 'none'`,
+    `report-uri ${CSP_REPORT_PATH}`,
+  ].join("; ");
 }
 
 /**
@@ -97,8 +113,8 @@ export interface PolicyOptions {
 }
 
 /**
- * The full Content-Security-Policy, sent report-only for now: browsers report
- * what it would block and block nothing.
+ * The Content-Security-Policy of the pages, enforced: browsers block what it
+ * does not allow, and report it.
  *
  * - Scripts: only those carrying the request's nonce (Next.js adds it to its
  *   own) and what they load (`'strict-dynamic'`).

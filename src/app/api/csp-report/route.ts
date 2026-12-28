@@ -5,8 +5,8 @@ import {
   parseReport,
 } from "@/lib/security/csp-report";
 
-// Where browsers post the violations of the report-only Content-Security-
-// Policy (`report-uri` and `report-to`, see src/lib/security/http-headers.ts).
+// Where browsers post the violations of the Content-Security-Policy
+// (`report-uri` and `report-to`, see src/lib/security/http-headers.ts).
 // They post anonymously, so the proxy never sees this path (its matcher leaves
 // it out): no session check, no database. Each violation goes to the server
 // logs; the answer is always an empty 204, whatever was posted.
