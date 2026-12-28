@@ -28,6 +28,22 @@ import { RolesPanel } from "./RolesPanel";
 type Editing = Role | "new";
 
 /**
+ * The existing role being edited, or `null` when there is none. Taken from the
+ * list as last read, not as it was when the editor opened: a refused save
+ * re-reads it, and what is left to save is counted from there.
+ */
+function editedRole(
+  editing: Editing | null,
+  roles: readonly Role[],
+): Role | null {
+  if (editing === null || editing === "new") {
+    return null;
+  }
+
+  return roles.find(role => role.id === editing.id) ?? editing;
+}
+
+/**
  * The access model, read from three angles: the permission catalogue, the roles
  * that bundle it, and the accounts that wear them — and, for whoever holds the
  * rights to it, composing a role and handing it over right there.
@@ -88,12 +104,7 @@ export function AccessManager({
   const mayAssign = mine.includes("roles.assign");
   const mayReadAudit = mine.includes("audit.read");
 
-  // Taken from the list as last read, not as it was when the editor opened: a
-  // refused save re-reads it, and what is left to save is counted from there.
-  const edited =
-    editing === "new" || editing === null
-      ? null
-      : (roles.find(role => role.id === editing.id) ?? editing);
+  const edited = editedRole(editing, roles);
   const takenKeys = roles
     .filter(role => role.id !== edited?.id)
     .map(role => role.key);
