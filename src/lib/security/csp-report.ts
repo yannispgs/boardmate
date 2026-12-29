@@ -1,10 +1,10 @@
 /**
  * Reading the Content-Security-Policy violation reports browsers post to
- * `/api/csp-report`. Anyone can post there, so a body is untrusted: anything
- * that does not look like a report is dropped, every kept field is a short
- * string, and URLs lose their query and fragment (a page URL may carry an
- * OAuth `state` or a login `next`) before they reach the logs.
+ * `/api/csp-report`. Anyone can post there, so a body is untrusted: what does
+ * not look like a report on one of the app's own pages is dropped, and every
+ * kept field is reduced to a short form that names nobody.
  */
+import { z } from "zod";
 
 /**
  * Bytes read from a report body at most. One report is about 1 KB, but Chrome
@@ -12,109 +12,280 @@
  */
 export const MAX_REPORT_BYTES = 65_536;
 
-/** Violations kept from one body (the Reporting API may batch several). */
+/** Items of a batch looked at, and violations kept from them. */
+const MAX_ITEMS = 100;
 const MAX_VIOLATIONS = 10;
 
-/** Characters kept from any one field. */
+/** Characters read from any one field, and kept from a blocked origin. */
 const MAX_FIELD = 300;
+const MAX_ORIGIN = 100;
 
-/** One violation, in the fields worth logging. */
+/** Path segments kept from a page's address. */
+const MAX_SEGMENTS = 4;
+
+/** The directives a browser may name; anything else is not a report. */
+const DIRECTIVES = new Set([
+  "base-uri",
+  "child-src",
+  "connect-src",
+  "default-src",
+  "font-src",
+  "form-action",
+  "frame-ancestors",
+  "frame-src",
+  "img-src",
+  "manifest-src",
+  "media-src",
+  "object-src",
+  "script-src",
+  "script-src-attr",
+  "script-src-elem",
+  "style-src",
+  "style-src-attr",
+  "style-src-elem",
+  "worker-src",
+]);
+
+/** What a report names instead of an address: a kind of code, or a scheme. */
+const KEYWORDS = new Set([
+  "about",
+  "blob",
+  "data",
+  "eval",
+  "filesystem",
+  "inline",
+  "wasm-eval",
+]);
+
+const WEB_SCHEMES = new Set(["http:", "https:", "ws:", "wss:"]);
+
+/** One violation. Its kind is its directive and what was blocked. */
 export interface CspViolation {
-  documentUrl: string;
   directive: string;
-  blockedUrl: string;
-  sourceFile: string;
-  line: number | null;
-  disposition: string;
+  /** An origin, one of the keywords above, or `other`. */
+  blocked: string;
+  /** The page's path, identifiers taken out. */
+  page: string;
+  /** The origin of the file that caused it, when it is another site's. */
+  source: string | null;
 }
 
-type Fields = Record<string, unknown>;
-
-function isObject(value: unknown): value is Fields {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
+/** What makes two violations the same: neither the page nor the source. */
+function kindOf({ directive, blocked }: CspViolation): string {
+  return `${directive} ${blocked}`;
 }
 
-function text(value: unknown): string {
-  return typeof value === "string" ? value.slice(0, MAX_FIELD) : "";
-}
+/** A missing field, or one of another type, reads as empty. */
+const field = z
+  .string()
+  .catch("")
+  .transform(value => value.slice(0, MAX_FIELD));
 
-/**
- * A URL with its query and fragment cut off. Keywords the browser reports in
- * place of a URL (`inline`, `eval`, `data`) are kept as they are.
- */
-function withoutQuery(value: unknown): string {
-  return text(value).split(/[?#]/)[0];
-}
+/** The body sent for `report-uri`. */
+const LegacyReport = z
+  .object({
+    "csp-report": z.object({
+      "document-uri": field,
+      "effective-directive": field,
+      "violated-directive": field,
+      "blocked-uri": field,
+      "source-file": field,
+    }),
+  })
+  .transform(({ "csp-report": body }) => ({
+    page: body["document-uri"],
+    directive: body["effective-directive"] || body["violated-directive"],
+    blocked: body["blocked-uri"],
+    source: body["source-file"],
+  }));
 
-function lineNumber(value: unknown): number | null {
-  return typeof value === "number" && Number.isInteger(value) ? value : null;
-}
+/** One item of the array sent for `report-to` (Reporting API). */
+const ApiReport = z
+  .object({
+    type: z.literal("csp-violation"),
+    body: z.object({
+      documentURL: field,
+      effectiveDirective: field,
+      blockedURL: field,
+      sourceFile: field,
+    }),
+  })
+  .transform(({ body }) => ({
+    page: body.documentURL,
+    directive: body.effectiveDirective,
+    blocked: body.blockedURL,
+    source: body.sourceFile,
+  }));
 
-/** First value present among the field names a report may use. */
-function pick(fields: Fields, names: string[]): unknown {
-  return names.map(name => fields[name]).find(value => value !== undefined);
-}
+const Report = z.union([LegacyReport, ApiReport]);
 
-/**
- * One violation from either format: the legacy `report-uri` one
- * (kebab-case) or the Reporting API one (camelCase). Null when it names no
- * directive — then it is not a report.
- */
-function violation(fields: Fields): CspViolation | null {
-  const directive = text(
-    pick(fields, [
-      "effectiveDirective",
-      "effective-directive",
-      "violated-directive",
-    ]),
-  );
-  if (directive === "") {
-    return null;
-  }
+type RawViolation = z.infer<typeof Report>;
 
-  return {
-    documentUrl: withoutQuery(pick(fields, ["documentURL", "document-uri"])),
-    directive,
-    blockedUrl: withoutQuery(pick(fields, ["blockedURL", "blocked-uri"])),
-    sourceFile: withoutQuery(pick(fields, ["sourceFile", "source-file"])),
-    line: lineNumber(pick(fields, ["lineNumber", "line-number"])),
-    disposition: text(fields.disposition),
-  };
-}
-
-/**
- * The violations in a parsed report body: `{ "csp-report": {…} }` sent for
- * `report-uri`, or the Reporting API's array of `{ type: "csp-violation",
- * body: {…} }` sent for `report-to`. Anything else gives none.
- */
-export function cspViolations(body: unknown): CspViolation[] {
-  if (isObject(body) && isObject(body["csp-report"])) {
-    const one = violation(body["csp-report"]);
-
-    return one ? [one] : [];
-  }
-
-  if (!Array.isArray(body)) {
-    return [];
-  }
-
-  return body
-    .filter(
-      report =>
-        isObject(report) &&
-        report.type === "csp-violation" &&
-        isObject(report.body),
-    )
-    .map(report => violation(report.body as Fields))
-    .filter(found => found !== null)
-    .slice(0, MAX_VIOLATIONS);
-}
-
-/** A report body as JSON, or undefined when it is not JSON. */
-export function parseReport(raw: string): unknown {
+function parseJson(raw: string): unknown {
   try {
     return JSON.parse(raw);
   } catch {
     return undefined;
   }
+}
+
+/**
+ * `chrome-extension://…`, `moz-extension://…`, or the scheme alone; Safari
+ * hides its extensions' addresses behind `webkit-masked-url://hidden/`.
+ */
+function fromExtension(address: string): boolean {
+  const [scheme] = address.split(":", 1);
+
+  return scheme.endsWith("extension") || scheme === "webkit-masked-url";
+}
+
+/** The origin of a web address, or null for anything else. */
+function webOrigin(address: string): string | null {
+  if (!URL.canParse(address)) {
+    return null;
+  }
+
+  const { protocol, host } = new URL(address);
+
+  return WEB_SCHEMES.has(protocol)
+    ? `${protocol}//${host}`.slice(0, MAX_ORIGIN)
+    : null;
+}
+
+/**
+ * The origin of what was blocked. Never its path, which would make each file
+ * of one site a kind of its own.
+ */
+function blockedOrigin(address: string): string {
+  // A keyword stands alone; a scheme comes before a colon.
+  const [scheme] = address.split(":", 1);
+
+  return webOrigin(address) ?? (KEYWORDS.has(scheme) ? scheme : "other");
+}
+
+/** The app's own path segments are short words; the rest is an identifier. */
+function withoutIdentifier(segment: string): string {
+  return /^[a-z-]{1,20}$/.test(segment) ? segment : "[id]";
+}
+
+/**
+ * The path of a page, shortened. Built from its segments, never read back
+ * from a URL, which would encode the « … ».
+ */
+function shortPath(pathname: string): string {
+  const segments = pathname.split("/").filter(Boolean);
+  const kept = segments.slice(0, MAX_SEGMENTS).map(withoutIdentifier);
+
+  if (segments.length > MAX_SEGMENTS) {
+    kept.push("…");
+  }
+
+  return `/${kept.join("/")}`;
+}
+
+function violation(
+  raw: RawViolation,
+  host: string | null,
+): CspViolation | null {
+  // An older browser gives the whole directive, its values included.
+  const [directive] = raw.directive.split(" ", 1);
+  const page = URL.canParse(raw.page) ? new URL(raw.page) : null;
+
+  if (
+    page?.host !== host ||
+    !/^https?:$/.test(page.protocol) ||
+    !DIRECTIVES.has(directive) ||
+    fromExtension(raw.blocked) ||
+    fromExtension(raw.source)
+  ) {
+    return null;
+  }
+
+  const source = webOrigin(raw.source);
+
+  return {
+    directive,
+    blocked: blockedOrigin(raw.blocked),
+    page: shortPath(page.pathname),
+    source: source === webOrigin(raw.page) ? null : source,
+  };
+}
+
+/**
+ * The violations of a report body, in either of its two formats, on the pages
+ * served by `host` (the request's own). Those a browser extension causes are
+ * left out: the app can do nothing about them. One of each kind is kept, so
+ * that a page full of blocked images does not hide a blocked script.
+ */
+export function cspViolations(
+  raw: string,
+  host: string | null,
+): CspViolation[] {
+  const kinds = new Map<string, CspViolation>();
+
+  for (const item of [parseJson(raw)].flat().slice(0, MAX_ITEMS)) {
+    const report = Report.safeParse(item).data;
+    const found = report ? violation(report, host) : null;
+
+    if (found && !kinds.has(kindOf(found))) {
+      kinds.set(kindOf(found), found);
+    }
+  }
+
+  return [...kinds.values()].slice(0, MAX_VIOLATIONS);
+}
+
+/** Kinds of violation one server instance looks into, and over how long. */
+const MAX_KINDS = 10;
+const WINDOW_MS = 10 * 60_000;
+
+/**
+ * What stands between a flood of reports and the database: over ten minutes,
+ * each kind passes once, and ten kinds at most. In memory, so per server
+ * instance: the limits that must hold everywhere are the database's
+ * (`reserve_csp_alert`).
+ */
+export function createReportFilter(
+  clock: () => number = Date.now,
+): (violation: CspViolation) => boolean {
+  const seen = new Set<string>();
+  let windowStart = clock();
+
+  return found => {
+    if (clock() - windowStart >= WINDOW_MS) {
+      seen.clear();
+      windowStart = clock();
+    }
+
+    const kind = kindOf(found);
+
+    if (seen.has(kind) || seen.size >= MAX_KINDS) {
+      return false;
+    }
+
+    seen.add(kind);
+
+    if (seen.size === MAX_KINDS) {
+      console.warn("csp violations: too many kinds, the next ones are ignored");
+    }
+
+    return true;
+  };
+}
+
+/**
+ * The trace a report over {@link MAX_REPORT_BYTES} leaves: one line per ten
+ * minutes, however many come.
+ */
+export function createTooBigWarning(
+  clock: () => number = Date.now,
+): () => void {
+  let last = Number.NEGATIVE_INFINITY;
+
+  return () => {
+    if (clock() - last >= WINDOW_MS) {
+      last = clock();
+      console.warn("csp report ignored: body too big");
+    }
+  };
 }

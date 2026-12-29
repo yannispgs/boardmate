@@ -1,8 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { transportOptions } from "./mailer";
+import { canSendMail, transportOptions } from "./mailer";
 
-const KEYS = ["SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASS"] as const;
+const KEYS = [
+  "SMTP_HOST",
+  "SMTP_PORT",
+  "SMTP_FROM",
+  "SMTP_USER",
+  "SMTP_PASS",
+] as const;
 let previous: Record<string, string | undefined> = {};
 
 beforeEach(() => {
@@ -20,6 +26,16 @@ afterEach(() => {
       process.env[key] = previous[key];
     }
   }
+});
+
+describe("canSendMail", () => {
+  it("takes a relay and a sender", () => {
+    Object.assign(process.env, { SMTP_HOST: "127.0.0.1", SMTP_PORT: "54325" });
+    expect(canSendMail()).toBe(false);
+
+    process.env.SMTP_FROM = "Boardmate <alerts@boardmate.test>";
+    expect(canSendMail()).toBe(true);
+  });
 });
 
 describe("transportOptions", () => {

@@ -45,7 +45,10 @@ otherwise. **Updated on every remark from the project owner.**
   script. A new file or folder in `public/` is added to both lists
   (`src/proxy.ts`, `next.config.ts`; `src/proxy.test.ts` checks every file of
   `public/`). No inline script, and no new external host without widening the
-  policy (`src/lib/security/http-headers.ts`).
+  policy (`src/lib/security/http-headers.ts`). What a browser reports as
+  blocked goes to the server logs and, once per kind, to the owner by e-mail
+  (`src/lib/security/csp-notify.ts`): neither carries a query, an identifier or
+  anything about the visitor.
 
 ## 3. Tailwind CSS v4
 
