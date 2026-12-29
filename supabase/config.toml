@@ -266,8 +266,9 @@ otp_expiry = 3600
 subject = "Confirme ton changement d'adresse Boardmate"
 content_path = "./supabase/templates/email-change.html"
 
-# Sign-in mail: ours, so that it holds the code the login page asks for. Newer
-# versions of Supabase Auth only put a link in their default one.
+# Sign-in mail: ours, so that it holds the code the login page asks for,
+# next to the link. Newer versions of Supabase Auth only put the link in their
+# default one.
 [auth.email.template.magic_link]
 subject = "Ton code de connexion Boardmate"
 content_path = "./supabase/templates/magic-link.html"
