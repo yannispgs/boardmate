@@ -135,14 +135,36 @@ test.describe("signed out", () => {
     }
   });
 
+  test("reports nothing from the 404 page of a missing file", async ({
+    page,
+    cspViolations,
+  }) => {
+    const reports: string[] = [];
+    page.on("request", request => {
+      if (request.url().endsWith("/api/csp-report")) {
+        reports.push(request.url());
+      }
+    });
+
+    for (const path of ["/pwa/nope", "/sounds/nope.mp3"]) {
+      await page.goto(path);
+      await expect.poll(() => cspViolations.length).toBeGreaterThan(0);
+      await page.waitForLoadState("networkidle");
+      cspViolations.splice(0);
+    }
+
+    expect(reports).toEqual([]);
+  });
+
   test("takes violation reports anonymously, and answers nothing", async ({
     request,
+    baseURL,
   }) => {
     const report = await request.post("/api/csp-report", {
       headers: { "content-type": "application/csp-report" },
       data: JSON.stringify({
         "csp-report": {
-          "document-uri": "http://127.0.0.1/login",
+          "document-uri": `${baseURL}/login`,
           "violated-directive": "img-src",
           "blocked-uri": "http://evil.example/x.png",
         },

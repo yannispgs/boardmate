@@ -17,7 +17,7 @@ const textOf = (fields: Partial<CspViolation>) =>
   cspAlertEmail({ ...VIOLATION, ...fields }, AT).text;
 
 describe("cspAlertEmail", () => {
-  it("says where, what and when, with nothing to click", () => {
+  it("says where, what and when, without a link", () => {
     const { subject, text, html } = cspAlertEmail(VIOLATION, AT);
 
     expect(subject).toBe("Boardmate — contenu bloqué (img-src)");
@@ -63,6 +63,27 @@ describe("cspAlertEmail", () => {
     expect(textOf({ directive })).toContain(words);
   });
 
+  it("says that the browser does not name the site framing the app", () => {
+    const text = textOf({ directive: "frame-ancestors", blocked: "self" });
+
+    expect(text).toContain("Le navigateur ne dit pas lequel.");
+    expect(text).not.toContain(DEFANGED);
+  });
+
+  it.each([
+    ["script-src", 7],
+    ["script-src-elem", 7],
+    ["script-src-attr", 7],
+    ["base-uri", 30],
+    ["img-src", 30],
+  ])("announces how long %s stays silent: %i days", (directive, days) => {
+    expect(textOf({ directive })).toContain(`pendant ${days} jours`);
+  });
+
+  it("says when the page is not one of the app's", () => {
+    expect(textOf({ page: "other" })).toContain("Page : inconnue de l'appli\n");
+  });
+
   it.each([
     ["inline", "inline (code écrit dans la page)"],
     ["eval", "eval (code fabriqué par la page)"],
@@ -71,6 +92,8 @@ describe("cspAlertEmail", () => {
     ["blob", "blob (fichier fabriqué par la page)"],
     ["filesystem", "filesystem (fichier gardé par le navigateur)"],
     ["about", "about (page interne du navigateur)"],
+    ["self", "Boardmate lui-même"],
+    ["unusual", "adresse de forme inhabituelle (non affichée)"],
     ["other", "origine non précisée"],
   ])("puts %s in words, with no address to explain", (blocked, words) => {
     const text = textOf({ blocked });

@@ -20,6 +20,10 @@ function describe({ name, message }: Error): string {
     .join(" ");
 }
 
+function logFailure(what: string): (error: Error) => void {
+  return error => console.error(what, describe(error));
+}
+
 async function alertOn(violation: CspViolation, at: Date): Promise<void> {
   const secret = loginPassSecret();
   const { data } = await gateClient()
@@ -40,22 +44,18 @@ async function alertOn(violation: CspViolation, at: Date): Promise<void> {
   // an hour. Better the same alert twice than one lost.
   await gateClient()
     .rpc("confirm_csp_alert", { p_secret: secret, p_id: reservation.id })
-    .throwOnError();
+    .throwOnError()
+    .then(undefined, logFailure("csp alert sent, but not recorded:"));
 }
 
 /**
- * Logs the violations, then e-mails the owner about each one the database
- * allows. Never throws: a failure goes to the server logs and does not hold
- * back the other alerts.
+ * E-mails the owner about each violation the database allows. Never throws: a
+ * failure goes to the server logs and does not hold back the other alerts.
  */
 export async function notifyViolations(
   violations: CspViolation[],
   at: Date,
 ): Promise<void> {
-  for (const violation of violations) {
-    console.warn("csp violation", JSON.stringify(violation));
-  }
-
   // Before anything is reserved: a missing setting must not use up an attempt.
   if (!canSendMail()) {
     console.warn("csp alert not sent: no SMTP relay in this environment");
@@ -65,9 +65,7 @@ export async function notifyViolations(
 
   await Promise.all(
     violations.map(violation =>
-      alertOn(violation, at).catch((error: Error) => {
-        console.error("csp alert not sent:", describe(error));
-      }),
+      alertOn(violation, at).catch(logFailure("csp alert not sent:")),
     ),
   );
 }

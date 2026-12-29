@@ -76,6 +76,9 @@ export function staticSecurityHeaders(): HttpHeader[] {
  * built files, the icons, the sounds, the manifest, the report route. None is
  * a page, so it only matters when one is opened on its own (an SVG is a
  * document) or answers a 404 page: the app's own files, and no inline script.
+ *
+ * It reports nothing: that 404 page has inline scripts, which are blocked as
+ * they should be, and nobody needs to hear of it.
  */
 export function staticContentPolicy(): string {
   return [
@@ -85,7 +88,6 @@ export function staticContentPolicy(): string {
     `base-uri 'none'`,
     `form-action 'none'`,
     `frame-ancestors 'none'`,
-    `report-uri ${CSP_REPORT_PATH}`,
   ].join("; ");
 }
 

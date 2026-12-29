@@ -22,11 +22,12 @@ import {
 } from "./client";
 import { localSql } from "./db";
 import { localSupabaseEnv } from "./env";
+import { dropMailsTo, mailsTo, onlyMailTo, stubSmtp } from "./mailpit";
 
 // The e-mails about what the Content-Security-Policy blocked: their limits,
 // held by the database, then the route browsers post to. Time passes by
-// backdating the rows; the mail goes out through the local stack's Mailpit
-// (SMTP on 54325, see config.toml), read back through its API.
+// backdating the rows; the mail is read back from Mailpit. The limits count
+// every row, so the table is emptied before each test.
 
 /** What the route leaves for after its answer. */
 const afterTasks = vi.hoisted(() => [] as Array<() => Promise<void>>);
@@ -36,7 +37,6 @@ vi.mock("next/server", async importOriginal => ({
   after: (task: () => Promise<void>) => afterTasks.push(task),
 }));
 
-const MAILPIT = "http://127.0.0.1:54324";
 const SERVER_SECRET = "local-login-pass-secret";
 const HOST = "board-mate.app";
 const DENIED = "42501";
@@ -51,6 +51,11 @@ interface Kind {
 const kind = (n: number): Kind => ({
   directive: "img-src",
   blocked: `https://n${n}.example`,
+});
+
+const script = (n: number): Kind => ({
+  ...kind(n),
+  directive: "script-src-elem",
 });
 
 const violation = (n: number) => ({ ...kind(n), page: "/games", source: null });
@@ -108,43 +113,6 @@ async function rows() {
   return data;
 }
 
-interface MailpitSummary {
-  ID: string;
-  Subject: string;
-}
-
-async function ownerMails(): Promise<MailpitSummary[]> {
-  const query = encodeURIComponent(`to:${owner.email}`);
-  const res = await fetch(`${MAILPIT}/api/v1/search?query=${query}`);
-  const body = (await res.json()) as { messages: MailpitSummary[] };
-
-  return body.messages;
-}
-
-/** The single message the owner got. */
-function onlyOwnerMail(): Promise<MailpitSummary> {
-  return vi.waitFor(async () => {
-    const mails = await ownerMails();
-    expect(mails).toHaveLength(1);
-
-    return mails[0];
-  });
-}
-
-/** Deletes the test owner's messages, and no other: the inbox is shared. */
-async function dropOwnerMails(): Promise<void> {
-  const ids = (await ownerMails()).map(mail => mail.ID);
-
-  // An empty list would delete every message.
-  if (ids.length > 0) {
-    await fetch(`${MAILPIT}/api/v1/messages`, {
-      method: "DELETE",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ IDs: ids }),
-    });
-  }
-}
-
 beforeAll(async () => {
   const { url, anonKey } = localSupabaseEnv();
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", url);
@@ -158,17 +126,11 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   vi.stubEnv("LOGIN_PASS_SECRET", SERVER_SECRET);
-  // Pinned to the local Mailpit, whatever the shell says: a test must never
-  // reach a real relay (only prod sends e-mails).
-  vi.stubEnv("SMTP_HOST", "127.0.0.1");
-  vi.stubEnv("SMTP_PORT", "54325");
-  vi.stubEnv("SMTP_FROM", "Boardmate <alertes@boardmate.test>");
-  vi.stubEnv("SMTP_USER", undefined);
-  vi.stubEnv("SMTP_PASS", undefined);
+  stubSmtp();
   vi.spyOn(console, "warn").mockReturnValue();
   vi.spyOn(console, "error").mockReturnValue();
   localSql("delete from public.csp_alerts");
-  await dropOwnerMails();
+  await dropMailsTo(owner.email);
 });
 
 afterEach(() => {
@@ -177,7 +139,7 @@ afterEach(() => {
 
 afterAll(async () => {
   localSql("delete from public.csp_alerts");
-  await dropOwnerMails();
+  await dropMailsTo(owner.email);
   await serviceClient().from("app_owner").delete().eq("user_id", owner.id);
   await serviceClient().from("login_passes").delete().eq("user_id", owner.id);
   await serviceClient()
@@ -210,10 +172,24 @@ describe("reserve_csp_alert: one e-mail per kind of violation", () => {
     expect(await reserve(kind(1))).not.toBeNull();
   });
 
+  it.each(["script-src", "script-src-attr", "script-src-elem"])(
+    "stays silent for 7 days only about %s",
+    async directive => {
+      const script = { ...kind(1), directive };
+      await reserveAndSend(script);
+
+      elapse("6 days 23 hours");
+      expect(await reserve(script)).toBeNull();
+
+      elapse("2 hours");
+      expect(await reserve(script)).not.toBeNull();
+    },
+  );
+
   it("tells two directives, or two origins, apart", async () => {
     expect(await reserve(kind(1))).not.toBeNull();
-    expect(await reserve({ ...kind(1), directive: "font-src" })).not.toBeNull();
-    expect(await reserve(kind(2))).not.toBeNull();
+    expect(await reserve(script(1))).not.toBeNull();
+    expect(await reserve(script(2))).not.toBeNull();
   });
 
   it("gives one e-mail to simultaneous reports of a kind", async () => {
@@ -228,7 +204,7 @@ describe("reserve_csp_alert: one e-mail per kind of violation", () => {
 describe("reserve_csp_alert: three e-mails a day at most", () => {
   it("holds against simultaneous reports of different kinds", async () => {
     const ids = await Promise.all(
-      Array.from({ length: 8 }, (_, n) => reserve(kind(n))),
+      Array.from({ length: 8 }, (_, n) => reserve(script(n))),
     );
 
     expect(ids.filter(id => id !== null)).toHaveLength(3);
@@ -236,13 +212,37 @@ describe("reserve_csp_alert: three e-mails a day at most", () => {
   });
 
   it("counts over 24 rolling hours", async () => {
-    await Promise.all([1, 2, 3].map(n => reserve(kind(n))));
+    await Promise.all([1, 2, 3].map(n => reserve(script(n))));
 
     elapse("23 hours");
-    expect(await reserve(kind(4))).toBeNull();
+    expect(await reserve(script(4))).toBeNull();
 
     elapse("2 hours");
-    expect(await reserve(kind(4))).not.toBeNull();
+    expect(await reserve(script(4))).not.toBeNull();
+  });
+
+  it.each([
+    "base-uri",
+    "connect-src",
+    "script-src",
+    "script-src-attr",
+    "script-src-elem",
+  ])("keeps one of the three for %s", async directive => {
+    const ids = await Promise.all(
+      Array.from({ length: 8 }, (_, n) => reserve(kind(n))),
+    );
+
+    expect(ids.filter(id => id !== null)).toHaveLength(2);
+    expect(await reserve({ ...kind(1), directive })).not.toBeNull();
+    expect(await reserve({ ...kind(2), directive })).toBeNull();
+  });
+
+  it("gives the other directives two, whatever came first", async () => {
+    await reserve(script(1));
+
+    expect(await reserve(kind(1))).not.toBeNull();
+    expect(await reserve(kind(2))).not.toBeNull();
+    expect(await reserve(kind(3))).toBeNull();
   });
 });
 
@@ -262,11 +262,11 @@ describe("reserve_csp_alert: an attempt nobody confirmed", () => {
   });
 
   it("still counts in the three of the day", async () => {
-    await Promise.all([1, 2, 3].map(n => reserve(kind(n))));
+    await Promise.all([1, 2, 3].map(n => reserve(script(n))));
     elapse("2 hours");
 
-    expect(await reserve(kind(1))).toBeNull();
-    expect(await reserve(kind(4))).toBeNull();
+    expect(await reserve(script(1))).toBeNull();
+    expect(await reserve(script(4))).toBeNull();
   });
 });
 
@@ -288,7 +288,7 @@ describe("the size of csp_alerts", () => {
           set attempted_at = attempted_at - interval '1 day';
           for v_n in 1..5 loop
             perform public.reserve_csp_alert(
-              '${SERVER_SECRET}', 'img-src',
+              '${SERVER_SECRET}', 'connect-src',
               'https://' || v_day || '-' || v_n || '.example');
           end loop;
         end loop;
@@ -344,14 +344,11 @@ describe("notifyViolations", () => {
     await notifyViolations([violation(1)], new Date());
     await notifyViolations([violation(1)], new Date());
 
-    const { ID, Subject } = await onlyOwnerMail();
+    const mail = await onlyMailTo(owner.email);
 
-    expect(Subject).toBe("Boardmate — contenu bloqué (img-src)");
+    expect(mail.Subject).toBe("Boardmate — contenu bloqué (img-src)");
     expect(await rows()).toEqual([{ ...kind(1), sent: true }]);
     expect(console.error).not.toHaveBeenCalled();
-
-    const res = await fetch(`${MAILPIT}/api/v1/message/${ID}`);
-    const mail = await res.json();
 
     expect(mail.Text).toContain("Page : /games");
     expect(mail.Text).toContain("https[://]n1[.]example");
@@ -388,18 +385,31 @@ describe("notifyViolations", () => {
     expect(logged).not.toContain("@");
   });
 
-  it("only logs where there is no relay, and reserves nothing", async () => {
+  it("reserves nothing where there is no relay", async () => {
     vi.stubEnv("SMTP_HOST", undefined);
     await notifyViolations([violation(1)], new Date());
 
-    expect(console.warn).toHaveBeenCalledWith(
-      "csp violation",
-      JSON.stringify(violation(1)),
-    );
-    expect(console.warn).toHaveBeenCalledWith(
+    expect(console.warn).toHaveBeenCalledExactlyOnceWith(
       expect.stringContaining("no SMTP relay"),
     );
     expect(await rows()).toEqual([]);
+  });
+
+  it("says so when the e-mail left but could not be recorded", async () => {
+    const realFetch = globalThis.fetch;
+    vi.spyOn(globalThis, "fetch").mockImplementation((input, init) =>
+      String(input).includes("confirm_csp_alert")
+        ? Promise.reject(new Error("connection lost"))
+        : realFetch(input, init),
+    );
+    await notifyViolations([violation(1)], new Date());
+
+    expect(console.error).toHaveBeenCalledExactlyOnceWith(
+      "csp alert sent, but not recorded:",
+      expect.stringContaining("connection lost"),
+    );
+    expect((await onlyMailTo(owner.email)).Text).toContain("n1[.]example");
+    expect(await rows()).toEqual([{ ...kind(1), sent: false }]);
   });
 
   it("logs a refusal of the database, and sends nothing", async () => {
@@ -410,7 +420,7 @@ describe("notifyViolations", () => {
       "csp alert not sent:",
       expect.stringContaining("secret"),
     );
-    expect(await ownerMails()).toEqual([]);
+    expect(await mailsTo(owner.email)).toEqual([]);
   });
 
   it("uses up no attempt when no owner is set", async () => {
@@ -479,10 +489,10 @@ describe("POST /api/csp-report", () => {
       ]),
     );
 
-    expect(await ownerMails()).toEqual([]);
+    expect(await mailsTo(owner.email)).toEqual([]);
     await runAfterTasks();
 
-    const { Subject } = await onlyOwnerMail();
+    const { Subject } = await onlyMailTo(owner.email);
 
     expect(Subject).toBe("Boardmate — contenu bloqué (script-src-elem)");
     expect(console.warn).toHaveBeenCalledExactlyOnceWith(
@@ -494,6 +504,42 @@ describe("POST /api/csp-report", () => {
         source: null,
       }),
     );
+  });
+
+  it("logs far more kinds than it looks into for an e-mail", async () => {
+    // What the tests before let through still counts: a new instance.
+    vi.resetModules();
+    const { POST: post } = await import("@/app/api/csp-report/route");
+    const report = (directive: string, n: number) => ({
+      type: "csp-violation",
+      body: {
+        documentURL: `https://${HOST}/games`,
+        effectiveDirective: directive,
+        blockedURL: `https://n${n}.example/x`,
+      },
+    });
+    const batch = [
+      ...Array.from({ length: 40 }, (_, n) => report("img-src", n)),
+      report("script-src-elem", 1),
+    ];
+    await post(
+      new Request(`https://${HOST}/api/csp-report`, {
+        method: "POST",
+        headers: { host: HOST },
+        body: JSON.stringify(batch),
+      }),
+    );
+
+    const logged = vi
+      .mocked(console.warn)
+      .mock.calls.filter(([what]) => what === "csp violation");
+
+    expect(logged).toHaveLength(41);
+
+    await runAfterTasks();
+
+    expect(await rows()).toHaveLength(3);
+    expect(await rows()).toContainEqual({ ...script(1), sent: true });
   });
 
   it("gives junk the same answer, and does nothing with it", async () => {

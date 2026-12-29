@@ -47,8 +47,8 @@ otherwise. **Updated on every remark from the project owner.**
   `public/`). No inline script, and no new external host without widening the
   policy (`src/lib/security/http-headers.ts`). What a browser reports as
   blocked goes to the server logs and, once per kind, to the owner by e-mail
-  (`src/lib/security/csp-notify.ts`): neither carries a query, an identifier or
-  anything about the visitor.
+  (`src/lib/security/csp-notify.ts`): neither carries an account, the visitor's
+  IP or an address's parameters.
 
 ## 3. Tailwind CSS v4
 

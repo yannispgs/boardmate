@@ -1,10 +1,14 @@
+import { globSync } from "node:fs";
+
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
+  ALERT_LIMITS,
   type CspViolation,
-  createReportFilter,
+  createKindFilter,
   createTooBigWarning,
   cspViolations,
+  LOG_LIMITS,
 } from "./csp-report";
 
 const HOST = "board-mate.app";
@@ -77,12 +81,12 @@ describe("cspViolations", () => {
     expect(cspViolations(body, HOST)).toEqual([EXPECTED]);
   });
 
-  it("caps a batch at ten kinds of violation", () => {
-    const batch = Array.from({ length: 50 }, (_, n) =>
+  it("looks at a hundred items of a batch", () => {
+    const batch = Array.from({ length: 150 }, (_, n) =>
       report({ blockedURL: `https://n${n}.example/` }),
     );
 
-    expect(cspViolations(JSON.stringify(batch), HOST)).toHaveLength(10);
+    expect(cspViolations(JSON.stringify(batch), HOST)).toHaveLength(100);
   });
 
   it("keeps one of each kind, so that many of one hide no other", () => {
@@ -140,7 +144,12 @@ describe("cspViolations", () => {
     "safari-web-extension://abcdef/script.js",
     "chrome-extension",
     "webkit-masked-url://hidden/",
-  ])("ignores what a browser extension causes (%s)", address => {
+    "user-script:1:https://x.example/a.user.js",
+    "sandbox eval code",
+    "resource://gre/modules/a.js",
+    "chrome://global/content/a.js",
+    "chrome",
+  ])("ignores what the browser or an extension causes (%s)", address => {
     const api = JSON.stringify([report({ sourceFile: address })]);
 
     expect(cspViolations(legacy({ "blocked-uri": address }), HOST)).toEqual([]);
@@ -159,11 +168,46 @@ describe("cspViolations", () => {
     ["anything else", "other"],
     ["house:door", "other"],
     [7, "other"],
-    [`https://${"a".repeat(200)}.example/`, `https://${"a".repeat(92)}`],
+    [`${SITE}/_next/a.js`, "self"],
+    [`wss://${HOST}/live`, "self"],
+    ["https://203.0.113.7/a", "https://203.0.113.7"],
+    [
+      "https://d111111abcdef8.cdn.example/",
+      "https://d111111abcdef8.cdn.example",
+    ],
+    ["https://06-12-34-56-78.example/", "unusual"],
+    ["https://06.12.34.56.78.example/", "unusual"],
+    ["https://+33612345678/", "unusual"],
+    ["https://a&b'c.example/", "unusual"],
+    ["https://word/", "unusual"],
+    ["https://[2001:db8::1]/", "unusual"],
   ])("reduces what was blocked, %j, to %j", (address, expected) => {
     const [found] = cspViolations(legacy({ "blocked-uri": address }), HOST);
 
     expect(found.blocked).toBe(expected);
+  });
+
+  it("keeps the end of a long host, which tells whose it is", () => {
+    const host = `${"a".repeat(60)}.${"b".repeat(60)}.evil.example`;
+    const [found] = cspViolations(
+      legacy({ "blocked-uri": `wss://${host}/x` }),
+      HOST,
+    );
+
+    expect(found.blocked).toMatch(/^wss:\/\/…a+\.b{60}\.evil\.example$/);
+    // What the database accepts.
+    expect(found.blocked.length).toBeLessThanOrEqual(100);
+  });
+
+  it("names Boardmate itself for frame-ancestors, in every browser", () => {
+    for (const blocked of [`${SITE}/games`, "", "https://other.example/"]) {
+      const body = legacy({
+        "effective-directive": "frame-ancestors",
+        "blocked-uri": blocked,
+      });
+
+      expect(cspViolations(body, HOST)[0].blocked).toBe("self");
+    }
   });
 
   it.each([
@@ -186,8 +230,9 @@ describe("cspViolations", () => {
     ["/games/0b9c1d2e-1111-4222-8333-444455556666/play", "/games/[id]/play"],
     ["/boardgames/42", "/boardgames/[id]"],
     ["/players/Ren%C3%A9", "/players/[id]"],
-    [`/games/${"a".repeat(40)}`, "/games/[id]"],
-    ["/a/b/c/d/e/f", "/a/b/c/d/…"],
+    ["/games/some-words", "/games/[id]"],
+    ["/games/1/play/2/3", "/games/[id]/play/[id]/…"],
+    ["/some-words/games", "other"],
   ])("reduces the page %s to %s", (path, expected) => {
     const body = legacy({ "document-uri": `${SITE}${path}` });
 
@@ -195,7 +240,25 @@ describe("cspViolations", () => {
   });
 });
 
-describe("createReportFilter", () => {
+describe("the pages of the app", () => {
+  const pages = globSync("**/page.tsx", { cwd: "src/app" }).map(file =>
+    file.replace(/\/?page\.tsx$/, ""),
+  );
+
+  it("finds them", () => {
+    expect(pages.length).toBeGreaterThan(20);
+  });
+
+  it.each(pages)("are named in full: /%s", route => {
+    const path = `/${route}`;
+    const body = legacy({ "document-uri": `${SITE}${path}` });
+    const kept = path.split("/").slice(0, 5).join("/");
+
+    expect(cspViolations(body, HOST)[0].page).toBe(kept);
+  });
+});
+
+describe("createKindFilter", () => {
   const kind = (n: number) => ({
     ...EXPECTED,
     blocked: `https://n${n}.example`,
@@ -203,7 +266,7 @@ describe("createReportFilter", () => {
 
   it("lets each kind through once per window", () => {
     let now = 0;
-    const passes = createReportFilter(() => now);
+    const passes = createKindFilter(ALERT_LIMITS, () => now);
 
     expect(passes(kind(1))).toBe(true);
     expect(passes({ ...kind(1), page: "/", source: "x" })).toBe(false);
@@ -216,16 +279,31 @@ describe("createReportFilter", () => {
     expect(passes(kind(1))).toBe(true);
   });
 
-  it("lets ten kinds through per window, and says so once", () => {
-    const warn = vi.spyOn(console, "warn").mockReturnValue();
-    const passes = createReportFilter();
-    const passed = Array.from({ length: 1000 }, (_, n) => kind(n)).filter(
-      passes,
-    );
+  it.each([
+    ["logs", LOG_LIMITS, 150, 200],
+    ["alerts", ALERT_LIMITS, 6, 10],
+  ])(
+    "bounds the %s, with a share for the scripts",
+    (_, limits, others, all) => {
+      const warn = vi.spyOn(console, "warn").mockReturnValue();
+      let now = 0;
+      const passes = createKindFilter(limits, () => now);
+      const images = Array.from({ length: 1000 }, (_, n) => kind(n));
+      const scripts = images.map(image => ({
+        ...image,
+        directive: "script-src-elem",
+      }));
 
-    expect(passed).toHaveLength(10);
-    expect(warn).toHaveBeenCalledTimes(1);
-  });
+      expect(images.filter(passes)).toHaveLength(others);
+      expect(scripts.filter(passes)).toHaveLength(all - others);
+      expect(warn).toHaveBeenCalledExactlyOnceWith(limits.warning);
+
+      now = TEN_MINUTES;
+      expect(scripts.filter(passes)).toHaveLength(all);
+      expect(images.filter(passes)).toHaveLength(0);
+      expect(warn).toHaveBeenCalledTimes(2);
+    },
+  );
 });
 
 describe("createTooBigWarning", () => {
