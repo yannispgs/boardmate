@@ -56,6 +56,7 @@ export default async function RootLayout({
   // A blocked IP sees « Accès bloqué » and nothing of the account around it,
   // whatever URL it asked for (see BLOCKED_HEADER).
   const blocked = requestHeaders.get(BLOCKED_HEADER) === "1";
+  const signedIn = user !== null && !blocked;
 
   return (
     <html
@@ -66,13 +67,14 @@ export default async function RootLayout({
         {/* Above everything, on every screen: a lost network and a narrowed
             view have to be visible from wherever they are met. Each draws
             nothing when it has nothing to say. One sticky block, so that they
-            stack instead of covering one another. */}
+            stack instead of covering one another. The narrowed view is read
+            with the account's session: signed out, there is none to ask for. */}
         <div className="sticky top-0 z-40">
           <OfflineBanner />
-          <SimulationBanner />
+          {signedIn ? <SimulationBanner /> : null}
         </div>
         {children}
-        {user && !blocked ? (
+        {signedIn ? (
           <BottomNav
             email={user.email ?? ""}
             canAdmin={permissions.includes("roles.read")}
