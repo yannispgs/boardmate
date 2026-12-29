@@ -24,6 +24,25 @@ test("redirects unauthenticated visitors to the login page", {
   await expect(page.getByLabel("Adresse e-mail")).toBeVisible();
 });
 
+test("asks nothing of the account while signed out", async ({ page }) => {
+  const calls: string[] = [];
+  page.on("request", request => {
+    const { pathname } = new URL(request.url());
+
+    if (pathname.startsWith("/rest/v1/") || pathname === "/api/client-error") {
+      calls.push(pathname);
+    }
+  });
+
+  await page.goto("/login");
+  // An answer to a click: the page is hydrated, its effects have run.
+  await page.getByLabel("Adresse e-mail").fill(uniqueEmail("e2e-quiet"));
+  await page.getByRole("button", { name: "Recevoir un code" }).click();
+  await expect(page.getByText("Entre ton code")).toBeVisible();
+
+  expect(calls).toEqual([]);
+});
+
 test("rejects an invalid login code", { tag: "@critical" }, async ({
   page,
 }) => {
