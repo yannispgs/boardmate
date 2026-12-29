@@ -12,6 +12,7 @@ import {
   type TestUser,
 } from "./client";
 import { connectorToken } from "./connector";
+import { moveAddressByHand } from "./db";
 
 // « Mon compte » › Journal: what happened on the account — sign-ins, address
 // changes, devices signed out, Claude connections — read back by the account
@@ -125,11 +126,8 @@ describe("events written", () => {
       });
       expect(await eventsOf(user.id, "email_changed")).toEqual([]);
 
-      const { error } = await service.auth.admin.updateUserById(user.id, {
-        email: to,
-      });
+      moveAddressByHand(user.email, to);
 
-      expect(error).toBeNull();
       expect(await eventsOf(user.id, "email_changed")).toEqual([
         expect.objectContaining({ detail: { from: user.email, to } }),
       ]);

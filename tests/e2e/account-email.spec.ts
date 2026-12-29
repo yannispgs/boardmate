@@ -36,14 +36,18 @@ async function startChange(page: Page, newEmail: string) {
   await expect(page.getByLabel(`Code reçu sur ${newEmail}`)).toBeVisible();
 }
 
-/** Types a code into one field and presses the « Valider » next to it. */
-async function enterCode(page: Page, label: string, code: string) {
-  const form = page.locator("form", { has: page.getByLabel(label) });
-  await form.getByLabel(label).fill(code);
-  await form.getByRole("button", { name: "Valider" }).click();
+/** Types both codes and presses the one « Valider ». */
+async function enterCodes(
+  page: Page,
+  newEmail: string,
+  codes: { old: string; new: string },
+) {
+  await page.getByLabel(OLD_CODE).fill(codes.old);
+  await page.getByLabel(`Code reçu sur ${newEmail}`).fill(codes.new);
+  await page.getByRole("button", { name: "Valider" }).click();
 }
 
-test("changes the address once both codes are confirmed", async ({ page }) => {
+test("changes the address with both codes, in one go", async ({ page }) => {
   const main = page.getByRole("main");
   const email = uniqueEmail("e2e-change");
   const newEmail = uniqueEmail("e2e-changed");
@@ -54,22 +58,14 @@ test("changes the address once both codes are confirmed", async ({ page }) => {
     const since = Date.now();
     await startChange(page, newEmail);
 
-    await enterCode(page, OLD_CODE, await waitForCodeTo(email, since));
-
-    // Only the current address is confirmed: nothing has changed yet.
-    await expect(main.getByText("✓ Confirmé")).toHaveCount(1);
-    await expect(page.getByLabel(OLD_CODE)).toHaveCount(0);
-    await expect(main.getByText(email, { exact: true })).toBeVisible();
-
-    await enterCode(
-      page,
-      `Code reçu sur ${newEmail}`,
-      await waitForCodeTo(newEmail, since),
-    );
+    await enterCodes(page, newEmail, {
+      old: await waitForCodeTo(email, since),
+      new: await waitForCodeTo(newEmail, since),
+    });
 
     await expect(main.getByText(newEmail, { exact: true })).toBeVisible();
     await expect(main.getByText(email, { exact: true })).toHaveCount(0);
-    // The second code opened a session, closed at once: this one stays.
+    // The change opened a session, closed at once: this one stays.
     await expect(
       page
         .locator("section", {
@@ -116,23 +112,21 @@ test("stays signed in when a request sent before the change is answered after it
     await signIn(page, account, email);
     const since = Date.now();
     await startChange(page, newEmail);
-    await enterCode(page, OLD_CODE, await waitForCodeTo(email, since));
-    await expect(main.getByText("✓ Confirmé")).toHaveCount(1);
+    const codes = {
+      old: await waitForCodeTo(email, since),
+      new: await waitForCodeTo(newEmail, since),
+    };
 
     // The cookies a request leaving now would carry: a link prefetch, say,
-    // still on its way while the second code goes through.
+    // still on its way while the codes go through.
     const cookies = await context.cookies();
     const before = cookies
       .map(({ name, value }) => `${name}=${value}`)
       .join("; ");
 
-    await enterCode(
-      page,
-      `Code reçu sur ${newEmail}`,
-      await waitForCodeTo(newEmail, since),
-    );
+    await enterCodes(page, newEmail, codes);
     await expect(main.getByText(newEmail, { exact: true })).toBeVisible();
-    // The browser kept its session: the one the second code opened was closed.
+    // The browser kept its session: the one the change opened was closed.
     expect(sessionIdIn(await context.cookies())).toBe(sessionIdIn(cookies));
 
     // That request is answered only now, after the change.
@@ -156,22 +150,49 @@ test("stays signed in when a request sent before the change is answered after it
   }
 });
 
-test("refuses a wrong code and keeps the address", async ({ page }) => {
+/** The same length as `code`, and not `code`. */
+const wrongFor = (code: string) =>
+  code.replace(/^./, first => (first === "9" ? "0" : "9"));
+
+test("corrects a wrong code, one address at a time", async ({ page }) => {
   const main = page.getByRole("main");
   const email = uniqueEmail("e2e-wrongcode");
+  const newEmail = uniqueEmail("e2e-corrected");
+  const newLabel = `Code reçu sur ${newEmail}`;
   const account = { userId: "" };
 
   try {
     await signIn(page, account, email);
-    await startChange(page, uniqueEmail("e2e-notchanged"));
-    await enterCode(page, OLD_CODE, "000000");
+    const since = Date.now();
+    await startChange(page, newEmail);
+    const codes = {
+      old: await waitForCodeTo(email, since),
+      new: await waitForCodeTo(newEmail, since),
+    };
+    const wrong = { old: wrongFor(codes.old), new: wrongFor(codes.new) };
 
+    await enterCodes(page, newEmail, { ...codes, old: wrong.old });
     await expect(
-      main.getByText("Code invalide ou expiré. Vérifie l'e-mail reçu."),
+      main.getByText("Code de ton adresse actuelle invalide ou expiré."),
     ).toBeVisible();
-    // The typed code survives the error.
-    await expect(page.getByLabel(OLD_CODE)).toHaveValue("000000");
+    // Both typed codes survive the error.
+    await expect(page.getByLabel(OLD_CODE)).toHaveValue(wrong.old);
+    await expect(page.getByLabel(newLabel)).toHaveValue(codes.new);
+
+    await enterCodes(page, newEmail, { ...codes, new: wrong.new });
+    await expect(
+      main.getByText("Code de ta nouvelle adresse invalide ou expiré."),
+    ).toBeVisible();
+    // The current address is proven: only the other code is asked for.
+    await expect(main.getByText("✓ Confirmé")).toHaveCount(1);
+    await expect(page.getByLabel(OLD_CODE)).toHaveCount(0);
     await expect(main.getByText(email, { exact: true })).toBeVisible();
+
+    // The Enter key presses « Valider », not the buttons next to it.
+    await page.getByLabel(newLabel).fill(codes.new);
+    await page.getByLabel(newLabel).press("Enter");
+    await expect(main.getByText(newEmail, { exact: true })).toBeVisible();
+    await expect(main.getByText(email, { exact: true })).toHaveCount(0);
   } finally {
     await deleteAccount(account);
   }

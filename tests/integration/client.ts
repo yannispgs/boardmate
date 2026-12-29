@@ -49,15 +49,45 @@ export function authedClient(
  * lives 60 s).
  */
 export async function depositLoginPass(email: string): Promise<void> {
+  await passOfKind(email, "test", "127.0.0.1");
+}
+
+/** The app's own call once an address change's first code is verified. */
+export async function retireCurrentAddressCode(email: string): Promise<void> {
+  const { error } = await anonClient().rpc("retire_current_address_code", {
+    p_secret: "local-login-pass-secret",
+    p_email: email,
+  });
+  if (error) {
+    throw error;
+  }
+}
+
+/**
+ * A pass of kind `via` from `ip`, as the app's server deposits it: an address
+ * change's names the new address and the send of codes, the current one's code
+ * being retired first.
+ */
+export async function passOfKind(
+  email: string,
+  via: "otp" | "link" | "email_change" | "test",
+  ip: string,
+  change?: { newEmail: string; sentAt: string },
+): Promise<void> {
+  if (via === "email_change") {
+    await retireCurrentAddressCode(email);
+  }
   const { data, error } = await anonClient().rpc("issue_login_pass", {
     p_secret: "local-login-pass-secret",
-    p_via: "test",
+    p_via: via,
     p_email: email,
     p_auth_code: null as unknown as string,
-    p_ip: "127.0.0.1",
+    p_ip: ip,
     p_country: "FR",
     p_city: null as unknown as string,
-    p_user_agent: null as unknown as string,
+    p_user_agent: "vitest",
+    p_new_email: change?.newEmail,
+    p_change_sent_at: change?.sentAt,
   });
   if (error || data !== "ok") {
     throw error ?? new Error(`issue_login_pass answered ${data}`);

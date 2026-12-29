@@ -67,9 +67,16 @@ const NULL = null as unknown as string;
  * lives 60 seconds and serves once. Throws when the pass could not be
  * deposited (no secret, RPC error, unexpected answer): callers turn that into
  * their ordinary failure, since the gate would refuse the session anyway.
+ *
+ * An `email_change` pass serves for one address and one send of codes only, those
+ * of `change`, and comes after `retireCurrentAddressCode`. The send is the one
+ * whose current address's code was verified: its date is read before that.
  */
 export async function depositLoginPass(
-  input: LoginTarget & { via: LoginPassVia },
+  input: LoginTarget & {
+    via: LoginPassVia;
+    change?: { newEmail: string; sentAt: string };
+  },
 ): Promise<LoginPassAnswer> {
   const secret = loginPassSecret();
   const origin = clientOrigin(await headers());
@@ -82,6 +89,12 @@ export async function depositLoginPass(
     p_country: origin.country ?? NULL,
     p_city: origin.city ?? NULL,
     p_user_agent: origin.userAgent ?? NULL,
+    ...(input.change
+      ? {
+          p_new_email: input.change.newEmail,
+          p_change_sent_at: input.change.sentAt,
+        }
+      : {}),
   });
   if (error) {
     throw new Error(`issue_login_pass failed: ${error.message}`, {
@@ -96,6 +109,23 @@ export async function depositLoginPass(
   }
 
   return data;
+}
+
+/**
+ * Retires the code mailed to the account's current address, once verified.
+ * Called before the `email_change` pass is deposited. Throws when it could not
+ * be done, like the deposit.
+ */
+export async function retireCurrentAddressCode(email: string): Promise<void> {
+  const { error } = await gateClient().rpc("retire_current_address_code", {
+    p_secret: loginPassSecret(),
+    p_email: email,
+  });
+  if (error) {
+    throw new Error(`retire_current_address_code failed: ${error.message}`, {
+      cause: error,
+    });
+  }
 }
 
 /**

@@ -1020,6 +1020,7 @@ export type Database = {
       }
       login_passes: {
         Row: {
+          change_sent_at: string | null
           city: string | null
           consumed_at: string | null
           country: string | null
@@ -1027,12 +1028,14 @@ export type Database = {
           expires_at: string
           id: number
           ip: unknown
+          new_email: string | null
           session_id: string | null
           user_agent: string | null
           user_id: string
           via: string
         }
         Insert: {
+          change_sent_at?: string | null
           city?: string | null
           consumed_at?: string | null
           country?: string | null
@@ -1040,12 +1043,14 @@ export type Database = {
           expires_at: string
           id?: number
           ip?: unknown
+          new_email?: string | null
           session_id?: string | null
           user_agent?: string | null
           user_id: string
           via: string
         }
         Update: {
+          change_sent_at?: string | null
           city?: string | null
           consumed_at?: string | null
           country?: string | null
@@ -1053,6 +1058,7 @@ export type Database = {
           expires_at?: string
           id?: number
           ip?: unknown
+          new_email?: string | null
           session_id?: string | null
           user_agent?: string | null
           user_id?: string
@@ -1617,10 +1623,12 @@ export type Database = {
       issue_login_pass: {
         Args: {
           p_auth_code: string
+          p_change_sent_at?: string
           p_city: string
           p_country: string
           p_email: string
           p_ip: unknown
+          p_new_email?: string
           p_secret: string
           p_user_agent: string
           p_via: string
@@ -1830,6 +1838,10 @@ export type Database = {
       resume_game: {
         Args: { p_device: string; p_game: string }
         Returns: number
+      }
+      retire_current_address_code: {
+        Args: { p_email: string; p_secret: string }
+        Returns: undefined
       }
       revoke_login_pass: {
         Args: {

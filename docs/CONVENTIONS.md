@@ -65,7 +65,54 @@ otherwise. **Updated on every remark from the project owner.**
   the error code but stays a failure, told apart by its message. The address
   change answers the pause with the time left instead, and never brings its
   code screen back: opened anew, it would ask for both codes with no trace of
-  a confirmation already made. OTP expiry: 1 h.
+  a proof already made. OTP expiry: 1 h.
+- **Changing an account's address**: it changes once both of its codes are
+  verified together. One « Valider » sends both; the server verifies the
+  current address's code first, against the address it reads itself, retires
+  it, deposits an `email_change` login pass naming the new address and the send
+  of codes it belongs to, then verifies the new address's code. Once the first
+  is proven, the form holds a signed proof of it
+  (`src/lib/auth/email-change-proof.ts`; one account, one pair of addresses,
+  one send, 1 h) and asks only for the other. The database holds the same rule
+  for every writer: `auth.users.email` changes by using up such a pass
+  (`require_email_change_pass`), so an address is not edited from the dashboard
+  nor through the admin API. **By hand**, in the SQL editor,
+  after checking that the person holds both addresses: fill in the two
+  addresses, nothing else. The block changes everything or, on an error,
+  nothing; codes and links mailed before it stop working. The integration
+  tests run this very block.
+
+  ```sql
+  do $$
+  declare
+    v_old text := lower('old@example.com');
+    v_new text := lower('new@example.com');
+    v_user uuid;
+    v_sent_at timestamptz;
+  begin
+    select id, email_change_sent_at into v_user, v_sent_at
+    from auth.users where email = v_old for update;
+    if v_user is null then
+      raise exception 'No account has the address %', v_old;
+    end if;
+
+    delete from auth.one_time_tokens where user_id = v_user;
+    insert into public.login_passes
+      (user_id, via, new_email, change_sent_at, expires_at)
+    values
+      (v_user, 'email_change', v_new, v_sent_at, now() + interval '60 seconds');
+    update auth.identities
+    set identity_data = identity_data || jsonb_build_object('email', v_new)
+    where user_id = v_user and provider = 'email';
+    update auth.users
+    set email = v_new,
+        email_change = '',
+        email_change_token_current = '',
+        email_change_token_new = '',
+        email_change_confirm_status = 0
+    where id = v_user;
+  end $$;
+  ```
 
 ## 5. Zod
 
