@@ -1,5 +1,3 @@
-import { expect, type Page, test } from "@playwright/test";
-
 import { funnelToPlay } from "./utils/funnel";
 import { loseAnswers, refusePartyReads } from "./utils/network";
 import { clockSeconds, nudgeClock, pausedBadge } from "./utils/play-screen";
@@ -9,6 +7,7 @@ import {
   CATAN_NAME,
   seedPlayers,
 } from "./utils/supabase";
+import { expect, type Page, test } from "./utils/test";
 
 /**
  * A phone that loses the network at the table: it says so, a screen that could

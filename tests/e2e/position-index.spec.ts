@@ -1,5 +1,3 @@
-import { expect, type Locator, test } from "@playwright/test";
-
 import {
   adminClient,
   playerIds,
@@ -7,6 +5,7 @@ import {
   seedParty,
   seedPlayers,
 } from "./utils/supabase";
+import { expect, type Locator, test } from "./utils/test";
 
 /**
  * The position bar on a game's player list, the choice of ordering the list by

@@ -1,5 +1,3 @@
-import { expect, test } from "@playwright/test";
-
 import { uniqueEmail } from "./utils/auth";
 import {
   clearMailbox,
@@ -12,6 +10,7 @@ import {
   adminClient,
   createAdminAccount,
 } from "./utils/supabase";
+import { expect, test } from "./utils/test";
 
 // These run unauthenticated: drop the shared session for this file.
 test.use({ storageState: { cookies: [], origins: [] } });

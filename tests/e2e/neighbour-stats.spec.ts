@@ -1,5 +1,3 @@
-import { expect, test } from "@playwright/test";
-
 import {
   adminClient,
   dropSeeded,
@@ -8,6 +6,7 @@ import {
   seedParty,
   seedPlayers,
 } from "./utils/supabase";
+import { expect, test } from "./utils/test";
 
 /** The circle's piles, seat by seat: pile `i` sits between seat `i` and `i + 1`. */
 function circle(

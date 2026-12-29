@@ -1,6 +1,5 @@
-import { expect, test } from "@playwright/test";
-
 import { adminClient } from "./utils/supabase";
+import { expect, test } from "./utils/test";
 
 /**
  * The standalone wheel of fortune reached from the home menu (full-suite only —

@@ -1,6 +1,5 @@
-import { expect, test } from "@playwright/test";
-
 import { adminClient, dropSeeded, seedBoardgame } from "./utils/supabase";
+import { expect, test } from "./utils/test";
 
 /**
  * « Manches » in a game's settings (full-suite only, untagged): a game whose

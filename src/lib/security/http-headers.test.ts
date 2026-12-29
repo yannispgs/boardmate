@@ -4,6 +4,7 @@ import {
   CSP_REPORT_PATH,
   contentSecurityPolicy,
   reportingEndpoints,
+  staticContentPolicy,
   staticSecurityHeaders,
 } from "./http-headers";
 
@@ -31,9 +32,6 @@ describe("staticSecurityHeaders", () => {
     );
 
     expect(headers.get("X-Frame-Options")).toBe("DENY");
-    expect(headers.get("Content-Security-Policy")).toBe(
-      "frame-ancestors 'none'",
-    );
     expect(headers.get("X-Content-Type-Options")).toBe("nosniff");
     expect(headers.get("Referrer-Policy")).toBe(
       "strict-origin-when-cross-origin",
@@ -54,6 +52,24 @@ describe("staticSecurityHeaders", () => {
     expect(policy).not.toContain("clipboard");
     expect(policy).not.toContain("wake-lock");
     expect(policy).not.toContain("autoplay");
+  });
+});
+
+describe("staticContentPolicy", () => {
+  const policy = directives(staticContentPolicy());
+
+  it("falls back to the app's own files, and refuses framing", () => {
+    expect(policy.get("default-src")).toBe("'self'");
+    expect(policy.get("object-src")).toBe("'none'");
+    expect(policy.get("base-uri")).toBe("'none'");
+    expect(policy.get("form-action")).toBe("'none'");
+    expect(policy.get("frame-ancestors")).toBe("'none'");
+    expect(policy.get("report-uri")).toBe(CSP_REPORT_PATH);
+  });
+
+  it("allows no inline script and carries no nonce", () => {
+    expect(policy.has("script-src")).toBe(false);
+    expect(staticContentPolicy()).not.toContain("nonce");
   });
 });
 

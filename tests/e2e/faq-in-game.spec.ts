@@ -1,5 +1,3 @@
-import { expect, test } from "@playwright/test";
-
 import { funnelToPlay } from "./utils/funnel";
 import {
   adminClient,
@@ -9,6 +7,7 @@ import {
   seedFaqEntries,
   seedPlayers,
 } from "./utils/supabase";
+import { expect, test } from "./utils/test";
 
 const GAME_QUESTION = "E2E Peut-on garder plus de 7 cartes ?";
 const OTHER_QUESTION = "E2E Comment poser un port ?";

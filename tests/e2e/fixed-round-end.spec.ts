@@ -1,5 +1,3 @@
-import { expect, type Page, test } from "@playwright/test";
-
 import {
   backToGames,
   leaveScoreSheet,
@@ -7,6 +5,7 @@ import {
 } from "./utils/end-of-game";
 import { confirmLaunch, funnelToRecap } from "./utils/funnel";
 import { adminClient, dropSeeded, seedPlayers } from "./utils/supabase";
+import { expect, type Page, test } from "./utils/test";
 
 /**
  * Starts a party of the seeded game, without a configuration, and resolves to

@@ -38,6 +38,14 @@ otherwise. **Updated on every remark from the project owner.**
 - Metadata via `export const metadata` / `viewport`; PWA via `app/manifest.ts`.
 - Data access goes through the **repository interfaces**, never a vendor SDK in
   UI/hooks (see §6).
+- **Content-Security-Policy**: enforced, and each response gets it from **one**
+  place — the proxy for the pages (nonce), `next.config.ts` for the static files
+  the proxy skips. On Vercel, a CSP set in `next.config.ts` on a page would
+  replace the proxy's before rendering, and the browser would then block every
+  script. A new file or folder in `public/` is added to both lists
+  (`src/proxy.ts`, `next.config.ts`; `src/proxy.test.ts` checks every file of
+  `public/`). No inline script, and no new external host without widening the
+  policy (`src/lib/security/http-headers.ts`).
 
 ## 3. Tailwind CSS v4
 
@@ -310,6 +318,9 @@ separate so the fast one never needs a database:
     **separate, non-blocking** workflow (`e2e-full.yml`) triggered on **push to
     `main`** (post-merge) and `workflow_dispatch`. Public repo → free Actions
     minutes, so the wide sweep costs nothing and never blocks a merge.
+  - Specs import `test` and `expect` from **`./utils/test`**, never from
+    `@playwright/test`: that `test` also fails when a screen it crosses breaks
+    the Content-Security-Policy.
   - Scripts: `yarn test:e2e` (Chromium, all tests — local default),
     `yarn test:e2e:full` (all projects, CI), `yarn test:e2e:ui`. New exhaustive
     scenarios are added **untagged** so they run only in the full suite; promote

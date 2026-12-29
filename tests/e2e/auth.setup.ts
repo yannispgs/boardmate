@@ -1,6 +1,5 @@
-import { test as setup } from "@playwright/test";
-
 import { loginViaOtp, uniqueEmail } from "./utils/auth";
+import { test as setup } from "./utils/test";
 
 const storageState = "tests/e2e/.auth/user.json";
 

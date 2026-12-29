@@ -1,6 +1,5 @@
-import { expect, type Page, test } from "@playwright/test";
-
 import { adminClient } from "./utils/supabase";
+import { expect, type Page, test } from "./utils/test";
 
 /**
  * Boardgame management (exhaustive, full-suite only — untagged). Covers the CRUD

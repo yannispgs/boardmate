@@ -1,4 +1,3 @@
-import { expect, test } from "@playwright/test";
 import { openScoreSheet } from "./utils/end-of-game";
 import { confirmLaunch } from "./utils/funnel";
 import {
@@ -8,6 +7,7 @@ import {
   seedParty,
   seedPlayers,
 } from "./utils/supabase";
+import { expect, test } from "./utils/test";
 
 /**
  * The marks a party leaves in the books (full-suite only — untagged): « PB »

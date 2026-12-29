@@ -1,6 +1,5 @@
-import { expect, test } from "@playwright/test";
-
 import { adminClient, seedPlayers } from "./utils/supabase";
+import { expect, test } from "./utils/test";
 
 type Admin = ReturnType<typeof adminClient>;
 

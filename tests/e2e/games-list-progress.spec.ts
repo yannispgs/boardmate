@@ -1,5 +1,3 @@
-import { expect, test } from "@playwright/test";
-
 import {
   adminClient,
   boardgameId,
@@ -7,6 +5,7 @@ import {
   seedPlayers,
   TERRAFORMING_MARS_NAME,
 } from "./utils/supabase";
+import { expect, test } from "./utils/test";
 
 /**
  * How far along a game is, as the games list words it (full-suite only —

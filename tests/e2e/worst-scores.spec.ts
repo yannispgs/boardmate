@@ -1,5 +1,3 @@
-import { expect, test } from "@playwright/test";
-
 import {
   adminClient,
   boardgameId,
@@ -7,6 +5,7 @@ import {
   seedParty,
   seedPlayers,
 } from "./utils/supabase";
+import { expect, test } from "./utils/test";
 
 /**
  * The hall of shame on a player's sheet (full-suite only — untagged).

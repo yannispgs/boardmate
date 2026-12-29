@@ -1,6 +1,5 @@
-import { expect, test } from "@playwright/test";
-
 import { adminClient } from "./utils/supabase";
+import { expect, test } from "./utils/test";
 
 /**
  * Looking at the application as a role (full-suite only — untagged).

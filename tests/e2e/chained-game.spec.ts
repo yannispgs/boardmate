@@ -1,4 +1,3 @@
-import { expect, test } from "@playwright/test";
 import { openScoreSheet } from "./utils/end-of-game";
 import { confirmLaunch, launchPlay } from "./utils/funnel";
 import {
@@ -8,6 +7,7 @@ import {
   seedParty,
   seedPlayers,
 } from "./utils/supabase";
+import { expect, test } from "./utils/test";
 
 /**
  * An evening of short parties (Papayoo, full-suite only — untagged). A deal

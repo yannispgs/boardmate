@@ -1,5 +1,3 @@
-import { expect, type Page, test } from "@playwright/test";
-
 import {
   adminClient,
   dropSeeded,
@@ -8,6 +6,7 @@ import {
   seedParty,
   seedPlayers,
 } from "./utils/supabase";
+import { expect, type Page, test } from "./utils/test";
 
 /**
  * A category sheet counted card by card, laid out as the cards lie (Symbiose's

@@ -1,5 +1,3 @@
-import { expect, test } from "@playwright/test";
-
 import { loseAnswers } from "./utils/network";
 import { clockSeconds, nudgeClock, pausedBadge } from "./utils/play-screen";
 import {
@@ -8,6 +6,7 @@ import {
   seedPlayers,
   TERRAFORMING_MARS_NAME,
 } from "./utils/supabase";
+import { expect, test } from "./utils/test";
 
 const PLAYER_COUNT = 3;
 

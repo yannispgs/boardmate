@@ -1,5 +1,3 @@
-import { expect, test } from "@playwright/test";
-
 import { funnelToPlay } from "./utils/funnel";
 import {
   adminClient,
@@ -7,6 +5,7 @@ import {
   seedParty,
   seedPlayers,
 } from "./utils/supabase";
+import { expect, test } from "./utils/test";
 
 /**
  * Abandoning an ongoing game from the games list: it permanently deletes the

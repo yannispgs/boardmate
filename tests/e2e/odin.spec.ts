@@ -1,7 +1,6 @@
-import { expect, test } from "@playwright/test";
-
 import { stageArrow, stagePoints } from "./utils/stage-prompt";
 import { adminClient, seedPlayers } from "./utils/supabase";
+import { expect, test } from "./utils/test";
 
 const PLAYER_COUNT = 3;
 

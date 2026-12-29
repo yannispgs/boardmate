@@ -1,11 +1,10 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
-
 import {
   adminClient,
   boardgameId,
   EVERDELL_NAME,
   seedPlayers,
 } from "./utils/supabase";
+import { expect, type Locator, type Page, test } from "./utils/test";
 
 /** Holds a button down until it fires — a tap does nothing on it. */
 async function hold(page: Page, button: Locator, until: Locator) {

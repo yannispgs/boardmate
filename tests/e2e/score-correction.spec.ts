@@ -1,4 +1,3 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
 import { stagePoints } from "./utils/stage-prompt";
 import {
   adminClient,
@@ -8,6 +7,7 @@ import {
   seedParty,
   seedPlayers,
 } from "./utils/supabase";
+import { expect, type Locator, type Page, test } from "./utils/test";
 
 /**
  * Correcting a finished party's scores from its final score panel (full-suite

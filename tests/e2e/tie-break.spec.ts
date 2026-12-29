@@ -1,4 +1,3 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { openScoreSheet } from "./utils/end-of-game";
 import { confirmLaunch, funnelToRecap } from "./utils/funnel";
@@ -8,6 +7,7 @@ import {
   seedBoardgame,
   seedPlayers,
 } from "./utils/supabase";
+import { expect, type Locator, type Page, test } from "./utils/test";
 
 /**
  * Games that end level, and the two places the table gets asked to separate the

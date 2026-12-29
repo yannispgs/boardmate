@@ -1,5 +1,3 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
-
 import {
   adminClient,
   boardgameId,
@@ -8,6 +6,7 @@ import {
   seedPlayers,
   TERRAFORMING_MARS_NAME,
 } from "./utils/supabase";
+import { expect, type Locator, type Page, test } from "./utils/test";
 
 const PLAYER_COUNT = 3;
 

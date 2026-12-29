@@ -1,7 +1,7 @@
-import { expect, test } from "@playwright/test";
 import { openScoreSheet } from "./utils/end-of-game";
 import { confirmLaunch } from "./utils/funnel";
 import { adminClient, seedPlayers } from "./utils/supabase";
+import { expect, test } from "./utils/test";
 
 /**
  * Two phones counting the same party (full-suite only — untagged). Everybody at

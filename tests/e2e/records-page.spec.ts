@@ -1,5 +1,3 @@
-import { expect, test } from "@playwright/test";
-
 import {
   adminClient,
   dropSeeded,
@@ -11,6 +9,7 @@ import {
   seedTurns,
   TABLE_SENSITIVE_SCORING,
 } from "./utils/supabase";
+import { expect, test } from "./utils/test";
 
 /**
  * The board of records of one game (full-suite only — untagged): what there is

@@ -1,6 +1,5 @@
-import { expect, test } from "@playwright/test";
-
 import { adminClient } from "./utils/supabase";
+import { expect, test } from "./utils/test";
 
 /**
  * The "Retours" idea box (full-suite only — untagged): submit an idea, see it

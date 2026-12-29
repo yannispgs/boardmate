@@ -1,7 +1,6 @@
-import { expect, test } from "@playwright/test";
-
 import { loginViaOtp, uniqueEmail } from "./utils/auth";
 import { adminClient, createAdminAccount } from "./utils/supabase";
+import { expect, test } from "./utils/test";
 
 /**
  * Administration › Connexions, the owner's alone: no way in for anyone else,

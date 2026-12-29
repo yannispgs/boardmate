@@ -1,11 +1,10 @@
-import { expect, test } from "@playwright/test";
-
 import {
   adminClient,
   playerIds,
   seedParty,
   seedPlayers,
 } from "./utils/supabase";
+import { expect, test } from "./utils/test";
 
 /**
  * What the table says out loud on a long evening (full-suite only — untagged):

@@ -1,6 +1,5 @@
-import { expect, test } from "@playwright/test";
-
 import { adminClient, CATAN_ID, deleteConfigs } from "./utils/supabase";
+import { expect, test } from "./utils/test";
 
 /**
  * Config management for a boardgame (exhaustive, full-suite only — untagged).

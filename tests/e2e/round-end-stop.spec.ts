@@ -1,6 +1,6 @@
-import { expect, type Page, test } from "@playwright/test";
 import { confirmLaunch } from "./utils/funnel";
 import { adminClient, seedPlayers } from "./utils/supabase";
+import { expect, type Page, test } from "./utils/test";
 
 /** The seeded Splendor boardgame — the first game whose target waits. */
 const SPLENDOR_NAME = "Splendor";

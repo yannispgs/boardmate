@@ -1,7 +1,6 @@
-import { expect, test } from "@playwright/test";
-
 import { createPlayerThroughUi } from "./utils/players";
 import { adminClient } from "./utils/supabase";
+import { expect, test } from "./utils/test";
 
 /**
  * Player lifecycle through the UI: create (with the "can't delete later"

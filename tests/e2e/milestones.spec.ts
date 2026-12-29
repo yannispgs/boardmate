@@ -1,4 +1,3 @@
-import { expect, test } from "@playwright/test";
 import { openScoreSheet } from "./utils/end-of-game";
 import {
   adminClient,
@@ -6,6 +5,7 @@ import {
   seedPlayers,
   TERRAFORMING_MARS_NAME,
 } from "./utils/supabase";
+import { expect, test } from "./utils/test";
 
 const PLAYER_COUNT = 3;
 

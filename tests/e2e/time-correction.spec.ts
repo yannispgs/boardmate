@@ -1,4 +1,3 @@
-import { expect, type Page, test } from "@playwright/test";
 import {
   adminClient,
   dropSeeded,
@@ -7,6 +6,7 @@ import {
   seedParty,
   seedPlayers,
 } from "./utils/supabase";
+import { expect, type Page, test } from "./utils/test";
 
 /**
  * Correcting a finished party's date and length from its end screen (full-suite

@@ -15,9 +15,10 @@ export const REDIRECT_URI = `${ORIGIN}/e2e-mcp-callback`;
 export async function registerClient(
   request: APIRequestContext,
   name: string,
+  redirectUri = REDIRECT_URI,
 ): Promise<string> {
   const response = await request.post("/api/oauth/register", {
-    data: { client_name: name, redirect_uris: [REDIRECT_URI] },
+    data: { client_name: name, redirect_uris: [redirectUri] },
   });
   expect(response.status(), await response.text()).toBe(201);
 
@@ -35,13 +36,13 @@ export async function decide(page: Page, button: "Autoriser" | "Refuser") {
 }
 
 /** The authorize path a client opens, with its PKCE pair (S256). */
-export function authorizeUrl(clientId: string) {
+export function authorizeUrl(clientId: string, redirectUri = REDIRECT_URI) {
   const verifier = randomBytes(32).toString("base64url");
   const challenge = createHash("sha256").update(verifier).digest("base64url");
   const query = new URLSearchParams({
     response_type: "code",
     client_id: clientId,
-    redirect_uri: REDIRECT_URI,
+    redirect_uri: redirectUri,
     code_challenge: challenge,
     code_challenge_method: "S256",
     state: "e2e-state",

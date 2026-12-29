@@ -1,5 +1,3 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
-
 import { openScoreSheet } from "./utils/end-of-game";
 import { confirmCreate, confirmLaunch, funnelToRecap } from "./utils/funnel";
 import {
@@ -11,6 +9,7 @@ import {
   seedPlayers,
   seedTurns,
 } from "./utils/supabase";
+import { expect, type Locator, type Page, test } from "./utils/test";
 
 /**
  * Parties played in teams. The core journeys — launching in teams with the

@@ -1,6 +1,5 @@
-import { expect, test } from "@playwright/test";
-
 import { adminClient, CATAN_NAME, seedPlayers } from "./utils/supabase";
+import { expect, test } from "./utils/test";
 
 /**
  * The optional "wheel of fortune" that elects the first player at the recap step
