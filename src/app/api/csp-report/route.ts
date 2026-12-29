@@ -7,6 +7,7 @@ import {
   createKindFilter,
   createTooBigWarning,
   cspViolations,
+  forAlert,
   LOG_LIMITS,
   MAX_REPORT_BYTES,
 } from "@/lib/security/csp-report";
@@ -39,7 +40,7 @@ export async function POST(request: Request): Promise<Response> {
     console.warn("csp violation", JSON.stringify(violation));
   }
 
-  const alerts = violations.filter(mayAlert);
+  const alerts = violations.map(forAlert).filter(mayAlert);
 
   if (alerts.length > 0) {
     const at = new Date();

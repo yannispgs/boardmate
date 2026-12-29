@@ -14,15 +14,19 @@ export const MAX_REPORT_BYTES = 65_536;
 /** Items of a batch looked at. */
 const MAX_ITEMS = 100;
 
-/** Characters read from any one field, and kept from a host. */
+/**
+ * Characters read from any one field, and kept from a host: in the logs, as
+ * many as a domain name may have; in an e-mail, what `csp_alerts` accepts.
+ */
 const MAX_FIELD = 300;
-const MAX_HOST = 90;
+const MAX_HOST = 260;
+const MAX_MAIL_HOST = 90;
 
 /** Path segments kept from a page's address. */
 const MAX_SEGMENTS = 4;
 
 /** The directives a browser may name; anything else is not a report. */
-const DIRECTIVES = new Set([
+export const DIRECTIVES = new Set([
   "base-uri",
   "child-src",
   "connect-src",
@@ -48,12 +52,14 @@ const DIRECTIVES = new Set([
  * The directives that matter most: they get a share of every limit, here and
  * in `reserve_csp_alert`, which has the same list.
  */
-const PRIORITY = new Set([
+export const PRIORITY = new Set([
   "base-uri",
   "connect-src",
+  "object-src",
   "script-src",
   "script-src-attr",
   "script-src-elem",
+  "worker-src",
 ]);
 
 /**
@@ -106,10 +112,10 @@ const WEB_SCHEMES = new Set(["http:", "https:", "ws:", "wss:"]);
 /** The app's own host, in place of its address. */
 const SELF = "self";
 
-/** One violation. Its kind is its directive and what was blocked. */
+/** One violation, as the server logs show it. */
 export interface CspViolation {
   directive: string;
-  /** An origin, `self`, `unusual`, one of the keywords above, or `other`. */
+  /** An origin, `self`, one of the keywords above, or `other`. */
   blocked: string;
   /** The page's path, identifiers taken out, or `other`. */
   page: string;
@@ -117,9 +123,14 @@ export interface CspViolation {
   source: string | null;
 }
 
-/** What makes two violations the same: neither the page nor the source. */
-function kindOf({ directive, blocked }: CspViolation): string {
+/** What makes two violations the same for an e-mail: not the page. */
+function alertKind({ directive, blocked }: CspViolation): string {
   return `${directive} ${blocked}`;
+}
+
+/** The same for the logs, which tell the pages apart. */
+function logKind(found: CspViolation): string {
+  return `${alertKind(found)} ${found.page}`;
 }
 
 /** A missing field, or one of another type, reads as empty. */
@@ -179,6 +190,9 @@ function parseJson(raw: string): unknown {
 /** What browsers and extensions run by themselves, by scheme or by name. */
 const BROWSER_CODE = new Set([
   "chrome",
+  "chrome-untrusted",
+  "debugger eval code",
+  "edge",
   "resource",
   "sandbox eval code",
   "user-script",
@@ -195,30 +209,21 @@ function fromExtension(address: string): boolean {
   return scheme.endsWith("extension") || BROWSER_CODE.has(scheme);
 }
 
-const IPV4 = /^\d{1,3}(?:\.\d{1,3}){3}$/;
-const LONG_NUMBER = /\d(?:[.-]?\d){7}/;
-
-/** A domain name without a long number in it, or an IPv4 address. */
-function isPlainHost(hostname: string): boolean {
-  const labels = hostname.split(".");
-
-  return (
-    IPV4.test(hostname) ||
-    (labels.length > 1 &&
-      labels.every(label => /^[\w-]{1,63}$/.test(label)) &&
-      /^[a-z]/.test(labels[labels.length - 1]) &&
-      !LONG_NUMBER.test(hostname))
-  );
+/** The end of a host is what tells whose it is. */
+function shortHost(host: string, max: number): string {
+  return host.length > max ? `…${host.slice(1 - max)}` : host;
 }
 
-/** The end of a host is what tells whose it is. */
-function shortHost(host: string): string {
-  return host.length > MAX_HOST ? `…${host.slice(1 - MAX_HOST)}` : host;
+/** A host and its port, without the dot a full domain name may end with. */
+function hostOf({ hostname, port }: URL): string {
+  const name = hostname.replace(/\.$/, "");
+
+  return port ? `${name}:${port}` : name;
 }
 
 /**
- * The origin of a web address, `self` for the app's own host, `unusual` for a
- * host that is not a plain one, or null for anything else.
+ * The origin of a web address, `self` for the app's own host, or null for
+ * anything else. The URL parser leaves no control character in a host.
  */
 function webOrigin(address: string, ownHost: string): string | null {
   const url = URL.canParse(address) ? new URL(address) : null;
@@ -227,13 +232,11 @@ function webOrigin(address: string, ownHost: string): string | null {
     return null;
   }
 
-  if (url.host === ownHost) {
-    return SELF;
-  }
+  const host = hostOf(url);
 
-  return isPlainHost(url.hostname)
-    ? `${url.protocol}//${shortHost(url.host)}`
-    : "unusual";
+  return host === ownHost
+    ? SELF
+    : `${url.protocol}//${shortHost(host, MAX_HOST)}`;
 }
 
 /**
@@ -281,8 +284,7 @@ function violation(
   const page = URL.canParse(raw.page) ? new URL(raw.page) : null;
 
   if (
-    !page ||
-    page.host !== host ||
+    page?.host !== host ||
     !/^https?:$/.test(page.protocol) ||
     !DIRECTIVES.has(directive) ||
     fromExtension(raw.blocked) ||
@@ -291,13 +293,16 @@ function violation(
     return null;
   }
 
-  const source = webOrigin(raw.source, host);
+  const ownHost = hostOf(page);
+  const source = webOrigin(raw.source, ownHost);
 
   return {
     directive,
     // Browsers put the framed page here, or nothing: never the other site.
     blocked:
-      directive === "frame-ancestors" ? SELF : blockedOrigin(raw.blocked, host),
+      directive === "frame-ancestors"
+        ? SELF
+        : blockedOrigin(raw.blocked, ownHost),
     page: shortPath(page.pathname),
     source: source === SELF ? null : source,
   };
@@ -306,8 +311,7 @@ function violation(
 /**
  * The violations of a report body, in either of its two formats, on the pages
  * served by `host` (the request's own). Those a browser extension causes are
- * left out: the app can do nothing about them. One of each kind is kept, so
- * that a page full of blocked images does not hide a blocked script.
+ * left out: the app can do nothing about them. One of each kind is kept.
  */
 export function cspViolations(
   raw: string,
@@ -319,18 +323,66 @@ export function cspViolations(
     const report = Report.safeParse(item).data;
     const found = report ? violation(report, host) : null;
 
-    if (found && !kinds.has(kindOf(found))) {
-      kinds.set(kindOf(found), found);
+    if (found && !kinds.has(logKind(found))) {
+      kinds.set(logKind(found), found);
     }
   }
 
   return [...kinds.values()];
 }
 
+const IPV4 = /^\d{1,3}(?:\.\d{1,3}){3}(?=:|$)/;
+const DOMAIN = /^(?:[\w-]{1,63}\.)+(?:[a-z]{2,63}|xn--[\w-]{1,59})(?::\d+)?$/;
+/** Eight digits or more, wherever the separators fall. */
+const LONG_NUMBER = /\d(?:[.:_-]*\d){7,}/g;
+
+/**
+ * An origin as an e-mail shows it: an IPv4 address, or a domain name without
+ * the labels up to its last long number (`https://….site.example`). `unusual`
+ * when no domain name is left.
+ */
+function mailOrigin(origin: string): string {
+  const [scheme, host] = origin.split("//");
+
+  if (!host) {
+    return origin;
+  }
+
+  const ip = IPV4.exec(host);
+
+  if (ip) {
+    return `${scheme}//${ip[0]}`;
+  }
+
+  let start = 0;
+
+  for (const { 0: number, index } of host.matchAll(LONG_NUMBER)) {
+    const dot = host.indexOf(".", index + number.length);
+    start = dot === -1 ? host.length : dot + 1;
+  }
+
+  const end = host.slice(start);
+  const shown = start > 0 ? `….${end}` : end;
+
+  return DOMAIN.test(end)
+    ? `${scheme}//${shortHost(shown, MAX_MAIL_HOST)}`
+    : "unusual";
+}
+
+/** A violation as an e-mail tells it. */
+export function forAlert(found: CspViolation): CspViolation {
+  return {
+    ...found,
+    blocked: mailOrigin(found.blocked),
+    source: found.source && mailOrigin(found.source),
+  };
+}
+
 const WINDOW_MS = 10 * 60_000;
 
 /** How many kinds of violation a filter lets through per ten minutes. */
 interface KindLimits {
+  kindOf: (violation: CspViolation) => string;
   max: number;
   /** Those of `max` kept for {@link PRIORITY}. */
   reserved: number;
@@ -340,13 +392,15 @@ interface KindLimits {
 
 /** The violations written to the server logs. */
 export const LOG_LIMITS: KindLimits = {
+  kindOf: logKind,
   max: 200,
   reserved: 50,
   warning: "csp violations: too many kinds, some are not logged",
 };
 
-/** Those the database is asked about, for an e-mail. */
+/** Those the database is asked about, for an e-mail ({@link forAlert}). */
 export const ALERT_LIMITS: KindLimits = {
+  kindOf: alertKind,
   max: 10,
   reserved: 4,
   warning: "csp violations: too many kinds, some are not e-mailed",
@@ -358,7 +412,7 @@ export const ALERT_LIMITS: KindLimits = {
  * database's (`reserve_csp_alert`).
  */
 export function createKindFilter(
-  { max, reserved, warning }: KindLimits,
+  { kindOf, max, reserved, warning }: KindLimits,
   clock: () => number = Date.now,
 ): (violation: CspViolation) => boolean {
   const seen = new Set<string>();

@@ -4,11 +4,12 @@ import { expect, vi } from "vitest";
 // through its API. The inbox is shared: only ever look at, or delete, the
 // messages of the test's own accounts.
 
-export const MAILPIT = "http://127.0.0.1:54324";
+const MAILPIT = "http://127.0.0.1:54324";
 
 interface MailSummary {
   ID: string;
   Subject: string;
+  Created: string;
   To: Array<{ Address: string }>;
 }
 
@@ -40,17 +41,22 @@ export async function mailsTo(address: string): Promise<MailSummary[]> {
   );
 }
 
+export async function readMail({ ID }: MailSummary): Promise<Mail> {
+  const res = await fetch(`${MAILPIT}/api/v1/message/${ID}`);
+
+  return res.json();
+}
+
 /** The single message `address` got, once it is there. */
 export async function onlyMailTo(address: string): Promise<Mail> {
-  const id = await vi.waitFor(async () => {
+  const mail = await vi.waitFor(async () => {
     const mails = await mailsTo(address);
     expect(mails).toHaveLength(1);
 
-    return mails[0].ID;
+    return mails[0];
   });
-  const res = await fetch(`${MAILPIT}/api/v1/message/${id}`);
 
-  return res.json();
+  return readMail(mail);
 }
 
 /** Deletes the messages `address` got, and no other. */

@@ -14,7 +14,7 @@ import {
 import { dbContainer, localSql } from "./db";
 import { localSupabaseEnv } from "./env";
 import { codeTo, requestedChange, verify, verifyChange } from "./gotrue";
-import { MAILPIT } from "./mailpit";
+import { mailsTo, readMail } from "./mailpit";
 
 // The login gate: the `custom_access_token` hook refuses any session Supabase
 // is about to issue unless Boardmate's server deposited a login pass for that
@@ -170,18 +170,11 @@ async function loginLinkTo(email: string): Promise<string> {
   await expect
     .poll(
       async () => {
-        const search = await fetch(
-          `${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:${email}`)}`,
-        );
-        const { messages } = (await search.json()) as {
-          messages: { ID: string }[];
-        };
-        if (messages.length === 0) {
+        const [first] = await mailsTo(email);
+        if (!first) {
           return "";
         }
-        const mail = (await (
-          await fetch(`${MAILPIT}/api/v1/message/${messages[0].ID}`)
-        ).json()) as { HTML: string };
+        const mail = await readMail(first);
         href =
           /href="([^"]*\/auth\/v1\/verify\?[^"]*)"/i
             .exec(mail.HTML)?.[1]

@@ -135,10 +135,9 @@ test.describe("signed out", () => {
     }
   });
 
-  test("reports nothing from the 404 page of a missing file", async ({
-    page,
-    cspViolations,
-  }) => {
+  test("reports nothing from the 404 page of a missing file", {
+    tag: "@critical",
+  }, async ({ page, cspViolations }) => {
     const reports: string[] = [];
     page.on("request", request => {
       if (request.url().endsWith("/api/csp-report")) {
@@ -156,10 +155,9 @@ test.describe("signed out", () => {
     expect(reports).toEqual([]);
   });
 
-  test("takes violation reports anonymously, and answers nothing", async ({
-    request,
-    baseURL,
-  }) => {
+  test("takes violation reports anonymously, and answers nothing", {
+    tag: "@critical",
+  }, async ({ request, baseURL }) => {
     const report = await request.post("/api/csp-report", {
       headers: { "content-type": "application/csp-report" },
       data: JSON.stringify({

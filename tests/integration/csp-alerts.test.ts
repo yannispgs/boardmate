@@ -12,6 +12,7 @@ import {
 import { POST } from "@/app/api/csp-report/route";
 import { signInternalToken } from "@/lib/mcp/internal-token";
 import { notifyViolations } from "@/lib/security/csp-notify";
+import { DIRECTIVES, PRIORITY } from "@/lib/security/csp-report";
 import {
   anonClient,
   authedClient,
@@ -221,13 +222,8 @@ describe("reserve_csp_alert: three e-mails a day at most", () => {
     expect(await reserve(script(4))).not.toBeNull();
   });
 
-  it.each([
-    "base-uri",
-    "connect-src",
-    "script-src",
-    "script-src-attr",
-    "script-src-elem",
-  ])("keeps one of the three for %s", async directive => {
+  // The lists of the app and of the database must agree, both ways.
+  it.each([...PRIORITY])("keeps one of the three for %s", async directive => {
     const ids = await Promise.all(
       Array.from({ length: 8 }, (_, n) => reserve(kind(n))),
     );
@@ -236,6 +232,16 @@ describe("reserve_csp_alert: three e-mails a day at most", () => {
     expect(await reserve({ ...kind(1), directive })).not.toBeNull();
     expect(await reserve({ ...kind(2), directive })).toBeNull();
   });
+
+  it.each([...DIRECTIVES].filter(name => !PRIORITY.has(name)))(
+    "keeps none for %s",
+    async directive => {
+      await reserve(kind(1));
+      await reserve(kind(2));
+
+      expect(await reserve({ ...kind(3), directive })).toBeNull();
+    },
+  );
 
   it("gives the other directives two, whatever came first", async () => {
     await reserve(script(1));

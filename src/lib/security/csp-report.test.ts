@@ -8,7 +8,9 @@ import {
   createKindFilter,
   createTooBigWarning,
   cspViolations,
+  forAlert,
   LOG_LIMITS,
+  PRIORITY,
 } from "./csp-report";
 
 const HOST = "board-mate.app";
@@ -149,6 +151,9 @@ describe("cspViolations", () => {
     "resource://gre/modules/a.js",
     "chrome://global/content/a.js",
     "chrome",
+    "chrome-untrusted://terminal/a.js",
+    "edge://settings/a.js",
+    "debugger eval code",
   ])("ignores what the browser or an extension causes (%s)", address => {
     const api = JSON.stringify([report({ sourceFile: address })]);
 
@@ -175,28 +180,39 @@ describe("cspViolations", () => {
       "https://d111111abcdef8.cdn.example/",
       "https://d111111abcdef8.cdn.example",
     ],
-    ["https://06-12-34-56-78.example/", "unusual"],
-    ["https://06.12.34.56.78.example/", "unusual"],
-    ["https://+33612345678/", "unusual"],
-    ["https://a&b'c.example/", "unusual"],
-    ["https://word/", "unusual"],
-    ["https://[2001:db8::1]/", "unusual"],
+    ["https://+33612345678/", "https://+33612345678"],
+    ["https://[2001:db8::1]/", "https://[2001:db8::1]"],
+    [`${SITE}./_next/a.js`, "self"],
+    // The URL parser removes some control characters, and refuses the others.
+    ["https://a\n\tb.example/", "https://ab.example"],
+    ["https://a\u0000b.example/", "other"],
+    ["https://a%0Ab.example/", "other"],
   ])("reduces what was blocked, %j, to %j", (address, expected) => {
     const [found] = cspViolations(legacy({ "blocked-uri": address }), HOST);
 
     expect(found.blocked).toBe(expected);
   });
 
-  it("keeps the end of a long host, which tells whose it is", () => {
-    const host = `${"a".repeat(60)}.${"b".repeat(60)}.evil.example`;
+  it("bounds the length of a host, and keeps its end", () => {
+    const host = `${"a.".repeat(140)}example`;
     const [found] = cspViolations(
       legacy({ "blocked-uri": `wss://${host}/x` }),
       HOST,
     );
 
-    expect(found.blocked).toMatch(/^wss:\/\/…a+\.b{60}\.evil\.example$/);
-    // What the database accepts.
-    expect(found.blocked.length).toBeLessThanOrEqual(100);
+    expect(found.blocked).toMatch(/^wss:\/\/….+\.a\.example$/);
+    expect(found.blocked).toHaveLength(266);
+  });
+
+  it("tells two pages apart", () => {
+    const batch = ["/games", "/login", "/games"].map(path =>
+      report({ documentURL: `${SITE}${path}` }),
+    );
+
+    expect(cspViolations(JSON.stringify(batch), HOST)).toEqual([
+      EXPECTED,
+      { ...EXPECTED, page: "/login" },
+    ]);
   });
 
   it("names Boardmate itself for frame-ancestors, in every browser", () => {
@@ -240,9 +256,92 @@ describe("cspViolations", () => {
   });
 });
 
+describe("forAlert", () => {
+  it.each([
+    // Told in full.
+    ["cdn.example", "cdn.example", "cdn.example"],
+    ["live.example:8443", "live.example:8443", "live.example:8443"],
+    ["evil.example.", "evil.example", "evil.example"],
+    ["evil.example.:8443", "evil.example:8443", "evil.example:8443"],
+    ["d111111abcdef8.cdn.example", null, "d111111abcdef8.cdn.example"],
+    ["site.xn--p1ai", null, "site.xn--p1ai"],
+    ["203.0.113.7:8443", null, "203.0.113.7"],
+    // Without the labels up to a long number.
+    ["cdn12345678.evil.example", null, "….evil.example"],
+    ["a.cdn12345678.evil.example", null, "….evil.example"],
+    [
+      "ec2-203-0-113-77.compute-1.amazonaws.com",
+      null,
+      "….compute-1.amazonaws.com",
+    ],
+    ["o4504812345678.ingest.sentry.io", null, "….ingest.sentry.io"],
+    ["pub-0123456789abcdef.r2.dev", null, "….r2.dev"],
+    ["project-2026-12-28.vercel.app", null, "….vercel.app"],
+    ["06.12.34.56.78.evil.example", null, "….evil.example"],
+    ["a06.12-34.56_78b.evil.example:81", null, "….evil.example:81"],
+    ["06--12__34--56.78.evil.example", null, "….evil.example"],
+    ["12345678.a.12345678.evil.example", null, "….evil.example"],
+    ["+33612345678.evil.example", null, "….evil.example"],
+  ])(
+    "tells https://%s in the logs, and in an e-mail",
+    (host, logged, mailed) => {
+      const [found] = cspViolations(
+        legacy({
+          "blocked-uri": `https://${host}/a?b`,
+          "source-file": `https://${host}/c.js`,
+        }),
+        HOST,
+      );
+      const origin = `https://${logged ?? host}`;
+
+      expect(found).toMatchObject({ blocked: origin, source: origin });
+      expect(forAlert(found)).toEqual({
+        ...found,
+        blocked: `https://${mailed}`,
+        source: `https://${mailed}`,
+      });
+    },
+  );
+
+  it.each([
+    "06-12-34-56-78.example",
+    "06.12.34.56.78.example",
+    "site.a12345678",
+    "+33612345678",
+    "a&b'c.example",
+    "word",
+    "[2001:db8::1]",
+  ])("names %s in the logs only", host => {
+    const [found] = cspViolations(
+      legacy({ "blocked-uri": `https://${host}/a` }),
+      HOST,
+    );
+
+    expect(found.blocked).toBe(`https://${host}`);
+    expect(forAlert(found).blocked).toBe("unusual");
+  });
+
+  it("leaves the rest as it is", () => {
+    const found = { ...EXPECTED, blocked: "inline" };
+
+    expect(forAlert(found)).toEqual(found);
+  });
+
+  it("keeps the end of a long host, within what the database accepts", () => {
+    const { blocked } = forAlert({
+      ...EXPECTED,
+      blocked: `wss://${"a".repeat(60)}.${"b".repeat(60)}.evil.example`,
+    });
+
+    expect(blocked).toMatch(/^wss:\/\/…a+\.b{60}\.evil\.example$/);
+    expect(blocked.length).toBeLessThanOrEqual(100);
+  });
+});
+
 describe("the pages of the app", () => {
   const pages = globSync("**/page.tsx", { cwd: "src/app" }).map(file =>
-    file.replace(/\/?page\.tsx$/, ""),
+    // A route group, « (name) », is not in the address.
+    file.replaceAll(/\([^)]*\)\//g, "").replace(/\/?page\.tsx$/, ""),
   );
 
   it("finds them", () => {
@@ -254,7 +353,10 @@ describe("the pages of the app", () => {
     const body = legacy({ "document-uri": `${SITE}${path}` });
     const kept = path.split("/").slice(0, 5).join("/");
 
-    expect(cspViolations(body, HOST)[0].page).toBe(kept);
+    expect(
+      cspViolations(body, HOST)[0].page,
+      "add the page's words to PAGE_SEGMENTS (csp-report.ts)",
+    ).toBe(kept);
   });
 });
 
@@ -277,6 +379,40 @@ describe("createKindFilter", () => {
 
     now = TEN_MINUTES;
     expect(passes(kind(1))).toBe(true);
+  });
+
+  it("tells the pages apart for the logs only", () => {
+    const mayLog = createKindFilter(LOG_LIMITS);
+    const mayAlert = createKindFilter(ALERT_LIMITS);
+    const pages = ["/games", "/login", "/games"].map(page => ({
+      ...EXPECTED,
+      page,
+    }));
+
+    expect(pages.filter(mayLog)).toEqual(pages.slice(0, 2));
+    expect(pages.filter(mayAlert)).toEqual(pages.slice(0, 1));
+  });
+
+  it("keeps a share for the directives that matter most", () => {
+    const warn = vi.spyOn(console, "warn").mockReturnValue();
+    const passes = createKindFilter(ALERT_LIMITS);
+
+    expect(Array.from({ length: 7 }, (_, n) => kind(n)).filter(passes)).toEqual(
+      Array.from({ length: 6 }, (_, n) => kind(n)),
+    );
+    expect(passes({ ...EXPECTED, directive: "worker-src" })).toBe(true);
+    expect(passes({ ...EXPECTED, directive: "object-src" })).toBe(true);
+    expect(passes({ ...EXPECTED, directive: "font-src" })).toBe(false);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect([...PRIORITY]).toEqual([
+      "base-uri",
+      "connect-src",
+      "object-src",
+      "script-src",
+      "script-src-attr",
+      "script-src-elem",
+      "worker-src",
+    ]);
   });
 
   it.each([

@@ -46,8 +46,8 @@ as $$
 declare
   -- The same list as PRIORITY in src/lib/security/csp-report.ts.
   v_priority constant text[] := array[
-    'base-uri', 'connect-src',
-    'script-src', 'script-src-attr', 'script-src-elem'
+    'base-uri', 'connect-src', 'object-src',
+    'script-src', 'script-src-attr', 'script-src-elem', 'worker-src'
   ];
   -- The e-mail announces it: silenceDays in src/lib/security/csp-alert.ts.
   v_silence constant interval :=
