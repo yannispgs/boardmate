@@ -52,7 +52,9 @@ export function provenChange(
   proof: string | undefined,
   current: PendingEmailChange,
 ): PendingEmailChange | null {
-  if (!proof || !(Date.now() < Date.parse(current.sentAt) + CODE_LIFETIME_MS)) {
+  // An unreadable date compares false: not live.
+  const live = Date.now() < Date.parse(current.sentAt) + CODE_LIFETIME_MS;
+  if (!proof || !live) {
     return null;
   }
 

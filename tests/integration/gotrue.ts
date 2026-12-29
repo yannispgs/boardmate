@@ -13,13 +13,12 @@ export const MAILPIT = "http://127.0.0.1:54324";
 
 /** The latest code mailed to `to` since `sinceMs` (sign-in or address change). */
 export async function codeTo(to: string, sinceMs = 0): Promise<string> {
+  const query = encodeURIComponent(`to:${to}`);
   let code = "";
   await expect
     .poll(
       async () => {
-        const search = await fetch(
-          `${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:${to}`)}`,
-        );
+        const search = await fetch(`${MAILPIT}/api/v1/search?query=${query}`);
         const { messages } = (await search.json()) as {
           messages: {
             ID: string;

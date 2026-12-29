@@ -9,16 +9,19 @@ begin;
 drop trigger require_email_change_pass on auth.users;
 drop function public.require_email_change_pass();
 
+-- `<change>` in a passage stands for the quoted 'email_change'.
 create function pg_temp.without(p_source text, p_added text, p_before text)
 returns text
 language plpgsql
 as $$
+declare
+  v_added text := replace(p_added, '<change>', quote_literal('email_change'));
 begin
-  if strpos(p_source, p_added) = 0 then
-    raise exception 'passage not found: %', p_added;
+  if strpos(p_source, v_added) = 0 then
+    raise exception 'passage not found: %', v_added;
   end if;
 
-  return replace(p_source, p_added, p_before);
+  return replace(p_source, v_added, p_before);
 end;
 $$;
 
@@ -31,7 +34,7 @@ declare
 begin
   v_pass := pg_temp.without(v_pass, ', p_new_email text DEFAULT NULL::text, p_change_sent_at timestamp with time zone DEFAULT NULL::timestamp with time zone', '');
   v_pass := pg_temp.without(v_pass, $x$
-  if p_via = 'email_change'
+  if p_via = <change>
     and (coalesce(btrim(p_new_email), '') = '' or p_change_sent_at is null)
   then
     raise exception 'an email_change pass names the new address and the send'
@@ -39,7 +42,7 @@ begin
   end if;
 $x$, '');
   v_pass := pg_temp.without(v_pass, $x$
-  if p_via = 'email_change' and public.current_address_code_awaited(v_user) then
+  if p_via = <change> and public.current_address_code_awaited(v_user) then
     raise exception 'the current address''s code is not retired'
       using errcode = 'object_not_in_prerequisite_state';
   end if;
@@ -48,8 +51,8 @@ $x$, '');
 $x$, E'\n');
   v_pass := pg_temp.without(v_pass, E'expires_at,\n    new_email, change_sent_at\n', E'expires_at\n');
   v_pass := pg_temp.without(v_pass, $x$clock_timestamp(), clock_timestamp() + interval '60 seconds',
-    case when p_via = 'email_change' then btrim(p_new_email) end,
-    case when p_via = 'email_change' then p_change_sent_at end
+    case when p_via = <change> then btrim(p_new_email) end,
+    case when p_via = <change> then p_change_sent_at end
 $x$, $x$now(), now() + interval '60 seconds'
 $x$);
 
