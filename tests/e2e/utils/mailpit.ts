@@ -28,7 +28,8 @@ const DEFAULT_TIMEOUT_MS = 15_000;
 
 /**
  * Polls Mailpit until a login email addressed to `email` arrives, then returns
- * the 6–10 digit OTP it contains ("Alternatively, enter the code: 123456").
+ * the 6–10 digit OTP it contains: the block under « Ton code de connexion », or
+ * "enter the code: 123456" on a stack started before that template.
  */
 export async function waitForLoginCode(
   email: string,
@@ -39,8 +40,8 @@ export async function waitForLoginCode(
 
 /**
  * Like {@link waitForLoginCode} but for any mail to `email` received at or
- * after `sinceMs` (epoch), whatever its template — the email-change mails show
- * the code alone in a block (`>123456<`) rather than after "enter the code:".
+ * after `sinceMs` (epoch), whatever its template — the code alone in a
+ * block (`>123456<`) or after "enter the code:".
  * `sinceMs` keeps an earlier login code to the same address from being read.
  */
 export async function waitForCodeTo(
@@ -66,7 +67,8 @@ export async function waitForLoginLink(
   return href.replaceAll("&amp;", "&");
 }
 
-const LOGIN_CODE = /enter the code:\s*(\d{6,10})/i;
+const LOGIN_CODE =
+  /(?:enter the code:\s*|code de connexion :<\/p>\s*<p[^>]*>)(\d{6,10})/i;
 const LOGIN_LINK = /href="([^"]*\/auth\/v1\/verify\?[^"]*)"/i;
 const ANY_CODE = /(?:>|code:\s*)(\d{6,10})</i;
 
