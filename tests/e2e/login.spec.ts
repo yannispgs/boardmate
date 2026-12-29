@@ -35,10 +35,14 @@ test("asks nothing of the account while signed out", async ({ page }) => {
   });
 
   await page.goto("/login");
-  // An answer to a click: the page is hydrated, its effects have run.
   await page.getByLabel("Adresse e-mail").fill(uniqueEmail("e2e-quiet"));
   await page.getByRole("button", { name: "Recevoir un code" }).click();
-  await expect(page.getByText("Entre ton code")).toBeVisible();
+
+  // The form works before the page is hydrated; its countdown only moves after,
+  // once the effects of the page have run.
+  await expect(
+    page.getByRole("button", { name: /Renvoyer le code \(4:5[0-8]\)/ }),
+  ).toBeVisible();
 
   expect(calls).toEqual([]);
 });
