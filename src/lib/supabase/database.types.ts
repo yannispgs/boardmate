@@ -399,6 +399,30 @@ export type Database = {
           },
         ]
       }
+      csp_alerts: {
+        Row: {
+          attempted_at: string
+          blocked: string
+          directive: string
+          id: number
+          sent: boolean
+        }
+        Insert: {
+          attempted_at: string
+          blocked: string
+          directive: string
+          id?: never
+          sent?: boolean
+        }
+        Update: {
+          attempted_at?: string
+          blocked?: string
+          directive?: string
+          id?: never
+          sent?: boolean
+        }
+        Relationships: []
+      }
       dice_rolls: {
         Row: {
           created_at: string
@@ -1512,6 +1536,10 @@ export type Database = {
         Returns: undefined
       }
       close_user_sessions: { Args: { p_user_id: string }; Returns: number }
+      confirm_csp_alert: {
+        Args: { p_id: number; p_secret: string }
+        Returns: undefined
+      }
       correct_party_time: {
         Args: { p_dates: Json; p_game: string; p_phases: Json; p_turns: Json }
         Returns: undefined
@@ -1834,6 +1862,10 @@ export type Database = {
       report_app_refusal: {
         Args: { p_auth_code: string; p_email: string; p_secret: string }
         Returns: undefined
+      }
+      reserve_csp_alert: {
+        Args: { p_blocked: string; p_directive: string; p_secret: string }
+        Returns: Json
       }
       resume_game: {
         Args: { p_device: string; p_game: string }

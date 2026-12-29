@@ -64,7 +64,11 @@ describe("staticContentPolicy", () => {
     expect(policy.get("base-uri")).toBe("'none'");
     expect(policy.get("form-action")).toBe("'none'");
     expect(policy.get("frame-ancestors")).toBe("'none'");
-    expect(policy.get("report-uri")).toBe(CSP_REPORT_PATH);
+  });
+
+  it("reports nothing", () => {
+    expect(policy.has("report-uri")).toBe(false);
+    expect(policy.has("report-to")).toBe(false);
   });
 
   it("allows no inline script and carries no nonce", () => {

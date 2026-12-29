@@ -4,40 +4,25 @@ import { expect } from "vitest";
 
 import type { TestUser } from "./client";
 import { localSupabaseEnv } from "./env";
+import { mailsTo, readMail } from "./mailpit";
 
 // Supabase Auth's own endpoints and the mails it sends, for the tests of what
 // the database does when it writes an account or opens a session. Called as any
 // holder of the public key could, without the app.
 
-/** The local stack's mail catcher. */
-export const MAILPIT = "http://127.0.0.1:54324";
-
 /** The latest code mailed to `to` since `sinceMs` (sign-in or address change). */
 export async function codeTo(to: string, sinceMs = 0): Promise<string> {
-  const query = encodeURIComponent(`to:${to}`);
   let code = "";
   await expect
     .poll(
       async () => {
-        const search = await fetch(`${MAILPIT}/api/v1/search?query=${query}`);
-        const { messages } = (await search.json()) as {
-          messages: {
-            ID: string;
-            Created: string;
-            To: { Address: string }[];
-          }[];
-        };
-        // The search matches substrings: `moved-x@…` is found for `x@…`.
-        const latest = messages
-          .filter(m => m.To.some(({ Address }) => Address === to))
-          .filter(m => Date.parse(m.Created) >= sinceMs)
-          .sort((a, b) => b.Created.localeCompare(a.Created))[0];
+        const [latest] = (await mailsTo(to))
+          .filter(mail => Date.parse(mail.Created) >= sinceMs)
+          .sort((a, b) => b.Created.localeCompare(a.Created));
         if (!latest) {
           return "";
         }
-        const mail = (await (
-          await fetch(`${MAILPIT}/api/v1/message/${latest.ID}`)
-        ).json()) as { Text: string; HTML: string };
+        const mail = await readMail(latest);
         code =
           /(?:>|code:\s*)(\d{6,10})</i.exec(
             `${mail.Text}\n${mail.HTML}`,

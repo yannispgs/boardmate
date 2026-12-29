@@ -47,7 +47,7 @@ const ACTIONS: Record<string, string> = {
   ip_blocked: "IP bloquée",
 };
 
-const PARIS_DATE = new Intl.DateTimeFormat("fr-FR", {
+export const PARIS_DATE = new Intl.DateTimeFormat("fr-FR", {
   dateStyle: "long",
   timeStyle: "short",
   timeZone: "Europe/Paris",
@@ -92,7 +92,7 @@ const USER_AGENT_MAX = 200;
  * « defanging »: `evil.example` becomes `evil[.]example`, `https://` becomes
  * `https[://]`. Still readable, never clickable.
  */
-function defang(value: string): string {
+export function defang(value: string): string {
   return value.replaceAll("://", "[://]").replaceAll(".", "[.]");
 }
 
@@ -100,7 +100,7 @@ function truncate(value: string, max: number): string {
   return value.length > max ? `${value.slice(0, max)}…` : value;
 }
 
-function escapeHtml(value: string): string {
+export function escapeHtml(value: string): string {
   return value
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")

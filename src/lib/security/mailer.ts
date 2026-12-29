@@ -18,6 +18,16 @@ function required(name: string): string {
 }
 
 /**
+ * Whether this environment has a relay to send through: the previews and the
+ * e2e server have none.
+ */
+export function canSendMail(): boolean {
+  return ["SMTP_HOST", "SMTP_PORT", "SMTP_FROM"].every(
+    name => process.env[name],
+  );
+}
+
+/**
  * Gives up within pg_net's own wait (5 s by default), so that the route's
  * answer — and its log — says whether the mail left, not that pg_net hung up.
  */
