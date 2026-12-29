@@ -4,13 +4,11 @@ import { expect } from "vitest";
 
 import type { TestUser } from "./client";
 import { localSupabaseEnv } from "./env";
+import { MAILPIT } from "./mailpit";
 
 // Supabase Auth's own endpoints and the mails it sends, for the tests of what
 // the database does when it writes an account or opens a session. Called as any
 // holder of the public key could, without the app.
-
-/** The local stack's mail catcher. */
-export const MAILPIT = "http://127.0.0.1:54324";
 
 /** The latest code mailed to `to` since `sinceMs` (sign-in or address change). */
 export async function codeTo(to: string, sinceMs = 0): Promise<string> {

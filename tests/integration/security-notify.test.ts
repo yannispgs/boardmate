@@ -13,13 +13,12 @@ import {
   type TestUser,
 } from "./client";
 import { localSupabaseEnv } from "./env";
+import { dropMailsTo, mailsTo, onlyMailTo, stubSmtp } from "./mailpit";
 
 // The route pg_net calls for each processed incident
 // (`process_security_incidents`), called here as pg_net calls it: a bearer
-// secret and `{"incident_id": …}`. The mail goes out through the local stack's
-// Mailpit (SMTP on 54325, see config.toml), read back through its API.
+// secret and `{"incident_id": …}`. The mail is read back from Mailpit.
 
-const MAILPIT = "http://127.0.0.1:54324";
 const SERVER_SECRET = "local-login-pass-secret";
 // CI's value when set (ci.yml), else the same local test value.
 const NOTIFY_SECRET =
@@ -49,21 +48,6 @@ function notify(
   );
 }
 
-interface MailpitSummary {
-  ID: string;
-  Subject: string;
-  To: Array<{ Address: string }>;
-}
-
-async function mailsTo(address: string): Promise<MailpitSummary[]> {
-  const res = await fetch(
-    `${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:${address}`)}`,
-  );
-  const body = (await res.json()) as { messages: MailpitSummary[] };
-
-  return body.messages;
-}
-
 beforeAll(async () => {
   const { url, anonKey } = localSupabaseEnv();
   process.env.NEXT_PUBLIC_SUPABASE_URL = url;
@@ -71,13 +55,7 @@ beforeAll(async () => {
   process.env.SITE_URL = SITE;
   process.env.LOGIN_PASS_SECRET = SERVER_SECRET;
   process.env.SECURITY_NOTIFY_SECRET = NOTIFY_SECRET;
-  // Pinned to the local Mailpit, whatever the shell says: a test must never
-  // reach a real relay (only prod sends e-mails).
-  process.env.SMTP_HOST = "127.0.0.1";
-  process.env.SMTP_PORT = "54325";
-  process.env.SMTP_FROM = "Boardmate <alertes@boardmate.test>";
-  delete process.env.SMTP_USER;
-  delete process.env.SMTP_PASS;
+  stubSmtp();
 
   owner = await createTestUser({ admin: false });
   target = await createTestUser({ admin: false });
@@ -121,14 +99,7 @@ afterAll(async () => {
   const db = serviceClient();
   await db.from("app_owner").delete().eq("user_id", owner.id);
   await db.from("blocked_ips").delete().eq("ip", IP);
-  const ids = (await mailsTo(owner.email)).map(mail => mail.ID);
-  if (ids.length > 0) {
-    await fetch(`${MAILPIT}/api/v1/messages`, {
-      method: "DELETE",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ IDs: ids }),
-    });
-  }
+  await dropMailsTo(owner.email);
   for (const user of users) {
     await db.from("security_incidents").delete().eq("user_id", user.id);
     await db.from("account_events").delete().eq("user_id", user.id);
@@ -170,17 +141,9 @@ describe("POST /api/security/notify", () => {
     // The answer goes back to pg_net's log: no incident data in it.
     expect(await res.json()).toEqual({ sent: true });
 
-    const mails = await vi.waitFor(async () => {
-      const found = await mailsTo(owner.email);
-      expect(found).toHaveLength(1);
-      return found;
-    });
-    expect(mails[0].Subject).toBe("Boardmate — connexion depuis l'étranger");
-    expect(mails[0].To.map(to => to.Address)).toEqual([owner.email]);
-
-    const mail = await (
-      await fetch(`${MAILPIT}/api/v1/message/${mails[0].ID}`)
-    ).json();
+    const mail = await onlyMailTo(owner.email);
+    expect(mail.Subject).toBe("Boardmate — connexion depuis l'étranger");
+    expect(mail.To.map(to => to.Address)).toEqual([owner.email]);
     expect(mail.Text).toContain(`${SITE}/admin/incidents/${incidentId}`);
     // Defanged (the address may be the intruder's choice).
     expect(mail.Text).toContain(target.email.replaceAll(".", "[.]"));

@@ -13,13 +13,8 @@ import {
 } from "./client";
 import { dbContainer, localSql } from "./db";
 import { localSupabaseEnv } from "./env";
-import {
-  codeTo,
-  MAILPIT,
-  requestedChange,
-  verify,
-  verifyChange,
-} from "./gotrue";
+import { codeTo, requestedChange, verify, verifyChange } from "./gotrue";
+import { MAILPIT } from "./mailpit";
 
 // The login gate: the `custom_access_token` hook refuses any session Supabase
 // is about to issue unless Boardmate's server deposited a login pass for that
