@@ -71,13 +71,11 @@ export async function verify(body: Record<string, string>) {
 /** The same check by link: where Supabase Auth sends the browser next. */
 export async function followLink(email: string, code: string): Promise<URL> {
   const { url, anonKey } = localSupabaseEnv();
+  const hash = createHash("sha224").update(`${email}${code}`).digest("hex");
   const link = new URL(`${url}/auth/v1/verify`);
   link.searchParams.set("type", "email_change");
   link.searchParams.set("apikey", anonKey);
-  link.searchParams.set(
-    "token",
-    `pkce_${createHash("sha224").update(`${email}${code}`).digest("hex")}`,
-  );
+  link.searchParams.set("token", `pkce_${hash}`);
   const res = await fetch(link, { redirect: "manual" });
   expect(res.status).toBe(303);
 
