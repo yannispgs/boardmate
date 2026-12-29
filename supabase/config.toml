@@ -258,10 +258,10 @@ otp_expiry = 3600
 
 # Email change in « Mon compte »: one `updateUser` mails this template's code to
 # BOTH the current and the new address (double_confirm_changes); the address
-# moves once both codes are verified, in either order. That holds only without
-# automatic confirmation, hence enable_confirmations = true, as on the hosted
-# projects. Codes are 6 digits locally, 8 hosted. Hosted projects set their
-# template in the dashboard.
+# changes once both codes are verified together, the current address's first.
+# That holds only without automatic confirmation, hence enable_confirmations =
+# true, as on the hosted projects. Codes are 6 digits locally, 8 hosted. Hosted
+# projects set their template in the dashboard.
 [auth.email.template.email_change]
 subject = "Confirme ton changement d'adresse Boardmate"
 content_path = "./supabase/templates/email-change.html"

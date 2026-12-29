@@ -7,7 +7,7 @@ vi.mock("next/headers", () => ({
   headers: async () => new Headers({ "x-forwarded-for": "203.0.113.5" }),
 }));
 
-import { depositLoginPass } from "./login-pass";
+import { depositLoginPass, retireCurrentAddressCode } from "./login-pass";
 
 beforeEach(() => {
   process.env.NEXT_PUBLIC_SUPABASE_URL = "http://127.0.0.1:54321";
@@ -57,6 +57,61 @@ describe("depositLoginPass: an e-mail link", () => {
       p_email: null,
       p_auth_code: "code",
     });
+  });
+});
+
+describe("depositLoginPass: an address change", () => {
+  beforeEach(() => {
+    rpc.mockReset();
+    rpc.mockResolvedValue({ data: "ok", error: null });
+  });
+
+  it("names the only address and the only send the pass serves for", async () => {
+    await depositLoginPass({
+      via: "email_change",
+      email: "a@b.c",
+      change: { newEmail: "d@e.f", sentAt: "2026-12-28T10:00:00.123456Z" },
+    });
+
+    expect(rpc.mock.calls[0][1]).toMatchObject({
+      p_via: "email_change",
+      p_email: "a@b.c",
+      p_new_email: "d@e.f",
+      // As read, to the microsecond.
+      p_change_sent_at: "2026-12-28T10:00:00.123456Z",
+    });
+  });
+
+  it("is the only sign-in that names them", async () => {
+    await depositLoginPass({ via: "otp", email: "a@b.c" });
+
+    expect(rpc.mock.calls[0][1]).not.toHaveProperty("p_new_email");
+    expect(rpc.mock.calls[0][1]).not.toHaveProperty("p_change_sent_at");
+  });
+});
+
+describe("retireCurrentAddressCode", () => {
+  beforeEach(() => {
+    rpc.mockReset();
+  });
+
+  it("names the account by its current address", async () => {
+    rpc.mockResolvedValue({ data: null, error: null });
+
+    await retireCurrentAddressCode("a@b.c");
+
+    expect(rpc).toHaveBeenCalledExactlyOnceWith("retire_current_address_code", {
+      p_secret: "secret",
+      p_email: "a@b.c",
+    });
+  });
+
+  it("throws on an RPC error", async () => {
+    rpc.mockResolvedValue({ data: null, error: { message: "down" } });
+
+    await expect(retireCurrentAddressCode("a@b.c")).rejects.toThrow(
+      /retire_current_address_code failed: down/,
+    );
   });
 });
 
