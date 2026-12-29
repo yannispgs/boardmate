@@ -1,11 +1,12 @@
 -- The e-mails that tell the owner the Content-Security-Policy blocked
--- something. The server keeps no count of its own that would hold across its
--- instances, so the limits live here:
+-- something. How often they leave is decided here, for all the instances of the
+-- server:
 -- - one e-mail per kind of violation (directive and blocked origin), then
---   silence for 30 days;
--- - an attempt counts as sent once confirmed only: failed, or cut short, its
---   kind may be tried again after an hour;
--- - three attempts per 24 hours, all kinds together, sent or not;
+--   silence for 30 days, or 7 for a script;
+-- - an attempt counts as sent once confirmed only; until then, its kind may be
+--   tried again after an hour;
+-- - three attempts per 24 hours, all kinds together, one of them kept for the
+--   directives that matter most;
 -- - one row per attempt, purged after 30 days: 90 rows at most.
 --
 -- Additive: the version of the app already deployed keeps working.
@@ -17,7 +18,7 @@ create table public.csp_alerts (
   -- An origin or a keyword (`inline`…), never a path.
   blocked text not null check (length(blocked) between 1 and 100),
   attempted_at timestamptz not null,
-  -- The e-mail left: its kind stays silent for 30 days, not for an hour.
+  -- The e-mail left: its kind stays silent for days, not for an hour.
   sent boolean not null default false
 );
 
@@ -43,8 +44,18 @@ security definer
 set search_path to ''
 as $$
 declare
+  -- The same list as PRIORITY in src/lib/security/csp-report.ts.
+  v_priority constant text[] := array[
+    'base-uri', 'connect-src',
+    'script-src', 'script-src-attr', 'script-src-elem'
+  ];
+  -- The e-mail announces it: silenceDays in src/lib/security/csp-alert.ts.
+  v_silence constant interval :=
+    case when p_directive like 'script-src%' then '7 days' else '30 days' end;
   v_owner_email text;
   v_now timestamptz;
+  v_attempts int;
+  v_others int;
   v_id bigint;
 begin
   if public.is_connector_call() then
@@ -67,16 +78,21 @@ begin
   delete from public.csp_alerts a
   where a.attempted_at <= v_now - interval '30 days';
 
-  if (
-    select count(*) >= 3
-    from public.csp_alerts a
-    where a.attempted_at > v_now - interval '24 hours'
-  ) or exists (
-    select from public.csp_alerts a
-    where a.directive = p_directive
-      and a.blocked = p_blocked
-      and (a.sent or a.attempted_at > v_now - interval '1 hour')
-  ) then
+  select count(*), count(*) filter (where a.directive <> all (v_priority))
+  into v_attempts, v_others
+  from public.csp_alerts a
+  where a.attempted_at > v_now - interval '24 hours';
+
+  if v_attempts >= 3
+    or (v_others >= 2 and p_directive <> all (v_priority))
+    or exists (
+      select from public.csp_alerts a
+      where a.directive = p_directive
+        and a.blocked = p_blocked
+        and a.attempted_at >
+          v_now - case when a.sent then v_silence else interval '1 hour' end
+    )
+  then
     return null;
   end if;
 
@@ -115,3 +131,5 @@ grant execute on function public.reserve_csp_alert(text, text, text)
   to anon, authenticated;
 grant execute on function public.confirm_csp_alert(text, bigint)
   to anon, authenticated;
+
+notify pgrst, 'reload schema';
