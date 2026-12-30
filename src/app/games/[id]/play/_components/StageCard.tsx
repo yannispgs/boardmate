@@ -56,7 +56,7 @@ export function StageCard({
     <button
       type="button"
       onClick={onDismiss}
-      className="stage-card fixed inset-0 z-40 flex cursor-pointer flex-col items-center justify-center bg-[radial-gradient(circle_at_center,rgba(0,0,0,1)_0%,rgba(0,0,0,0.85)_25%,rgba(0,0,0,0.6)_55%,rgba(0,0,0,0.4)_100%)]"
+      className="stage-card fixed inset-x-0 top-[var(--update-h)] bottom-0 z-40 flex cursor-pointer flex-col items-center justify-center bg-[radial-gradient(circle_at_center,rgba(0,0,0,1)_0%,rgba(0,0,0,0.85)_25%,rgba(0,0,0,0.6)_55%,rgba(0,0,0,0.4)_100%)]"
     >
       {/* `output` carries the `status` role on its own — the one name for what
           this is — and it is what a test can hold on to. « Génération 2 » is

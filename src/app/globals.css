@@ -24,6 +24,11 @@
   --nav-h: 0px;
   /* The offline banner's height: nothing while the phone is online. */
   --offline-h: 0px;
+  /* The « new version » banner's: nothing while the page is the newest. */
+  --update-h: 0px;
+  /* The notch above the offline banner: its own to clear only while it is the
+     topmost, so that the notch is counted once. */
+  --offline-notch: env(safe-area-inset-top);
 }
 
 body:has([data-bottom-nav]) {
@@ -31,12 +36,20 @@ body:has([data-bottom-nav]) {
   padding-bottom: var(--nav-h);
 }
 
+/* Set on the root, not on the body: what the page scrolls to (a section brought
+   into view, a focused field) then stops below that banner, not behind it. */
+html:has([data-update-banner]) {
+  --update-h: calc(8rem + env(safe-area-inset-top));
+  --offline-notch: 0px;
+  scroll-padding-top: var(--update-h);
+}
+
 body:has([data-offline-banner]) {
-  --offline-h: calc(3.5rem + env(safe-area-inset-top));
+  --offline-h: calc(3.5rem + var(--offline-notch));
 }
 
 @utility h-screen-nav {
-  height: calc(100dvh - var(--nav-h) - var(--offline-h));
+  height: calc(100dvh - var(--nav-h) - var(--offline-h) - var(--update-h));
 }
 
 /*

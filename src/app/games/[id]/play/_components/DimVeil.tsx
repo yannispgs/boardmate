@@ -26,7 +26,7 @@ export function DimVeil({
   return (
     <div
       onPointerDown={veil.lift}
-      className="animate-dim-in fixed inset-0 z-50 flex flex-col items-center justify-center gap-2 bg-black"
+      className="animate-dim-in fixed inset-x-0 top-[var(--update-h)] bottom-0 z-50 flex flex-col items-center justify-center gap-2 bg-black"
     >
       <span className="text-5xl font-light tabular-nums text-zinc-700">
         {formatDuration(elapsedS)}

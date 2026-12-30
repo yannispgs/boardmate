@@ -27,7 +27,7 @@ const SIDE = {
     away: "-translate-x-full",
   },
   bottom: {
-    panel: "inset-x-0 bottom-0 max-h-[85dvh] rounded-t-2xl",
+    panel: "inset-x-0 bottom-0 max-h-[min(85dvh,100%)] rounded-t-2xl",
     shown: "translate-y-0",
     away: "translate-y-full",
   },
@@ -101,7 +101,7 @@ export function Drawer({
     <div
       inert={!open}
       aria-hidden={!open || undefined}
-      className={`fixed inset-0 z-50 ${open ? "" : "pointer-events-none"}`}
+      className={`fixed inset-x-0 top-[var(--update-h)] bottom-0 z-50 ${open ? "" : "pointer-events-none"}`}
     >
       <button
         type="button"

@@ -42,7 +42,7 @@ export function StatsPanel({
         type="button"
         onClick={() => setOpen(true)}
         aria-label="Ouvrir les statistiques"
-        className="fixed right-3 top-[38%] z-30 flex -translate-y-1/2 items-center justify-center rounded-full bg-indigo-600 p-3 text-white shadow-lg transition hover:bg-indigo-500"
+        className="fixed right-3 top-[max(38%,calc(var(--update-h)+var(--offline-h)+5.5rem))] z-30 flex -translate-y-1/2 items-center justify-center rounded-full bg-indigo-600 p-3 text-white shadow-lg transition hover:bg-indigo-500"
       >
         <svg
           width="24"

@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { BottomNav } from "@/components/BottomNav";
 import { OfflineBanner } from "@/components/OfflineBanner";
 import { SimulationBanner } from "@/components/SimulationBanner";
+import { UpdateBanner } from "@/components/UpdateBanner";
 import { BLOCKED_HEADER } from "@/lib/auth/blocked";
 import { getMyPermissions } from "@/lib/auth/permissions";
 import { getCurrentUser } from "@/lib/auth/session";
@@ -64,12 +65,15 @@ export default async function RootLayout({
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
+        {/* On top of all the rest, open modals and drawers included: the page
+            is older than the application it talks to. */}
+        <UpdateBanner />
         {/* Above everything, on every screen: a lost network and a narrowed
             view have to be visible from wherever they are met. Each draws
             nothing when it has nothing to say. One sticky block, so that they
             stack instead of covering one another. The narrowed view is read
             with the account's session: signed out, there is none to ask for. */}
-        <div className="sticky top-0 z-40">
+        <div className="sticky top-[var(--update-h)] z-40">
           <OfflineBanner />
           {signedIn ? <SimulationBanner /> : null}
         </div>

@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { holdCounting } from "@/lib/ui/counting-registry";
 
 /**
  * Asks before leaving the page while this phone is counting the points: a
@@ -34,6 +35,16 @@ export function LeaveGuard({
     if (active) {
       laySpare();
     }
+  }, [active]);
+
+  // Told to the rest of the app, for the « new version » banner to say what
+  // reloading would cost here.
+  useEffect(() => {
+    if (!active) {
+      return;
+    }
+
+    return holdCounting();
   }, [active]);
 
   useEffect(() => {

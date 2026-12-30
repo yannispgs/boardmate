@@ -59,7 +59,7 @@ export function SetupButton({
         <Modal
           onClose={close}
           label="Mise en place"
-          className="flex max-h-[85vh] w-full max-w-sm flex-col overflow-hidden rounded-xl border border-black/10 bg-white shadow-xl dark:border-white/10 dark:bg-zinc-900"
+          className="flex max-h-[min(85vh,100%)] w-full max-w-sm flex-col overflow-hidden rounded-xl border border-black/10 bg-white shadow-xl dark:border-white/10 dark:bg-zinc-900"
         >
           <ModalHeader
             title="Mise en place"

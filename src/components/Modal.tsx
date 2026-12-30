@@ -60,14 +60,17 @@ export function Modal({
       aria-modal="true"
       aria-label={label}
       onClick={dismissable ? onClose : undefined}
-      className="overlay-in fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+      // It starts below the « new version » banner. The card is centred by its
+      // own margins: taller than what is left, it then starts at the top and
+      // scrolls, where `items-center` would push its head out of reach.
+      className="overlay-in fixed inset-x-0 top-[var(--update-h)] bottom-0 z-50 flex justify-center overflow-y-auto bg-black/50 p-4"
     >
       {/* Clicks inside the card are its own; they must not reach the backdrop.
           The card fades on the backdrop's own beat rather than a beat of its
           own: two overlapping fades read as one arrival, two staggered ones
           read as a page that is still loading. */}
       <div // NOSONAR: same call as above.
-        className={`overlay-in ${className ?? ""}`}
+        className={`overlay-in my-auto ${className ?? ""}`}
         onClick={e => e.stopPropagation()}
       >
         {children}

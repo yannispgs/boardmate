@@ -36,7 +36,7 @@ export function ChainPlayersPicker({
     <Modal
       onClose={onClose}
       label="Joueurs de la prochaine partie"
-      className="flex max-h-[90dvh] w-full max-w-sm flex-col gap-4 rounded-2xl border border-black/10 bg-white p-5 dark:border-white/10 dark:bg-zinc-900"
+      className="flex max-h-[min(90dvh,100%)] w-full max-w-sm flex-col gap-4 rounded-2xl border border-black/10 bg-white p-5 dark:border-white/10 dark:bg-zinc-900"
     >
       <h2 className="text-lg font-semibold">Joueurs de la prochaine partie</h2>
 

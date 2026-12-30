@@ -49,7 +49,7 @@ export const fieldClass =
  * takes its own footer with it.
  */
 export const modalCardClass =
-  "flex max-h-[90dvh] w-full flex-col rounded-xl border border-black/10 bg-white shadow-xl dark:border-white/10 dark:bg-zinc-900";
+  "flex max-h-[min(90dvh,100%)] w-full flex-col rounded-xl border border-black/10 bg-white shadow-xl dark:border-white/10 dark:bg-zinc-900";
 
 /** A pill-shaped choice, filled in when it is the one in force. */
 export const chipClass = (active: boolean) =>
