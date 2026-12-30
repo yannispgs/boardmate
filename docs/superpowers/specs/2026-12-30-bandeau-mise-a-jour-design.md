@@ -1,6 +1,6 @@
 # Bandeau « nouvelle version »
 
-Date : 2026-12-30. Concerne Boardmate et HouseMate (une PR par dépôt). Suit le déploiement par version.
+Date : 2026-12-30 · **Validé par le propriétaire le 2026-12-30**. Concerne Boardmate et HouseMate (une PR par dépôt). Suit le déploiement par version.
 
 ## But
 
