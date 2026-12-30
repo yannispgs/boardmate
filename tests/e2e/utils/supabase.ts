@@ -420,6 +420,50 @@ export async function seedBoardgame(
 }
 
 /**
+ * A clone of Cascadia with no round limit: its scoresheet, a modal, is
+ * reachable at once, where the real one waits for its 20 rounds.
+ */
+export async function seedCascadiaClone(
+  admin: SupabaseClient,
+  name: string,
+): Promise<string> {
+  const { data } = await admin
+    .from("boardgames")
+    .select("scoring")
+    .eq("name", "Cascadia")
+    .single();
+
+  return seedBoardgame(admin, {
+    name,
+    roundLimit: null,
+    scoring: data?.scoring,
+  });
+}
+
+/** A throwaway role that may only read the parties; returns its id and name. */
+export async function seedReaderRole(
+  admin: SupabaseClient,
+): Promise<{ id: string; label: string }> {
+  const stamp = Date.now().toString(36);
+  const label = `Observateur ${stamp}`;
+  const { data, error } = await admin
+    .from("roles")
+    .insert({ key: `observateur-${stamp}`, label })
+    .select("id")
+    .single();
+
+  if (error) {
+    throw new Error(`Failed to seed role ${label}: ${error.message}`);
+  }
+
+  await admin
+    .from("role_permissions")
+    .insert({ role_id: data.id, permission_key: "games.read" });
+
+  return { id: data.id as string, label };
+}
+
+/**
  * Undoes what a scenario seeded, in the order the foreign keys allow: the
  * parties first, then the games they were played on, then the players. Meant
  * for a `finally`, so it never throws — a fixture left behind is a nuisance,

@@ -31,8 +31,8 @@ saisie être perdue. Le bandeau prévient, laisse le temps de copier la saisie, 
   reste ambre.
 - **Il prend sa place** : la page et les fenêtres descendent d'autant, rien n'est masqué.
 - **Il ne se ferme pas**, et rien ne se recharge tout seul.
-- **Pendant un comptage de points** (Boardmate) : « Note les scores déjà saisis, puis recharge ». Le navigateur demande
-  aussi confirmation, comme aujourd'hui.
+- **Pendant un comptage de points** (Boardmate) : « Note les scores déjà saisis, puis recharge ». « Recharger »
+  demande confirmation dans l'application : Safari sur iPhone n'affiche pas la question du navigateur.
 - **Sans réseau**, « Recharger » est grisé : la page serait perdue. HouseMate n'a pas de bandeau hors connexion : le
   bandeau y affiche « Attends le retour du réseau pour recharger ».
 

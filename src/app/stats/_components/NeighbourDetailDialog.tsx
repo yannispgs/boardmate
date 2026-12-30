@@ -36,48 +36,50 @@ export function NeighbourDetailDialog({
     .join(" · ");
 
   return (
-    <Modal onClose={onClose} label="Détail par voisin">
-      <div className={`${modalCardClass} max-w-md`}>
-        <ModalHeader
-          title={`Assis à côté de ${stat.name}`}
-          hint={hint}
-          onClose={onClose}
-        />
+    <Modal
+      onClose={onClose}
+      label="Détail par voisin"
+      className={`${modalCardClass} max-w-md`}
+    >
+      <ModalHeader
+        title={`Assis à côté de ${stat.name}`}
+        hint={hint}
+        onClose={onClose}
+      />
 
-        <ul className="flex flex-col divide-y divide-black/5 overflow-y-auto p-2 dark:divide-white/10">
-          {stat.partners.map(partner => {
-            const thin = partner.encounters < MIN_PARTNER_ENCOUNTERS;
+      <ul className="flex flex-col divide-y divide-black/5 overflow-y-auto p-2 dark:divide-white/10">
+        {stat.partners.map(partner => {
+          const thin = partner.encounters < MIN_PARTNER_ENCOUNTERS;
 
-            return (
-              <li
-                key={partner.playerId}
-                className={`flex items-baseline gap-3 px-2 py-2 ${
-                  thin ? "text-zinc-400 dark:text-zinc-500" : ""
-                }`}
-              >
-                <span className="min-w-0 flex-1 truncate font-medium">
-                  {partner.name}
-                </span>
-                <span className="shrink-0 text-xs tabular-nums">
-                  {thin
-                    ? `${partner.encounters} fois — trop peu`
-                    : `${partner.encounters} fois`}
-                </span>
-                <span className="w-14 shrink-0 text-right text-sm tabular-nums">
-                  {partner.position === null
-                    ? "—"
-                    : `${positionIndex(partner.position)}/100`}
-                </span>
-                <span className="w-12 shrink-0 text-right font-semibold tabular-nums">
-                  {partner.sharedPile === null
-                    ? "—"
-                    : pileFigure(partner.sharedPile)}
-                </span>
-              </li>
-            );
-          })}
-        </ul>
-      </div>
+          return (
+            <li
+              key={partner.playerId}
+              className={`flex items-baseline gap-3 px-2 py-2 ${
+                thin ? "text-zinc-400 dark:text-zinc-500" : ""
+              }`}
+            >
+              <span className="min-w-0 flex-1 truncate font-medium">
+                {partner.name}
+              </span>
+              <span className="shrink-0 text-xs tabular-nums">
+                {thin
+                  ? `${partner.encounters} fois — trop peu`
+                  : `${partner.encounters} fois`}
+              </span>
+              <span className="w-14 shrink-0 text-right text-sm tabular-nums">
+                {partner.position === null
+                  ? "—"
+                  : `${positionIndex(partner.position)}/100`}
+              </span>
+              <span className="w-12 shrink-0 text-right font-semibold tabular-nums">
+                {partner.sharedPile === null
+                  ? "—"
+                  : pileFigure(partner.sharedPile)}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
     </Modal>
   );
 }

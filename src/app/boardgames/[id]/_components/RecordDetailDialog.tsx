@@ -53,36 +53,38 @@ export function RecordDetailDialog({
     .join(" · ");
 
   return (
-    <Modal onClose={onClose} label="Records par joueur">
-      <div className={`${modalCardClass} max-w-md`}>
-        <ModalHeader
-          title={RECORD_TITLE[entry.metric]}
-          hint={hint}
-          onClose={onClose}
-        />
+    <Modal
+      onClose={onClose}
+      label="Records par joueur"
+      className={`${modalCardClass} max-w-md`}
+    >
+      <ModalHeader
+        title={RECORD_TITLE[entry.metric]}
+        hint={hint}
+        onClose={onClose}
+      />
 
-        <ul className="flex flex-col divide-y divide-black/5 overflow-y-auto p-2 dark:divide-white/10">
-          {entry.bests.map((best, rank) => (
-            <li
-              key={best.playerId}
-              className="flex items-baseline gap-3 px-2 py-2"
-            >
-              <span className="w-5 shrink-0 text-sm text-zinc-400 tabular-nums">
-                {rank + 1}
-              </span>
-              <span className="min-w-0 flex-1 truncate font-medium">
-                {best.name}
-              </span>
-              <span className="shrink-0 text-xs text-zinc-500 dark:text-zinc-400">
-                {best.parties} partie{best.parties > 1 ? "s" : ""}
-              </span>
-              <span className="w-20 shrink-0 text-right font-semibold tabular-nums">
-                {figure(best.value, entry.unit)}
-              </span>
-            </li>
-          ))}
-        </ul>
-      </div>
+      <ul className="flex flex-col divide-y divide-black/5 overflow-y-auto p-2 dark:divide-white/10">
+        {entry.bests.map((best, rank) => (
+          <li
+            key={best.playerId}
+            className="flex items-baseline gap-3 px-2 py-2"
+          >
+            <span className="w-5 shrink-0 text-sm text-zinc-400 tabular-nums">
+              {rank + 1}
+            </span>
+            <span className="min-w-0 flex-1 truncate font-medium">
+              {best.name}
+            </span>
+            <span className="shrink-0 text-xs text-zinc-500 dark:text-zinc-400">
+              {best.parties} partie{best.parties > 1 ? "s" : ""}
+            </span>
+            <span className="w-20 shrink-0 text-right font-semibold tabular-nums">
+              {figure(best.value, entry.unit)}
+            </span>
+          </li>
+        ))}
+      </ul>
     </Modal>
   );
 }

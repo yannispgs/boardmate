@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { holdCounting } from "@/lib/ui/counting-registry";
+import { holdCounting, isLeaveAgreed } from "@/lib/ui/counting-registry";
 
 /**
  * Asks before leaving the page while this phone is counting the points: a
@@ -79,7 +79,9 @@ export function LeaveGuard({
     };
 
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
+      if (!isLeaveAgreed()) {
+        event.preventDefault();
+      }
     };
 
     document.addEventListener("click", onClick, true);

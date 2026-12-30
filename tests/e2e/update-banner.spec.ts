@@ -1,10 +1,12 @@
 import { openScoreSheet } from "./utils/end-of-game";
-import { confirmLaunch } from "./utils/funnel";
+import { confirmLaunch, funnelToRecap } from "./utils/funnel";
 import {
   adminClient,
   CATAN_NAME,
   dropSeeded,
+  seedCascadiaClone,
   seedPlayers,
+  seedReaderRole,
 } from "./utils/supabase";
 import { expect, type Locator, type Page, test } from "./utils/test";
 
@@ -21,7 +23,7 @@ const NARROW = { width: 320, height: 568 };
 const banner = (page: Page) => page.locator("[data-update-banner]");
 const offline = (page: Page) => page.locator("[data-offline-banner]");
 const reload = (page: Page) =>
-  page.getByRole("button", { name: "Recharger", exact: true });
+  banner(page).getByRole("button", { name: "Recharger", exact: true });
 
 const released = (page: Page) =>
   page.route(VERSION, route =>
@@ -193,19 +195,9 @@ test("goes above the offline banner, with nothing to reload offline", async ({
 
 test("goes above the simulated view too", async ({ page, context }) => {
   const admin = adminClient();
-  const label = `Observateur ${Date.now().toString(36)}`;
-  const { data: role } = await admin
-    .from("roles")
-    .insert({ key: `observateur-${Date.now().toString(36)}`, label })
-    .select("id")
-    .single();
-  const roleId = role?.id as string;
+  const { id: roleId, label } = await seedReaderRole(admin);
 
   try {
-    await admin
-      .from("role_permissions")
-      .insert({ role_id: roleId, permission_key: "games.read" });
-
     await page.setViewportSize(NARROW);
     await released(page);
     await page.goto("/admin");
@@ -251,41 +243,11 @@ test("shows above the open count sheet, and says what reloading costs there", as
   let gameId: string | null = null;
 
   try {
-    // A Cascadia clone with no round limit: its scoresheet, a modal, is
-    // reachable at once.
-    const { data: cascadia } = await admin
-      .from("boardgames")
-      .select("scoring")
-      .eq("name", "Cascadia")
-      .single();
-    boardgameId =
-      (
-        await admin
-          .from("boardgames")
-          .insert({
-            name: gameName,
-            min_players: 1,
-            max_players: 4,
-            scoring: cascadia?.scoring,
-            round_limit: null,
-          })
-          .select("id")
-          .single()
-      ).data?.id ?? null;
+    boardgameId = await seedCascadiaClone(admin, gameName);
 
     await page.setViewportSize(NARROW);
     await released(page);
-    await page.goto("/games/new");
-    await page.getByRole("button", { name: gameName, exact: true }).click();
-    await page
-      .getByRole("button", { name: "Sans configuration", exact: true })
-      .click();
-
-    for (const name of players) {
-      await page.getByRole("button", { name, exact: true }).click();
-    }
-
-    await page.getByRole("button", { name: "Continuer →" }).click();
+    await funnelToRecap(page, players, undefined, gameName);
     await page.getByRole("button", { name: "Créer la partie" }).click();
     gameId = await confirmLaunch(page);
 
@@ -311,20 +273,32 @@ test("shows above the open count sheet, and says what reloading costs there", as
     expect(title.y).toBeGreaterThanOrEqual(said.height);
     expect(submit.y + submit.height).toBeLessThanOrEqual(NARROW.height);
 
-    // Reloading still asks first, as it does without the banner; declined,
-    // the sheet is where it was.
-    const asked = page.waitForEvent("dialog");
-    const pressed = reload(page).click();
-    const question = await asked;
+    // Reloading asks first, over the sheet and in the app's own words: Safari
+    // on the iPhone never shows the browser's. Declined, the sheet is where it
+    // was.
+    const question = page
+      .getByRole("dialog")
+      .filter({ hasText: "Recharger la page ?" });
 
-    expect(question.type()).toBe("beforeunload");
-    await question.dismiss();
-    await pressed;
+    await reload(page).click();
+    await question.getByRole("button", { name: "Annuler" }).click();
+    await expect(question).toHaveCount(0);
     await expect(sheet).toBeVisible();
 
     // The sheet shut, the count given back: the banner says so again.
     await sheet.getByRole("button", { name: "Fermer" }).click();
     await expect(banner(page)).toContainText("Copie ta saisie en cours");
+
+    // Accepted, the page goes at once: a second question, the browser's, would
+    // be turned down by the test and hold it back.
+    await openScoreSheet(page, "Compter les points");
+    await expect(banner(page)).toContainText("Note les scores déjà saisis");
+    await page.evaluate(() => {
+      document.body.dataset.before = "reload";
+    });
+    await reload(page).click();
+    await question.getByRole("button", { name: "Recharger" }).click();
+    await expect(page.locator("body[data-before]")).toHaveCount(0);
   } finally {
     await dropSeeded(admin, {
       games: [gameId],

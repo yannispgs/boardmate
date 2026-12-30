@@ -6,6 +6,7 @@
  */
 
 let holds = 0;
+let leaving = false;
 const listeners = new Set<() => void>();
 
 /** Declares a count under way and returns the release; released once. */
@@ -24,6 +25,19 @@ export function holdCounting(): () => void {
     holds -= 1;
     notify();
   };
+}
+
+/**
+ * The table has just agreed to lose the sheet in the app's own words: the
+ * browser is not to ask a second time. For good, the page being on its way out.
+ */
+export function agreeToLeave() {
+  leaving = true;
+}
+
+/** Whether losing the sheet has been agreed to. */
+export function isLeaveAgreed(): boolean {
+  return leaving;
 }
 
 /** Whether this phone is counting. */

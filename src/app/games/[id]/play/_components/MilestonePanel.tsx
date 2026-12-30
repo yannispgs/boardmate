@@ -59,7 +59,7 @@ export function MilestonePanel({
         type="button"
         onClick={() => setOpen(true)}
         aria-label={`Ouvrir les ${spec.label.toLowerCase()}s`}
-        className="fixed left-3 top-[38%] z-30 flex items-center justify-center rounded-full bg-indigo-600 p-3 text-white shadow-lg transition hover:bg-indigo-500"
+        className="fixed left-3 top-[max(38%,calc(var(--update-h)+var(--offline-h)+0.75rem))] z-30 flex items-center justify-center rounded-full bg-indigo-600 p-3 text-white shadow-lg transition hover:bg-indigo-500"
       >
         <FlagIcon className="h-6 w-6" />
       </button>

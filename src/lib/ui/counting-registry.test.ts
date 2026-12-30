@@ -1,12 +1,21 @@
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  agreeToLeave,
   holdCounting,
   isCounting,
+  isLeaveAgreed,
   subscribeCounting,
 } from "./counting-registry";
 
 describe("counting registry", () => {
+  it("remembers that losing the sheet was agreed to", () => {
+    expect(isLeaveAgreed()).toBe(false);
+
+    agreeToLeave();
+    expect(isLeaveAgreed()).toBe(true);
+  });
+
   it("counts as long as one hold is up, each released once", () => {
     const first = holdCounting();
     const second = holdCounting();
