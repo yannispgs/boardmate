@@ -41,7 +41,7 @@ export function UpdateBanner() {
     <>
       <output
         data-update-banner=""
-        className="sticky top-0 z-[60] block h-[var(--update-h)] bg-red-700 pt-[env(safe-area-inset-top)] text-white"
+        className="sticky top-0 z-[60] block h-[var(--update-h)] bg-amber-600 pt-[env(safe-area-inset-top)] text-white"
       >
         <span className="mx-auto flex h-full max-w-2xl flex-col justify-center gap-1.5 px-4 text-sm leading-5">
           <strong className="text-base leading-5">
@@ -55,7 +55,7 @@ export function UpdateBanner() {
             // Offline, reloading would only lose the page.
             disabled={!online}
             onClick={counting ? () => setAsking(true) : reload}
-            className="self-end rounded-lg bg-white px-4 py-1 font-semibold text-red-700 transition disabled:opacity-40"
+            className="self-end rounded-lg bg-white px-4 py-1 font-semibold text-amber-800 transition disabled:opacity-40"
           >
             Recharger
           </button>

@@ -27,7 +27,7 @@ saisie être perdue. Le bandeau prévient, laisse le temps de copier la saisie, 
 
 - **Tout en haut de chaque écran**, connexion comprise, au-dessus des autres bandeaux et des fenêtres ouvertes : le
   comptage des points s'ouvre dans une fenêtre, et c'est là que la saisie est la plus longue.
-- **Plus grand et plus vif que les autres** : fond rouge, texte blanc. « Hors connexion » reste gris, « Vue simulée »
+- **Plus grand et plus vif que les autres** : fond orange, texte blanc. « Hors connexion » reste gris, « Vue simulée »
   reste ambre.
 - **Il prend sa place** : la page et les fenêtres descendent d'autant, rien n'est masqué.
 - **Il ne se ferme pas**, et rien ne se recharge tout seul.
