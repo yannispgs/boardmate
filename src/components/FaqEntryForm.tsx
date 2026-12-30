@@ -2,13 +2,65 @@
 
 import type { FormEvent } from "react";
 
+import { DraftNotice } from "@/components/DraftNotice";
 import { ErrorText } from "@/components/ErrorText";
 import { OptionPicker } from "@/components/OptionPicker";
-import type { FaqKind } from "@/lib/domain";
+import type { BoardgameId, ExtensionId, FaqKind, FaqScope } from "@/lib/domain";
+import type { FormDraft } from "@/lib/hooks/use-form-draft";
+import { type DraftFields, draftId } from "@/lib/ui/form-draft";
+import { z } from "@/lib/zod";
 
 /** Mirrors the database's own limits, so a refusal is caught before the trip. */
 const MAX_QUESTION = 300;
 const MAX_ANSWER = 4000;
+
+/** What is being written, as a draft keeps it. */
+export interface FaqWriting {
+  kind: FaqKind;
+  question: string;
+  answer: string;
+  /**
+   * Where a new entry is to be filed, once something is written. `null` until
+   * then and for an entry being reworded: it is kept because it differs from
+   * that, whichever section the form was opened on.
+   */
+  section: FaqScope | null;
+}
+
+export const FAQ_DRAFT_FIELDS: DraftFields<FaqWriting> = {
+  kind: { label: "Type", schema: z.enum(["question", "setup"]) },
+  question: { label: "Question", schema: z.string().max(MAX_QUESTION) },
+  answer: { label: "Réponse", schema: z.string().max(MAX_ANSWER) },
+  section: {
+    label: "Rubrique",
+    schema: z
+      .discriminatedUnion("kind", [
+        z.object({ kind: z.literal("app") }),
+        z.object({
+          kind: z.literal("boardgame"),
+          boardgameId: draftId<BoardgameId>(),
+        }),
+        z.object({
+          kind: z.literal("extension"),
+          extensionId: draftId<ExtensionId>(),
+        }),
+      ])
+      .nullable(),
+  },
+};
+
+/**
+ * The value to keep for a form: `section` is where a new entry would be filed,
+ * `null` for one being reworded.
+ */
+export function faqWriting(
+  { kind, question, answer }: Omit<FaqWriting, "section">,
+  section: FaqScope | null,
+): FaqWriting {
+  const written = question !== "" || answer !== "";
+
+  return { kind, question, answer, section: written ? section : null };
+}
 
 /** What the form says, for a question and for a setup step. */
 const WORDING: Record<
@@ -55,6 +107,7 @@ export function FaqEntryForm({
   editing,
   error,
   submitting,
+  draft,
   onQuestion,
   onAnswer,
   onSubmit,
@@ -70,6 +123,8 @@ export function FaqEntryForm({
   editing: boolean;
   error: string | null;
   submitting: boolean;
+  /** What was taken back from a draft, said at the top of the form. */
+  draft?: FormDraft;
   onQuestion: (value: string) => void;
   onAnswer: (value: string) => void;
   onSubmit: () => void;
@@ -93,6 +148,8 @@ export function FaqEntryForm({
           ? `Modifier ${words.article}`
           : `Nouvelle ${words.noun} · ${scopeLabel}`}
       </h2>
+
+      {draft === undefined ? null : <DraftNotice draft={draft} />}
 
       {onKind !== undefined && !editing ? (
         <OptionPicker

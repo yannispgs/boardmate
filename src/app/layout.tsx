@@ -64,7 +64,12 @@ export default async function RootLayout({
       lang="fr"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col">
+      {/* The account is named for the drafts kept on the phone, each under its
+          own (`useFormDraft`). */}
+      <body
+        data-account={signedIn ? user.id : undefined}
+        className="min-h-full flex flex-col"
+      >
         {/* On top of all the rest, open modals and drawers included: the page
             is older than the application it talks to. */}
         <UpdateBanner />
