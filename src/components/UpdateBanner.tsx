@@ -62,9 +62,10 @@ export function UpdateBanner() {
         </span>
       </output>
 
-      {/* On the banner's own level, for the count sheet not to cover it. */}
+      {/* On the banner's own level, for the count sheet not to cover it, and dark
+          like the play screen, the only one that counts. */}
       {asking && counting ? (
-        <div className="relative z-[60]">
+        <div className="dark relative z-[60] text-zinc-100">
           <ConfirmDialog
             message="Tu es en train de compter les points. Recharger la page ?"
             warning="Les scores saisis seront perdus et devront être saisis à nouveau."
