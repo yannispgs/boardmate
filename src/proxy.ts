@@ -44,12 +44,14 @@ export const config = {
      * - favicon.ico, icon.svg, manifest.webmanifest, pwa/, sounds/
      * - api/csp-report: browsers post violation reports there anonymously, and
      *   it must stay cheap (no session check)
+     * - api/version: every open page asks it, signed in or not, and it only
+     *   names the deployed commit
      *
      * Named one by one, not by extension: any other path renders a page, even
      * one ending in `.png` (a 404, a dynamic route), and a page needs the
      * nonce. next.config.ts sends its own Content-Security-Policy on exactly
      * these paths: change both together (proxy.test.ts checks they agree).
      */
-    "/((?!(?:_next/static/.*|_next/image|favicon[.]ico|icon[.]svg|manifest[.]webmanifest|pwa/.*|sounds/.*|api/csp-report)$).*)",
+    "/((?!(?:_next/static/.*|_next/image|favicon[.]ico|icon[.]svg|manifest[.]webmanifest|pwa/.*|sounds/.*|api/csp-report|api/version)$).*)",
   ],
 };
