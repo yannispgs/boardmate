@@ -1,6 +1,6 @@
 # Déployer en production à chaque version, plus à chaque fusion
 
-Date : 2026-12-30. Concerne Boardmate et HouseMate (une PR par dépôt).
+Date : 2026-12-30 · **Validé par le propriétaire le 2026-12-30**. Concerne Boardmate et HouseMate (une PR par dépôt).
 
 ## But
 
@@ -25,21 +25,27 @@ utilisateurs. Moins de mises en ligne, c'est moins de pages ouvertes sur une anc
 
 - **A. Une branche `production`** déployée par Vercel, avancée à chaque version. `main` garde un aperçu, mais il y a une
   branche de plus à protéger.
-- **B. Vercel ne déploie plus `main` ; le workflow de version déploie le tag.** Pas de branche ni de secret en plus.
+- **B. Vercel ne déploie plus `main` ; le workflow de version déploie le tag** par l'API. N'importe quel tag peut être
+  redéployé, mais il faut un job, un jeton dans la CI et une API dont deux comportements ne sont pas documentés.
+- **C. Vercel suit toujours `main`, mais l'« Ignored Build Step » ignore tout sauf la fusion d'une version.** Une ligne
+  de configuration, sans jeton. Le retour arrière immédiat se limite à la version précédente (offre gratuite).
   **Choisie par le propriétaire le 2026-12-30.**
 
 ## Conception
 
 ### Déploiement
 
-1. `vercel.json` : `"git": { "deploymentEnabled": { "main": false } }`. Les aperçus des PR ne changent pas.
-2. `release-please.yml` : un second job, `deploy`, démarre seulement si une version vient d'être créée
-   (`release_created`). Il reste dans ce workflow, car un tag créé avec le jeton GitHub par défaut n'en lance pas d'autre.
-3. Ce job demande à l'API Vercel un déploiement de production du commit du tag, avec le secret `VERCEL_API_TOKEN` déjà
-   présent, puis attend son résultat. Un build raté met le job en échec, et la production reste sur la version d'avant.
-4. Un lancement manuel (`workflow_dispatch`) prend un tag existant : pour relancer un déploiement raté ou revenir à une
-   version précédente. Tout ce qui n'est pas un tag `vX.Y.Z` contenu dans `main` est refusé.
-5. HouseMate : le collecteur se déploie dans le même workflow, à chaque version. Son déploiement à la fusion disparaît.
+1. `vercel.json`, `ignoreCommand` : sur `main`, construire seulement si `.release-please-manifest.json` diffère du
+   premier parent du commit. Seule la PR de version modifie ce fichier. Sur l'historique depuis le 2026-10-01, ce filtre
+   retient 7 commits sur 98 (Boardmate) et 2 sur 77 (HouseMate), tous des versions.
+2. On ne cherche pas le tag : release-please le crée 11 à 15 secondes après la fusion, donc après le contrôle de Vercel.
+3. Les autres branches gardent leur comportement actuel (aperçus des PR).
+4. Si la comparaison est impossible (pas de parent), on construit : mieux vaut un déploiement de trop qu'une version
+   perdue.
+5. HouseMate : le workflow du collecteur ne part plus que si `.release-please-manifest.json` change sur `main`.
+
+Un build raté laisse la version d'avant en ligne ; il se relance par « Redeploy » dans Vercel. Un build ignoré apparaît
+« Canceled » et compte dans le quota comme un vrai.
 
 ### Migrations
 
@@ -75,13 +81,8 @@ et développement, pour que chaque PR ait le bon type. Le type des dépendances 
 
 ## Vérifications
 
-**Avant la fusion**, car la documentation de Vercel ne tranche pas ces deux points. Essais en aperçu, sans toucher à la
-production :
-
-1. l'API accepte un tag comme référence ; sinon, on envoie `main` avec le commit du tag ;
-2. l'API déploie encore une branche dont le déploiement automatique est coupé.
-
-Si le second essai échoue, l'approche B est à revoir avec le propriétaire.
+**Avant la fusion** : exécuter la commande sur l'historique réel, dans un clone de profondeur 10 comme celui de Vercel :
+une version, une fusion ordinaire, une branche de PR.
 
 **Mise en service**, un dépôt à la fois, Boardmate d'abord :
 
@@ -90,4 +91,4 @@ Si le second essai échoue, l'approche B est à revoir avec le propriétaire.
    fusionnée avant ce changement doit déjà être en production : le contrôler avant ;
 3. vérifier que la production sert le commit du tag.
 
-**Retour arrière** : retirer `deploymentEnabled` de `vercel.json` rétablit le déploiement à chaque fusion.
+**Retour arrière** : retirer la condition sur `main` dans `vercel.json` rétablit le déploiement à chaque fusion.
