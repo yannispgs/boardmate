@@ -77,6 +77,9 @@ export default defineConfig({
     env: {
       NEXT_PUBLIC_SUPABASE_URL: url,
       NEXT_PUBLIC_SUPABASE_ANON_KEY: anonKey,
+      // The commit Vercel would name: without one the page never asks whether
+      // it has fallen behind (update-banner.spec.ts).
+      NEXT_PUBLIC_BUILD_ID: "e2e-build",
       // What `/api/mcp` signs its internal token with: `MCP_SIGNING_KEY` when
       // set, else the local stack's own key (`supabase/signing_keys.json`,
       // created by `yarn supabase:key`).
