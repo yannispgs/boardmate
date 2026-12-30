@@ -4,12 +4,12 @@ Date : 2026-12-30 · **Validé par le propriétaire le 2026-12-30**. Concerne Bo
 
 ## But
 
-Une page restée ouverte pendant une mise en production tourne sur l'ancienne version : un envoi peut échouer et la
-saisie être perdue. Le bandeau prévient, laisse le temps de copier la saisie, et propose de recharger.
+Une page restée ouverte pendant une mise en production tourne sur l'ancienne version : un envoi peut échouer. Le
+bandeau prévient et propose de recharger. La saisie en cours est conservée : voir
+`2026-12-30-reprise-des-saisies-design.md`, livrée avec lui.
 
 ## Hors sujet
 
-- Garder la saisie à travers le rechargement : conception suivante. Ici, on demande de la copier.
 - Prévenir les pages ouvertes avant la mise en ligne du bandeau : elles n'ont pas le code pour l'afficher.
 
 ## Ce que voit l'utilisateur
@@ -17,8 +17,8 @@ saisie être perdue. Le bandeau prévient, laisse le temps de copier la saisie, 
 ```
 ┌──────────────────────────────────────────────┐
 │ Une nouvelle version est en ligne            │
-│ Copie ta saisie en cours, puis recharge :    │
-│ continuer ainsi peut provoquer des erreurs.  │
+│ Recharge la page : ta saisie en cours sera   │
+│ conservée.                                   │
 │                                 [Recharger]  │
 ├──────────────────────────────────────────────┤
 │ Hors connexion / Vue simulée (Boardmate)     │
@@ -31,8 +31,7 @@ saisie être perdue. Le bandeau prévient, laisse le temps de copier la saisie, 
   reste ambre.
 - **Il prend sa place** : la page et les fenêtres descendent d'autant, rien n'est masqué.
 - **Il ne se ferme pas**, et rien ne se recharge tout seul.
-- **Pendant un comptage de points** (Boardmate) : « Note les scores déjà saisis, puis recharge ». « Recharger »
-  demande confirmation dans l'application : Safari sur iPhone n'affiche pas la question du navigateur.
+- **Le même texte partout**, comptage des points compris, et « Recharger » ne demande aucune confirmation.
 - **Sans réseau**, « Recharger » est grisé : la page serait perdue. HouseMate n'a pas de bandeau hors connexion : le
   bandeau y affiche « Attends le retour du réseau pour recharger ».
 
