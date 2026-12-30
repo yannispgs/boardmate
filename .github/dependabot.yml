@@ -1,5 +1,5 @@
 # Weekly dependency updates. Merged by hand after the usual gates (CI, full
-# e2e, review); never during a party in progress.
+# e2e, review).
 version: 2
 updates:
   - package-ecosystem: npm
@@ -17,12 +17,19 @@ updates:
     # Dependency bumps are configuration changes: the label asks for a read.
     labels: ["configuration"]
     commit-message:
-      # chore(deps) cuts no release on its own (release-please).
-      prefix: chore
+      # Production only moves with a release, and chore cuts none
+      # (release-please): what ships to users is a fix.
+      prefix: fix
+      prefix-development: chore
       include: scope
     groups:
-      # Minors and patches in one PR; each major gets its own.
-      minor-and-patch:
+      # Minors and patches in one PR; each major gets its own. Development
+      # dependencies apart, so that each PR carries the right prefix.
+      production-minor-and-patch:
+        dependency-type: production
+        update-types: [minor, patch]
+      development-minor-and-patch:
+        dependency-type: development
         update-types: [minor, patch]
     ignore:
       # Follows the Node version prod runs on (.nvmrc).

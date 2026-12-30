@@ -236,13 +236,21 @@ otherwise. **Updated on every remark from the project owner.**
   `.release-please-manifest.json`). It reads Conventional Commits on `main`,
   keeps an open **release PR** that bumps the SemVer version + regenerates
   `CHANGELOG.md`, and on merge tags the commit and publishes a GitHub Release.
-  The owner merges the release PR like any other. Pre-1.0: breaking changes bump
+  Claude merges the release PR, as soon as a visible change or a security fix
+  is ready, and never during a game. Pre-1.0: breaking changes bump
   the **minor** (`bump-minor-pre-major`). Never hand-edit `CHANGELOG.md` or the
   version in `package.json` — release-please owns them. **Tag format**: plain
   `vX.Y.Z` (e.g. `v1.0.0`) with no component prefix — `include-v-in-tag: true` +
   `include-component-in-tag: false`; the GitHub Release is named after that tag.
-- **CD**: deployment on **Vercel** via its native Git integration (preview
-  deploy per PR, production on `main`).
+- **CD**: deployment on **Vercel** via its native Git integration: a preview per
+  PR, and production **on releases only**. Vercel's ignored build step
+  (`ignoreCommand` in `vercel.json`) skips every commit of `main` but the merge
+  of the release PR, told by the change to `.release-please-manifest.json` (the
+  tag does not exist yet when Vercel looks). So never edit that file by hand. A
+  skipped build shows as « Canceled » in Vercel.
+- **Production migrations** are applied right after the release PR is merged,
+  not when each PR is: every file added under `supabase/migrations/` since the
+  previous tag, in order. The dev project gets them when the PR opens.
 - **Per-PR preview URL**: every PR is reachable at a stable, predictable
   **`https://pr-<number>.board-mate.app`** (our own domain). A workflow
   (`.github/workflows/pr-preview-domain.yml`) attaches, when the PR **opens**, a
@@ -256,7 +264,7 @@ otherwise. **Updated on every remark from the project owner.**
   PR branch, and remove it after. Needs the `VERCEL_API_TOKEN` repo secret and
   the `VERCEL_TEAM_ID` / `VERCEL_PROJECT_ID` / `PREVIEW_BASE_DOMAIN` repo
   variables. Previews run against the **dev** Supabase backend (Preview env);
-  production (`main`) uses the prod backend.
+  production uses the prod backend.
 - **Shared preview session**: set `NEXT_PUBLIC_COOKIE_DOMAIN=.board-mate.app`
   on the Vercel **Preview** environment (only) so the Supabase auth cookie is
   scoped to the parent domain — one login is then shared across every
@@ -454,3 +462,7 @@ server's.
 - _2026-11-18_ — **« Plan de test » in PR descriptions** (§8): every PR ends with
   the manual scenarios to run in the app to check it, replacing the former « no
   test section » rule. Owner's call.
+- _2026-12-30_ — **Production deploys on releases only** (§10), no longer on
+  every merge: fewer pages left open on an old version. Migrations follow, and
+  Dependabot's production updates become `fix(deps)` so that they cut a release.
+  Owner's call.
