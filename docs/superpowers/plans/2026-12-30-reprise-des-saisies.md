@@ -44,6 +44,9 @@ export function writeDraft<V extends object>(storage: Storage, key: string, fiel
 export function readDraft<V extends object>(storage: Storage, key: string, fields: DraftFields<V>, baseline: V, now: number): ResumedDraft<V> | null;
 export function clearDrafts(storage: Storage, prefix?: string): void; // every draft, or those under a prefix
 export function dropExpiredDrafts(storage: Storage, now: number): void;
+export function removeDraft(storage: Storage, key: string): void; // exactly this one
+export function draftId<T extends string>(): z.ZodType<T>; // schema of a field holding a branded id
+export function serialiseDraftValue(value: unknown): string; // key order ignored
 
 // src/lib/hooks/use-form-draft.ts
 export interface FormDraft { resumed: { lost: string[]; changed: boolean } | null; forget: () => void; restart: () => void }
@@ -55,6 +58,13 @@ export function useFormDraft<V extends object>(options: {
   onResume: (value: V) => void; // puts a whole value into the form's state
 }): FormDraft;
 export function forgetDrafts(formPrefix: string): void; // for this account
+export function forgetEveryDraft(): void; // signing out
+
+// src/components/FaqEntryForm.tsx — shared by the screen and the play panel
+export interface FaqWriting { kind: FaqKind; question: string; answer: string; section: FaqScope | null }
+export const FAQ_DRAFT_FIELDS: DraftFields<FaqWriting>;
+export function faqWriting(written: Omit<FaqWriting, "section">, section: FaqScope | null): FaqWriting;
+// FaqEntryForm takes an optional `draft?: FormDraft` and draws the notice itself.
 
 // src/components/DraftNotice.tsx
 export function DraftNotice(props: Readonly<{ draft: FormDraft }>): ReactNode; // null when nothing was resumed
@@ -69,6 +79,17 @@ export function DraftNotice(props: Readonly<{ draft: FormDraft }>): ReactNode; /
 - Sign-out: the form's `onSubmit` in `MoreSheet` clears every draft.
 - Notice copy: « Saisie reprise », button « Effacer », confirmed with `ConfirmDialog` (« Effacer la saisie reprise ? », « Effacer »). When `lost`: « Ces champs n'existent plus et n'ont pas été repris : A, B. » When `changed`: « Ces informations ont changé depuis : vérifie avant d'enregistrer. »
 - FAQ: a new entry is `faq.new` and keeps its scope as a field, taken back with it; an edited one is `faq.<entryId>`. Feedback is `feedback`.
+
+**Settled while building Task 1:**
+
+- A kept field holds on to the `base` it was first typed over: the resumed value is written again at once, and the « changed » warning would otherwise be gone after a second reload.
+- A draft whose every field the form already holds, with nothing lost, is removed: no notice over nothing.
+- Expiry is at 24 h, not after.
+- `forget()` takes the baseline at the **next render**, so reset the state in the same tick (after an `await`, not before it).
+- A form closed (`null`) and back with the state it was left with keeps its baseline; back with another value, it is read anew.
+- `faq.new` keeps its section through `section`, `null` until something is written: a field equal to the baseline is not stored, and the section the form opens on is usually the one written in.
+
+**Using the hook:** call it where the state lives; give `form` only once the state holds what the form opens on (nothing may re-seed it afterwards); keep `form` non-null while a state that outlives the closing is alive. Values go through JSON: no `Set`, `Map` or `File`.
 
 **Tests:** unit for every line above (round trip, only touched fields, removal when back to baseline, expiry at 24 h exactly, malformed JSON, unknown field named in `lost`, field failing its schema, `changed`, prefix clearing leaves other keys, throwing storage). E2E: type feedback → reload → text back with « Saisie reprise »; « Effacer » empties it and a reload stays empty; send → reload → nothing; FAQ new entry keeps its section; sign out → no `boardmate.draft.` key left.
 
