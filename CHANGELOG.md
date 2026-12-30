@@ -1,5 +1,41 @@
 # Changelog
 
+## [1.14.0](https://github.com/yannispgs/boardmate/compare/v1.13.0...v1.14.0) (2026-12-30)
+
+
+### Features
+
+* **account:** verify both codes in one submission ([#290](https://github.com/yannispgs/boardmate/issues/290)) ([44e5979](https://github.com/yannispgs/boardmate/commit/44e5979500edb50e0e0f7b71326c2876002af9fd))
+* **départage:** départager sur une ligne de la feuille de score (Théories de Darwin) ([#260](https://github.com/yannispgs/boardmate/issues/260)) ([550ea5f](https://github.com/yannispgs/boardmate/commit/550ea5f8abeabb49633c61e2dd48944381f8ce04))
+* **fin de partie:** corriger la date et la durée d'une partie terminée ([#255](https://github.com/yannispgs/boardmate/issues/255)) ([e367757](https://github.com/yannispgs/boardmate/commit/e3677572d74002eedb77f5d9755acb04322ef803))
+* handle connection loss ([#277](https://github.com/yannispgs/boardmate/issues/277)) ([95b719c](https://github.com/yannispgs/boardmate/commit/95b719c127a84b499c042a73792f460821db6933))
+* **jeux:** Sur les traces de Darwin et son extension Correspondances ([#257](https://github.com/yannispgs/boardmate/issues/257)) ([11efc0d](https://github.com/yannispgs/boardmate/commit/11efc0d0f2bb6c5b2af0627e5cccfcdb7257110b))
+* **security:** e-mail the owner when the CSP blocks something ([#294](https://github.com/yannispgs/boardmate/issues/294)) ([55f761f](https://github.com/yannispgs/boardmate/commit/55f761fe13b079275ba27cfa8a90ff42818c4e95))
+* **security:** enforce the Content-Security-Policy ([#289](https://github.com/yannispgs/boardmate/issues/289)) ([ed006a7](https://github.com/yannispgs/boardmate/commit/ed006a704537283a020023fa7fb911eb6003820b))
+* **security:** send HTTP security headers, CSP in report-only mode ([#268](https://github.com/yannispgs/boardmate/issues/268)) ([d083f34](https://github.com/yannispgs/boardmate/commit/d083f34bd56cc31d824af80cb32099b690153f8e))
+* show plain error pages and send the details to the server logs ([#271](https://github.com/yannispgs/boardmate/issues/271)) ([5c7ba52](https://github.com/yannispgs/boardmate/commit/5c7ba52670e593d945b507c033acf7cc76a0cd6d))
+
+
+### Bug Fixes
+
+* **admin:** create a role and its permissions in one call ([#287](https://github.com/yannispgs/boardmate/issues/287)) ([fa51a9b](https://github.com/yannispgs/boardmate/commit/fa51a9b4fb33688a15fcda45a4d9a9ad4056600c))
+* **admin:** refuse to save a role from an outdated reading ([#288](https://github.com/yannispgs/boardmate/issues/288)) ([e2e707f](https://github.com/yannispgs/boardmate/commit/e2e707f419b70bdd596d9c997a7721fedecf4a45))
+* **auth:** read the simulated view only when signed in ([#293](https://github.com/yannispgs/boardmate/issues/293)) ([74683eb](https://github.com/yannispgs/boardmate/commit/74683ebd88847e3fed8767db5cb9017f268bdf38))
+* **auth:** treat the per-address mail pause as a sent code ([#285](https://github.com/yannispgs/boardmate/issues/285)) ([13f0094](https://github.com/yannispgs/boardmate/commit/13f0094e5c0d1889803321f0a8bc495a57e9c311))
+* **boardgames:** discard a logo upload cancelled midway ([#267](https://github.com/yannispgs/boardmate/issues/267)) ([fba2df8](https://github.com/yannispgs/boardmate/commit/fba2df87b212180b82db1ab3397def6f4ab728a1))
+* **deps:** update nodemailer to 11.4.1 for four advisories ([#284](https://github.com/yannispgs/boardmate/issues/284)) ([f87dcd9](https://github.com/yannispgs/boardmate/commit/f87dcd9504460ea05063f8e5f84f740b27fc6104))
+* **e2e:** ramener la liste en haut avant le glissé tactile de player-order ([#259](https://github.com/yannispgs/boardmate/issues/259)) ([3891983](https://github.com/yannispgs/boardmate/commit/38919833b611bcaa71b5f4ef52bd860087ec704e))
+* fade the player strip to the play screen's dark background ([#278](https://github.com/yannispgs/boardmate/issues/278)) ([965958d](https://github.com/yannispgs/boardmate/commit/965958d4c2dab461e484effe472a79db46a0a129))
+* **games:** record a turn once, all or nothing ([#279](https://github.com/yannispgs/boardmate/issues/279)) ([9d4c929](https://github.com/yannispgs/boardmate/commit/9d4c9292a2228667626eb96ea19ee929febf15d0))
+* garder le départage d'une partie de Phase 10 corrigée ([#273](https://github.com/yannispgs/boardmate/issues/273)) ([45c1c55](https://github.com/yannispgs/boardmate/commit/45c1c55dfc519c1e6f28662de816fa8a37243061))
+* keep a player lower down out of a laddered game's tie-break ([#283](https://github.com/yannispgs/boardmate/issues/283)) ([6e24627](https://github.com/yannispgs/boardmate/commit/6e246274c005dc7bc788f06d7e1340dfc27dc181))
+* **play:** count phases, stages, dice and stops once ([#281](https://github.com/yannispgs/boardmate/issues/281)) ([d6802f9](https://github.com/yannispgs/boardmate/commit/d6802f98a201929d29de5a5add4c4d9b9a91761e))
+* propose the team the phases put ahead in a finished game ([#276](https://github.com/yannispgs/boardmate/issues/276)) ([7e5ac95](https://github.com/yannispgs/boardmate/commit/7e5ac956c6b4d7bf29361eabe401be6b2da825a7))
+* **security:** close the account and access flaws ([#274](https://github.com/yannispgs/boardmate/issues/274)) ([e99ca22](https://github.com/yannispgs/boardmate/commit/e99ca226bafd741f53cb1fd3d79fe33bc1523a43))
+* **security:** close two database functions the app no longer calls ([#280](https://github.com/yannispgs/boardmate/issues/280)) ([3becb32](https://github.com/yannispgs/boardmate/commit/3becb32a11c83fb69f4a2d5297bbdb59b330e305))
+* **security:** guard logos, scenarios and finished games ([#275](https://github.com/yannispgs/boardmate/issues/275)) ([d0baf6c](https://github.com/yannispgs/boardmate/commit/d0baf6cba9ab2f535b5650d60302a8009f1fb8f7))
+* **security:** let nobody give a right they do not hold ([#286](https://github.com/yannispgs/boardmate/issues/286)) ([b6a03c9](https://github.com/yannispgs/boardmate/commit/b6a03c96bce3e50d38f5005f00335a51a863f809))
+
 ## [1.13.0](https://github.com/yannispgs/boardmate/compare/v1.12.0...v1.13.0) (2026-12-25)
 
 
