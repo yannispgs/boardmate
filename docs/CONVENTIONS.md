@@ -248,9 +248,17 @@ otherwise. **Updated on every remark from the project owner.**
   of the release PR, told by the change to `.release-please-manifest.json` (the
   tag does not exist yet when Vercel looks). So never edit that file by hand. A
   skipped build shows as « Canceled » in Vercel.
+- ⚠️ **After a release, merge nothing until production serves its commit**:
+  Vercel only builds the newest commit waiting on a branch, so a merge landing
+  before the release starts building makes it skip the release, silently. To
+  catch up: « Redeploy » in Vercel, « Use project's Ignore Build Step »
+  unchecked.
 - **Production migrations** are applied right after the release PR is merged,
   not when each PR is: every file added under `supabase/migrations/` since the
   previous tag, in order. The dev project gets them when the PR opens.
+  One the running app cannot live with (a function dropped, say) waits for the
+  end of the deployment. Rolling the app back does not undo them: check first
+  that the older app works with the current database.
 - **Per-PR preview URL**: every PR is reachable at a stable, predictable
   **`https://pr-<number>.board-mate.app`** (our own domain). A workflow
   (`.github/workflows/pr-preview-domain.yml`) attaches, when the PR **opens**, a

@@ -72,6 +72,8 @@ et développement, pour que chaque PR ait le bon type. Le type des dépendances 
 - Les fusions ordinaires ne dépendent plus de l'utilisation en cours, et n'attendent plus un déploiement.
 - Avant : mettre la branche de version à jour depuis le compte `llmate-bot`, ce qui lance les vérifications
   obligatoires (elles ne partent pas seules sur une PR ouverte par le jeton GitHub).
+- Ensuite, ne rien fusionner tant que la production ne sert pas le commit de la version : Vercel ne construit que le
+  dernier commit en attente d'une branche, et une fusion trop rapide ferait sauter la version sans alerte.
 - Après : message court au propriétaire avec le contenu de la version.
 - HouseMate : retirer `/.release-please-manifest.json` de `CODEOWNERS`, sinon chaque version attend sa relecture.
 
