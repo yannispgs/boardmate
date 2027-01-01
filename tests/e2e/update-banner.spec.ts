@@ -9,6 +9,15 @@ import {
   seedReaderRole,
 } from "./utils/supabase";
 import { expect, type Locator, type Page, test } from "./utils/test";
+import {
+  askVersion,
+  banner,
+  released,
+  reloadButton,
+  reloadFromBanner,
+  showBanner,
+  VERSION,
+} from "./utils/update-banner";
 
 /**
  * A page left open through a release (full-suite only — untagged): it says so
@@ -17,49 +26,9 @@ import { expect, type Locator, type Page, test } from "./utils/test";
  * is played by answering for `/api/version`.
  */
 
-const VERSION = "**/api/version";
 const NARROW = { width: 320, height: 568 };
 
-const banner = (page: Page) => page.locator("[data-update-banner]");
 const offline = (page: Page) => page.locator("[data-offline-banner]");
-const reload = (page: Page) =>
-  banner(page).getByRole("button", { name: "Recharger", exact: true });
-
-const released = (page: Page) =>
-  page.route(VERSION, route =>
-    route.fulfill({ json: { version: "next-build" } }),
-  );
-
-/** What coming back to the app does: the page asks which version is served. */
-const comeBack = (page: Page) =>
-  page.evaluate(() => {
-    document.dispatchEvent(new Event("visibilitychange"));
-  });
-
-/**
- * Comes back until the page has had an answer: it only listens once it has
- * hydrated.
- */
-async function askVersion(page: Page): Promise<void> {
-  let answered = false;
-
-  void page.waitForResponse(VERSION).then(() => {
-    answered = true;
-  });
-
-  await expect
-    .poll(async () => {
-      await comeBack(page);
-
-      return answered;
-    })
-    .toBe(true);
-}
-
-async function showBanner(page: Page): Promise<void> {
-  await askVersion(page);
-  await expect(banner(page)).toBeVisible();
-}
 
 async function boxOf(locator: Locator) {
   const box = await locator.boundingBox();
@@ -87,18 +56,10 @@ test.describe("signed out", () => {
       "Une nouvelle version est en ligne",
     );
     await expect(banner(page)).toContainText(
-      "Copie ta saisie en cours, puis recharge : continuer ainsi peut provoquer des erreurs.",
+      "Recharge la page : ta saisie en cours sera conservée.",
     );
 
-    // Gone with the old page, which is how the reload is told.
-    await page.evaluate(() => {
-      document.body.dataset.before = "reload";
-    });
-    await page.unroute(VERSION);
-    await reload(page).click();
-
-    await expect(page.locator("body[data-before]")).toHaveCount(0);
-    await expect(banner(page)).toHaveCount(0);
+    await reloadFromBanner(page);
   });
 
   test("names the commit it was built from, to anybody", async ({
@@ -177,11 +138,11 @@ test("goes above the offline banner, with nothing to reload offline", async ({
   await released(page);
   await page.goto("/");
   await showBanner(page);
-  await expect(reload(page)).toBeEnabled();
+  await expect(reloadButton(page)).toBeEnabled();
 
   await context.setOffline(true);
   await expect(offline(page)).toBeVisible();
-  await expect(reload(page)).toBeDisabled();
+  await expect(reloadButton(page)).toBeDisabled();
 
   const said = await boxOf(banner(page));
   const lost = await boxOf(offline(page));
@@ -190,7 +151,7 @@ test("goes above the offline banner, with nothing to reload offline", async ({
   expect(lost.y).toBe(said.height);
 
   await context.setOffline(false);
-  await expect(reload(page)).toBeEnabled();
+  await expect(reloadButton(page)).toBeEnabled();
 });
 
 test("goes above the simulated view too", async ({ page, context }) => {
@@ -233,7 +194,7 @@ test("goes above the simulated view too", async ({ page, context }) => {
   }
 });
 
-test("shows above the open count sheet, and says what reloading costs there", async ({
+test("shows above the open count sheet, and reloads it without a question", async ({
   page,
 }) => {
   const admin = adminClient();
@@ -256,8 +217,9 @@ test("shows above the open count sheet, and says what reloading costs there", as
     await expect(sheet).toBeVisible();
     await showBanner(page);
 
+    // Counting changes nothing to what it says.
     await expect(banner(page)).toContainText(
-      "Note les scores déjà saisis, puis recharge : continuer ainsi peut provoquer des erreurs.",
+      "Recharge la page : ta saisie en cours sera conservée.",
     );
 
     // The banner over the sheet, and the sheet whole below it: its header and
@@ -273,32 +235,9 @@ test("shows above the open count sheet, and says what reloading costs there", as
     expect(title.y).toBeGreaterThanOrEqual(said.height);
     expect(submit.y + submit.height).toBeLessThanOrEqual(NARROW.height);
 
-    // Reloading asks first, over the sheet and in the app's own words: Safari
-    // on the iPhone never shows the browser's. Declined, the sheet is where it
-    // was.
-    const question = page
-      .getByRole("dialog")
-      .filter({ hasText: "Recharger la page ?" });
-
-    await reload(page).click();
-    await question.getByRole("button", { name: "Annuler" }).click();
-    await expect(question).toHaveCount(0);
-    await expect(sheet).toBeVisible();
-
-    // The sheet shut, the count given back: the banner says so again.
-    await sheet.getByRole("button", { name: "Fermer" }).click();
-    await expect(banner(page)).toContainText("Copie ta saisie en cours");
-
-    // Accepted, the page goes at once: a second question, the browser's, would
-    // be turned down by the test and hold it back.
-    await openScoreSheet(page, "Compter les points");
-    await expect(banner(page)).toContainText("Note les scores déjà saisis");
-    await page.evaluate(() => {
-      document.body.dataset.before = "reload";
-    });
-    await reload(page).click();
-    await question.getByRole("button", { name: "Recharger" }).click();
-    await expect(page.locator("body[data-before]")).toHaveCount(0);
+    // At once, neither the app nor the browser asking anything: what is typed
+    // is kept (count-draft.spec.ts).
+    await reloadFromBanner(page);
   } finally {
     await dropSeeded(admin, {
       games: [gameId],

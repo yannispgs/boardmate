@@ -1,4 +1,5 @@
 import { loginViaOtp, uniqueEmail } from "./utils/auth";
+import { draftKeys, eraseResumed, resumedNotice } from "./utils/draft";
 import {
   adminClient,
   CATAN_NAME,
@@ -6,35 +7,12 @@ import {
   deleteFaqEntries,
   seedFaqEntries,
 } from "./utils/supabase";
-import { expect, type Page, test } from "./utils/test";
+import { expect, test } from "./utils/test";
 
 /**
  * What was typed survives a reload (full-suite only — untagged): the draft a
  * form keeps on the phone, on the idea box and the FAQ.
  */
-
-const resumedNotice = (page: Page) =>
-  page.getByText("Saisie reprise", { exact: true });
-
-const draftKeys = (page: Page) =>
-  page.evaluate(() =>
-    Object.keys(window.localStorage).filter(key =>
-      key.startsWith("boardmate.draft."),
-    ),
-  );
-
-/** « Effacer » on the notice, then in the dialog asking to confirm it. */
-async function eraseResumed(page: Page) {
-  await page.getByRole("button", { name: "Effacer", exact: true }).click();
-
-  const dialog = page.getByRole("dialog").filter({
-    hasText: "Effacer la saisie reprise ?",
-  });
-
-  await dialog.getByRole("button", { name: "Effacer", exact: true }).click();
-
-  await expect(dialog).toHaveCount(0);
-}
 
 test("resumes a half-written idea, until it is erased", async ({ page }) => {
   await page.goto("/feedback");
