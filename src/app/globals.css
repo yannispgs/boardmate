@@ -39,7 +39,7 @@ body:has([data-bottom-nav]) {
 /* Set on the root, not on the body: what the page scrolls to (a section brought
    into view, a focused field) then stops below that banner, not behind it. */
 html:has([data-update-banner]) {
-  --update-h: calc(8rem + env(safe-area-inset-top));
+  --update-h: calc(6.75rem + env(safe-area-inset-top));
   --offline-notch: 0px;
   scroll-padding-top: var(--update-h);
 }
