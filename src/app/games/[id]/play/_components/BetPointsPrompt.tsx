@@ -3,10 +3,14 @@
 import { useState } from "react";
 
 import { DialogActions } from "@/components/DialogActions";
+import { DraftNotice } from "@/components/DraftNotice";
 import { Modal } from "@/components/Modal";
 import type { PlayerId, StageBet } from "@/lib/domain";
 import { betValues, betWin, withHedge } from "@/lib/game/bet";
 import type { StageEntry } from "@/lib/game/stage-tally";
+import { useFormDraft } from "@/lib/hooks/use-form-draft";
+import { playerFields, playerMap, playerValues } from "@/lib/ui/count-draft";
+import { z } from "@/lib/zod";
 
 import { BetPointsRow } from "../../../_components/BetPointsRow";
 import { PointsWheelPanel } from "../../../_components/PointsWheelPanel";
@@ -19,8 +23,12 @@ import { PointsWheelPanel } from "../../../_components/PointsWheelPanel";
  * A player's points are picked on a wheel of only what the rules can pay that
  * donne, which the token changes: the wheel takes the place of the list while
  * it is open, rather than a second modal stacked on this one.
+ *
+ * Under `draftForm`, what is picked is kept on the phone until the donne is
+ * written down or the prompt cancelled.
  */
 export function BetPointsPrompt({
+  draftForm,
   stage,
   stageLabel,
   players,
@@ -33,6 +41,8 @@ export function BetPointsPrompt({
   onConfirm,
   onCancel,
 }: Readonly<{
+  /** Where what is picked is kept; nowhere without one. */
+  draftForm?: string;
   stage: number;
   /** What the box calls a manche (« Donne »). */
   stageLabel: string;
@@ -55,6 +65,43 @@ export function BetPointsPrompt({
   // The player whose points are on the wheel, if any.
   const [editing, setEditing] = useState<PlayerId | null>(null);
 
+  // The form it was opened as — see StagePointsPrompt.
+  const [form] = useState(draftForm ?? null);
+  const draft = useFormDraft<Record<string, number | boolean>>({
+    form,
+    fields: {
+      ...playerFields(
+        "points",
+        players,
+        name => `Points de ${name}`,
+        z.number(),
+      ),
+      ...playerFields(
+        "hedged",
+        players,
+        name => `${bet.hedgeLabel} de ${name}`,
+        z.boolean(),
+      ),
+    },
+    value: {
+      ...playerValues("points", players, points),
+      ...playerValues(
+        "hedged",
+        players,
+        Object.fromEntries(players.map(p => [p.id, hedged[p.id] === true])),
+      ),
+    },
+    onResume: values => {
+      setPoints(playerMap("points", players, values));
+      setHedged(playerMap("hedged", players, values));
+    },
+  });
+
+  function cancel() {
+    draft.forget();
+    onCancel();
+  }
+
   const missing = players.some(p => points[p.id] === undefined);
   const entries = players.map(p => ({
     playerId: p.id,
@@ -68,7 +115,7 @@ export function BetPointsPrompt({
 
   return (
     <Modal
-      onClose={onCancel}
+      onClose={cancel}
       label={`Points de la ${unit} ${stage}`}
       className="w-full max-w-sm rounded-xl border border-black/10 bg-white p-5 shadow-xl dark:border-white/10 dark:bg-zinc-900"
     >
@@ -82,6 +129,10 @@ export function BetPointsPrompt({
             le {bet.hedgeLabel.toLowerCase()}, sinon −{bet.missPerTrick} par pli
             d&apos;écart.
           </p>
+
+          <div className="mt-3 empty:hidden">
+            <DraftNotice draft={draft} />
+          </div>
 
           <ul className="mt-4 flex flex-col gap-2">
             {players.map(p => (
@@ -124,7 +175,7 @@ export function BetPointsPrompt({
             confirmLabel={confirmLabel}
             disabled={disabled || refused !== null}
             onConfirm={() => onConfirm(entries)}
-            onCancel={onCancel}
+            onCancel={cancel}
           />
         </>
       ) : (

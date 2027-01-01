@@ -5,8 +5,10 @@ import { useState } from "react";
 import type { PopulatedGame, StageScore } from "@/lib/domain";
 import { reportError } from "@/lib/errors/report-error";
 import { type StageEntry, stageFlags } from "@/lib/game/stage-tally";
+import { forgetDrafts } from "@/lib/hooks/use-form-draft";
 import { getGameRepository } from "@/lib/repositories";
 import { TurnMovedError } from "@/lib/repositories/errors";
+import { stageDraftPrefix } from "@/lib/ui/count-draft";
 import type { PlayGame } from "./use-play-game";
 
 export interface StageGoalLog {
@@ -68,6 +70,8 @@ export function useStageGoals(
 
     try {
       await repo.setStageScores(game.id, stage, points);
+      // Written: the prompt that sent it is shut, and its draft served.
+      forgetDrafts(stageDraftPrefix(game.id, stage));
 
       return true;
     } catch (cause) {

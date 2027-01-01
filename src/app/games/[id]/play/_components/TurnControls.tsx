@@ -25,6 +25,7 @@ export type GoalPoints = StageEntry[];
  * so nothing is asked and the manche closes on zero for everyone.
  */
 export function TurnControls({
+  draftForm,
   atFinalTurn,
   atStageEnd,
   goalScores,
@@ -39,6 +40,8 @@ export function TurnControls({
   onBack,
   onScoreGoal,
 }: Readonly<{
+  /** Where the prompt keeps what is typed into it. */
+  draftForm: string;
   atFinalTurn: boolean;
   /** The table has gone round for the last time this manche. */
   atStageEnd: boolean;
@@ -116,6 +119,7 @@ export function TurnControls({
 
       {promptOpen ? (
         <StagePointsPrompt
+          draftForm={draftForm}
           stage={stage}
           stageLabel={stageLabel}
           intro={goalIntro(goalLabel)}

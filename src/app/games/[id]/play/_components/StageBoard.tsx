@@ -5,6 +5,7 @@ import { useState } from "react";
 import type { PopulatedGame } from "@/lib/domain";
 import type { ScoreDirection } from "@/lib/game/scoring";
 import { closedStages } from "@/lib/game/stage-tally";
+import { countDraftForm } from "@/lib/ui/count-draft";
 
 import { StageDetail } from "../../../_components/StageDetail";
 import { BetPointsPrompt } from "./BetPointsPrompt";
@@ -82,6 +83,15 @@ export function StageBoard({
   const past = closedStages(goals.scores, game.stage);
   const stopped = recapStage !== null && tally.stops(goals.scores, recapStage);
   const bet = game.boardgame.stages?.bet;
+  // Closing the manche being played and putting an older one right do not
+  // start from the same figures: a draft apiece.
+  const draftForm =
+    entryStage === null
+      ? undefined
+      : countDraftForm(
+          game.id,
+          `stage.${entryStage}.${entryStage === game.stage ? "close" : "fix"}`,
+        );
 
   /** Writes a manche down: the one being closed, or an older one put right. */
   async function saveEntry(
@@ -168,6 +178,7 @@ export function StageBoard({
 
       {entryStage !== null && bet !== undefined ? (
         <BetPointsPrompt
+          draftForm={draftForm}
           stage={entryStage}
           stageLabel={stageLabel}
           players={players}
@@ -184,6 +195,7 @@ export function StageBoard({
 
       {entryStage === null || bet !== undefined ? null : (
         <StagePointsPrompt
+          draftForm={draftForm}
           stage={entryStage}
           stageLabel={stageLabel}
           intro={tally.intro}
