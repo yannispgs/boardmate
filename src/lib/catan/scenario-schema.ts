@@ -16,8 +16,10 @@ import { z } from "@/lib/zod";
 
 import { MAX_WIDTH, MIN_WIDTH, type ScenarioSpec } from "./scenario-spec";
 
+/** The longest a scenario's or a zone's name may be. */
+export const SCENARIO_NAME_MAX = 80;
+
 /** Ceilings on a stored spec — a guard against absurd input, not a game rule. */
-const MAX_NAME = 80;
 const MAX_BOARDS = 8;
 const MAX_ZONES = 64;
 const MAX_CELLS = 512;
@@ -63,7 +65,7 @@ const portBagSchema = z.object({
 });
 
 const zoneSchema = z.object({
-  name: z.string().max(MAX_NAME),
+  name: z.string().max(SCENARIO_NAME_MAX),
   cells: z.array(cellSchema).max(MAX_CELLS),
   terrainCounts: z.partialRecord(
     terrainSchema,
@@ -121,11 +123,19 @@ const boardSchema = z.object({
  * field added to the format that isn't mirrored here fails to compile.
  */
 export const scenarioSpecSchema: z.ZodType<ScenarioSpec> = z.object({
-  name: z.string().max(MAX_NAME),
+  name: z.string().max(SCENARIO_NAME_MAX),
   targetScore: z.number().int(),
   boards: z.array(boardSchema).max(MAX_BOARDS),
   options: generatorOptionsSchema.optional(),
 });
+
+/**
+ * The map an editor can be given back from a draft: one the editor can draw,
+ * so with at least one board.
+ */
+export const scenarioDraftSchema = scenarioSpecSchema.refine(
+  spec => spec.boards.length > 0,
+);
 
 /**
  * The spec a row carries, or `null` when it carries none or carries something

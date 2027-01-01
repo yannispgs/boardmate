@@ -17,6 +17,8 @@ import type {
   PhaseMode,
   PhaseSpec,
 } from "@/lib/domain";
+import type { DraftFields } from "@/lib/ui/form-draft";
+import { z } from "@/lib/zod";
 import { resolveFlag } from "./config-value";
 
 /** The phase a game is currently in, or `null` when it declares none. */
@@ -193,6 +195,25 @@ export function clocksFor(mode: PhaseMode, byHand = false): PhaseClock[] {
   return mode === "simultaneous" || byHand
     ? ["stopwatch", "none"]
     : ["turnTimer", "stopwatch", "none"];
+}
+
+/**
+ * The draft of the clocks being picked: one field per phase, by its key, taking
+ * only a clock that phase can run (see {@link clocksFor}).
+ */
+export function phaseClockDraftFields(
+  phases: readonly PhaseSpec[],
+  byHand = false,
+): DraftFields<Record<string, PhaseClock>> {
+  return Object.fromEntries(
+    phases.map(phase => [
+      phase.key,
+      {
+        label: `Horloge de la phase ${phase.label}`,
+        schema: z.enum(clocksFor(phase.mode, byHand)),
+      },
+    ]),
+  );
 }
 
 /**
