@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { DraftNotice } from "@/components/DraftNotice";
 import { ErrorText } from "@/components/ErrorText";
 import type { PlayerId, PopulatedGame, StageScore } from "@/lib/domain";
 import { reportError } from "@/lib/errors/report-error";
@@ -20,7 +21,12 @@ import {
 import { mergePrefill, scoreDirectionOf } from "@/lib/game/scoring";
 import { stageGoalLabel, stageGoalPrefill } from "@/lib/game/stage";
 import { lastStagePoints, type StageEntry } from "@/lib/game/stage-tally";
+import { useFormDraft } from "@/lib/hooks/use-form-draft";
 import { getGameRepository } from "@/lib/repositories";
+import {
+  orderedStageScores,
+  SCORE_CORRECTION_FIELDS,
+} from "@/lib/ui/party-draft";
 import { toggled } from "@/lib/ui/selection";
 import {
   type EntryMode,
@@ -117,6 +123,27 @@ function CorrectionForm({
   const [picked, setPicked] = useState<PlayerId[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Opened on what was recorded: only what is put right over it is kept.
+  const draft = useFormDraft({
+    form: `correct-scores.${game.id}`,
+    fields: SCORE_CORRECTION_FIELDS,
+    value: {
+      entryMode,
+      totals,
+      catRaw,
+      piles,
+      stageScores: orderedStageScores(stageScores),
+      picked,
+    },
+    onResume: resumed => {
+      setEntryMode(resumed.entryMode);
+      setTotals(resumed.totals);
+      setCatRaw(resumed.catRaw);
+      setPiles(resumed.piles);
+      setStageScores(resumed.stageScores);
+      setPicked(resumed.picked);
+    },
+  });
 
   if (scoring === null) {
     return null;
@@ -212,6 +239,7 @@ function CorrectionForm({
         // A tie-break never applies in teams.
         tieBreak,
       );
+      draft.forget();
       onSaved();
     } catch (cause) {
       reportError(cause, "score-correction");
@@ -226,6 +254,8 @@ function CorrectionForm({
       className="flex flex-col gap-4 rounded-xl border border-black/10 p-4 dark:border-white/10"
     >
       <h3 className="text-sm font-semibold">Corriger les scores</h3>
+
+      <DraftNotice draft={draft} />
 
       {tally !== null ? (
         tally.board(stageScores, Number.POSITIVE_INFINITY, false)
@@ -303,7 +333,10 @@ function CorrectionForm({
         </button>
         <button
           type="button"
-          onClick={onCancel}
+          onClick={() => {
+            draft.forget();
+            onCancel();
+          }}
           className="rounded-lg border border-black/15 px-4 py-2 text-sm transition hover:bg-black/5 dark:border-white/15 dark:hover:bg-white/5"
         >
           Annuler

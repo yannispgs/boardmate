@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { ConfigField } from "@/components/ConfigField";
 import { HiddenMaterial } from "@/components/catan/HiddenMaterial";
 import { ErrorText } from "@/components/ErrorText";
@@ -9,7 +9,7 @@ import { hiddenMaterial } from "@/lib/catan/hidden-material";
 import { buildDefaults, validateConfigValues } from "@/lib/config/validation";
 import type {
   Boardgame,
-  Config,
+  ConfigId,
   ConfigTemplate,
   ConfigValues,
   Extension,
@@ -29,11 +29,14 @@ import { formatFor } from "@/lib/game/team-mode";
 import { tracksPlayerTurns } from "@/lib/game/turn-time";
 import { type WinTargetView, winTargetView } from "@/lib/game/win-target";
 import { useConfigs } from "@/lib/hooks/use-configs";
-import { useExtensions } from "@/lib/hooks/use-extensions";
+import { useReadExtensions } from "@/lib/hooks/use-extensions";
+import type { FieldSetter } from "@/lib/hooks/use-fields";
+import type { NewParty } from "@/lib/ui/party-draft";
 import { toggled } from "@/lib/ui/selection";
 import { ExtensionPicker } from "../../_components/ExtensionPicker";
 import { FirstPlayerWheel } from "../../_components/FirstPlayerWheel";
 import { TeamSetup } from "../../_components/TeamsBlock";
+import { useDropRetired } from "../../_components/use-drop-retired";
 import { useTeams } from "../../_components/use-teams";
 import { BoardStep } from "./BoardStep";
 import { FunnelStep } from "./FunnelStep";
@@ -53,20 +56,31 @@ const fogDetailsClass =
  */
 export function RecapStep({
   boardgame,
-  config,
+  configId,
   players,
+  setup,
   creating,
   error,
+  onSetup,
   onBack,
+  onConfigGone,
+  onLost,
   onReorderPlayers,
   onLaunch,
 }: Readonly<{
   boardgame: Boardgame;
-  config: Config | null;
+  configId: ConfigId | null;
   players: Player[];
+  /** What is chosen on the recap: the funnel's state, which the draft keeps. */
+  setup: NewParty;
   creating: boolean;
   error: string | null;
+  onSetup: FieldSetter<NewParty>;
   onBack: () => void;
+  /** The chosen configuration no longer exists (a resumed funnel). */
+  onConfigGone: () => void;
+  /** Labels of what else of a resumed funnel is no longer offered. */
+  onLost: (labels: string[]) => void;
   onReorderPlayers: (players: Player[]) => void;
   onLaunch: (
     values: ConfigValues | null,
@@ -77,7 +91,15 @@ export function RecapStep({
     teams: number[] | undefined,
   ) => void;
 }>) {
-  const { template, loading } = useConfigs(boardgame.id);
+  const {
+    template,
+    configs,
+    loading,
+    error: configsError,
+  } = useConfigs(boardgame.id);
+  const config = configs.find(c => c.id === configId) ?? null;
+  const configGone =
+    configId !== null && !loading && configsError === null && config === null;
   // Played in teams only when the game has a format for this many players.
   const teamFormat = formatFor(boardgame.teamFormats, players.length);
   const teamPick = useTeams(
@@ -85,10 +107,11 @@ export function RecapStep({
     teamFormat,
     players,
     onReorderPlayers,
+    [setup.teams, teams => onSetup("teams", teams)],
   );
-  const extensions = useExtensions(boardgame.id);
+  const offered = useReadExtensions(boardgame.id);
+  const extensions = offered ?? [];
   const { requestConfirm, confirmDialog } = useConfirm();
-  const [values, setValues] = useState<ConfigValues | null>(null);
   const [invalid, setInvalid] = useState<string | null>(null);
   const [wheelOpen, setWheelOpen] = useState(false);
   // Set once the recap checks out, holding the values it validated: from there
@@ -98,13 +121,25 @@ export function RecapStep({
   );
   // Which of the post-recap steps is on screen, once the recap checks out.
   const [extraStep, setExtraStep] = useState(0);
-  // The goal tiles laid on the board, one per manche (Wingspan).
-  const [picks, setPicks] = useState<StagePick[]>([]);
-  // Selected extensions and, per scenario-based one, the chosen scenario.
-  const [selectedExt, setSelectedExt] = useState<ExtensionId[]>([]);
-  const [scenarioByExt, setScenarioByExt] = useState<
-    Record<ExtensionId, ExtensionScenarioId>
-  >({});
+  const {
+    // The goal tiles laid on the board, one per manche (Wingspan).
+    picks,
+    // Selected extensions and, per scenario-based one, the chosen scenario.
+    extensionIds: selectedExt,
+    scenarioByExtension: scenarioByExt,
+  } = setup;
+
+  useDropRetired(offered, setup, kept => {
+    onSetup("extensionIds", kept.extensionIds);
+    onSetup("scenarioByExtension", kept.scenarioByExtension);
+    onLost(kept.lost);
+  });
+
+  useEffect(() => {
+    if (configGone) {
+      onConfigGone();
+    }
+  }, [configGone, onConfigGone]);
 
   const active = extensions.filter(e => selectedExt.includes(e.id));
   // Config fields composed with the active extensions (fields merged by key).
@@ -127,6 +162,21 @@ export function RecapStep({
   // What still stands between a checked-out recap and the first turn, in order.
   const afterRecap = postRecapSteps(board !== null, needsGoals);
 
+  // The selected config over the (composed) template defaults, then what was
+  // typed for this game only: every attribute shows a value tweakable here. Read
+  // at each render rather than seeded into a state — the template comes back as a
+  // NEW object on every realtime change to its table, and seeding on that wrote
+  // the defaults back over what the table had just typed (a win target of 5
+  // turned into 10 again under its fingers).
+  const values: ConfigValues | null =
+    template === null
+      ? null
+      : {
+          ...buildDefaults(composedFields),
+          ...config?.values,
+          ...setup.edits,
+        };
+
   const target = winTargetView(
     boardgame.scoring?.stopCondition ?? null,
     composedFields,
@@ -136,42 +186,8 @@ export function RecapStep({
   );
   const editableFields = composedFields.filter(f => f.key !== target.field);
 
-  // What the prefill below is made of, and nothing else. The template and the
-  // extensions come back as NEW objects on every realtime change to their
-  // tables — anybody editing any config anywhere — so seeding on their identity
-  // wrote the defaults back over what the table had just typed (a win target of
-  // 5 turned into 10 again under its fingers). Seeded once per real change.
-  const seededFor = useRef<string | null>(null);
-
-  // Prefill the form from the selected config over the (composed) template
-  // defaults, so every attribute shows a value tweakable for this game only.
-  // Re-seeds when the active extensions change (their field defaults may
-  // differ, e.g. a raised win target).
-  useEffect(() => {
-    if (!template) {
-      return;
-    }
-
-    const activeExtensions = extensions.filter(e => selectedExt.includes(e.id));
-    const seed = [
-      boardgame.id,
-      config?.id ?? "",
-      ...activeExtensions.map(e => e.id),
-    ].join("|");
-
-    if (seededFor.current === seed) {
-      return;
-    }
-
-    seededFor.current = seed;
-
-    const fields = composeConfigFields(template.fields, activeExtensions);
-
-    setValues({ ...buildDefaults(fields), ...config?.values });
-  }, [boardgame.id, template, config, extensions, selectedExt]);
-
   function setField(key: string, value: unknown) {
-    setValues(prev => ({ ...prev, [key]: value }));
+    onSetup("edits", edits => ({ ...edits, [key]: value }));
   }
 
   function confirmLaunch(snapshot: ConfigValues | null) {
@@ -262,7 +278,7 @@ export function RecapStep({
           picks={picks}
           creating={creating}
           error={error}
-          onPicks={setPicks}
+          onPicks={next => onSetup("picks", next)}
           onBack={stepBack}
           onValidate={() => stepOn(ready.values)}
         />
@@ -286,7 +302,11 @@ export function RecapStep({
           invalid={invalid}
           error={error}
           creating={creating}
-          blocked={!teamPick.valid}
+          blocked={
+            !teamPick.valid ||
+            // Resumed extensions, before they are read.
+            (selectedExt.length > 0 && offered === null)
+          }
           // A board to draw or tiles to lay means one more step before the game
           // actually starts.
           launchLabel={recapActionLabel(afterRecap[0] ?? null)}
@@ -322,9 +342,17 @@ export function RecapStep({
               selected={selectedExt}
               scenarioByExtension={scenarioByExt}
               players={players.length}
-              onToggle={id => setSelectedExt(prev => toggled(prev, id))}
+              onToggle={id => {
+                onSetup("extensionIds", prev => toggled(prev, id));
+                // Their fields' defaults may differ (a raised win target):
+                // what was typed over the old ones no longer stands.
+                onSetup("edits", {});
+              }}
               onPickScenario={(extension, id) => {
-                setScenarioByExt(prev => ({ ...prev, [extension]: id }));
+                onSetup("scenarioByExtension", prev => ({
+                  ...prev,
+                  [extension]: id,
+                }));
               }}
             />
           ) : null}

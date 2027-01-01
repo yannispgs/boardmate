@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { type Dispatch, type SetStateAction, useState } from "react";
 import type { Player, PlayerId } from "@/lib/domain";
 import { usePlayers } from "@/lib/hooks/use-players";
 import { toggled } from "@/lib/ui/selection";
@@ -31,21 +31,23 @@ export interface PlayerPick {
  * the next party both ask it: tapping a player seats them at the end of the
  * table or gets them up, and the picked ones can be put in another order.
  *
- * `initial` is the table to start from, in its seat order.
+ * `initial` is the table to start from, in its seat order. A caller that keeps
+ * the table itself gives its state as `selection` instead.
  */
 export function usePlayerPick({
-  initial,
+  initial = [],
+  selection,
   minPlayers,
   maxPlayers,
 }: Readonly<{
-  initial: readonly Player[];
+  initial?: readonly Player[];
+  selection?: readonly [PlayerId[], Dispatch<SetStateAction<PlayerId[]>>];
   minPlayers: number | null;
   maxPlayers: number | null;
 }>): PlayerPick {
   const { players, loading } = usePlayers();
-  const [selected, setSelected] = useState<PlayerId[]>(() =>
-    initial.map(p => p.id),
-  );
+  const own = useState<PlayerId[]>(() => initial.map(p => p.id));
+  const [selected, setSelected] = selection ?? own;
 
   const active = players.filter(p => p.isActive);
   // The click order is the seat / turn order.
