@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 
 import { BoardPreview } from "@/components/catan/BoardPreview";
 import { GeneratorSettings } from "@/components/catan/GeneratorSettings";
+import { DraftNotice } from "@/components/DraftNotice";
 import { ErrorText } from "@/components/ErrorText";
 import { EraserIcon } from "@/components/icons";
 import { StickyActionBar } from "@/components/StickyActionBar";
@@ -24,6 +25,10 @@ import {
 } from "@/lib/catan/scenario-draft";
 import { playerCountsLabel } from "@/lib/catan/scenario-listing";
 import {
+  SCENARIO_NAME_MAX,
+  scenarioDraftSchema,
+} from "@/lib/catan/scenario-schema";
+import {
   bearsToken,
   boardWidth,
   type ScenarioSpec,
@@ -34,6 +39,8 @@ import {
 } from "@/lib/catan/scenario-spec";
 import { reportError } from "@/lib/errors/report-error";
 import type { ScenarioDraft } from "@/lib/hooks/use-extensions";
+import { useFormDraft } from "@/lib/hooks/use-form-draft";
+import type { DraftFields } from "@/lib/ui/form-draft";
 import { BoardPortsPanel } from "./BoardPortsPanel";
 import { BoardTabs } from "./BoardTabs";
 import { type CanvasTool, ScenarioCanvas } from "./ScenarioCanvas";
@@ -80,6 +87,11 @@ const toolButtonClass = (active: boolean) =>
       : "text-zinc-600 hover:bg-black/5 dark:text-zinc-300 dark:hover:bg-white/5"
   }`;
 
+/** What a draft keeps of the editor: the map, not where the author stood on it. */
+const DRAFT_FIELDS: DraftFields<{ spec: ScenarioSpec }> = {
+  spec: { label: "Carte", schema: scenarioDraftSchema },
+};
+
 /** How a board is named, from the player counts it serves. */
 function boardLabel(players: number[]): string {
   return players.length === 0 ? "Sans joueurs" : playerCountsLabel(players);
@@ -106,7 +118,6 @@ export function ScenarioEditor({
   const [staticTerrain, setStaticTerrain] = useState<SpecTerrain>("sea");
   const [staticNumber, setStaticNumber] = useState(2);
   const [selected, setSelected] = useState<SpecCell | null>(null);
-  const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState(false);
@@ -124,18 +135,26 @@ export function ScenarioEditor({
     [spec.options],
   );
 
-  function change(next: ScenarioSpec) {
-    setSpec(next);
-    setDirty(true);
-  }
+  // A map taken back from a draft is another object too: it counts as edited.
+  const dirty = spec !== draft.boardSpec;
+  const formDraft = useFormDraft({
+    form: `scenario.${draft.id ?? "new"}`,
+    fields: DRAFT_FIELDS,
+    value: { spec },
+    onResume: kept => {
+      setSpec(kept.spec);
+      // The board and the zone being edited may not be in that map.
+      pickBoard(0);
+    },
+  });
 
   function handleCell(cell: SpecCell) {
     if (tool === "paint") {
-      change(paintCell(spec, boardIndex, zone, cell));
+      setSpec(paintCell(spec, boardIndex, zone, cell));
     } else if (tool === "erase") {
-      change(eraseCell(spec, boardIndex, cell));
+      setSpec(eraseCell(spec, boardIndex, cell));
     } else if (tool === "static") {
-      change(
+      setSpec(
         setStaticTile(
           spec,
           boardIndex,
@@ -154,7 +173,7 @@ export function ScenarioEditor({
   function handlePort(port: SpecPort) {
     // Which bag it lands in follows the space it hugs, not the zone being
     // edited — a harbour on a static tile belongs to the board itself.
-    change(togglePortSlot(spec, boardIndex, port));
+    setSpec(togglePortSlot(spec, boardIndex, port));
   }
 
   function pickZone(index: number) {
@@ -182,7 +201,7 @@ export function ScenarioEditor({
         targetScore: named.targetScore,
         boardSpec: named,
       });
-      onClose();
+      discard();
     } catch (cause) {
       reportError(cause, "scenario-save");
       setError("Enregistrement impossible. Réessaie.");
@@ -190,9 +209,15 @@ export function ScenarioEditor({
     }
   }
 
+  /** Saved or given up: what was painted is not to come back. */
+  function discard() {
+    formDraft.forget();
+    onClose();
+  }
+
   function close() {
     if (!dirty) {
-      onClose();
+      discard();
 
       return;
     }
@@ -201,7 +226,7 @@ export function ScenarioEditor({
       message:
         "Quitter l'éditeur ? Les modifications non enregistrées seront perdues.",
       confirmLabel: "Quitter",
-      onConfirm: onClose,
+      onConfirm: discard,
     });
   }
 
@@ -214,12 +239,15 @@ export function ScenarioEditor({
           the canvas they ate close to half a phone screen, for two fields set
           once and never looked at again. */}
       <div className="flex flex-1 flex-col gap-6 pb-4">
+        <DraftNotice draft={formDraft} />
+
         <div className="flex flex-wrap items-end gap-3">
           <label className="flex min-w-60 flex-1 flex-col gap-1 text-sm">
             <span className={sectionHeadingClass}>Nom du scénario</span>
             <input
               value={spec.name}
-              onChange={e => change(setScenarioName(spec, e.target.value))}
+              onChange={e => setSpec(setScenarioName(spec, e.target.value))}
+              maxLength={SCENARIO_NAME_MAX}
               placeholder="Les quatre îles"
               className={fieldClass}
             />
@@ -232,7 +260,7 @@ export function ScenarioEditor({
               max={TARGET_SCORE_RANGE.max}
               value={spec.targetScore}
               onChange={e =>
-                change(setTargetScore(spec, Number(e.target.value)))
+                setSpec(setTargetScore(spec, Number(e.target.value)))
               }
               className={fieldClass}
             />
@@ -287,12 +315,16 @@ export function ScenarioEditor({
                 spec={spec}
                 board={boardIndex}
                 zone={zone}
-                onChange={change}
+                onChange={setSpec}
                 onPick={pickZone}
               />
             )}
 
-            <BoardPortsPanel spec={spec} board={boardIndex} onChange={change} />
+            <BoardPortsPanel
+              spec={spec}
+              board={boardIndex}
+              onChange={setSpec}
+            />
           </aside>
 
           <div className="flex min-w-0 flex-1 flex-col gap-4">
@@ -305,7 +337,7 @@ export function ScenarioEditor({
                 spec={spec}
                 board={boardIndex}
                 labels={labels}
-                onChange={change}
+                onChange={setSpec}
                 onPick={pickBoard}
               />
 
@@ -346,7 +378,7 @@ export function ScenarioEditor({
                 spec={spec}
                 board={boardIndex}
                 width={width}
-                onChange={change}
+                onChange={setSpec}
               />
             </div>
 
@@ -363,7 +395,7 @@ export function ScenarioEditor({
               <h3 className={sectionHeadingClass}>Tirage</h3>
               <GeneratorSettings
                 options={generator}
-                onChange={patch => change(setGeneratorOptions(spec, patch))}
+                onChange={patch => setSpec(setGeneratorOptions(spec, patch))}
                 deserts="none"
                 goldRivers
                 zones={
@@ -371,7 +403,7 @@ export function ScenarioEditor({
                     spec={spec}
                     board={boardIndex}
                     onChange={(zone, tolerance) =>
-                      change(setZoneBalance(spec, boardIndex, zone, tolerance))
+                      setSpec(setZoneBalance(spec, boardIndex, zone, tolerance))
                     }
                   />
                 }

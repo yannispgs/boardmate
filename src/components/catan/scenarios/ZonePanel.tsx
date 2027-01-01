@@ -19,6 +19,7 @@ import {
   TOKEN_VALUES,
   tokenCounts,
 } from "@/lib/catan/scenario-draft";
+import { SCENARIO_NAME_MAX } from "@/lib/catan/scenario-schema";
 import {
   bagTileCount,
   type ScenarioSpec,
@@ -66,6 +67,7 @@ export function ZonePanel({
             onChange(renameZone(spec, board, zone, e.target.value))
           }
           placeholder="Nom de la zone"
+          maxLength={SCENARIO_NAME_MAX}
           className="min-w-0 flex-1 rounded-lg border border-black/10 px-3 py-2 text-sm dark:border-white/15"
         />
         <button
