@@ -1,7 +1,9 @@
 "use client";
 
 import type { FormEvent } from "react";
+import { DraftNotice } from "@/components/DraftNotice";
 import { ErrorText } from "@/components/ErrorText";
+import type { FormDraft } from "@/lib/hooks/use-form-draft";
 import { nameInputClass } from "./player-name";
 
 /**
@@ -12,6 +14,7 @@ export function NewPlayerForm({
   name,
   error,
   submitting,
+  draft,
   onName,
   onSubmit,
   onCancel,
@@ -20,6 +23,8 @@ export function NewPlayerForm({
   /** What is wrong with the name typed so far, or `null`. */
   error: string | null;
   submitting: boolean;
+  /** What was taken back from a draft, said at the top of the form. */
+  draft: FormDraft;
   onName: (name: string) => void;
   onSubmit: () => void;
   onCancel: () => void;
@@ -35,6 +40,7 @@ export function NewPlayerForm({
       className="flex flex-col gap-2 rounded-xl border border-black/10 p-4 dark:border-white/10"
     >
       <h2 className="text-sm font-semibold">Nouveau joueur</h2>
+      <DraftNotice draft={draft} />
       <input
         value={name}
         onChange={e => onName(e.target.value)}
