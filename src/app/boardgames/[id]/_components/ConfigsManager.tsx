@@ -1,10 +1,17 @@
 "use client";
 
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useMemo, useState } from "react";
 import { ConfigFieldList } from "@/components/ConfigFieldList";
+import { DraftNotice } from "@/components/DraftNotice";
 import { ErrorText } from "@/components/ErrorText";
 import { LoadError } from "@/components/LoadError";
 import { useConfirm } from "@/components/use-confirm";
+import {
+  configDraft,
+  configDraftFields,
+  draftedName,
+  draftedValues,
+} from "@/lib/config/config-draft";
 import {
   buildDefaults,
   collectFieldErrors,
@@ -20,6 +27,7 @@ import type {
 } from "@/lib/domain";
 import { reportError } from "@/lib/errors/report-error";
 import { useConfigs } from "@/lib/hooks/use-configs";
+import { useFormDraft } from "@/lib/hooks/use-form-draft";
 import { ConfigCardList } from "./ConfigCardList";
 import { ConfigDefaultsEditor } from "./ConfigDefaultsEditor";
 import { ConfigTemplateEditor } from "./ConfigTemplateEditor";
@@ -28,6 +36,11 @@ interface FormInit {
   name: string;
   values: ConfigValues;
   editingId: ConfigId | null;
+  /**
+   * Which draft the form is kept under. A copy has its own, named after the
+   * configuration copied: it must not be filled with a new one's typing.
+   */
+  draft: string;
 }
 
 const sectionHeading =
@@ -99,6 +112,7 @@ export function ConfigsManager({
       name: "",
       values: template ? buildDefaults(template.fields) : {},
       editingId: null,
+      draft: `config.${boardgameId}.new`,
     });
   }
 
@@ -107,6 +121,7 @@ export function ConfigsManager({
       name: config.name,
       values: config.values,
       editingId: config.id,
+      draft: `config.${boardgameId}.${config.id}`,
     });
   }
 
@@ -117,6 +132,7 @@ export function ConfigsManager({
       name: `${config.name} (copie)`,
       values: config.values,
       editingId: null,
+      draft: `config.${boardgameId}.copy.${config.id}`,
     });
   }
 
@@ -167,6 +183,7 @@ export function ConfigsManager({
         <h2 className={sectionHeading}>Configuration par défaut</h2>
         {editingFields ? (
           <ConfigTemplateEditor
+            boardgameId={boardgameId}
             initialFields={[]}
             onSave={submitFields}
             onCancel={() => setEditingFields(false)}
@@ -201,6 +218,7 @@ export function ConfigsManager({
         <h2 className={sectionHeading}>Configuration par défaut</h2>
         {editingFields ? (
           <ConfigTemplateEditor
+            boardgameId={boardgameId}
             initialFields={template.fields}
             onSave={submitFields}
             onCancel={() => setEditingFields(false)}
@@ -310,8 +328,26 @@ function ConfigForm({
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const draftFields = useMemo(
+    () => configDraftFields(template.fields, true),
+    [template.fields],
+  );
+  const draft = useFormDraft({
+    form: init.draft,
+    fields: draftFields,
+    value: configDraft(template.fields, values, name),
+    onResume: kept => {
+      setName(draftedName(kept));
+      setValues(current => draftedValues(template.fields, kept, current));
+    },
+  });
 
   const editing = init.editingId !== null;
+
+  function cancel() {
+    draft.forget();
+    onCancel();
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -333,6 +369,7 @@ function ConfigForm({
     try {
       // On success the parent unmounts this form; no need to reset state.
       await onSubmit(trimmed, result.data, init.editingId);
+      draft.forget();
     } catch (cause) {
       reportError(cause, "config-save");
       setFormError("Enregistrement impossible. Réessaie.");
@@ -348,6 +385,7 @@ function ConfigForm({
       <h2 className="text-sm font-semibold">
         {editing ? "Modifier la configuration" : "Nouvelle configuration"}
       </h2>
+      <DraftNotice draft={draft} />
       <label className="flex flex-col gap-1">
         <span className="font-medium">Nom</span>
         <input
@@ -378,7 +416,7 @@ function ConfigForm({
         </button>
         <button
           type="button"
-          onClick={onCancel}
+          onClick={cancel}
           className="rounded-lg border border-black/10 px-4 py-2 transition hover:bg-black/5 dark:border-white/15 dark:hover:bg-white/5"
         >
           Annuler
