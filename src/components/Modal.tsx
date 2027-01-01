@@ -3,6 +3,7 @@
 import { type ReactNode, useEffect } from "react";
 
 import { registerOverlay } from "@/lib/ui/overlay-registry";
+import { lockScroll } from "@/lib/ui/scroll-lock";
 
 /**
  * Full-screen modal shell: dims the page, centres its card, and (by default)
@@ -36,15 +37,7 @@ export function Modal({
   // The page underneath is pinned while the modal is up: a drag that starts
   // anywhere but on a scrollable part of the card would otherwise scroll it,
   // which reads as the modal ignoring the gesture entirely.
-  useEffect(() => {
-    const previous = document.body.style.overflow;
-
-    document.body.style.overflow = "hidden";
-
-    return () => {
-      document.body.style.overflow = previous;
-    };
-  }, []);
+  useEffect(() => lockScroll(document.body.style), []);
 
   // Announce it to the rest of the app, which is how the play screen knows not
   // to dim itself over a modal somebody is reading.
