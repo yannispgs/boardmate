@@ -83,7 +83,7 @@ import { usePreparation } from "./use-preparation";
 import { usePressClock } from "./use-press-clock";
 import { useSessionGames } from "./use-session-games";
 import { useStageClose } from "./use-stage-close";
-import { useStageGoals } from "./use-stage-goals";
+import { type StageGoalLog, useStageGoals } from "./use-stage-goals";
 import { useStageHold } from "./use-stage-hold";
 import { useStageLaps } from "./use-stage-laps";
 import { useStop } from "./use-stop";
@@ -138,6 +138,15 @@ function overtimeIn(
   durationS: number,
 ): number {
   return turnTimerApplies(phase) ? Math.max(0, elapsedS - durationS) : 0;
+}
+
+/**
+ * Whether the manche's points hold the clock: while they are being saved, and
+ * once the last manche is written down. Nobody is left to play then, so it
+ * stays put until the party is ended rather than run on for whoever sat last.
+ */
+function heldForGoals(goals: StageGoalLog, atFinalTurn: boolean): boolean {
+  return goals.busy || (atFinalTurn && goals.closed);
 }
 
 /** Whether the last turn can be handed back to whoever played it. */
@@ -273,10 +282,7 @@ export function PlayingGame({
   // Declared after the launch's reset on purpose: effects run in order, and the
   // reset lets go of the clock, which a count already open must hold again.
   const { setFrozen } = timer;
-  // The last manche written down, nobody is left to play: the clock stays put
-  // until the party is ended, rather than run on for whoever sat last.
-  const scoringStage =
-    enteringGoals || goals.busy || (atFinalTurn && goals.closed);
+  const scoringStage = enteringGoals || heldForGoals(goals, atFinalTurn);
   useEffect(() => {
     setFrozen(
       preparing ||
