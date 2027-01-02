@@ -1,5 +1,5 @@
 import { draftKeys, resumedNotice } from "./utils/draft";
-import { openScoreSheet } from "./utils/end-of-game";
+import { leaveScoreSheet, openScoreSheet } from "./utils/end-of-game";
 import { fillLine, sheetScoring, withParty } from "./utils/party";
 import { stagePoints } from "./utils/stage-prompt";
 import {
@@ -84,6 +84,7 @@ test("keeps a category sheet until the party is in the books", async ({
     await prompt.getByRole("button", { name: "Départager" }).click();
     await prompt.getByRole("button", { name: "Terminer" }).click();
     await page.getByRole("button", { name: "Voir les scores" }).click();
+    await leaveScoreSheet(page);
 
     await expect.poll(() => draftKeys(page)).toEqual([]);
   });
