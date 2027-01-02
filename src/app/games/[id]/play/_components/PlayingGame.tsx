@@ -83,7 +83,7 @@ import { usePreparation } from "./use-preparation";
 import { usePressClock } from "./use-press-clock";
 import { useSessionGames } from "./use-session-games";
 import { useStageClose } from "./use-stage-close";
-import { useStageGoals } from "./use-stage-goals";
+import { type StageGoalLog, useStageGoals } from "./use-stage-goals";
 import { useStageHold } from "./use-stage-hold";
 import { useStageLaps } from "./use-stage-laps";
 import { useStop } from "./use-stop";
@@ -140,6 +140,15 @@ function overtimeIn(
   return turnTimerApplies(phase) ? Math.max(0, elapsedS - durationS) : 0;
 }
 
+/**
+ * Whether the manche's points hold the clock: while they are being saved, and
+ * once the last manche is written down. Nobody is left to play then, so it
+ * stays put until the party is ended rather than run on for whoever sat last.
+ */
+function heldForGoals(goals: StageGoalLog, atFinalTurn: boolean): boolean {
+  return goals.busy || (atFinalTurn && goals.closed);
+}
+
 /** Whether the last turn can be handed back to whoever played it. */
 function canGoBack(game: PopulatedGame): boolean {
   return (
@@ -187,6 +196,8 @@ export function PlayingGame({
   // The clock is being set by hand: held until the correction is shut.
   const timerSchedule = useTimerSchedule(game);
   const [settingClock, setSettingClock] = useState(false);
+  // A manche's points are being written down: held until they are in the books.
+  const [enteringGoals, setEnteringGoals] = useState(false);
   // Simultaneous games: the player the table is waiting on this round (tapped),
   // recorded when the round advances then cleared for the next round. The ref
   // holds when they were tapped, to time the wait (tap → advance).
@@ -252,22 +263,6 @@ export function PlayingGame({
   const stageHold = useStageHold(game.stage, announces, stageHoldMs);
   const { preparing, launch } = usePreparation(game, play, timer);
 
-  // Declared after the launch's reset on purpose: effects run in order, and the
-  // reset lets go of the clock, which a count already open must hold again.
-  const { setFrozen } = timer;
-  useEffect(() => {
-    setFrozen(
-      preparing || stopped || stageHold.holding || counting || settingClock,
-    );
-  }, [
-    preparing,
-    stopped,
-    stageHold.holding,
-    counting,
-    settingClock,
-    setFrozen,
-  ]);
-
   const scoring = game.boardgame.scoring;
   const direction = scoreDirectionOf(scoring);
   const stageLabel = gameProgress(game, stages).label;
@@ -284,6 +279,29 @@ export function PlayingGame({
   const roundLimit = calendar.roundLimit;
   const perRound = turnsPerRound(game.boardgame.turnMode, game.players.length);
   const atFinalTurn = isFinalTurn(game.turn, perRound, roundLimit);
+  // Declared after the launch's reset on purpose: effects run in order, and the
+  // reset lets go of the clock, which a count already open must hold again.
+  const { setFrozen } = timer;
+  const scoringStage = enteringGoals || heldForGoals(goals, atFinalTurn);
+  useEffect(() => {
+    setFrozen(
+      preparing ||
+        stopped ||
+        stageHold.holding ||
+        counting ||
+        settingClock ||
+        scoringStage,
+    );
+  }, [
+    preparing,
+    stopped,
+    stageHold.holding,
+    counting,
+    settingClock,
+    scoringStage,
+    setFrozen,
+  ]);
+
   const { offer, canEnd } = endingOf(game, {
     preparing,
     stopped,
@@ -593,6 +611,7 @@ export function PlayingGame({
         onNextStage={stageClose.openNext}
         onStageClosed={() => void stageClose.bank()}
         onEnd={endOnTally}
+        onHoldClock={setEnteringGoals}
       />
 
       <LiveScoreSection
@@ -631,6 +650,7 @@ export function PlayingGame({
               catalogue={catalogue}
               pointed={goalLineTaps}
               disabled={play.busy || goals.busy}
+              onHoldClock={setEnteringGoals}
             />
           }
           onGoalLineTap={() => setGoalLineTaps(n => n + 1)}

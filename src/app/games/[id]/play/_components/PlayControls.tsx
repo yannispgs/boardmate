@@ -55,6 +55,7 @@ export function PlayControls({
   onNextStage,
   onStageClosed,
   onEnd,
+  onHoldClock,
 }: Readonly<{
   game: PopulatedGame;
   goals: StageGoalLog;
@@ -98,6 +99,8 @@ export function PlayControls({
   /** A manche the table closes itself has just been written down. */
   onStageClosed: () => void;
   onEnd: (request: EndOutcomeRequest) => Promise<void>;
+  /** Holds the clock while points are being written down. */
+  onHoldClock: (hold: boolean) => void;
 }>) {
   if (entryOpen) {
     return null;
@@ -137,6 +140,7 @@ export function PlayControls({
         onNextStage={onNextStage}
         onStageClosed={onStageClosed}
         onEnd={onEnd}
+        onHoldClock={onHoldClock}
       />
     );
   }
@@ -183,6 +187,7 @@ export function PlayControls({
         season={season}
         onBack={onBack}
         onScoreGoal={points => goals.save(game.stage, points)}
+        onHoldClock={onHoldClock}
       />
       <PastGoalCorrection
         game={game}
@@ -190,6 +195,7 @@ export function PlayControls({
         stageLabel={stageLabel}
         catalogue={catalogue}
         disabled={busy || goals.busy}
+        onHoldClock={onHoldClock}
       />
     </>
   );

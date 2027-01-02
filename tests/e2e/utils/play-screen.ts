@@ -103,6 +103,21 @@ export async function clockSeconds(page: Page): Promise<number> {
   return text.startsWith("+") ? -seconds : seconds;
 }
 
+/** Checks that the clock the table is looking at stands still. */
+export async function expectClockHeld(page: Page): Promise<void> {
+  const held = await clockSeconds(page);
+
+  await page.waitForTimeout(2500); // NOSONAR: time passing is the subject.
+  expect(await clockSeconds(page)).toBe(held);
+}
+
+/** Checks that the clock the table is looking at runs. */
+export async function expectClockRunning(page: Page): Promise<void> {
+  const started = await clockSeconds(page);
+
+  await expect.poll(() => clockSeconds(page)).not.toBe(started);
+}
+
 /** Holds a button down until it fires — a tap does nothing on it. */
 export async function hold(
   page: Page,

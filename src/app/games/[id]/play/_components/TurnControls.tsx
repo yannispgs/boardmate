@@ -8,6 +8,7 @@ import type { StageEntry } from "@/lib/game/stage-tally";
 import { NextTurnControl, type SeasonStep } from "./NextTurnControl";
 import { StagePointsPrompt } from "./StagePointsPrompt";
 import { goalIntro } from "./stage-intro";
+import { useClockHold } from "./use-clock-hold";
 
 /** What one player took on the manche's goal tile. */
 export type GoalPoints = StageEntry[];
@@ -40,6 +41,7 @@ export function TurnControls({
   season,
   onBack,
   onScoreGoal,
+  onHoldClock,
 }: Readonly<{
   /** Where the prompt keeps what is typed into it. */
   draftForm: string;
@@ -66,8 +68,12 @@ export function TurnControls({
   onBack: (() => void) | null;
   /** Resolves to false when the points could not be written down. */
   onScoreGoal: (points: GoalPoints) => Promise<boolean>;
+  /** Holds the clock while points are being written down. */
+  onHoldClock: (hold: boolean) => void;
 }>) {
   const [promptOpen, setPromptOpen] = useState(false);
+
+  useClockHold(promptOpen, onHoldClock);
 
   /**
    * Ending a manche: ask the table what the tile paid — or, when it pays
