@@ -7,10 +7,7 @@ import type { VersusRecord } from "@/lib/game/global-stats";
  */
 export function VersusRateInfo({ versus }: Readonly<{ versus: VersusRecord }>) {
   const games = `${versus.games} partie${versus.games > 1 ? "s" : ""}`;
-  const wins =
-    versus.wins === 0
-      ? "aucune gagnée"
-      : `${versus.wins} gagnée${versus.wins > 1 ? "s" : ""}`;
+  const wins = `${versus.wins || "aucune"} gagnée${versus.wins > 1 ? "s" : ""}`;
 
   return (
     <InfoTip label="À propos du taux de victoire">
