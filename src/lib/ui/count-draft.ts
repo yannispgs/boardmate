@@ -168,11 +168,11 @@ export function pileFields(
   piles: ReadonlyArray<{ key: string; between: readonly [PlayerId, PlayerId] }>,
   players: Seats,
 ): PileField[] {
-  const nameOf = (id: PlayerId) => players.find(p => p.id === id)?.name ?? "";
+  const names = new Map(players.map(p => [p.id, p.name]));
 
   return piles.map(({ key, between }) => ({
     name: (piles.length > 2 ? [...between].sort() : between).join("+"),
-    label: `Tas entre ${nameOf(between[0])} et ${nameOf(between[1])}`,
+    label: `Tas entre ${names.get(between[0])} et ${names.get(between[1])}`,
     key,
   }));
 }
