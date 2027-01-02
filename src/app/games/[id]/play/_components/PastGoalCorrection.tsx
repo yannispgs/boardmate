@@ -11,6 +11,7 @@ import { namedPlayers } from "./named-players";
 import { PastStageCardList } from "./PastStageCardList";
 import { StagePointsPrompt } from "./StagePointsPrompt";
 import { goalIntro } from "./stage-intro";
+import { useClockHold } from "./use-clock-hold";
 import type { StageGoalLog } from "./use-stage-goals";
 
 /**
@@ -27,6 +28,7 @@ export function PastGoalCorrection({
   catalogue,
   pointed,
   disabled,
+  onHoldClock,
 }: Readonly<{
   game: PopulatedGame;
   goals: StageGoalLog;
@@ -37,9 +39,14 @@ export function PastGoalCorrection({
   /** Taps on the sheet's read-only goal line: unfolds and lights the list. */
   pointed?: number;
   disabled: boolean;
+  /** Holds the clock while points are being written down. */
+  onHoldClock: (hold: boolean) => void;
 }>) {
   const [edited, setEdited] = useState<number | null>(null);
   const players = namedPlayers(game);
+
+  useClockHold(edited !== null, onHoldClock);
+
   const tileOf = (stage: number) => game.stages[stage - 1];
   const scored = correctableGoalStages(
     goals.scores,

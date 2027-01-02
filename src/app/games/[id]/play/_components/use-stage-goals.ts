@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import type { PopulatedGame, StageScore } from "@/lib/domain";
 import { reportError } from "@/lib/errors/report-error";
@@ -16,6 +16,8 @@ export interface StageGoalLog {
   scores: StageScore[];
   /** A stage is being written: no second validation until it has landed. */
   busy: boolean;
+  /** The manche being played was written down on the turn the table is on. */
+  closed: boolean;
   /** Why the last entry didn't take, `null` when everything went through. */
   error: string | null;
   /** What was already entered for one stage, by player — the form's prefill. */
@@ -45,7 +47,14 @@ export function useStageGoals(
   const repo = getGameRepository();
   const [scores, setScores] = useState<StageScore[]>(() => game.stageScores);
   const [busy, setBusy] = useState(false);
+  const [closed, setClosed] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Any other turn, the one before it taken back included, is one to play.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the turn only resets
+  useEffect(() => {
+    setClosed(false);
+  }, [game.turn]);
 
   function entered(stage: number): Record<string, number> {
     return Object.fromEntries(
@@ -72,6 +81,7 @@ export function useStageGoals(
       await repo.setStageScores(game.id, stage, points);
       // Written: the prompt that sent it is shut, and its draft served.
       forgetDrafts(stageDraftPrefix(game.id, stage));
+      setClosed(was => was || stage === game.stage);
 
       return true;
     } catch (cause) {
@@ -99,6 +109,7 @@ export function useStageGoals(
   return {
     scores,
     busy,
+    closed,
     error,
     entered,
     cleared: stage => stageFlags(scores, stage, "cleared"),

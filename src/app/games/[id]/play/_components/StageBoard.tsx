@@ -16,6 +16,7 @@ import { PhaseControls } from "./PhaseControls";
 import { StagePointsPrompt } from "./StagePointsPrompt";
 import { StageRecap } from "./StageRecap";
 import { type EndOutcomeRequest, stageTally } from "./stage-tallies";
+import { useClockHold } from "./use-clock-hold";
 import type { StageGoalLog } from "./use-stage-goals";
 import type { StageLaps } from "./use-stage-laps";
 
@@ -42,6 +43,7 @@ export function StageBoard({
   onNextStage,
   onStageClosed,
   onEnd,
+  onHoldClock,
 }: Readonly<{
   game: PopulatedGame;
   goals: StageGoalLog;
@@ -69,6 +71,8 @@ export function StageBoard({
   onStageClosed: () => void;
   /** Ends the game on what the manches added up to. */
   onEnd: (request: EndOutcomeRequest) => Promise<void>;
+  /** Holds the clock while points are being written down. */
+  onHoldClock: (hold: boolean) => void;
 }>) {
   // The manche whose points are open for entry: the one being closed, or an
   // earlier one being put right. Null when the form is shut.
@@ -76,6 +80,8 @@ export function StageBoard({
   // The manche the recap is showing, which is the one that just closed — the
   // game may already have moved on by the time it is dismissed.
   const [recapStage, setRecapStage] = useState<number | null>(null);
+
+  useClockHold(entryStage !== null, onHoldClock);
 
   const players = namedPlayers(game);
   const tally = stageTally(game, players, direction);
