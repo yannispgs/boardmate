@@ -1,3 +1,4 @@
+import { showAdminTab } from "./utils/admin";
 import { adminClient } from "./utils/supabase";
 import { expect, type Page, test } from "./utils/test";
 
@@ -10,7 +11,7 @@ import { expect, type Page, test } from "./utils/test";
 /** Opens the accounts tab, where the roles are handed out. */
 async function openAccounts(page: Page) {
   await page.goto("/admin");
-  await page.getByRole("button", { name: "Comptes" }).click();
+  await showAdminTab(page, "Comptes");
 }
 
 function card(page: Page, label: string) {
