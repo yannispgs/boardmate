@@ -34,6 +34,9 @@ import { toggled } from "@/lib/ui/selection";
 import { z } from "@/lib/zod";
 import { CategoryScoreEntry } from "../../../_components/CategoryScoreEntry";
 import { PairScoreEntry } from "../../../_components/PairScoreEntry";
+import { CampsEnd } from "./CampsEnd";
+import { CancelLink } from "./CancelLink";
+import { EndGameButton } from "./EndGameButton";
 import { namedPlayers } from "./named-players";
 import { stageTally } from "./stage-tallies";
 import type { EndFlowState } from "./use-end-flow";
@@ -49,8 +52,8 @@ const WINNER_FIELDS: DraftFields<{ winners: PlayerId[] }> = {
 
 /**
  * How the game ends depends on how it is scored: a shared outcome for a
- * cooperative game, one of the two end-of-game sheets, a plain final total, or
- * — when nothing is scored at all — a winner named by the table.
+ * cooperative game, a winning camp, one of the two end-of-game sheets, a plain
+ * final total, or — when nothing is scored at all — a winner named by the table.
  *
  * Only one phone at the table counts the points at a time. On the others the
  * button is greyed out, and a form opened before they heard of it can be
@@ -135,6 +138,24 @@ function EndControl({
         disabled={disabled}
         submitBlocked={submitBlocked}
         closed={closed}
+      />
+    );
+  }
+
+  // Won by a camp: the table says which, and how it ended for each player.
+  if (game.boardgame.endCamps !== null) {
+    return (
+      <CampsEnd
+        draftForm={countDraftForm(game.id, "camps")}
+        spec={game.boardgame.endCamps}
+        players={players}
+        stopped={stopped}
+        onEnd={flow.endCamps}
+        disabled={disabled}
+        submitBlocked={submitBlocked}
+        closed={closed}
+        open={flow.entryOpen}
+        onOpenChange={flow.setEntryOpen}
       />
     );
   }
@@ -674,40 +695,6 @@ function ScoreEntry({
       </button>
       <CancelLink onClick={cancel} />
     </div>
-  );
-}
-
-/**
- * The closed state every end control shares: one button that opens it. It says
- * what the tap actually does, which is not always ending the game — a sheet to
- * fill in first deserves to say so.
- */
-function EndGameButton({
-  onClick,
-  label = "Terminer la partie",
-  disabled = false,
-}: Readonly<{ onClick: () => void; label?: string; disabled?: boolean }>) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      className="rounded-lg bg-amber-400 px-4 py-2 text-sm font-semibold text-black transition hover:bg-amber-300 disabled:opacity-60"
-    >
-      {label}
-    </button>
-  );
-}
-
-function CancelLink({ onClick }: Readonly<{ onClick: () => void }>) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="text-xs text-zinc-500 hover:underline"
-    >
-      Annuler
-    </button>
   );
 }
 

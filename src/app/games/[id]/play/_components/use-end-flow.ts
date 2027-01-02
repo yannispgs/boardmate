@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import type { PlayerId, PopulatedGame, TieBreakRecord } from "@/lib/domain";
+import type { CampsResult } from "@/lib/game/end-camps";
 import {
   categoryOutcome,
   type EndOutcome,
@@ -74,6 +75,8 @@ export interface EndFlowState {
     tieBreak: TieBreakRecord | null,
   ) => Promise<void>;
   endCoop: (won: boolean) => Promise<void>;
+  /** Ends a game won by a camp, on what the table answered (`readCamps`). */
+  endCamps: (result: CampsResult) => Promise<void>;
   finishCategories: (
     values: Record<string, Record<string, number>>,
   ) => Promise<void>;
@@ -337,6 +340,14 @@ export function useEndFlow(
     endCoop: async won => {
       await recordOnce(async () => {
         await repo.endCoop(game.id, won, closingTurn());
+        await play.reload();
+      });
+    },
+
+    // Never a tie-break: several winners are the camp that won.
+    endCamps: async ({ winners, fates }) => {
+      await recordOnce(async () => {
+        await repo.endCamps(game.id, winners, fates, closingTurn());
         await play.reload();
       });
     },

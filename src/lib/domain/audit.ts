@@ -97,6 +97,8 @@ export function auditActionLabel(action: AuditAction): string {
  */
 const FIELD_LABELS: Readonly<Record<string, string>> = {
   description: "description",
+  end_camps: "camps",
+  end_fate: "sort",
   ended_at: "fin",
   expires_at: "expiration",
   is_active: "actif",

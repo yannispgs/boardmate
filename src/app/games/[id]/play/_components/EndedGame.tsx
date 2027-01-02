@@ -7,6 +7,7 @@ import { Drawer } from "@/components/Drawer";
 import { ExtensionBadgeList } from "@/components/games/ExtensionBadgeList";
 import type { PopulatedGame } from "@/lib/domain";
 import { justEnded } from "@/lib/game/chained-game";
+import { campOutcome } from "@/lib/game/end-camps";
 import { playedExtensions } from "@/lib/game/extensions";
 import { hasPartyPanel } from "@/lib/game/party-scores";
 import type { RecapScope, RecapWhose } from "@/lib/game/player-recap";
@@ -22,6 +23,7 @@ import { useRecordsOfGame } from "@/lib/hooks/use-score-records";
 import { useSpeedRecord } from "@/lib/hooks/use-speed-record";
 import { countDraftPrefix } from "@/lib/ui/count-draft";
 
+import { CampOutcomeBanner } from "./CampOutcomeBanner";
 import { ChainPartyButton } from "./ChainPartyButton";
 import { EndRecapTabs } from "./EndRecapTabs";
 import { EndScorePanel } from "./EndScorePanel";
@@ -41,13 +43,16 @@ import { useTimerToConfig } from "./use-timer-to-config";
  * cooperative game, otherwise the winner — or several names when no tie-break
  * rule separated them (a shared victory).
  */
-/** The banner emoji: a trophy when someone won, joy or defeat in co-op. */
-function outcomeEmoji(coop: boolean, coopWon: boolean): string {
-  if (!coop) {
-    return "🏆";
+/**
+ * The banner emoji: a trophy when someone won, joy or defeat in co-op — and
+ * defeat too when a camp won with nobody in it.
+ */
+function outcomeEmoji(coop: boolean, lost: boolean): string {
+  if (lost) {
+    return "😔";
   }
 
-  return coopWon ? "🎉" : "😔";
+  return coop ? "🎉" : "🏆";
 }
 
 function Outcome({
@@ -175,7 +180,9 @@ export function EndedGame({
   // Cooperative games have no individual winner: the whole table wins or loses
   // together (every player `isWinner`, or none).
   const coop = game.boardgame.kind === "cooperative";
-  const coopWon = game.players.some(p => p.isWinner);
+  const someoneWon = game.players.some(p => p.isWinner);
+  // A game won by a camp names it, its members, and how it ended for the rest.
+  const camps = campOutcome(game.boardgame.endCamps, game.id, game.players);
 
   // The score slide-over only makes sense once someone actually has a score.
   const hasScore = game.players.some(p => p.score !== null);
@@ -224,7 +231,7 @@ export function EndedGame({
       <div className="flex min-h-[calc(100lvh-6rem)] flex-col items-center text-center">
         <div className="flex flex-1 flex-col items-center justify-center gap-4">
           <span aria-hidden className="text-6xl">
-            {outcomeEmoji(coop, coopWon)}
+            {outcomeEmoji(coop, (coop || camps !== null) && !someoneWon)}
           </span>
           <div className="flex flex-col gap-1">
             <h2 className="text-2xl font-bold">Partie terminée !</h2>
@@ -241,13 +248,17 @@ export function EndedGame({
               />
             </div>
 
-            <Outcome
-              coop={coop}
-              coopWon={coopWon}
-              names={winnerNames}
-              score={winnerScore}
-              shared={shared}
-            />
+            {camps === null ? (
+              <Outcome
+                coop={coop}
+                coopWon={someoneWon}
+                names={winnerNames}
+                score={winnerScore}
+                shared={shared}
+              />
+            ) : (
+              <CampOutcomeBanner outcome={camps} winnerNames={winnerNames} />
+            )}
 
             <ScoreRecordBanner record={record} score={winnerScore} />
             <SpeedRecordBanner record={speed} />

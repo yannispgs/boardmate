@@ -127,6 +127,26 @@ describe("toStatsRecord", () => {
     expect(record.players[0]?.name).toBe("?");
   });
 
+  it("says whether the game is won by a camp", () => {
+    const boardgame = {
+      name: "Cerbère",
+      kind: "competitive",
+      dice: null,
+      scoring: null,
+      stages: null,
+      config_templates: null,
+    };
+    const campsOf = (row: StatsRow) => toStatsRecord(row).camps;
+
+    expect(campsOf({ ...statsRow, boardgame })).toBe(false);
+    expect(
+      campsOf({
+        ...statsRow,
+        boardgame: { ...boardgame, end_camps: { camps: [], fates: [] } },
+      }),
+    ).toBe(true);
+  });
+
   it("defaults the columns a backend may not have yet", () => {
     const record = toStatsRecord(statsRow);
 

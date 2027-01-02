@@ -269,6 +269,41 @@ describe("gameDetail", () => {
     expect(detail.laps).toBe(2);
   });
 
+  it("says how it ended for each player in a game won by a camp", () => {
+    const seat = { team: null, score: null, scoreBreakdown: null };
+    const game = {
+      boardgame: {
+        name: "Cerbère",
+        endCamps: {
+          camps: [],
+          fates: [{ key: "lost", label: "Perdu", camp: null }],
+        },
+      },
+      extensions: [],
+      players: [
+        {
+          ...seat,
+          playerId: ALICE,
+          seatOrder: 0,
+          isWinner: false,
+          endFate: "lost",
+          player: { name: "Alice" },
+        },
+        {
+          ...seat,
+          playerId: BOB,
+          seatOrder: 1,
+          isWinner: true,
+          endFate: null,
+          player: { name: "Bob" },
+        },
+      ],
+      turns: [],
+    } as unknown as PopulatedGame;
+
+    expect(gameDetail(game).players.map(p => p.fate)).toEqual(["Perdu", null]);
+  });
+
   it("names nobody when the player on turn is not seated", () => {
     const game = {
       boardgame: { name: "Catan" },

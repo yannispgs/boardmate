@@ -19,6 +19,7 @@ import {
   blankBetManche,
   patchBetManche,
 } from "@/lib/game/bet-finished";
+import { readCamps } from "@/lib/game/end-camps";
 import {
   finishedGoals,
   mergeCells,
@@ -55,6 +56,7 @@ import {
   fitFinishedParty,
 } from "@/lib/ui/party-draft";
 import { toggled } from "@/lib/ui/selection";
+import { CampsChoice } from "../../_components/CampsChoice";
 import { ExtensionPicker } from "../../_components/ExtensionPicker";
 import {
   type FinishedEntry,
@@ -161,6 +163,7 @@ export function FinishedGameForm() {
     picks,
     stageRaw,
     winnerIds,
+    camps,
     mancheMode,
     manches,
     betManches,
@@ -293,6 +296,16 @@ export function FinishedGameForm() {
         );
   const effectiveWinners =
     winnerIds ?? teamResult?.preselected ?? choice.preselected;
+  // Won by a camp: the winners follow from each player's fate instead.
+  const endCamps = boardgame?.endCamps ?? null;
+  const campResult =
+    endCamps === null
+      ? null
+      : readCamps(
+          endCamps,
+          camps,
+          selected.map(p => p.id),
+        );
 
   /** Keeps or drops the winner: whatever changes the scores unsettles it. */
   function setWinnerIds(ids: PlayerId[] | null) {
@@ -490,6 +503,32 @@ export function FinishedGameForm() {
     );
   }
 
+  /** Who won, asked the game's own way: null for the classic choice. */
+  function winnerEntry(): ReactNode {
+    if (endCamps !== null) {
+      return (
+        <CampsChoice
+          spec={endCamps}
+          players={selected}
+          entry={camps}
+          note={campResult?.note ?? null}
+          disabled={submitting}
+          onChange={next => setParty("camps", next)}
+        />
+      );
+    }
+
+    return teamResult === null ? null : (
+      <TeamWinnerChoice
+        totals={teamResult.totals}
+        players={selected}
+        winners={effectiveWinners}
+        scored={scoring !== null}
+        onToggle={toggleTeam}
+      />
+    );
+  }
+
   function removeManche(index: number) {
     setWinnerIds(null);
     setParty("manches", list => list.filter((_m, i) => i !== index));
@@ -501,7 +540,7 @@ export function FinishedGameForm() {
     !extensionsPending(extensionIds, offered) &&
     selected.length >= 2 &&
     scoresComplete &&
-    effectiveWinners.length > 0 &&
+    (campResult?.complete ?? effectiveWinners.length > 0) &&
     teamPick.valid &&
     !submitting;
 
@@ -517,12 +556,13 @@ export function FinishedGameForm() {
       await createFinished({
         boardgameId: boardgame.id,
         endedAt: new Date(`${endedAt}T12:00:00`).toISOString(),
-        winnerIds: effectiveWinners,
+        winnerIds: campResult?.winners ?? effectiveWinners,
         players: selected.map((p, index) => ({
           playerId: p.id,
           seatOrder: index,
           score: scoreOf(p.id),
           breakdown: climb === null ? entry.breakdownOf(p.id) : null,
+          fate: campResult?.fates[index].fate,
         })),
         // Given only in a party in teams: its presence is what makes one.
         ...(teamPick.teams === undefined ? {} : { teams: teamPick.teams }),
@@ -619,17 +659,7 @@ export function FinishedGameForm() {
           candidates={candidates}
           scoreEntry={mancheEntry()}
           choice={choice}
-          winnerEntry={
-            teamResult === null ? null : (
-              <TeamWinnerChoice
-                totals={teamResult.totals}
-                players={selected}
-                winners={effectiveWinners}
-                scored={scoring !== null}
-                onToggle={toggleTeam}
-              />
-            )
-          }
+          winnerEntry={winnerEntry()}
           teamMode={teamResult !== null}
           disabled={submitting}
           onEndedAt={day => setParty("endedAt", day)}

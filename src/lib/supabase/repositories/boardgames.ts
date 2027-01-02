@@ -67,6 +67,7 @@ export function toBoardgame(row: BoardgameRow): Boardgame {
     stages: (row.stages as Boardgame["stages"]) ?? null,
     phases: (row.phases as Boardgame["phases"]) ?? null,
     milestones: (row.milestones as Boardgame["milestones"]) ?? null,
+    endCamps: (row.end_camps as Boardgame["endCamps"]) ?? null,
     trackSeatStats: row.track_seat_stats,
     turnCountVaries: row.turn_count_varies,
     boardGenerator: toBoardGenerator(row.board_generator),

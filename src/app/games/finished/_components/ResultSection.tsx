@@ -86,7 +86,8 @@ export function ResultSection({
   choice: FinishedWinners;
   /**
    * Who won, asked the game's own way in place of the classic choice — the
-   * winning team in a party played in teams. Null otherwise.
+   * winning team in a party played in teams, the winning camp and each
+   * player's fate in a game won by one. Null otherwise.
    */
   winnerEntry: ReactNode;
   /** A party played in teams: the sheet's team reminders show. */

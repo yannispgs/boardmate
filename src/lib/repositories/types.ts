@@ -538,6 +538,20 @@ export interface GameRepository {
     closingTurn?: ClosingTurn | null,
   ): Promise<void>;
   /**
+   * Ends a game won by a camp: how the party ended for each player, and the
+   * winners that makes — those whose fate belongs to the winning camp, nobody
+   * when it won empty. Several winners are a camp, never an ex æquo.
+   *
+   * @throws AlreadyEndedError when the game is already over — see {@link end}.
+   * @throws ScoringLockedError when another phone holds the score form.
+   */
+  endCamps(
+    id: GameId,
+    winnerIds: PlayerId[],
+    fates: Array<{ playerId: PlayerId; fate: string }>,
+    closingTurn?: ClosingTurn | null,
+  ): Promise<void>;
+  /**
    * Rewrites the scores of an already-ended game: each player's total and the
    * detail kept behind it — `null` clears a detail that no longer adds up to a
    * corrected total. Every player's `is_winner` is reset, then the given
