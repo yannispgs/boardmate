@@ -41,6 +41,13 @@ describe("staticSecurityHeaders", () => {
     );
   });
 
+  it("keeps the app out of search engines", () => {
+    expect(staticSecurityHeaders()).toContainEqual({
+      key: "X-Robots-Tag",
+      value: "noindex",
+    });
+  });
+
   it("disables unused features but keeps the clipboard and wake lock", () => {
     const policy =
       staticSecurityHeaders().find(({ key }) => key === "Permissions-Policy")
