@@ -14,6 +14,7 @@ import { PlayerExtremeBadge } from "./PlayerExtremeBadge";
 import { PlayerGameRowList } from "./PlayerGameRowList";
 import { TimeIndexInfo } from "./TimeIndexInfo";
 import { TurnPhaseCardList } from "./TurnPhaseCardList";
+import { VersusRateInfo } from "./VersusRateInfo";
 import {
   type WorstScoreGameView,
   WorstScoreSection,
@@ -172,8 +173,17 @@ export function PlayerDetail({
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <StatTile
           label="Taux de victoire"
-          value={`${Math.round(player.winRate)}%`}
+          value={
+            player.versus.winRate === null
+              ? "—"
+              : `${Math.round(player.versus.winRate)}%`
+          }
           accent
+          info={
+            player.versus.games < player.games ? (
+              <VersusRateInfo versus={player.versus} />
+            ) : null
+          }
         />
         <StatTile label="Parties" value={String(player.games)} />
         <StatTile label="Victoires" value={String(player.wins)} />

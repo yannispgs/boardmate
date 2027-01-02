@@ -18,6 +18,11 @@ function fmtIndex(index: number | null): string {
   return index === null ? "—" : String(Math.round(index));
 }
 
+/** A win rate as a whole percentage, or "—" with no game to work it out on. */
+function fmtWinRate(rate: number | null): string {
+  return rate === null ? "—" : `${Math.round(rate)}%`;
+}
+
 /**
  * The player leaderboard as a compact, sortable table — one thin row per player
  * so it stays readable with many players. Column headers sort by win rate,
@@ -38,7 +43,7 @@ export function PlayerRankingTable({
     const mul = dir === "desc" ? -1 : 1;
     const value = (p: PlayerAggregate) => {
       if (sortKey === "winRate") {
-        return p.winRate;
+        return p.versus.winRate;
       }
 
       if (sortKey === "games") {
@@ -52,7 +57,8 @@ export function PlayerRankingTable({
       const av = value(a);
       const bv = value(b);
 
-      // A missing time index always sorts last, whatever the direction.
+      // A missing figure (no time recorded, cooperative games only) always
+      // sorts last, whatever the direction.
       if (av === null && bv === null) {
         return a.name.localeCompare(b.name);
       }
@@ -78,6 +84,9 @@ export function PlayerRankingTable({
     setDir("desc");
   }
 
+  // Said only to a table that plays some: elsewhere it would raise a question
+  // nobody has.
+  const playsTogether = players.some(p => p.versus.games < p.games);
   const arrow = dir === "desc" ? "↓" : "↑";
 
   return (
@@ -119,7 +128,7 @@ export function PlayerRankingTable({
                   data-testid="ranking-win-rate"
                   className="w-14 text-right font-semibold tabular-nums text-indigo-600 dark:text-indigo-400"
                 >
-                  {Math.round(p.winRate)}%
+                  {fmtWinRate(p.versus.winRate)}
                 </span>
                 <span
                   data-testid="ranking-games"
@@ -142,6 +151,11 @@ export function PlayerRankingTable({
         Colonne « Temps »
         <TimeIndexInfo />
       </p>
+      {playsTogether ? (
+        <p className="text-xs text-zinc-500 dark:text-zinc-400">
+          Colonne «&nbsp;Vict.&nbsp;» : sans les parties coopératives.
+        </p>
+      ) : null}
     </div>
   );
 }

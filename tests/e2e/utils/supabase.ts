@@ -356,9 +356,10 @@ export async function seedBoardgame(
   admin: SupabaseClient,
   fields: Readonly<{
     name: string;
+    /** `"cooperative"` for a game the whole table wins or loses. */
+    kind?: "competitive" | "cooperative" | "hybrid";
     minPlayers?: number;
     maxPlayers?: number;
-    kind?: "competitive" | "cooperative" | "hybrid";
     /** What the game's sheet says a party lasts, in minutes. */
     avgDurationMin?: number;
     roundLimit?: number | null;

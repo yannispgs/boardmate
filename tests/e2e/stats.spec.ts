@@ -203,6 +203,100 @@ test("recomputes the ranking from games where the selected players played", asyn
 });
 
 /**
+ * A cooperative party counts as played, and as won, but not in the general win
+ * rate (full-suite only — untagged): the game's own page is where its rate is.
+ */
+test("keeps the cooperative parties out of the general win rate", async ({
+  page,
+}) => {
+  const admin = adminClient();
+  const names = await seedPlayers(3);
+  const gameIds: string[] = [];
+  const boardgameIds: string[] = [];
+
+  try {
+    const idOf = await playerIds(names);
+    const ids = names.map(idOf);
+    const stamp = Date.now().toString(36);
+    const versus = await seedBoardgame(admin, { name: `Versus-${stamp}` });
+
+    boardgameIds.push(versus);
+
+    const coop = await seedBoardgame(admin, {
+      name: `Coop-${stamp}`,
+      kind: "cooperative",
+    });
+
+    boardgameIds.push(coop);
+
+    async function seed(bgId: string, idxs: number[], winners: number[]) {
+      gameIds.push(
+        await seedParty(
+          admin,
+          bgId,
+          idxs.map(idx => ({
+            playerId: ids[idx],
+            score: null,
+            isWinner: winners.includes(idx),
+          })),
+        ),
+      );
+    }
+
+    // Player 0: one win out of two against the table, two out of two with it.
+    // Player 2 only ever played with the table.
+    await seed(versus, [0, 1], [0]);
+    await seed(versus, [0, 1], [1]);
+    await seed(coop, [0, 1, 2], [0, 1, 2]);
+    await seed(coop, [0, 1, 2], [0, 1, 2]);
+
+    await page.goto("/stats");
+
+    const row = (name: string) =>
+      page.getByRole("listitem").filter({ hasText: name });
+
+    await expect(row(names[0]).getByTestId("ranking-win-rate")).toHaveText(
+      "50%",
+    );
+    await expect(row(names[0]).getByTestId("ranking-games")).toHaveText("4");
+    await expect(row(names[2]).getByTestId("ranking-win-rate")).toHaveText("—");
+    await expect(
+      page.getByText("sans les parties coopératives", { exact: false }),
+    ).toBeVisible();
+
+    // With no rate to rank her on, player 2 closes the list both ways.
+    const ours = page
+      .getByRole("listitem")
+      .filter({ hasText: new RegExp(names.join("|")) });
+
+    for (const arrow of ["↓", "↑"]) {
+      await page.getByRole("button", { name: "Vict." }).click();
+      await expect(
+        page.getByRole("button", { name: `Vict. ${arrow}` }),
+      ).toBeVisible();
+      await expect(ours.last()).toContainText(names[2]);
+    }
+
+    // His own page says what the rate is worked out on, and keeps the
+    // cooperative game's own rate in its line.
+    await row(names[0]).getByRole("button").click();
+    await page
+      .getByRole("button", { name: "À propos du taux de victoire" })
+      .click();
+    await expect(
+      page.getByText("Il porte ici sur 2 parties, dont 1 gagnée."),
+    ).toBeVisible();
+    await expect(row(`Coop-${stamp}`)).toContainText("100% victoire");
+  } finally {
+    await dropSeeded(admin, {
+      games: gameIds,
+      boardgames: boardgameIds,
+      playerNames: names,
+    });
+  }
+});
+
+/**
  * The games filter on the "Joueurs" tab (full-suite only — untagged): every
  * boardgame counts until one is unticked, the box empties in one tap and fills
  * back in one tap, and it always spells out the shorter of the two sides.
