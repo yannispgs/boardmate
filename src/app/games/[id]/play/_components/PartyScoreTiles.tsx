@@ -26,8 +26,8 @@ export function PartyScoreTiles({
   const hint = (
     <>
       <p>
-        {basket}, avec les mêmes extensions, y compris celles saisies après
-        coup.
+        {basket}, avec les mêmes extensions. Les parties saisies après coup
+        comptent aussi.
       </p>
       <p>
         Sous chaque chiffre&nbsp;: l&apos;écart à leur moyenne, le rang de la

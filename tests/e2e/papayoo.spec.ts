@@ -118,9 +118,15 @@ test("scores a Papayoo party to 250 with no clock and no turns", async ({
       page.getByRole("heading", { name: "La partie", exact: true }),
     ).toBeVisible();
     await expect(page.getByTestId("party-scores")).toContainText("Étendue");
-    await expect(page.getByText("Temps de jeu")).toHaveCount(0);
+    // The mean is the 250 points shared out between three, every time.
+    await expect(page.getByTestId("party-scores")).not.toContainText(
+      "Score moyen",
+    );
+    await expect(page.getByText("Aucun tour n'a été chronométré")).toHaveCount(
+      0,
+    );
     await expect(
-      page.getByRole("heading", { name: "Les joueurs", exact: true }),
+      page.getByRole("button", { name: "Les joueurs", exact: true }),
     ).toHaveCount(0);
     await expect(page.getByText("Voir les statistiques ↓")).toBeVisible();
 

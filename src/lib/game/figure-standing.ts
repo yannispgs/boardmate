@@ -77,18 +77,21 @@ export function figureStanding(
   { digits, format }: FigureStyle,
 ): FigureStanding {
   // Two parties that read the same on screen are tied, whatever the decimals
-  // nobody sees.
+  // nobody sees — and the bar, the gap and the rank are measured on the same
+  // figures, or one would contradict the other.
   const shown = (v: number) => {
     return Number(v.toFixed(digits));
   };
+  const tonight = shown(value);
+  const before = past.map(shown);
   const average =
-    past.length === 0
+    before.length === 0
       ? null
-      : past.reduce((sum, p) => sum + p, 0) / past.length;
+      : before.reduce((sum, p) => sum + p, 0) / before.length;
 
   return {
-    gauge: gauge(past, value),
-    delta: statDelta(value, average, digits, format),
-    rank: rankAmong(past.map(shown), shown(value)),
+    gauge: gauge(before, tonight),
+    delta: statDelta(tonight, average, digits, format),
+    rank: rankAmong(before, tonight),
   };
 }

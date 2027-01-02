@@ -178,6 +178,11 @@ export function PartyStatTiles({
             <>
               {hints.playTime}
               <p>{basket}</p>
+              <p>
+                Seules comptent celles que l&apos;app a chronométrées, avec ou
+                sans extension&nbsp;: leur nombre peut différer de celui des
+                scores.
+              </p>
             </>
           ) : (
             hints[m.key]

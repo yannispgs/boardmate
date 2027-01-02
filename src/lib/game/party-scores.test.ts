@@ -22,6 +22,7 @@ function game(
     mode?: PopulatedGame["mode"];
     kind?: "competitive" | "cooperative";
     timed?: boolean;
+    totalSum?: number;
   }> = {},
 ): PopulatedGame {
   return {
@@ -34,7 +35,8 @@ function game(
       kind: patch.kind ?? "competitive",
       timed: patch.timed ?? false,
       stages: null,
-      scoring: null,
+      scoring:
+        patch.totalSum === undefined ? null : { totalSum: patch.totalSum },
       roundLimitByPlayers: {},
     },
   } as unknown as PopulatedGame;
@@ -99,6 +101,20 @@ describe("partyScoreMeasures", () => {
       ["highestScore", 180],
       ["scoreRange", 120],
       ["meanScore", 110],
+    ]);
+  });
+
+  // Papayoo: 250 points a deal, whoever takes them.
+  it("drops the mean of a game that always shares out the same points", () => {
+    const measures = partyScoreMeasures(
+      game([100, 150, 0], { totalSum: 250 }),
+      [],
+    );
+
+    expect(measures.map(m => m.key)).toEqual([
+      "lowestScore",
+      "highestScore",
+      "scoreRange",
     ]);
   });
 

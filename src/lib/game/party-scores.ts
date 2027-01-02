@@ -85,11 +85,17 @@ export function partyScoreMeasures(
   }
 
   const tonight = scoreFigures(scores);
+  // Papayoo shares out the same 250 points every deal: the mean is the
+  // rulebook's, not the evening's.
+  const keys =
+    game.boardgame.scoring?.totalSum == null
+      ? KEYS
+      : KEYS.filter(key => key !== "meanScore");
   const past = comparableScores(records, partyIdentityOf(game)).map(
     scoreFigures,
   );
 
-  return KEYS.map(key => {
+  return keys.map(key => {
     return {
       key,
       value: tonight[key],

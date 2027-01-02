@@ -109,6 +109,16 @@ describe("figureStanding", () => {
       total: 3,
     });
   });
+
+  // 30.4 s against 30.2 s: a full bar would say « le plus long » of a party the
+  // rank calls level.
+  it("measures the bar and the gap on what the screen shows", () => {
+    const standing = figureStanding([30.2], 30.4, DURATION_STYLE);
+
+    expect(standing.gauge?.fill).toBe(0.5);
+    expect(standing.delta?.direction).toBe("level");
+    expect(standing.rank?.end).toBe("level");
+  });
 });
 
 describe("NUMBER_STYLE", () => {

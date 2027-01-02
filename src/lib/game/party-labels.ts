@@ -119,10 +119,12 @@ export function rankText(
   key: PartyFigureKey | ScoreFigureKey,
   rank: StatRank,
 ): string {
+  // « autres » and not « précédentes »: a party reopened from the history is
+  // also read against the ones played after it.
   if (rank.end === "level") {
     return rank.total === 2
-      ? "comme la précédente"
-      : `comme les ${rank.total - 1} précédentes`;
+      ? "comme l'autre"
+      : `comme les ${rank.total - 1} autres`;
   }
 
   const { article = "le", ...words } = ENDS[key];

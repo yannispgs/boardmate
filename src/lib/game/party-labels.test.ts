@@ -69,10 +69,10 @@ describe("rankText", () => {
 
   it("claims no end when every party matched", () => {
     expect(rankText("overtime", { end: "level", place: 1, total: 2 })).toBe(
-      "comme la précédente",
+      "comme l'autre",
     );
     expect(rankText("overtime", { end: "level", place: 1, total: 4 })).toBe(
-      "comme les 3 précédentes",
+      "comme les 3 autres",
     );
   });
 });

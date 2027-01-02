@@ -359,7 +359,7 @@ test("places the table's scores among the parties before it", async ({
         .click();
 
       await expect(page.getByTestId("info-bubble")).toContainText(
-        "au même nombre de joueurs, avec les mêmes extensions, y compris celles saisies après coup",
+        "au même nombre de joueurs, avec les mêmes extensions. Les parties saisies après coup comptent aussi.",
       );
     },
   );
@@ -392,7 +392,7 @@ test("places the table's scores among the parties before it", async ({
       await expect(panel.getByTestId("gauge-fill")).toHaveCount(0);
       await expect(panel).not.toContainText("moy.");
       await expect(panel).not.toContainText("sur\u00a0");
-      await expect(page.getByText("Temps de jeu")).toHaveCount(0);
+      await expect(panel).not.toContainText("Aucun tour n'a été chronométré");
     },
   );
 });
