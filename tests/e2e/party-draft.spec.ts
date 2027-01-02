@@ -1,5 +1,5 @@
 import { draftKeys, eraseResumed, resumedNotice } from "./utils/drafts";
-import { confirmCreate } from "./utils/funnel";
+import { confirmCreate, funnelToRecap } from "./utils/funnel";
 import {
   adminClient,
   dropSeeded,
@@ -220,6 +220,50 @@ test("resumes the funnel at the players step, until the party is created", async
     ).toBeVisible();
     await expect(resumedNotice(page)).toHaveCount(0);
   });
+});
+
+test("resumes the extension and the attribute chosen on the recap", async ({
+  page,
+}) => {
+  const players = await seedPlayers(3);
+  let gameId = "";
+
+  try {
+    const marins = page.getByRole("checkbox", { name: "Catan - Marins" });
+    const islands = page.getByRole("radio", { name: /Les quatre îles/ });
+    const harbor = page.getByRole("checkbox", { name: /Maître du port/ });
+
+    await funnelToRecap(page, players);
+    await marins.check();
+    await islands.check();
+    await harbor.check();
+
+    await page.reload();
+
+    await expect(resumedNotice(page)).toBeVisible();
+    await expect(marins).toBeChecked();
+    await expect(islands).toBeChecked();
+    await expect(harbor).toBeChecked();
+
+    await page.getByRole("button", { name: "Créer la partie" }).click();
+    gameId = await confirmCreate(page);
+
+    const { data } = await adminClient()
+      .from("games")
+      .select("config_values, game_extensions(scenario_id)")
+      .eq("id", gameId)
+      .single();
+
+    expect(data?.config_values).toMatchObject({ harborMaster: true });
+    expect(data?.game_extensions).toEqual([
+      { scenario_id: expect.any(String) },
+    ]);
+  } finally {
+    await dropSeeded(adminClient(), {
+      games: [gameId || null],
+      playerNames: players,
+    });
+  }
 });
 
 test("goes back to the players when the resumed table lost one", async ({
