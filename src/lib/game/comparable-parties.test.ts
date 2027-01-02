@@ -5,9 +5,15 @@ import type {
   GameId,
   GameStatsRecord,
   PlayerId,
+  PopulatedGame,
 } from "@/lib/domain";
-import type { PartyIdentity } from "./comparable-parties";
-import { comparableParties } from "./comparable-parties";
+import type { PartyIdentity, ScorePartyIdentity } from "./comparable-parties";
+import {
+  comparableParties,
+  comparableScores,
+  partyIdentityOf,
+  tableScores,
+} from "./comparable-parties";
 
 const MARS = "bg-mars" as BoardgameId;
 const CATAN = "bg-catan" as BoardgameId;
@@ -111,5 +117,124 @@ describe("comparableParties", () => {
     );
 
     expect(basket.map(r => r.gameId)).toEqual(["g-phases"]);
+  });
+});
+
+/** The same party with its seats scored, and no turn: keyed in afterwards. */
+function keyedIn(
+  gameId: string,
+  scores: ReadonlyArray<number | null>,
+  patch: Partial<GameStatsRecord> = {},
+): GameStatsRecord {
+  const base = record(gameId, MARS, scores.length, { turns: [] });
+
+  return {
+    ...base,
+    players: base.players.map((p, seat) => ({ ...p, score: scores[seat] })),
+    ...patch,
+  };
+}
+
+const TONIGHT_SCORES: ScorePartyIdentity = { ...TONIGHT, setup: "" };
+
+describe("comparableScores", () => {
+  // Most of a table's history was typed in afterwards: no duration, real scores.
+  it("keeps the parties keyed in without a single turn", () => {
+    expect(
+      comparableScores([keyedIn("g-typed", [60, 80, 90])], TONIGHT_SCORES),
+    ).toEqual([[60, 80, 90]]);
+  });
+
+  it("leaves tonight and the other games out", () => {
+    const history = [
+      keyedIn("g-tonight", [1, 2, 3]),
+      keyedIn("g-other", [4, 5, 6], { boardgameId: CATAN }),
+    ];
+
+    expect(comparableScores(history, TONIGHT_SCORES)).toEqual([]);
+  });
+
+  it("narrows to the table size only where it counts", () => {
+    const history = [
+      keyedIn("g-three", [1, 2, 3]),
+      keyedIn("g-four", [1, 2, 3, 4]),
+    ];
+
+    expect(comparableScores(history, TONIGHT_SCORES)).toHaveLength(2);
+    expect(
+      comparableScores(history, { ...TONIGHT_SCORES, atTableSize: true }),
+    ).toEqual([[1, 2, 3]]);
+  });
+
+  it("compares a party only with those played with the same extensions", () => {
+    const marine = [{ name: "Marins", scenarioName: null, sortOrder: 1 }];
+    const history = [
+      keyedIn("g-base", [1, 2]),
+      keyedIn("g-marins", [3, 4], { extensions: marine }),
+    ];
+
+    expect(comparableScores(history, TONIGHT_SCORES)).toEqual([[1, 2]]);
+    expect(
+      comparableScores(history, { ...TONIGHT_SCORES, setup: "Marins" }),
+    ).toEqual([[3, 4]]);
+  });
+
+  it("drops a party with a seat left unscored, or a single seat", () => {
+    const history = [keyedIn("g-hole", [1, null]), keyedIn("g-solo", [40])];
+
+    expect(comparableScores(history, TONIGHT_SCORES)).toEqual([]);
+  });
+});
+
+describe("tableScores", () => {
+  it("reads the scores of a fully scored table", () => {
+    expect(tableScores([{ score: 0 }, { score: -3 }])).toEqual([0, -3]);
+  });
+});
+
+describe("partyIdentityOf", () => {
+  /** A game reduced to what the baskets read of it. */
+  function game(
+    boardgame: Readonly<{
+      playerCountSensitive?: boolean;
+      roundLimitByPlayers?: Record<string, number>;
+    }> = {},
+  ): PopulatedGame {
+    return {
+      id: "g-tonight",
+      boardgameId: MARS,
+      players: [{}, {}, {}],
+      extensions: [
+        {
+          name: "Marins",
+          sortOrder: 1,
+          scenarios: [],
+          scenarioId: null,
+        },
+      ],
+      boardgame: {
+        scoring: {
+          playerCountSensitive: boardgame.playerCountSensitive ?? false,
+        },
+        roundLimitByPlayers: boardgame.roundLimitByPlayers ?? {},
+      },
+    } as unknown as PopulatedGame;
+  }
+
+  it("reads the table, the extensions and whether the size counts", () => {
+    expect(partyIdentityOf(game())).toEqual({
+      id: "g-tonight",
+      boardgameId: MARS,
+      playerCount: 3,
+      atTableSize: false,
+      setup: "Marins",
+    });
+  });
+
+  it.each([
+    ["its scores move with the table", { playerCountSensitive: true }],
+    ["its length depends on the table", { roundLimitByPlayers: { "3": 10 } }],
+  ])("compares at the table size when %s", (_, boardgame) => {
+    expect(partyIdentityOf(game(boardgame)).atTableSize).toBe(true);
   });
 });

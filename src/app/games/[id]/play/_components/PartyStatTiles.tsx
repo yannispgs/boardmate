@@ -2,14 +2,15 @@
 
 import type { ReactNode } from "react";
 
-import { InfoTip } from "@/components/InfoTip";
 import { StatTile } from "@/components/StatTile";
 import type { PopulatedGame } from "@/lib/domain";
+import { partyIdentityOf } from "@/lib/game/comparable-parties";
 import type { PartyFigureKey } from "@/lib/game/party-figures";
 import type { PartyNaming } from "@/lib/game/party-labels";
 import { PLAIN_NAMING, partyLabel, partyValue } from "@/lib/game/party-labels";
 import { turnPhase } from "@/lib/game/phase-stats";
 import { usePartyMeasures } from "@/lib/hooks/use-party-measures";
+import { MeasureTile } from "./MeasureTile";
 
 /**
  * A word on the figures a reader can mix up. The panel is nearly all durations,
@@ -105,8 +106,8 @@ export interface PlainTile {
 }
 
 /**
- * The party's figures as a grid of tiles, each carrying the bar that places it
- * among the comparable parties before it.
+ * The party's figures as a grid of tiles, each placed among the comparable
+ * parties before it: gap to their average, rank and bar.
  *
  * Shared by the two panels that read a party in laps — the sequential one and
  * the simultaneous one — which used to build the same grid twice with the same
@@ -164,10 +165,9 @@ export function PartyStatTiles({
   // Which parties the bars are counted on changes with the game, and the bars
   // themselves cannot say so — carrying no text is the point of them. The tip
   // on the headline figure is where the reader can go and find out.
-  const basket =
-    game.boardgame.scoring?.playerCountSensitive === true
-      ? "Sont comparées les parties de ce jeu au même nombre de joueurs : sur ce jeu-là, la table change les chiffres."
-      : "Sont comparées toutes les parties de ce jeu, quel que soit le nombre de joueurs.";
+  const basket = partyIdentityOf(game).atTableSize
+    ? "Sont comparées les parties de ce jeu au même nombre de joueurs : sur ce jeu-là, la table change les chiffres."
+    : "Sont comparées toutes les parties de ce jeu, quel que soit le nombre de joueurs.";
 
   return (
     <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -178,19 +178,24 @@ export function PartyStatTiles({
             <>
               {hints.playTime}
               <p>{basket}</p>
+              <p>
+                Seules comptent celles que l&apos;app a chronométrées, avec ou
+                sans extension&nbsp;: leur nombre peut différer de celui des
+                scores.
+              </p>
             </>
           ) : (
             hints[m.key]
           );
         return (
-          <StatTile
+          <MeasureTile
             key={label}
+            measure={m}
             label={label}
             value={partyValue(m.key, m.value)}
             // The headline figure of the panel, and the only tinted one.
             accent={m.key === "playTime"}
-            gauge={m.gauge}
-            info={hint ? <InfoTip label={label}>{hint}</InfoTip> : undefined}
+            hint={hint}
           />
         );
       })}

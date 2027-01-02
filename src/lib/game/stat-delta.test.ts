@@ -27,4 +27,11 @@ describe("statDelta", () => {
     });
     expect(statDelta(9.004, 9, 2)).toEqual({ direction: "level", text: "=" });
   });
+
+  it("writes the gap the way it is asked to", () => {
+    expect(statDelta(90, 120, 0, size => `${size} s`)).toEqual({
+      direction: "below",
+      text: "−30 s",
+    });
+  });
 });

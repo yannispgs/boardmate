@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { PartyNaming } from "./party-labels";
-import { PLAIN_NAMING, partyLabel, partyValue } from "./party-labels";
+import { PLAIN_NAMING, partyLabel, partyValue, rankText } from "./party-labels";
 
 /** Terraforming Mars: generations, and turns taken in one phase of them. */
 const MARS: PartyNaming = {
@@ -43,5 +43,36 @@ describe("partyValue", () => {
 
   it("rounds a mean to the second rather than print a fraction of one", () => {
     expect(partyValue("avgTurn", 90.4)).toBe("1:30");
+  });
+});
+
+describe("rankText", () => {
+  const first = { end: "top", place: 1, total: 12 } as const;
+  const third = { end: "bottom", place: 3, total: 12 } as const;
+
+  it("names the end itself without a number", () => {
+    expect(rankText("highestScore", first)).toBe("le plus haut sur\u00a012");
+    expect(rankText("playTime", first)).toBe("le plus long sur\u00a012");
+    expect(rankText("rounds", first)).toBe("le plus élevé sur\u00a012");
+  });
+
+  it("numbers a place away from the end", () => {
+    expect(rankText("lowestScore", third)).toBe("3ᵉ plus bas sur\u00a012");
+    expect(rankText("meanScore", third)).toBe("3ᵉ plus bas sur\u00a012");
+    expect(rankText("avgTurn", third)).toBe("3ᵉ plus court sur\u00a012");
+  });
+
+  it("agrees with « étendue », in the feminine", () => {
+    expect(rankText("scoreRange", first)).toBe("la plus large sur\u00a012");
+    expect(rankText("scoreRange", third)).toBe("3ᵉ plus serrée sur\u00a012");
+  });
+
+  it("claims no end when every party matched", () => {
+    expect(rankText("overtime", { end: "level", place: 1, total: 2 })).toBe(
+      "comme l'autre",
+    );
+    expect(rankText("overtime", { end: "level", place: 1, total: 4 })).toBe(
+      "comme les 3 autres",
+    );
   });
 });
