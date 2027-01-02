@@ -1,3 +1,4 @@
+import { showAdminTab } from "./utils/admin";
 import { draftKeys, eraseResumed, resumedNotice } from "./utils/draft";
 import { funnelToPlay } from "./utils/funnel";
 import {
@@ -178,7 +179,7 @@ test("resumes a role with the rights ticked, until it is saved", async ({
 }) => {
   const label = `Brouillon ${stamp()}`;
   const open = async () => {
-    await page.getByRole("button", { name: "Rôles" }).click();
+    await showAdminTab(page, "Rôles");
     await page.getByRole("button", { name: "Nouveau rôle" }).click();
   };
   const editor = page.getByRole("dialog", { name: "Nouveau rôle" });

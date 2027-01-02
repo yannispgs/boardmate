@@ -1,3 +1,4 @@
+import { showAdminTab } from "./utils/admin";
 import { adminClient } from "./utils/supabase";
 import { expect, test } from "./utils/test";
 
@@ -45,7 +46,7 @@ test("shows a composed role beside the seeded administrator", async ({
       .insert({ role_id: roleId, permission_key: "faq.read" });
 
     await page.goto("/admin");
-    await page.getByRole("button", { name: "Rôles" }).click();
+    await showAdminTab(page, "Rôles");
 
     // The administrator card carries its name, its badge and nothing else: it
     // holds every permission, and neither the role nor what it grants can be

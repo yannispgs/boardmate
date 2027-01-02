@@ -1,3 +1,4 @@
+import { showAdminTab } from "./utils/admin";
 import { adminClient, seedReaderRole } from "./utils/supabase";
 import { expect, test } from "./utils/test";
 
@@ -20,7 +21,7 @@ test("narrows the application to a role, then hands the rights back", async ({
 
   try {
     await page.goto("/admin");
-    await page.getByRole("button", { name: "Rôles" }).click();
+    await showAdminTab(page, "Rôles");
 
     const panel = page.getByTestId("role-simulation");
     await expect(
