@@ -64,14 +64,13 @@ function stillHolds(
   );
 }
 
-/** A picker opened to replace a logo, and nothing chosen in it yet. */
+/**
+ * A picker opened to replace a logo, with nothing in it to save: a file name
+ * alone is an image whose upload failed.
+ */
 function isUntouched(kept: LogoDraft): boolean {
   return (
-    kept.editing &&
-    !kept.unsent &&
-    kept.url === null &&
-    kept.urlInput === "" &&
-    kept.fileName === null
+    kept.editing && !kept.unsent && kept.url === null && kept.urlInput === ""
   );
 }
 
@@ -254,10 +253,11 @@ export function useLogoField(
   // The logo to save. An untouched existing logo keeps its value as-is (no
   // re-validation — its Storage URL isn't a plain fetchable link). While
   // editing in URL mode, (re)validate the pasted link before saving. An image
-  // that has to be chosen again leaves the saved logo where it is.
+  // that has to be chosen again leaves the saved logo where it is, unless one
+  // sent before it is on show.
   function resolve() {
     return resolveLogo(
-      logo.unsent ? saved : logo.url,
+      logo.unsent && logo.url === null ? saved : logo.url,
       logo.editing && logo.source === "url",
       logo.urlInput,
       validateLogoUrl,

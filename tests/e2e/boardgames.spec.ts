@@ -657,6 +657,33 @@ test("leaves the saved logo alone when a new one was cut short", async ({
   }
 });
 
+test("leaves the saved logo alone when sending a new one failed", async ({
+  page,
+}) => {
+  const id = await createWithLogo("Logo-echec");
+
+  try {
+    await page.route(STORAGE_UPLOADS, route => route.abort());
+    await page.goto(`/boardgames/${id}/edit`);
+    await page.getByRole("button", { name: "Modifier le logo" }).click();
+    await page.locator('input[type="file"]').setInputFiles({
+      name: "logo.png",
+      mimeType: "image/png",
+      buffer: PNG_1PX,
+    });
+    await expect(page.getByText("Envoi du logo impossible.")).toBeVisible();
+
+    await page.reload();
+
+    await expect(
+      page.getByRole("button", { name: "Modifier le logo" }),
+    ).toBeVisible();
+    await expectStoredLogoSaved(page, id);
+  } finally {
+    await adminClient().from("boardgames").delete().eq("id", id);
+  }
+});
+
 test("keeps what was typed while the form was saving", async ({ page }) => {
   const id = await createWithLogo("Saisie-pendant");
   const rounds = page.getByLabel("Nombre de tours (vide = illimité)");
