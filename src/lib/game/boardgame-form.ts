@@ -23,7 +23,6 @@ import type {
   WinCondition,
 } from "@/lib/domain";
 
-import { newEditorKey } from "./editor-key";
 import { roundLimitsFromInputs, roundLimitTables } from "./round-limit";
 import { sheetCategories } from "./scoring";
 import { preserveUneditedScoring } from "./scoring-preserve";
@@ -31,6 +30,8 @@ import { seatOrderMatters } from "./seat-stats";
 import {
   newTeamFormat,
   type TeamFormatInput,
+  teamFormatInputOf,
+  teamFormatOf,
   teamFormatsError,
 } from "./team-format-input";
 import { withTeamNote } from "./team-mode";
@@ -48,7 +49,7 @@ export interface BoardgameFormState {
   roundLimit: string;
   // Tours for a given number of players, where they differ (empty = roundLimit).
   roundLimitByPlayers: Record<number, string>;
-  // Played in teams too; the formats the box allows, as typed.
+  // Played in teams; the formats the box allows, as typed.
   teamPlay: boolean;
   teamFormats: TeamFormatInput[];
   tags: string;
@@ -150,12 +151,7 @@ function fromBoardgame(b: Boardgame): BoardgameFormState {
       ]),
     ),
     teamPlay: b.teamFormats !== null,
-    teamFormats: (b.teamFormats ?? []).map(f => ({
-      id: newEditorKey(),
-      players: String(f.players),
-      teams: String(f.teams),
-      alternateSeats: f.alternateSeats,
-    })),
+    teamFormats: (b.teamFormats ?? []).map(teamFormatInputOf),
     tags: b.tags.join(", "),
     turnMode: b.turnMode,
     timed: b.timed,
@@ -193,7 +189,7 @@ export function keptLogoOf(
 }
 
 /**
- * Ticking « played in teams » too: a first blank format row to fill in, unless
+ * Ticking « played in teams »: a first blank format row to fill in, unless
  * the game already has some — unticking keeps them, for a change of mind.
  */
 export function withTeamPlay(
@@ -333,11 +329,7 @@ export function boardgameInputOf(
     avgDurationMin: toNum(form.avgDurationMin),
     teamFormats:
       form.teamPlay && form.teamFormats.length > 0
-        ? form.teamFormats.map(f => ({
-            players: Number(f.players),
-            teams: Number(f.teams),
-            alternateSeats: f.alternateSeats,
-          }))
+        ? form.teamFormats.map(teamFormatOf)
         : null,
     tags: form.tags
       .split(",")

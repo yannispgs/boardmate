@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { Boardgame, Extension, RoundGoal } from "@/lib/domain";
 
-import { finishedSetup } from "./finished-setup";
+import { finishedSetup, missingPlayers } from "./finished-setup";
 
 const SHEET = [{ key: "oiseaux", label: "Oiseaux" }];
 
@@ -31,6 +31,44 @@ function boardgame(partial: Partial<Boardgame>): Boardgame {
 function extension(partial: Partial<Extension>): Extension {
   return { roundGoals: [], scoringDelta: null, ...partial } as Extension;
 }
+
+describe("missingPlayers", () => {
+  const codeNames = {
+    minPlayers: 4,
+    maxPlayers: 12,
+    teamFormats: [
+      {
+        players: 4,
+        maxPlayers: 12,
+        teams: 2,
+        alternateSeats: false,
+        uneven: true,
+        teamsOnly: true,
+      },
+    ],
+  };
+  const symbiose = {
+    minPlayers: 1,
+    maxPlayers: 5,
+    teamFormats: [{ players: 4, teams: 2, alternateSeats: true }],
+  };
+
+  it("asks for two players, then for nothing more", () => {
+    expect(missingPlayers(symbiose, 1)).toBe(
+      "Sélectionne au moins deux joueurs.",
+    );
+    expect(missingPlayers(symbiose, 2)).toBeNull();
+  });
+
+  it("asks a game only played in teams for a table it has teams at", () => {
+    const error = "Ce jeu se joue par équipes, de 4 à 12 joueurs.";
+
+    expect(missingPlayers(codeNames, 0)).toBe(error);
+    expect(missingPlayers(codeNames, 3)).toBe(error);
+    expect(missingPlayers(codeNames, 13)).toBe(error);
+    expect(missingPlayers(codeNames, 5)).toBeNull();
+  });
+});
 
 describe("finishedSetup", () => {
   it("has nothing to lay out while no game is chosen", () => {

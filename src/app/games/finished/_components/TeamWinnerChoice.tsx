@@ -52,7 +52,7 @@ export function TeamWinnerChoice({
             >
               <span className="flex min-w-0 flex-col">
                 <span className="text-xs opacity-75">Équipe {t.team}</span>
-                <span className="truncate">
+                <span className="break-words">
                   {teamLabel(t.members.map(nameOf))}
                 </span>
               </span>

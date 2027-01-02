@@ -2,11 +2,14 @@
 
 import type { GameMode, Player, PlayerId, TeamFormat } from "@/lib/domain";
 import { randomFraction } from "@/lib/game/first-player-wheel";
-import { nextTeam, shuffledTeams, teamsAreValid } from "@/lib/game/team-mode";
+import {
+  nextTeam,
+  seatsTurnAbout,
+  shuffledTeams,
+  teamSizeRule,
+  teamsAreValid,
+} from "@/lib/game/team-mode";
 import type { TeamPick } from "./use-teams";
-
-/** The hint shown, and the launch held, while the teams are lopsided. */
-export const UNEQUAL_TEAMS = "Les équipes doivent être de même taille.";
 
 const segmentClass =
   "flex-1 rounded-md px-3 py-1.5 text-sm font-medium transition aria-pressed:bg-indigo-600 aria-pressed:text-white";
@@ -42,6 +45,17 @@ export function ModeChoice({
       </button>
     </fieldset>
   );
+}
+
+/** What the format adds to « tap a player »: its seating, or its free sizes. */
+function formatHint(format: TeamFormat): string {
+  if (format.uneven) {
+    return " Les équipes peuvent être de tailles différentes.";
+  }
+
+  return seatsTurnAbout(format)
+    ? " Les équipes jouent en alternance autour de la table."
+    : "";
 }
 
 /**
@@ -125,13 +139,11 @@ export function TeamsBlock({
       {valid ? (
         <p className="text-xs text-zinc-500 dark:text-zinc-400">
           Touche un joueur pour le changer d&apos;équipe.
-          {format.alternateSeats
-            ? " Les équipes jouent en alternance autour de la table."
-            : ""}
+          {formatHint(format)}
         </p>
       ) : (
         <p className="text-sm font-medium text-amber-600 dark:text-amber-500">
-          {UNEQUAL_TEAMS}
+          {teamSizeRule(format)}
         </p>
       )}
     </section>
@@ -141,7 +153,8 @@ export function TeamsBlock({
 /**
  * The mode choice and, in teams, the teams themselves — the one way both the
  * launch recap and the finished-game form ask for them. Renders nothing for a
- * game with no format at this table. `onTouched` runs before any change, for
+ * game with no format at this table, and no choice for one only played in
+ * teams. `onTouched` runs before any change, for
  * what the caller has to forget when the teams move (a winner already picked).
  */
 export function TeamSetup({
@@ -160,13 +173,15 @@ export function TeamSetup({
 
   return (
     <>
-      <ModeChoice
-        mode={pick.mode}
-        onChange={mode => {
-          onTouched?.();
-          pick.setMode(mode);
-        }}
-      />
+      {pick.format.teamsOnly ? null : (
+        <ModeChoice
+          mode={pick.mode}
+          onChange={mode => {
+            onTouched?.();
+            pick.setMode(mode);
+          }}
+        />
+      )}
       {pick.teamOf === null ? null : (
         <TeamsBlock
           format={pick.format}

@@ -100,7 +100,7 @@ export function TurnsFieldset({
           onChange(withTeamPlay(form.teamFormats, teamPlay))
         }
       >
-        <span>Se joue aussi par équipes</span>
+        <span>Se joue par équipes</span>
       </CheckboxRow>
       {form.teamPlay ? (
         <TeamFormatsField

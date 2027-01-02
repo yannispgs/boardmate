@@ -23,8 +23,8 @@ export type GameStatus = "ongoing" | "scoring" | "ended";
 
 /**
  * `classic`: everyone for himself, as every party was before teams. `teams`:
- * each seat plays in a team (`GamePlayer.team`), the teams all of one size.
- * Set at launch and never changed afterwards.
+ * each seat plays in a team (`GamePlayer.team`), all of one size unless the
+ * game's format lets them be uneven. Set at launch and never changed afterwards.
  */
 export type GameMode = "classic" | "teams";
 
