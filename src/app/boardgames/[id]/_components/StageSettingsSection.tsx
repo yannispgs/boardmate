@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { DraftNotice } from "@/components/DraftNotice";
 import { ErrorText } from "@/components/ErrorText";
 import { fieldClass } from "@/components/ui";
 import type { BoardgameId, StageSpec } from "@/lib/domain";
@@ -15,9 +16,17 @@ import {
   withStageSettings,
 } from "@/lib/game/stage-settings";
 import { useBoardgames } from "@/lib/hooks/use-boardgames";
+import { useFormDraft } from "@/lib/hooks/use-form-draft";
+import type { DraftFields } from "@/lib/ui/form-draft";
+import { z } from "@/lib/zod";
 
 const sectionHeading =
   "text-sm font-semibold uppercase tracking-wide text-zinc-400";
+
+const DRAFT_FIELDS: DraftFields<{ label: string; count: string }> = {
+  label: { label: "Nom d'une manche", schema: z.string() },
+  count: { label: "Nombre de manches", schema: z.string() },
+};
 
 /**
  * « Manches »: what a game played in manches calls one, and how many it lasts.
@@ -41,6 +50,7 @@ export function StageSettingsSection({
 
   return (
     <StageSettingsForm
+      boardgameId={boardgameId}
       stages={stages}
       onSave={next => editBoardgame(boardgameId, { stages: next })}
     />
@@ -48,9 +58,11 @@ export function StageSettingsSection({
 }
 
 function StageSettingsForm({
+  boardgameId,
   stages,
   onSave,
 }: Readonly<{
+  boardgameId: BoardgameId;
   stages: StageSpec;
   onSave: (stages: StageSpec) => Promise<void>;
 }>) {
@@ -60,6 +72,15 @@ function StageSettingsForm({
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const draft = useFormDraft({
+    form: `stages.${boardgameId}`,
+    fields: DRAFT_FIELDS,
+    value: { label, count },
+    onResume: kept => {
+      setLabel(kept.label);
+      setCount(kept.count);
+    },
+  });
 
   const settings = { label, count: Number(count) };
   const invalid = stageSettingsError(settings);
@@ -76,6 +97,7 @@ function StageSettingsForm({
       // Laid over the spec as it is NOW — never rebuilt from this form, which
       // shows neither the bet nor the ladder nor the calendar.
       await onSave(withStageSettings(stages, settings));
+      draft.forget();
       setSaved(true);
       window.setTimeout(() => setSaved(false), 3000);
     } catch (cause) {
@@ -91,6 +113,8 @@ function StageSettingsForm({
       <h2 className={sectionHeading}>Manches</h2>
 
       <div className="flex flex-col gap-3 rounded-xl border border-black/10 p-4 text-sm dark:border-white/10">
+        <DraftNotice draft={draft} />
+
         <label className="flex flex-col gap-1">
           <span className="font-medium">Nom d&apos;une manche</span>
           <input

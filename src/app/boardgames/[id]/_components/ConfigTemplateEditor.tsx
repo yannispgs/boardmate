@@ -1,15 +1,18 @@
 "use client";
 
 import { type FormEvent, useState } from "react";
+import { DraftNotice } from "@/components/DraftNotice";
 import { ErrorText } from "@/components/ErrorText";
+import { TEMPLATE_DRAFT_FIELDS } from "@/lib/config/config-draft";
 import {
   blankField,
   cleanTemplateFields,
   type ScalarFieldType,
   TIMER_FIELDS,
 } from "@/lib/config/template-fields";
-import type { EnumFieldSpec, FieldSpec } from "@/lib/domain";
+import type { BoardgameId, EnumFieldSpec, FieldSpec } from "@/lib/domain";
 import { reportError } from "@/lib/errors/report-error";
+import { useFormDraft } from "@/lib/hooks/use-form-draft";
 
 const inputClass =
   "rounded-lg border border-black/15 bg-white px-2 py-1.5 text-sm outline-none focus:border-indigo-500 dark:border-white/15 dark:bg-zinc-900";
@@ -32,10 +35,12 @@ const numOrUndef = (s: string): number | undefined =>
  * drops in the three timer fields with the exact keys the schedule reads.
  */
 export function ConfigTemplateEditor({
+  boardgameId,
   initialFields,
   onSave,
   onCancel,
 }: Readonly<{
+  boardgameId: BoardgameId;
   initialFields: FieldSpec[];
   onSave: (fields: FieldSpec[]) => Promise<void>;
   onCancel: () => void;
@@ -43,6 +48,17 @@ export function ConfigTemplateEditor({
   const [fields, setFields] = useState<FieldSpec[]>(initialFields);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const draft = useFormDraft({
+    form: `config-template.${boardgameId}`,
+    fields: TEMPLATE_DRAFT_FIELDS,
+    value: { fields },
+    onResume: kept => setFields(kept.fields),
+  });
+
+  function cancel() {
+    draft.forget();
+    onCancel();
+  }
 
   const patch = (i: number, p: Partial<FieldSpec>) => {
     setFields(prev =>
@@ -91,6 +107,7 @@ export function ConfigTemplateEditor({
     setError(null);
     try {
       await onSave(cleaned);
+      draft.forget();
     } catch (cause) {
       reportError(cause, "config-template");
       setError("Enregistrement impossible. Réessaie.");
@@ -108,6 +125,8 @@ export function ConfigTemplateEditor({
         clé interne, un libellé et un type ; sa valeur par défaut se règle
         ensuite.
       </p>
+
+      <DraftNotice draft={draft} />
 
       <ul className="flex flex-col gap-3">
         {fields.map((field, i) => (
@@ -192,7 +211,7 @@ export function ConfigTemplateEditor({
         </button>
         <button
           type="button"
-          onClick={onCancel}
+          onClick={cancel}
           className="rounded-lg border border-black/10 px-4 py-2 transition hover:bg-black/5 dark:border-white/15 dark:hover:bg-white/5"
         >
           Annuler

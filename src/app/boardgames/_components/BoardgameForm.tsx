@@ -1,6 +1,7 @@
 "use client";
 
 import { type FormEvent, useReducer, useState } from "react";
+import { DraftNotice } from "@/components/DraftNotice";
 import { ErrorText } from "@/components/ErrorText";
 import type { Boardgame, BoardgameId, NewBoardgame } from "@/lib/domain";
 import { reportError } from "@/lib/errors/report-error";
@@ -12,7 +13,13 @@ import {
   savedLines,
   submitError,
 } from "@/lib/game/boardgame-form";
+import {
+  BOARDGAME_DRAFT_FIELDS,
+  boardgameDraftOf,
+  formOfDraft,
+} from "@/lib/game/boardgame-form-draft";
 import { useCategoryUsage } from "@/lib/hooks/use-category-usage";
+import { useFormDraft } from "@/lib/hooks/use-form-draft";
 import { DescriptionFields } from "./DescriptionFields";
 import { DiceFieldset } from "./DiceFieldset";
 import { LogoField } from "./LogoField";
@@ -62,6 +69,15 @@ export function BoardgameForm({
   // What each category key already carries in recorded games, so dropping a
   // line from the sheet can say what it would bury.
   const categoryUsage = useCategoryUsage(initial?.id ?? null);
+  const draft = useFormDraft({
+    form: `boardgame.${initial?.id ?? "new"}`,
+    fields: BOARDGAME_DRAFT_FIELDS,
+    value: boardgameDraftOf(form, logo.draft),
+    onResume: kept => {
+      update(formOfDraft(kept));
+      logo.restore(kept.logo);
+    },
+  });
 
   const failure = editing
     ? "Modification impossible."
@@ -105,10 +121,21 @@ export function BoardgameForm({
         boardgameInputOf(form, resolved.url, initial?.scoring ?? null),
         initial?.id ?? null,
       );
+      draft.forget();
+
+      // An edit stays on screen: on the saved logo, as a reload would show it.
+      if (initial !== null) {
+        logo.settle(resolved.url);
+      }
     } catch (cause) {
       reportError(cause, "boardgame-save");
       setFormError(failure);
     }
+  }
+
+  function cancel() {
+    draft.forget();
+    onCancel();
   }
 
   return (
@@ -116,6 +143,7 @@ export function BoardgameForm({
       onSubmit={handleSubmit}
       className="flex flex-col gap-3 rounded-xl border border-black/10 p-4 dark:border-white/10"
     >
+      <DraftNotice draft={draft} />
       <DescriptionFields form={form} onChange={update} />
       <TurnsFieldset form={form} onChange={update} />
       <PlayOptionsFields form={form} onChange={update} />
@@ -150,7 +178,7 @@ export function BoardgameForm({
         </button>
         <button
           type="button"
-          onClick={onCancel}
+          onClick={cancel}
           className="rounded-lg border border-black/10 px-4 py-2 transition hover:bg-black/5 dark:border-white/15 dark:hover:bg-white/5"
         >
           Annuler

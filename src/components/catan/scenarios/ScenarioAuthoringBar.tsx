@@ -8,7 +8,8 @@ import type { ScenarioSpec } from "@/lib/catan/scenario-spec";
 import { freeName } from "@/lib/catan/scenario-transfer";
 import { reportError } from "@/lib/errors/report-error";
 import type { ScenarioDraft } from "@/lib/hooks/use-extensions";
-import { ScenarioImportSheet } from "./ScenarioImportSheet";
+import { forgetDrafts } from "@/lib/hooks/use-form-draft";
+import { IMPORT_DRAFT_FORM, ScenarioImportSheet } from "./ScenarioImportSheet";
 
 /**
  * The two ways a scenario comes into being: drawn here, or read back in from
@@ -53,6 +54,7 @@ export function ScenarioAuthoringBar({
         targetScore: spec.targetScore,
         boardSpec: { ...spec, name },
       });
+      forgetDrafts(IMPORT_DRAFT_FORM);
       onImported(name);
     } catch (cause) {
       reportError(cause, "scenario-import");
