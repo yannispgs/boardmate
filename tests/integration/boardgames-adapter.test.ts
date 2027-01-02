@@ -112,6 +112,16 @@ describe("boardgames adapter — row ↔ domain mapping & CRUD", () => {
     expect(darwin?.turnMode).toBe("sequential");
     expect(darwin?.minPlayers).toBe(2);
     expect(darwin?.maxPlayers).toBe(5);
+
+    // Won or lost together, with no points and no fixed number of turns.
+    const pandemic = byName("Pandemic");
+
+    expect(pandemic?.kind).toBe("cooperative");
+    expect(pandemic?.scoring).toBeNull();
+    expect(pandemic?.roundLimit).toBeNull();
+    expect(pandemic?.timed).toBe(true);
+    expect(pandemic?.minPlayers).toBe(2);
+    expect(pandemic?.maxPlayers).toBe(4);
   });
 
   it("maps a created row to the domain shape with defaults", async () => {
