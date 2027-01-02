@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.17.0](https://github.com/yannispgs/boardmate/compare/v1.16.0...v1.17.0) (2027-01-02)
+
+
+### Features
+
+* **boardgames:** search, filter and sort the list of games ([#313](https://github.com/yannispgs/boardmate/issues/313)) ([737e864](https://github.com/yannispgs/boardmate/commit/737e8641e038d448c17d164ce744929e8b27ec4c))
+* **stats:** leave cooperative games out of the general win rate ([#310](https://github.com/yannispgs/boardmate/issues/310)) ([9954263](https://github.com/yannispgs/boardmate/commit/99542639a92359dde6b0ba4112aaac906d6774aa))
+
+
+### Bug Fixes
+
+* **play:** hold the clock while a manche's points are written down ([#311](https://github.com/yannispgs/boardmate/issues/311)) ([7f1c73c](https://github.com/yannispgs/boardmate/commit/7f1c73c60c1d779d56f5c18a6196d62652a3bf12))
+* **security:** keep the app out of search engines ([#309](https://github.com/yannispgs/boardmate/issues/309)) ([9097c26](https://github.com/yannispgs/boardmate/commit/9097c260cab5aeb59adf9bd2f527d71c11289e56))
+
 ## [1.16.0](https://github.com/yannispgs/boardmate/compare/v1.15.1...v1.16.0) (2027-01-02)
 
 
