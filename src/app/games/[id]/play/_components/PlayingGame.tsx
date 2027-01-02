@@ -126,6 +126,27 @@ function seasonStep(
   return { onOpen: next === null ? null : () => open(next) };
 }
 
+/**
+ * Overtime only exists against a countdown the table could see run out. A
+ * phase timed by a stopwatch, or by nothing, shows no countdown: its turns
+ * still record how long they took, but « over time » means nothing there.
+ */
+function overtimeIn(
+  phase: PhaseSpec | null,
+  elapsedS: number,
+  durationS: number,
+): number {
+  return turnTimerApplies(phase) ? Math.max(0, elapsedS - durationS) : 0;
+}
+
+/** Whether the last turn can be handed back to whoever played it. */
+function canGoBack(game: PopulatedGame): boolean {
+  return (
+    game.boardgame.turnMode !== "simultaneous" &&
+    undoableTurn(game, game.turns) !== null
+  );
+}
+
 export function PlayingGame({
   game,
   play,
@@ -307,13 +328,6 @@ export function PlayingGame({
     blockedAtRef.current = waitStart(id);
   }
 
-  // Overtime only exists against a countdown the table could see run out. A
-  // phase timed by a stopwatch, or by nothing, shows no countdown: its turns
-  // still record how long they took, but « over time » means nothing there.
-  function overtimeOf(elapsedS: number) {
-    return turnTimerApplies(phase) ? Math.max(0, elapsedS - durationS) : 0;
-  }
-
   /**
    * The turn the game is ending on, which no « Tour suivant » will ever record.
    * Null when the table is not in a turn: nothing is timed, the manches are
@@ -334,7 +348,7 @@ export function PlayingGame({
       elapsedSeconds: counted.elapsedS,
       pauseCount: counted.pauses.count,
       pauseDurationSeconds: counted.pauses.durationS,
-      overtimeSeconds: overtimeOf(counted.elapsedS),
+      overtimeSeconds: overtimeIn(phase, counted.elapsedS, durationS),
       turnMode: game.boardgame.turnMode,
       blockedById,
       waitedSeconds: counted.waitedSeconds,
@@ -350,7 +364,7 @@ export function PlayingGame({
     // the countdown never keeps ticking during the async persist.
     const elapsedS = timer.elapsedS;
     const pauses = timer.pauseStats();
-    const overtimeS = overtimeOf(elapsedS);
+    const overtimeS = overtimeIn(phase, elapsedS, durationS);
     const waitedSeconds = waitedFor(blockedById, blockedAtRef.current);
     const blocked = blockedById;
 
@@ -423,10 +437,6 @@ export function PlayingGame({
       await play.reload();
     });
   }
-
-  const canGoBack =
-    game.boardgame.turnMode !== "simultaneous" &&
-    undoableTurn(game, game.turns) !== null;
 
   /**
    * Closes a phase the table plays all at once, banking the stopwatch. The
@@ -575,7 +585,7 @@ export function PlayingGame({
         onNext={() => handleNext()}
         onPass={pass}
         season={season}
-        onBack={canGoBack ? () => void handleBack() : null}
+        onBack={canGoBack(game) ? () => void handleBack() : null}
         onEndPhase={closing => void endPhase(closing)}
         onNextStage={stageClose.openNext}
         onStageClosed={() => void stageClose.bank()}
