@@ -223,7 +223,7 @@ function byName(a: BoardgameEntry, b: BoardgameEntry): number {
   return a.boardgame.name.localeCompare(b.boardgame.name, "fr");
 }
 
-/** When a game was last played, never counting as the oldest of all. */
+/** When a game was last played; "never" counts as the oldest of all. */
 function lastPlayedTime({ lastPlayedAt }: BoardgameEntry): number {
   return lastPlayedAt === null ? 0 : Date.parse(lastPlayedAt);
 }
