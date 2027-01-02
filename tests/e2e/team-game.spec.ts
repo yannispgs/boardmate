@@ -86,7 +86,10 @@ test("offers the team mode only when the player count has a format", async ({
       page.getByRole("button", { name: "Par équipes", exact: true }),
     ).toHaveCount(0);
 
-    await funnelToRecap(page, players, undefined, game.name);
+    // The funnel is kept as it was left: back to the players for the fourth.
+    await page.getByRole("button", { name: "← Retour" }).click();
+    await page.getByRole("button", { name: players[3], exact: true }).click();
+    await page.getByRole("button", { name: "Continuer →" }).click();
     await expect(
       page.getByRole("button", { name: "Classique", exact: true }),
     ).toHaveAttribute("aria-pressed", "true");
