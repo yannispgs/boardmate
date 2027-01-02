@@ -27,6 +27,7 @@ export function CampsChoice({
   onChange: (entry: CampsEntry) => void;
 }>) {
   const fates = offeredFates(spec, entry.camp);
+  const hint = spec.camps.find(c => c.key === entry.camp)?.hint;
 
   return (
     <div className="flex flex-col gap-3 text-left">
@@ -49,6 +50,10 @@ export function CampsChoice({
           );
         })}
       </div>
+
+      {hint === undefined ? null : (
+        <p className="text-sm text-zinc-500 dark:text-zinc-400">{hint}</p>
+      )}
 
       {fates.length > 0 ? (
         <FateCardList

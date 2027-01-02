@@ -459,6 +459,8 @@ export interface EndCamp {
    * camp that only wins through its players.
    */
   mayBeEmpty?: boolean;
+  /** What to remind the table of while it names each fate under this camp. */
+  hint?: string;
 }
 
 /** How a party ended for one player. */

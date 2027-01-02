@@ -44,12 +44,12 @@ export function withCamp(
   entry: CampsEntry,
   camp: string,
 ): CampsEntry {
-  const offered = offeredFates(spec, camp).map(f => f.key);
+  const offered = new Set(offeredFates(spec, camp).map(f => f.key));
 
   return {
     camp,
     fates: Object.fromEntries(
-      Object.entries(entry.fates).filter(([, fate]) => offered.includes(fate)),
+      Object.entries(entry.fates).filter(([, fate]) => offered.has(fate)),
     ),
   };
 }
@@ -119,6 +119,18 @@ export interface CampOutcome {
   teases: string[];
   /** Who met which fate, in the order the game lists them; empty ones left out. */
   fates: Array<{ key: string; label: string; names: string[] }>;
+}
+
+/**
+ * Whether a finished party was lost by the whole table: a camp won it with
+ * nobody in it. Said of the games won by a camp alone, where having no winner
+ * is an outcome; anywhere else it only means none was recorded.
+ */
+export function lostByAll(
+  spec: EndCampsSpec | null | undefined,
+  players: ReadonlyArray<{ isWinner: boolean }>,
+): boolean {
+  return Boolean(spec) && !players.some(p => p.isWinner);
 }
 
 type EndedSeat = Pick<GamePlayer, "isWinner" | "endFate"> & {

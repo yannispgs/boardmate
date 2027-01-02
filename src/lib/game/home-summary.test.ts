@@ -35,6 +35,11 @@ function game(
 const BOARDGAMES: Record<string, HomeBoardgame> = {
   catan: { name: "Catan", stages: null },
   odin: { name: "Odin", stages: { label: "Manche", advance: "manual" } },
+  cerbere: {
+    name: "Cerbère",
+    stages: null,
+    endCamps: { camps: [], fates: [] },
+  },
 };
 const boardgameOf = (g: GameListItem) =>
   BOARDGAMES[g.boardgameId as unknown as string];
@@ -107,6 +112,21 @@ describe("recentSummaries", () => {
     expect(summaries).toEqual([
       { id: "new", name: "Catan", detail: "Yannou et Candice · 2026-10-09" },
       { id: "mid", name: "Catan", detail: "2026-10-05" },
+    ]);
+  });
+
+  it("says the whole table lost when a camp won with nobody in it", () => {
+    const party = game("c", {
+      boardgameId: "cerbere" as GameListItem["boardgameId"],
+      endedAt: "2027-01-02T23:00:00Z",
+    });
+
+    expect(recentSummaries([party], boardgameOf, 1, day)).toEqual([
+      {
+        id: "c",
+        name: "Cerbère",
+        detail: "Toute la table perd · 2027-01-02",
+      },
     ]);
   });
 

@@ -22,8 +22,9 @@ alter table public.game_players
 
 comment on column public.boardgames.end_camps is
   'The camps a party can be won by, as { "camps": [{ "key", "label", "title", '
-  '"mayBeEmpty" }], "fates": [{ "key", "label", "camp", "onlyIfWon", "teases" '
-  '}] }. "mayBeEmpty" is a camp that can win with nobody in it; "onlyIfWon" '
+  '"mayBeEmpty", "hint" }], "fates": [{ "key", "label", "camp", "onlyIfWon", '
+  '"teases" }] }. "mayBeEmpty" is a camp that can win with nobody in it; "hint" is '
+  'said to the table while it names the fates under that camp; "onlyIfWon" '
   'offers a fate only when its camp wins; "teases" are the texts the end '
   'screen picks one of, {name} being the player. Null for every game not won '
   'by a camp.';
@@ -209,7 +210,7 @@ with created as (
     '{
       "camps": [
         { "key": "adventurers", "label": "Les aventuriers", "title": "Victoire des aventuriers" },
-        { "key": "cerberus", "label": "Les Cerbères", "title": "Victoire des Cerbères", "mayBeEmpty": true }
+        { "key": "cerberus", "label": "Les Cerbères", "title": "Victoire des Cerbères", "mayBeEmpty": true, "hint": "Un joueur dont la capture met fin à la partie a perdu." }
       ],
       "fates": [
         { "key": "escaped", "label": "Échappé", "camp": "adventurers", "onlyIfWon": true },
@@ -279,7 +280,7 @@ cross join (values
   (
     'question',
     'Qui devient Cerbère quand il est capturé ?',
-    E'Le pion capturé va sur la case libre la plus à gauche de la piste de Rage. Si c''est une case sombre, le joueur devient Cerbère :\n• défausser ses cartes Survie\n• reprendre ses cartes Action, côté Cerbère\n• piocher 2 cartes Trahison si la capture a eu lieu sur les Portes des Enfers ou avant, 1 seule si c''est plus loin sur le plateau de Départ\n\nLes deux derniers Aventuriers ne peuvent jamais devenir Cerbère. Une capture sur le plateau de Fin élimine aussitôt : le joueur a perdu et ne joue plus.',
+    E'Le pion capturé va sur la case libre la plus à gauche de la piste de Rage. Si c''est une case sombre, le joueur devient Cerbère :\n• défausser ses cartes Survie\n• reprendre ses cartes Action, côté Cerbère\n• piocher 2 cartes Trahison si la capture a eu lieu sur les Portes des Enfers ou avant, 1 seule si c''est plus loin sur le plateau de Départ\n\nSur une case claire, ou s''il est capturé sur le plateau de Fin, le joueur a perdu et ne joue plus. Les deux derniers Aventuriers ne peuvent donc jamais devenir Cerbère.',
     3
   ),
   (
@@ -291,7 +292,7 @@ cross join (values
   (
     'question',
     'Comment fonctionne la Barque ?',
-    'Dès qu''un Aventurier atteint le plateau de Fin, on révèle une Barque et on écarte les deux autres. Elle ne part que pleine, à la fin du tour d''un joueur. Si elle est pleine, on s''arrête sur la case d''avant ; si on est repoussé, on en descend.',
+    'Dès qu''un Aventurier atteint le plateau de Fin, on révèle la Barque du premier emplacement et on écarte les deux autres. Elle ne part que pleine, à la fin du tour d''un joueur. Si elle est pleine, on s''arrête sur la case d''avant ; si on est repoussé, on en descend.',
     5
   ),
   (

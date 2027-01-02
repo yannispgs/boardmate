@@ -155,6 +155,41 @@ test("crowns the adventurers who got away, and teases nobody", async ({
   });
 });
 
+test("says the whole table lost when Cerbère wins alone", async ({ page }) => {
+  await withCerbere(page, async players => {
+    const hint = page.getByText(
+      "Un joueur dont la capture met fin à la partie a perdu.",
+    );
+
+    await stopGame(page);
+    await page
+      .getByRole("button", { name: "Désigner le camp gagnant" })
+      .click();
+
+    // A fate the other camp does not offer goes with the change of camp.
+    await page.getByRole("button", { name: ADVENTURERS, exact: true }).click();
+    await expect(hint).toHaveCount(0);
+    await meet(page, players[0], "Échappé");
+    await page.getByRole("button", { name: HOUNDS, exact: true }).click();
+    await expect(hint).toBeVisible();
+
+    for (const name of players) {
+      await meet(page, name, "Perdu");
+    }
+
+    await page.getByRole("button", { name: "Terminer", exact: true }).click();
+    await expect(
+      page.getByText("Personne dans ce camp : toute la table perd."),
+    ).toBeVisible();
+
+    await page.goto("/games");
+    await page.getByText(/^Terminées ·/).click();
+    await expect(
+      page.getByText(/😔 Toute la table perd/).first(),
+    ).toBeVisible();
+  });
+});
+
 test("records a party of Cerbère after the fact", async ({ page }) => {
   const players = await seedPlayers(3);
   const admin = adminClient();

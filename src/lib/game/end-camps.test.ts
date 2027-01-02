@@ -5,6 +5,7 @@ import {
   BLANK_CAMPS,
   campOutcome,
   fateLabel,
+  lostByAll,
   offeredFates,
   readCamps,
   withCamp,
@@ -207,5 +208,19 @@ describe("campOutcome", () => {
     expect(campOutcome(null, "g1", [winner])).toBeNull();
     expect(campOutcome(SPEC, "g1", [seat("Ann", null, true)])).toBeNull();
     expect(campOutcome(SPEC, "g1", [winner])).toBeNull();
+  });
+});
+
+describe("lostByAll", () => {
+  const lost = [{ isWinner: false }, { isWinner: false }];
+
+  it("is a party won by a camp nobody was in", () => {
+    expect(lostByAll(SPEC, lost)).toBe(true);
+    expect(lostByAll(SPEC, [...lost, { isWinner: true }])).toBe(false);
+  });
+
+  it("says nothing of a game without camps", () => {
+    expect(lostByAll(null, lost)).toBe(false);
+    expect(lostByAll(undefined, lost)).toBe(false);
   });
 });
