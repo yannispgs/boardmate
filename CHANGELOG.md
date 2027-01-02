@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.16.0](https://github.com/yannispgs/boardmate/compare/v1.15.1...v1.16.0) (2027-01-02)
+
+
+### Features
+
+* **cerbere:** add Cerbère, a game won by a camp ([#308](https://github.com/yannispgs/boardmate/issues/308)) ([c07ccd7](https://github.com/yannispgs/boardmate/commit/c07ccd72d27cc127028b8e0a1b8072ab060c70e8))
+* **code-names:** add the game, always played in two teams of any size ([#307](https://github.com/yannispgs/boardmate/issues/307)) ([893e8b6](https://github.com/yannispgs/boardmate/commit/893e8b66120b2b4d7a548be02cbc567486b8f914))
+* **everdell:** follow each player's season and hand out events ([#303](https://github.com/yannispgs/boardmate/issues/303)) ([56ef3f0](https://github.com/yannispgs/boardmate/commit/56ef3f06b9e856edc05a85e80408121296947a3e))
+* **pandemic:** add Pandemic to the catalogue ([#306](https://github.com/yannispgs/boardmate/issues/306)) ([bf73f37](https://github.com/yannispgs/boardmate/commit/bf73f37883444a06925ab3df82c875b11f324723))
+* **stats:** compare the table's scores and times with past parties ([#304](https://github.com/yannispgs/boardmate/issues/304)) ([f6fc78d](https://github.com/yannispgs/boardmate/commit/f6fc78d072350b21151334e148d23b71645cf573))
+
 ## [1.15.1](https://github.com/yannispgs/boardmate/compare/v1.15.0...v1.15.1) (2027-01-02)
 
 
