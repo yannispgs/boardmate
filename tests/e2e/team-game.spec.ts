@@ -827,6 +827,14 @@ test("Code Names at five: always in teams, two against three, one team named the
       [idOf(e), 1],
     ]);
 
+    // The screen says who plays with whom while there is nothing to count.
+    await expect(
+      page.getByRole("listitem").filter({ hasText: "Équipe 1" }),
+    ).toHaveText(`Équipe 1${b} + ${e}`);
+    await expect(
+      page.getByRole("listitem").filter({ hasText: "Équipe 2" }),
+    ).toHaveText(`Équipe 2${a} + ${c} + ${d}`);
+
     // Nothing is counted: the table names the team that won.
     await page
       .getByRole("button", { name: "Terminer la partie", exact: true })

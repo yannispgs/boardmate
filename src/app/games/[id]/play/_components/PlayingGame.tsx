@@ -57,6 +57,7 @@ import { PhaseBar } from "./PhaseBar";
 import { PlayBlock } from "./PlayBlock";
 import { PlayControls } from "./PlayControls";
 import { PlayHeading } from "./PlayHeading";
+import { PlayingTeams } from "./PlayingTeams";
 import { PlayStats } from "./PlayStats";
 import { ResumeControl } from "./ResumeControl";
 import { SeasonStrip } from "./SeasonStrip";
@@ -559,6 +560,10 @@ export function PlayingGame({
         />
       )}
 
+      {showsTeams(game) && !counting && !stopped ? (
+        <PlayingTeams game={game} />
+      ) : null}
+
       <ErrorText message={play.error} />
       <ErrorText message={goals.error} />
 
@@ -700,6 +705,15 @@ export function PlayingGame({
           that may be open when the table stops the clock to argue. */}
       <DimVeil veil={veil} elapsedS={timer.elapsedS} />
     </div>
+  );
+}
+
+/** A party in teams with no clock and no manche: the teams fill its screen. */
+function showsTeams(game: PopulatedGame): boolean {
+  return (
+    game.mode === "teams" &&
+    !game.boardgame.timed &&
+    game.boardgame.stages === null
   );
 }
 

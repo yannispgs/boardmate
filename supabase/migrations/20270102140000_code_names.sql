@@ -100,7 +100,8 @@ revoke execute on function public.guard_team_mode() from public, anon, authentic
 
 -- The game. Everybody thinks at once and nobody's turn is timed, so it has no
 -- turn settings either: no config template, like Papayoo. Nothing is counted
--- (no `scoring`): the table names the winning team.
+-- (no `scoring`): the table names the winning team. The rulebook has the table
+-- play several in a row, changing Spymasters: hence `is_chainable`.
 --
 -- Keyed on the NAME, like Everdell: a database that already holds a Code Names
 -- is left alone. Its FAQ comes with it, in the one statement: entries the
@@ -111,7 +112,7 @@ revoke execute on function public.guard_team_mode() from public, anon, authentic
 with game as (
   insert into public.boardgames
     (name, kind, min_players, max_players, turn_mode, is_timed,
-     track_seat_stats, team_formats)
+     track_seat_stats, is_chainable, team_formats)
   select
     'Code Names',
     'competitive',
@@ -120,6 +121,7 @@ with game as (
     'simultaneous',
     false,
     false,
+    true,
     '[{"players":4,"maxPlayers":12,"teams":2,"alternateSeats":false,"uneven":true,"teamsOnly":true}]'::jsonb
   where not exists (
     select 1 from public.boardgames where name = 'Code Names'
