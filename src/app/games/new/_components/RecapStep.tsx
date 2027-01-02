@@ -36,7 +36,10 @@ import { toggled } from "@/lib/ui/selection";
 import { ExtensionPicker } from "../../_components/ExtensionPicker";
 import { FirstPlayerWheel } from "../../_components/FirstPlayerWheel";
 import { TeamSetup } from "../../_components/TeamsBlock";
-import { useDropRetired } from "../../_components/use-drop-retired";
+import {
+  extensionsPending,
+  useDropRetired,
+} from "../../_components/use-drop-retired";
 import { useTeams } from "../../_components/use-teams";
 import { BoardStep } from "./BoardStep";
 import { FunnelStep } from "./FunnelStep";
@@ -302,11 +305,7 @@ export function RecapStep({
           invalid={invalid}
           error={error}
           creating={creating}
-          blocked={
-            !teamPick.valid ||
-            // Resumed extensions, before they are read.
-            (selectedExt.length > 0 && offered === null)
-          }
+          blocked={!teamPick.valid || extensionsPending(selectedExt, offered)}
           // A board to draw or tiles to lay means one more step before the game
           // actually starts.
           launchLabel={recapActionLabel(afterRecap[0] ?? null)}

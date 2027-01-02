@@ -85,13 +85,11 @@ export function StageBoard({
   const bet = game.boardgame.stages?.bet;
   // Closing the manche being played and putting an older one right do not
   // start from the same figures: a draft apiece.
+  const entryKind = entryStage === game.stage ? "close" : "fix";
   const draftForm =
     entryStage === null
       ? undefined
-      : countDraftForm(
-          game.id,
-          `stage.${entryStage}.${entryStage === game.stage ? "close" : "fix"}`,
-        );
+      : countDraftForm(game.id, `stage.${entryStage}.${entryKind}`);
 
   /** Writes a manche down: the one being closed, or an older one put right. */
   async function saveEntry(

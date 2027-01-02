@@ -118,11 +118,7 @@ const boardSchema = z.object({
   ports: portBagSchema.optional(),
 });
 
-/**
- * The stored form of a {@link ScenarioSpec}. Typed against the interface, so a
- * field added to the format that isn't mirrored here fails to compile.
- */
-export const scenarioSpecSchema: z.ZodType<ScenarioSpec> = z.object({
+const specShape = z.object({
   name: z.string().max(SCENARIO_NAME_MAX),
   targetScore: z.number().int(),
   boards: z.array(boardSchema).max(MAX_BOARDS),
@@ -130,12 +126,19 @@ export const scenarioSpecSchema: z.ZodType<ScenarioSpec> = z.object({
 });
 
 /**
- * The map an editor can be given back from a draft: one the editor can draw,
- * so with at least one board.
+ * The stored form of a {@link ScenarioSpec}. Typed against the interface, so a
+ * field added to the format that isn't mirrored here fails to compile.
  */
-export const scenarioDraftSchema = scenarioSpecSchema.refine(
-  spec => spec.boards.length > 0,
-);
+export const scenarioSpecSchema: z.ZodType<ScenarioSpec> = specShape;
+
+/**
+ * The map an editor can be given back from a draft: one the editor can draw,
+ * so with at least one board. The target is whatever was typed: the editor says
+ * what is wrong with it, and the map must not be lost over it.
+ */
+export const scenarioDraftSchema: z.ZodType<ScenarioSpec> = specShape
+  .extend({ targetScore: z.number() })
+  .refine(spec => spec.boards.length > 0);
 
 /**
  * The spec a row carries, or `null` when it carries none or carries something

@@ -18,6 +18,11 @@ export interface DraftField<T> {
   /** As the form names it: said when the field cannot be taken back. */
   label: string;
   schema: z.ZodType<T>;
+  /**
+   * The form opens on a value of its own, which moves with time (today's date):
+   * kept as shown as soon as anything else is, and never said to have changed.
+   */
+  suggested?: true;
 }
 
 /** Every field of a form's value, optional ones included. */
@@ -70,6 +75,7 @@ export function serialiseDraftValue(value: unknown): string {
  * Keeps the fields of `value` that differ from `baseline`, or removes the draft
  * when none does. A field already kept holds on to the base it was first typed
  * over, so that « it changed elsewhere » is still said after a second reload.
+ * A `suggested` field is kept with the others, touched or not.
  */
 export function writeDraft<V extends object>(
   storage: Storage,
@@ -81,9 +87,17 @@ export function writeDraft<V extends object>(
 ): void {
   const kept = readStored(storage, key)?.fields ?? {};
   const touched: StoredDraft["fields"] = {};
+  const names = Object.keys(fields) as Array<keyof V & string>;
+  const isTouched = (name: keyof V) => !isSame(value[name], baseline[name]);
 
-  for (const name of Object.keys(fields) as Array<keyof V & string>) {
-    if (isSame(value[name], baseline[name])) {
+  if (!names.some(isTouched)) {
+    removeDraft(storage, key);
+
+    return;
+  }
+
+  for (const name of names) {
+    if (!isTouched(name) && !fields[name].suggested) {
       continue;
     }
 
@@ -92,12 +106,6 @@ export function writeDraft<V extends object>(
       value: value[name],
       base: Object.hasOwn(kept, name) ? kept[name].base : baseline[name],
     };
-  }
-
-  if (Object.keys(touched).length === 0) {
-    removeDraft(storage, key);
-
-    return;
   }
 
   try {
@@ -152,7 +160,7 @@ export function readDraft<V extends object>(
 
     value[name as keyof V] = parsed.data;
     resumed = true;
-    changed ||= !isSame(entry.base, current);
+    changed ||= !field?.suggested && !isSame(entry.base, current);
   }
 
   if (!resumed && lost.length === 0) {

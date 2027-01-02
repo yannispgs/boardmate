@@ -97,7 +97,7 @@ function PhaseClocksForm({
       // Laid over the phases as they are NOW, by key — never rebuilt from what
       // this form shows, which would drop the draft block it does not show.
       await onSave(withPhaseClocks(phases, picked, byHand));
-      draft.forget();
+      draft.saved(picked);
       setSaved(true);
       window.setTimeout(() => setSaved(false), 3000);
     } catch (cause) {

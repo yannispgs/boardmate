@@ -196,6 +196,41 @@ describe("a record changed elsewhere", () => {
   });
 });
 
+describe("a field the form suggests", () => {
+  const suggesting: DraftFields<Sheet> = {
+    ...FIELDS,
+    name: { ...FIELDS.name, suggested: true },
+  };
+  const tomorrow = { ...BASELINE, name: "tomorrow" };
+
+  it("is kept with the others, and is never said to have changed", () => {
+    const storage = memoryStorage();
+
+    writeDraft(
+      storage,
+      KEY,
+      suggesting,
+      BASELINE,
+      { ...BASELINE, points: 12 },
+      NOW,
+    );
+
+    expect(readDraft(storage, KEY, suggesting, tomorrow, NOW)).toEqual({
+      value: { ...BASELINE, points: 12 },
+      lost: [],
+      changed: false,
+    });
+  });
+
+  it("is not worth a draft on its own", () => {
+    const storage = memoryStorage();
+
+    writeDraft(storage, KEY, suggesting, BASELINE, BASELINE, NOW);
+
+    expect(keys(storage)).toEqual([]);
+  });
+});
+
 describe("expiry", () => {
   it("resumes until the last millisecond", () => {
     const storage = memoryStorage();

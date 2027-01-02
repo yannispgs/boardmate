@@ -147,6 +147,13 @@ describe("parseScenarioSpec", () => {
 });
 
 describe("scenarioDraftSchema", () => {
+  it("takes a target the stored form refuses", () => {
+    const typed = { ...full, targetScore: 10.5 };
+
+    expect(scenarioDraftSchema.parse(typed)).toEqual(typed);
+    expect(scenarioSpecSchema.safeParse(typed).success).toBe(false);
+  });
+
   it("takes a map with a board, and refuses one with none", () => {
     expect(scenarioDraftSchema.parse(full)).toEqual(full);
     expect(scenarioDraftSchema.safeParse({ ...full, boards: [] }).success).toBe(

@@ -133,7 +133,7 @@ function offeredGame(
   ids: readonly BoardgameId[],
 ): z.ZodType<BoardgameId | null> {
   return z.custom<BoardgameId | null>(
-    value => value === null || ids.some(id => id === value),
+    value => value === null || (ids as readonly unknown[]).includes(value),
   );
 }
 
@@ -182,7 +182,7 @@ export function finishedPartyFields(
     boardgameId: { label: "Jeu", schema: offeredGame(gameIds) },
     ...TABLE_FIELDS,
     ...SCORE_FIELDS,
-    endedAt: { label: "Date de fin", schema: z.string() },
+    endedAt: { label: "Date de fin", schema: z.string(), suggested: true },
     stageRaw: { label: "Points d'objectif", schema: cells },
     winnerIds: winners,
     mancheMode: {

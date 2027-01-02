@@ -61,7 +61,10 @@ import {
   finishedEntry,
 } from "../../_components/finished-entry";
 import { TeamSetup } from "../../_components/TeamsBlock";
-import { useDropRetired } from "../../_components/use-drop-retired";
+import {
+  extensionsPending,
+  useDropRetired,
+} from "../../_components/use-drop-retired";
 import { useTeams } from "../../_components/use-teams";
 import { BetMancheGrid } from "./BetMancheGrid";
 import { BoardgamePicker } from "./BoardgamePicker";
@@ -104,6 +107,17 @@ function teamVerdict(
   manches: MancheFinished | null,
 ): MancheFinished | null {
   return ladder === null ? null : manches;
+}
+
+/** Puts one manche's line right in whichever grid the game uses. */
+function patchRow<T>(
+  list: Array<{ key: number; manche: T }>,
+  index: number,
+  patch: (manche: T) => T,
+): Array<{ key: number; manche: T }> {
+  return list.map((m, i) =>
+    i === index ? { ...m, manche: patch(m.manche) } : m,
+  );
 }
 
 const sectionClass =
@@ -159,10 +173,9 @@ export function FinishedGameForm() {
   // Nothing to choose from until both lists are read: the draft is read against
   // the blank form, and names its game and players in them.
   const opened = useLatch(
-    !boardgameList.loading &&
-      boardgameList.error === null &&
-      !playerList.loading &&
-      playerList.error === null,
+    [boardgameList, playerList].every(
+      list => !list.loading && list.error === null,
+    ),
   );
   const games = opened ? boardgames.filter(recordable) : [];
   const fields = useMemo(
@@ -396,17 +409,6 @@ export function FinishedGameForm() {
     });
   }
 
-  /** Puts one manche's line right in whichever grid the game uses. */
-  function patchRow<T>(
-    list: Array<{ key: number; manche: T }>,
-    index: number,
-    patch: (manche: T) => T,
-  ): Array<{ key: number; manche: T }> {
-    return list.map((m, i) =>
-      i === index ? { ...m, manche: patch(m.manche) } : m,
-    );
-  }
-
   /** The grid of the game's manches: Luz's donnes, or Phase 10's climb. */
   function mancheGrid(): ReactNode {
     if (bet !== null) {
@@ -452,6 +454,42 @@ export function FinishedGameForm() {
     );
   }
 
+  /** The manches' own entry, or the totals alone: null on any other game. */
+  function mancheEntry(): ReactNode {
+    return (ladder === null && bet === null) || scoring === null ? null : (
+      <MancheEntrySection
+        scoring={scoring}
+        stageLabel={stageLabel}
+        players={selected}
+        mode={mancheMode}
+        totals={totals}
+        grid={mancheGrid()}
+        error={climb?.error ?? null}
+        disabled={submitting}
+        onMode={mode => {
+          setWinnerIds(null);
+          setParty("mancheMode", mode);
+
+          // A game played to its end lasts at least as many manches as
+          // the ladder has rungs (Phase 10), or exactly its count (Luz),
+          // so the grid opens on that many rather than on nothing.
+          if (
+            mode === "detail" &&
+            manches.length === 0 &&
+            betManches.length === 0
+          ) {
+            addManches(opening);
+          }
+        }}
+        onTotal={(id, text) => {
+          setWinnerIds(null);
+          setParty("totals", t => ({ ...t, [id]: text }));
+        }}
+        onAddManche={() => addManches(1)}
+      />
+    );
+  }
+
   function removeManche(index: number) {
     setWinnerIds(null);
     setParty("manches", list => list.filter((_m, i) => i !== index));
@@ -460,8 +498,7 @@ export function FinishedGameForm() {
 
   const canSubmit =
     boardgame !== null &&
-    // Resumed extensions, before the sheet they are scored on is read.
-    (extensionIds.length === 0 || offered !== null) &&
+    !extensionsPending(extensionIds, offered) &&
     selected.length >= 2 &&
     scoresComplete &&
     effectiveWinners.length > 0 &&
@@ -580,40 +617,7 @@ export function FinishedGameForm() {
           piles={piles}
           winners={effectiveWinners}
           candidates={candidates}
-          scoreEntry={
-            (ladder !== null || bet !== null) && scoring !== null ? (
-              <MancheEntrySection
-                scoring={scoring}
-                stageLabel={stageLabel}
-                players={selected}
-                mode={mancheMode}
-                totals={totals}
-                grid={mancheGrid()}
-                error={climb?.error ?? null}
-                disabled={submitting}
-                onMode={mode => {
-                  setWinnerIds(null);
-                  setParty("mancheMode", mode);
-
-                  // A game played to its end lasts at least as many manches as
-                  // the ladder has rungs (Phase 10), or exactly its count (Luz),
-                  // so the grid opens on that many rather than on nothing.
-                  if (
-                    mode === "detail" &&
-                    manches.length === 0 &&
-                    betManches.length === 0
-                  ) {
-                    addManches(opening);
-                  }
-                }}
-                onTotal={(id, text) => {
-                  setWinnerIds(null);
-                  setParty("totals", t => ({ ...t, [id]: text }));
-                }}
-                onAddManche={() => addManches(1)}
-              />
-            ) : null
-          }
+          scoreEntry={mancheEntry()}
           choice={choice}
           winnerEntry={
             teamResult === null ? null : (

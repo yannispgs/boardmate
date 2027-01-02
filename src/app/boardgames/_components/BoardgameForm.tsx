@@ -121,11 +121,12 @@ export function BoardgameForm({
         boardgameInputOf(form, resolved.url, initial?.scoring ?? null),
         initial?.id ?? null,
       );
-      draft.forget();
 
-      // An edit stays on screen: on the saved logo, as a reload would show it.
-      if (initial !== null) {
-        logo.settle(resolved.url);
+      if (initial === null) {
+        draft.forget();
+      } else {
+        // An edit stays on screen: on the saved logo, as a reload would show it.
+        draft.saved(boardgameDraftOf(form, logo.settle(resolved.url)));
       }
     } catch (cause) {
       reportError(cause, "boardgame-save");

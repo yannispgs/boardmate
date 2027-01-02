@@ -97,7 +97,7 @@ function StageSettingsForm({
       // Laid over the spec as it is NOW — never rebuilt from this form, which
       // shows neither the bet nor the ladder nor the calendar.
       await onSave(withStageSettings(stages, settings));
-      draft.forget();
+      draft.saved({ label, count });
       setSaved(true);
       window.setTimeout(() => setSaved(false), 3000);
     } catch (cause) {

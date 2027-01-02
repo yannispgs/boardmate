@@ -146,6 +146,27 @@ test("resumes a half-filled past party, and saves it", async ({ page }) => {
   });
 });
 
+test("keeps the day a past party was started on, past midnight", async ({
+  page,
+}) => {
+  await atDraftTable(2, async ({ game, players }) => {
+    const [first = ""] = players;
+    const day = page.getByLabel("Date de fin");
+
+    await page.clock.setFixedTime(new Date("2026-03-10T12:00:00Z"));
+    await startPastParty(page, game.name, players);
+    await score(page, first).fill("10");
+    await expect(day).toHaveValue("2026-03-10");
+
+    await page.clock.setFixedTime(new Date("2026-03-11T11:00:00Z"));
+    await page.reload();
+
+    await expect(score(page, first)).toHaveValue("10");
+    await expect(day).toHaveValue("2026-03-10");
+    await expect(page.getByText(/ont changé depuis/)).toHaveCount(0);
+  });
+});
+
 test("keeps the others when a resumed player is gone", async ({ page }) => {
   await atDraftTable(3, async ({ game, players, idOf }) => {
     const [first = "", second = "", third = ""] = players;

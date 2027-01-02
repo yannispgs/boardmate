@@ -32,13 +32,46 @@ function openingState(saved: string | null): LogoState {
   };
 }
 
-/** Whether the user left the picker as it was, whatever got checked since. */
-function sameChoice(one: LogoState, other: LogoState): boolean {
+/** What a draft keeps: of what is under way, only that an image was. */
+function draftOf(logo: LogoState): LogoDraft {
+  return {
+    url: logo.url,
+    source: logo.source,
+    urlInput: logo.urlInput,
+    editing: logo.editing,
+    fileName: logo.fileName,
+    unsent: logo.unsent || logo.uploading,
+  };
+}
+
+/**
+ * Whether the picker still holds the choice that was `submitted`, and saved as
+ * `url`. Two images may bear one name (« Image collée »), so what is being sent
+ * and what is shown count too.
+ */
+function stillHolds(
+  current: LogoState,
+  submitted: LogoState,
+  url: string | null,
+): boolean {
   return (
-    one.editing === other.editing &&
-    one.source === other.source &&
-    one.urlInput === other.urlInput &&
-    one.fileName === other.fileName
+    !current.uploading &&
+    current.editing === submitted.editing &&
+    current.source === submitted.source &&
+    current.urlInput === submitted.urlInput &&
+    current.fileName === submitted.fileName &&
+    (current.url === submitted.url || current.url === url)
+  );
+}
+
+/** A picker opened to replace a logo, and nothing chosen in it yet. */
+function isUntouched(kept: LogoDraft): boolean {
+  return (
+    kept.editing &&
+    !kept.unsent &&
+    kept.url === null &&
+    kept.urlInput === "" &&
+    kept.fileName === null
   );
 }
 
@@ -191,39 +224,40 @@ export function useLogoField(
   }
 
   // Puts back what a draft kept. An image that had not reached Storage is gone
-  // with the reload: its name goes too, and the picker asks for it again.
+  // with the reload: its name goes too, and the picker asks for it again. A
+  // picker left empty is not reopened: saving it would remove the saved logo.
   function restore(kept: LogoDraft) {
     abandonPending();
     clearFileInput();
+
+    if (saved !== null && isUntouched(kept)) {
+      setLogo(openingState(saved));
+
+      return;
+    }
+
     patch({ ...kept, fileName: kept.unsent ? null : kept.fileName });
   }
 
   // The logo was saved: the picker is back as it would open on it, unless it
   // was touched during the save. `logo` is the one that was submitted, this
-  // being the function of the render that submitted it.
-  function settle(url: string | null) {
-    setLogo(current =>
-      sameChoice(current, logo) ? openingState(url) : current,
-    );
-  }
+  // being the function of the render that submitted it. Returns what the picker
+  // would open on now.
+  function settle(url: string | null): LogoDraft {
+    const opening = openingState(url);
 
-  // What a draft keeps: neither flag of what is under way, only that an image
-  // was still on its way.
-  const draft: LogoDraft = {
-    url: logo.url,
-    source: logo.source,
-    urlInput: logo.urlInput,
-    editing: logo.editing,
-    fileName: logo.fileName,
-    unsent: logo.unsent || logo.uploading,
-  };
+    setLogo(current => (stillHolds(current, logo, url) ? opening : current));
+
+    return draftOf(opening);
+  }
 
   // The logo to save. An untouched existing logo keeps its value as-is (no
   // re-validation — its Storage URL isn't a plain fetchable link). While
-  // editing in URL mode, (re)validate the pasted link before saving.
+  // editing in URL mode, (re)validate the pasted link before saving. An image
+  // that has to be chosen again leaves the saved logo where it is.
   function resolve() {
     return resolveLogo(
-      logo.url,
+      logo.unsent ? saved : logo.url,
       logo.editing && logo.source === "url",
       logo.urlInput,
       validateLogoUrl,
@@ -241,7 +275,7 @@ export function useLogoField(
     setUrlInput: (urlInput: string) => patch({ urlInput }),
     checkUrl,
     resolve,
-    draft,
+    draft: draftOf(logo),
     restore,
     settle,
   };

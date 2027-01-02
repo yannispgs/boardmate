@@ -2,8 +2,19 @@
 
 import { useEffect } from "react";
 
-import type { Extension } from "@/lib/domain";
+import type { Extension, ExtensionId } from "@/lib/domain";
 import { type PartyTable, withoutRetired } from "@/lib/ui/party-draft";
+
+/**
+ * Whether extensions were chosen (a resumed draft's) before the game's list has
+ * been read: nothing can be recorded on them yet.
+ */
+export function extensionsPending(
+  chosen: readonly ExtensionId[],
+  offered: Extension[] | null,
+): boolean {
+  return chosen.length > 0 && offered === null;
+}
 
 /**
  * Takes off the table the extensions and scenarios the game no longer offers,

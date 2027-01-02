@@ -46,8 +46,8 @@ export function usePlayerPick({
   maxPlayers: number | null;
 }>): PlayerPick {
   const { players, loading } = usePlayers();
-  const own = useState<PlayerId[]>(() => initial.map(p => p.id));
-  const [selected, setSelected] = selection ?? own;
+  const [own, setOwn] = useState<PlayerId[]>(() => initial.map(p => p.id));
+  const [selected, setSelected] = selection ?? [own, setOwn];
 
   const active = players.filter(p => p.isActive);
   // The click order is the seat / turn order.

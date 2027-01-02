@@ -158,6 +158,8 @@ export interface PileField {
   key: string;
 }
 
+const byId = (one: PlayerId, other: PlayerId) => (one < other ? -1 : 1);
+
 /**
  * The piles as their drafts name them: by the two players who share each one,
  * so that a table reseated between two visits takes back the piles still
@@ -171,7 +173,7 @@ export function pileFields(
   const names = new Map(players.map(p => [p.id, p.name]));
 
   return piles.map(({ key, between }) => ({
-    name: (piles.length > 2 ? [...between].sort() : between).join("+"),
+    name: (piles.length > 2 ? between.toSorted(byId) : between).join("+"),
     label: `Tas entre ${names.get(between[0])} et ${names.get(between[1])}`,
     key,
   }));

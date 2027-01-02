@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useReducer, useRef, useState } from "react";
 
 import {
   clearDrafts,
@@ -20,6 +20,16 @@ export interface FormDraft {
   forget: () => void;
   /** « Effacer »: puts the form back as it opened and drops the draft. */
   restart: () => void;
+}
+
+/** A draft in the hands of the form itself, which knows its value. */
+export interface SavableDraft<V> extends FormDraft {
+  /**
+   * The form was saved and stays on screen. `opensOn` is what it would open on
+   * now: what was typed while the save was under way still differs from it, and
+   * is kept.
+   */
+  saved: (opensOn: V) => void;
 }
 
 /** The form being kept, and what its changes are measured against. */
@@ -43,7 +53,8 @@ interface Tracked<V> {
  * what the form opens on (lists loaded, record read): the value at that moment
  * is the baseline, and only what differs from it is kept. Nothing here is
  * cleared by leaving the page or unmounting — saving and cancelling call
- * `forget()`, in the same tick as they reset the state.
+ * `forget()`, in the same tick as they reset the state; a form that stays as it
+ * is once saved calls `saved()` instead.
  *
  * Layout effects, so a resumed form is never painted empty first.
  */
@@ -61,14 +72,15 @@ export function useFormDraft<V extends object>({
   value: V;
   /** Puts a whole value into the form's state. */
   onResume: (value: V) => void;
-}): FormDraft {
+}): SavableDraft<V> {
   const tracked = useRef<Tracked<V> | null>(null);
   const [notice, setNotice] = useState<{
     form: string;
     resumed: NonNullable<FormDraft["resumed"]>;
   } | null>(null);
-  // Only there to force the render after which `forget()` takes its baseline.
-  const [, setForgotten] = useState(0);
+  // Only there to force the render after which `forget()` takes its baseline,
+  // and `saved()` keeps what differs from the one it was given.
+  const [, rerender] = useReducer((count: number) => count + 1, 0);
 
   // No dependency list: the value is a new object at every render, and it is
   // its serialised form that says whether anything changed.
@@ -133,10 +145,30 @@ export function useFormDraft<V extends object>({
 
     if (tracked.current?.key === key) {
       tracked.current.forgotten = true;
-      setForgotten(count => count + 1);
+      rerender();
     }
 
     setNotice(null);
+  }
+
+  function saved(opensOn: V) {
+    const key = accountKey(form);
+    const storage = phoneStorage();
+
+    setNotice(null);
+
+    if (key === null || storage === null) {
+      return;
+    }
+
+    removeDraft(storage, key);
+
+    if (tracked.current?.key === key) {
+      tracked.current.baseline = opensOn;
+      // Unlike any value: the next render writes, whatever it holds.
+      tracked.current.written = "";
+      rerender();
+    }
   }
 
   function restart() {
@@ -155,6 +187,7 @@ export function useFormDraft<V extends object>({
   return {
     resumed: notice !== null && notice.form === form ? notice.resumed : null,
     forget,
+    saved,
     restart,
   };
 }
