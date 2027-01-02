@@ -154,6 +154,7 @@ export type StatsRow = {
   config_values: unknown;
   boardgame: {
     name: string;
+    kind: string;
     dice: unknown;
     scoring: unknown;
     stages: unknown;
@@ -274,6 +275,7 @@ export function toStatsRecord(row: StatsRow): GameStatsRecord {
     winThreshold: toWinThreshold(row, played),
     extensions: playedExtensions(played),
     mode: row.mode as GameMode,
+    cooperative: row.boardgame?.kind === "cooperative",
     scoreDirection: scoreDirectionOf(
       (row.boardgame?.scoring as ScoringSpec | null | undefined) ?? null,
     ),
@@ -544,7 +546,7 @@ export const LIST_SELECT =
 /** One row per ended game, with just what the stats read. */
 export const STATS_SELECT =
   "id, boardgame_id, ended_at, round, mode, config_values, " +
-  "boardgame:boardgames(name, dice, scoring, stages, config_templates(fields)), " +
+  "boardgame:boardgames(name, kind, dice, scoring, stages, config_templates(fields)), " +
   "config:configs(values), " +
   "game_extensions(scenario_id, " +
   "extension:extensions(*, extension_scenarios(*))), " +

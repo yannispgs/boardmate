@@ -398,11 +398,15 @@ describe("championOf", () => {
   it("crowns the most wins, the first listed on a tie", () => {
     const ann = line("Ann", 3);
 
-    expect(championOf([line("Bob", 1), ann, line("Cid", 3)])).toBe(ann);
+    expect(championOf([line("Bob", 1), ann, line("Cid", 3)], [{}])).toBe(ann);
   });
 
   it("crowns nobody while nobody has won", () => {
-    expect(championOf([line("Bob", 0)])).toBeNull();
-    expect(championOf([])).toBeNull();
+    expect(championOf([line("Bob", 0)], [{}])).toBeNull();
+    expect(championOf([], [])).toBeNull();
+  });
+
+  it("crowns nobody on a game the table wins together", () => {
+    expect(championOf([line("Ann", 2)], [{ cooperative: true }])).toBeNull();
   });
 });

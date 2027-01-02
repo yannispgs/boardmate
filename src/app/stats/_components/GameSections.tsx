@@ -85,7 +85,7 @@ export function GameSections({
   phases,
   positions,
 }: Readonly<GameSectionsProps>) {
-  const champion = championOf(stats.players);
+  const champion = championOf(stats.players, scopedRecords);
 
   const others = (
     <>

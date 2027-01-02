@@ -415,6 +415,12 @@ export interface GameStatsRecord {
    */
   mode: GameMode;
   /**
+   * Whether the table wins or loses this boardgame together: a win then says
+   * nothing of one player against the others. Always set by the adapter;
+   * optional so lightweight fixtures can omit it (treated as false).
+   */
+  cooperative?: boolean;
+  /**
    * Which end of the scores wins on this boardgame, read off its scoring
    * (`highest` for an unscored one). Always set by the adapter; optional so
    * lightweight fixtures can omit it (treated as `highest`).

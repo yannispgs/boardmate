@@ -8,8 +8,9 @@
 -- Rules read from the publisher's booklet. Who starts is the one point its
 -- editions disagree on, so the setup steps leave it to the box on the table.
 --
--- Keyed on the NAME, like Everdell: a database that already holds the game
--- (entered by hand) is left alone, so the migration replays cleanly.
+-- Keyed on the NAME, like Everdell: a game already entered by hand keeps its
+-- own row, and only receives the template or the FAQ it has none of. The
+-- migration therefore replays cleanly.
 insert into public.boardgames
   (name, kind, min_players, max_players, turn_mode, is_timed,
    track_seat_stats, turn_count_varies, tags)
@@ -20,10 +21,10 @@ where not exists (
   select 1 from public.boardgames where name = 'Pandemic'
 );
 
--- The difficulty is the number of Epidemic cards shuffled in: it is kept with
--- the party, so a defeat can be read for what it was. Then a constant 2-minute
--- timer, i.e. `turnBaseS` alone: the box announces 45 minutes, for some 24
--- turns at most (59 player cards drawn two by two).
+-- The difficulty is the number of Epidemic cards shuffled in, recorded with
+-- the party. Then a constant 2-minute timer, i.e. `turnBaseS` alone: the box
+-- announces 45 minutes, for some 25 turns at most (48 to 51 player cards left
+-- once the hands are dealt, drawn two by two).
 insert into public.config_templates (boardgame_id, fields)
 select b.id, '[
     {
@@ -78,13 +79,13 @@ cross join (values
   (
     'question',
     'Que fait-on à son tour ?',
-    E'Dans l''ordre :\n1. 4 actions\n2. piocher 2 cartes Joueur\n3. révéler autant de cartes Propagation que la vitesse de propagation, et poser 1 cube sur chaque ville',
+    E'Dans l''ordre :\n1. jusqu''à 4 actions\n2. piocher 2 cartes Joueur\n3. révéler autant de cartes Propagation que la vitesse de propagation, et poser 1 cube sur chaque ville, sauf si sa maladie est éradiquée',
     1
   ),
   (
     'question',
     'Que se passe-t-il quand on pioche une Épidémie ?',
-    E'1. Avancer d''une case le marqueur de vitesse de propagation.\n2. Prendre la carte du DESSOUS de la pioche Propagation : 3 cubes sur cette ville, puis défausser la carte.\n3. Mélanger la défausse Propagation et la poser SUR la pioche.',
+    E'1. Avancer d''une case le marqueur de vitesse de propagation.\n2. Prendre la carte du DESSOUS de la pioche Propagation : 3 cubes sur cette ville, puis défausser la carte. Si elle a déjà des cubes de cette couleur, compléter à 3 et déclencher une éclosion. Si la maladie est éradiquée, ne rien poser.\n3. Mélanger la défausse Propagation et la poser SUR la pioche.',
     2
   ),
   (
@@ -111,10 +112,7 @@ where b.name = 'Pandemic'
     select 1 from public.faq_entries f where f.boardgame_id = b.id
   );
 
--- Down — only while no party of the game exists (games reference the
--- boardgame; the delete then fails, which is the guard):
---   delete from public.faq_entries where boardgame_id =
---     (select id from public.boardgames where name = 'Pandemic');
---   delete from public.config_templates where boardgame_id =
---     (select id from public.boardgames where name = 'Pandemic');
+-- Down — the template and the FAQ go with the game (on delete cascade), and
+-- the delete fails while a party of it exists (on delete restrict). It would
+-- also take a Pandemic entered by hand before this migration:
 --   delete from public.boardgames where name = 'Pandemic';

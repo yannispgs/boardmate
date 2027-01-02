@@ -348,9 +348,17 @@ type GamePlayerStats = GlobalStats["players"][number];
 
 /**
  * The player with the most wins on this game — the first listed on a tie — or
- * null while nobody has won.
+ * null while nobody has won, and on a cooperative game: the table wins it
+ * together, so nobody dominates it.
  */
-export function championOf(players: GamePlayerStats[]): GamePlayerStats | null {
+export function championOf(
+  players: GamePlayerStats[],
+  scope: ReadonlyArray<Pick<GameStatsRecord, "cooperative">>,
+): GamePlayerStats | null {
+  if (scope.some(r => r.cooperative)) {
+    return null;
+  }
+
   return players.reduce<GamePlayerStats | null>(
     (best, p) => (p.wins > (best?.wins ?? 0) ? p : best),
     null,
