@@ -1897,6 +1897,26 @@ describe("games adapter — listing & ending", () => {
     );
   });
 
+  it("listStats marks a party the table wins together", async () => {
+    const { data: pandemic } = await serviceClient()
+      .from("boardgames")
+      .select("id")
+      .eq("name", "Pandemic")
+      .single();
+    const game = await repo().create({
+      boardgameId: pandemic?.id as BoardgameId,
+      configId: null,
+      playerIds,
+    });
+    gameIds.push(game.id);
+    await repo().end(game.id, playerIds, []);
+
+    const record = (await repo().listStats()).find(r => r.gameId === game.id);
+
+    expect(record?.cooperative).toBe(true);
+    expect(record?.players.every(p => p.isWinner)).toBe(true);
+  });
+
   it("listStats returns ended games with boardgame, participants and turns", async () => {
     const game = await repo().create({
       boardgameId: CATAN_ID,
@@ -1920,6 +1940,7 @@ describe("games adapter — listing & ending", () => {
 
     expect(record).toBeDefined();
     expect(record?.boardgameName).toBe("Catan");
+    expect(record?.cooperative).toBe(false);
     // Catan tracks 2×d6; its rolls come back in draw order.
     expect(record?.dice).toEqual({ count: 2, sides: 6 });
     expect(record?.diceRolls).toEqual([8, 6]);

@@ -1,3 +1,4 @@
+import { showAdminTab } from "./utils/admin";
 import { openScoreSheet } from "./utils/end-of-game";
 import { confirmLaunch, funnelToRecap } from "./utils/funnel";
 import {
@@ -162,7 +163,7 @@ test("goes above the simulated view too", async ({ page, context }) => {
     await page.setViewportSize(NARROW);
     await released(page);
     await page.goto("/admin");
-    await page.getByRole("button", { name: "Rôles" }).click();
+    await showAdminTab(page, "Rôles");
 
     const panel = page.getByTestId("role-simulation");
     await panel.getByRole("button", { name: label }).click();

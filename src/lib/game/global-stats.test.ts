@@ -320,6 +320,31 @@ describe("computeGlobalStats", () => {
     expect(alice?.worstGame).toBeNull();
   });
 
+  it("names no cooperative game as one a player is good or bad at", () => {
+    // Won three times by everyone, then lost three times by everyone: far from
+    // the odds of the table both ways, and no feat of anyone's.
+    const together = (id: string, game: BoardgameId, won: boolean) => {
+      const record = mk(id, game, game, ALICE);
+
+      return {
+        ...record,
+        cooperative: true,
+        players: record.players.map(p => ({ ...p, isWinner: won })),
+      };
+    };
+    const records = ["1", "2", "3"].flatMap(n => [
+      together(`won${n}`, CATAN, true),
+      together(`lost${n}`, WINGSPAN, false),
+    ]);
+    const alice = computeGlobalStats(records).players.find(
+      p => p.name === "Alice",
+    );
+
+    expect(alice?.byGame.map(g => g.winRate).sort()).toEqual([0, 100]);
+    expect(alice?.bestGame).toBeNull();
+    expect(alice?.worstGame).toBeNull();
+  });
+
   it("judges a lone game on its own, with nothing to compare it to", () => {
     const records = [
       mk("c1", CATAN, "Catan", BOB),

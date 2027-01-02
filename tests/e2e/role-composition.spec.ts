@@ -1,3 +1,4 @@
+import { showAdminTab } from "./utils/admin";
 import { adminClient } from "./utils/supabase";
 import { expect, type Page, test } from "./utils/test";
 
@@ -10,7 +11,7 @@ import { expect, type Page, test } from "./utils/test";
 /** Opens the roles tab, where every role in this file is composed. */
 async function openRoles(page: Page) {
   await page.goto("/admin");
-  await page.getByRole("button", { name: "Rôles" }).click();
+  await showAdminTab(page, "Rôles");
 }
 
 /** The confirmation that shows what is about to change, before it is written. */

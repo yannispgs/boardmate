@@ -1,3 +1,4 @@
+import { showAdminTab } from "./utils/admin";
 import { loginViaOtp } from "./utils/auth";
 import { adminClient } from "./utils/supabase";
 import { expect, type Locator, type Page, test } from "./utils/test";
@@ -87,7 +88,7 @@ async function dropPermission(roleId: string, key: string) {
  */
 async function lookThrough(page: Page, label: string) {
   await page.goto("/admin");
-  await page.getByRole("button", { name: "Rôles" }).click();
+  await showAdminTab(page, "Rôles");
 
   const panel = page.getByTestId("role-simulation");
   await panel.getByRole("button", { name: label }).click();
@@ -194,7 +195,7 @@ test("withholds the controls the account has no permission for", async ({
 /** Opens the editor on a role, from the tab that lists them. */
 async function openEditor(page: Page, label: string) {
   await page.goto("/admin");
-  await page.getByRole("button", { name: "Rôles" }).click();
+  await showAdminTab(page, "Rôles");
   await page.getByRole("button", { name: `Modifier ${label}` }).click();
 
   return page.getByRole("dialog", { name: "Modifier le rôle" });
@@ -258,7 +259,7 @@ test("offers no permission and no role beyond what the account holds", async ({
     await box("games.delete").check();
 
     await page.goto("/admin");
-    await page.getByRole("button", { name: "Comptes" }).click();
+    await showAdminTab(page, "Comptes");
 
     await expect(
       page.getByText(/qu'un rôle dont tu as toutes les permissions/),
@@ -533,7 +534,7 @@ test("leaves no role behind when creating one is refused", async ({ page }) => {
 
     await lookThrough(page, own);
     await page.goto("/admin");
-    await page.getByRole("button", { name: "Rôles" }).click();
+    await showAdminTab(page, "Rôles");
     await page.getByRole("button", { name: "Nouveau rôle" }).click();
 
     const editor = page.getByRole("dialog", { name: "Nouveau rôle" });
@@ -578,7 +579,7 @@ test("lets an account that only creates roles tick nothing", async ({
 
     await lookThrough(page, own);
     await page.goto("/admin");
-    await page.getByRole("button", { name: "Rôles" }).click();
+    await showAdminTab(page, "Rôles");
     await page.getByRole("button", { name: "Nouveau rôle" }).click();
 
     const editor = page.getByRole("dialog", { name: "Nouveau rôle" });
@@ -639,7 +640,7 @@ test("warns whoever takes away a right he only holds through that role", async (
 
     // Off himself.
     await page.goto("/admin");
-    await page.getByRole("button", { name: "Comptes" }).click();
+    await showAdminTab(page, "Comptes");
     await page
       .getByRole("listitem")
       .filter({ hasText: email })

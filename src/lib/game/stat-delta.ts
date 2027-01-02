@@ -23,11 +23,15 @@ const MINUS = "−";
  * `value` against `average`, or `null` when there is no reference to read it
  * against. The gap is rounded *before* it is compared to zero, so a party that
  * differs by a hundredth reads « = » rather than a sign pointing at nothing.
+ *
+ * `format` writes the size of the gap — as a duration, say — when a fixed
+ * number of decimals is not how the figure is spoken.
  */
 export function statDelta(
   value: number,
   average: number | null,
   digits = 1,
+  format: (size: number) => string = size => size.toFixed(digits),
 ): StatDelta | null {
   if (average === null) {
     return null;
@@ -39,7 +43,7 @@ export function statDelta(
     return { direction: "level", text: "=" };
   }
 
-  const size = Math.abs(gap).toFixed(digits);
+  const size = format(Math.abs(gap));
 
   return gap > 0
     ? { direction: "above", text: `+${size}` }

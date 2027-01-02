@@ -9,8 +9,12 @@
  * Pure: no vendor types, unit-tested.
  */
 
-import type { Gauge } from "./party-gauge";
-import { gauge } from "./party-gauge";
+import type { FigureStanding } from "./figure-standing";
+import {
+  DURATION_STYLE,
+  figureStanding,
+  NUMBER_STYLE,
+} from "./figure-standing";
 
 /** The one thing a figure needs off a turn — tonight's or a past party's. */
 export interface FigureTurn {
@@ -133,12 +137,10 @@ export function wasTimed(log: PartyLog): boolean {
   return log.turns.length > 0 || log.offTurnS > 0;
 }
 
-/** One figure of tonight, and the bar that places it among the parties before. */
-export interface PartyMeasure {
+/** One figure of tonight, and where it stands among the parties before. */
+export interface PartyMeasure extends FigureStanding {
   key: PartyFigureKey;
   value: number;
-  /** Where it falls among the past parties, or `null` when it cannot be placed. */
-  gauge: Gauge | null;
 }
 
 export interface PartyMeasuresInput {
@@ -161,7 +163,8 @@ export interface PartyMeasuresInput {
 }
 
 /**
- * The figures worth showing for this party, in reading order, each with its bar.
+ * The figures worth showing for this party, in reading order, each placed among
+ * the parties before it.
  *
  * Two figures are dropped rather than shown empty:
  *
@@ -224,11 +227,13 @@ export function partyMeasures({
     return {
       key,
       value: figures[key],
-      gauge: gauge(
+      ...figureStanding(
         past.map(p => {
           return p[key];
         }),
         figures[key],
+        // The one count among durations.
+        key === "rounds" ? NUMBER_STYLE : DURATION_STYLE,
       ),
     };
   });

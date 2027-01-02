@@ -8,12 +8,12 @@ import { ExtensionBadgeList } from "@/components/games/ExtensionBadgeList";
 import type { PopulatedGame } from "@/lib/domain";
 import { justEnded } from "@/lib/game/chained-game";
 import { playedExtensions } from "@/lib/game/extensions";
+import { hasPartyPanel } from "@/lib/game/party-scores";
 import type { RecapScope, RecapWhose } from "@/lib/game/player-recap";
 import { hasComparablePast } from "@/lib/game/player-recap";
 import { worldRecordOf } from "@/lib/game/score-records";
 import { listedTeams } from "@/lib/game/team-mode";
 import { formatNames } from "@/lib/game/tie-break";
-import { hasPlayStats } from "@/lib/game/turn-time";
 import { useExtraRecords } from "@/lib/hooks/use-extra-records";
 import { forgetDrafts } from "@/lib/hooks/use-form-draft";
 import { useMyPermissions } from "@/lib/hooks/use-my-permissions";
@@ -26,7 +26,7 @@ import { ChainPartyButton } from "./ChainPartyButton";
 import { EndRecapTabs } from "./EndRecapTabs";
 import { EndScorePanel } from "./EndScorePanel";
 import { ExtraRecordBanner } from "./ExtraRecordBanner";
-import { GameStats } from "./GameStats";
+import { PartyPanel } from "./PartyPanel";
 import { PlayerRecapSection } from "./PlayerRecapSection";
 import { ScoreRecordBanner } from "./ScoreRecordBanner";
 import { SessionFacts } from "./SessionFacts";
@@ -180,14 +180,20 @@ export function EndedGame({
   // The score slide-over only makes sense once someone actually has a score.
   const hasScore = game.players.some(p => p.score !== null);
 
-  // A party that recorded neither turn nor manche (Papayoo) has no panel below
-  // — but its players still have a history, so the link down is worth showing
-  // as soon as either of the two sections has something to say.
+  // A party may have nothing to say about itself (no turn, no manche, no score
+  // to spread) while its players still have a history, so the link down is
+  // worth showing as soon as either of the two sections has something.
   const [scope, setScope] = useState<RecapScope>("all");
   const [whose, setWhose] = useState<RecapWhose>("self");
-  const { recaps, byTable, loading } = usePlayerRecaps(game, scope, whose);
+  const {
+    recaps,
+    byTable,
+    loading,
+    records: history,
+  } = usePlayerRecaps(game, scope, whose);
   const comparable = !loading && hasComparablePast(recaps);
-  const stats = hasPlayStats(game.boardgame) || comparable;
+  const partyPanel = hasPartyPanel(game);
+  const stats = partyPanel || comparable;
 
   // Some games are played one short party after another: the next one is dealt
   // from here rather than back through the creation funnel. A setting of the
@@ -297,24 +303,20 @@ export function EndedGame({
 
       {/* Two readings of the same evening, behind two tabs: what the table did,
           then what each player did against his own past. Siblings, never one
-          inside the other — a game that records neither turn nor manche has no
-          party panel and still has a history to show. */}
+          inside the other — either side may be the only one with something to
+          show. */}
       <div ref={statsRef} className="scroll-mt-6">
         <EndRecapTabs
           party={
-            hasPlayStats(game.boardgame) ? (
+            partyPanel ? (
               // Same gutter, for the same reason as the rows below — the handle
               // covers whatever is halfway down the screen, and this panel is
-              // charts and tiles that all run to the right edge. Applied here
-              // rather than inside the panel: what is pinned to the screen is a
-              // fact this component knows and the statistics do not, and the
-              // one wrapper covers the three variants the panel dispatches to.
-              <div
-                data-testid="party-panel"
-                className={hasScore ? "pe-10" : ""}
-              >
-                <GameStats game={game} />
-              </div>
+              // charts and tiles that all run to the right edge.
+              <PartyPanel
+                game={game}
+                records={history}
+                rightGutter={hasScore}
+              />
             ) : null
           }
           players={

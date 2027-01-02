@@ -1,14 +1,22 @@
 /**
  * Which parties of the past a party is read against.
  *
- * One rule, shared by every bar on the end-of-game screen: the tiles of « La
- * partie » and the phase legend both draw a level, and two levels drawn on two
- * different baskets would be two answers to the same question.
+ * One rule, shared by every bar on the end-of-game screen: the time tiles of
+ * « La partie » and the phase legend both draw a level, and two levels drawn on
+ * two different baskets would be two answers to the same question. The scores
+ * ask a different question of the same parties, so their basket differs in what
+ * it requires of a party and in nothing else.
  *
  * Pure: no vendor types, unit-tested.
  */
 
-import type { BoardgameId, GameId, GameStatsRecord } from "@/lib/domain";
+import type {
+  BoardgameId,
+  GameId,
+  GameStatsRecord,
+  PopulatedGame,
+} from "@/lib/domain";
+import { extensionTab, playedExtensions } from "./extensions";
 
 /** The whole of tonight the rule reads — deliberately not the game itself. */
 export interface PartyIdentity {
@@ -21,6 +29,61 @@ export interface PartyIdentity {
    * (`playerCountSensitive`), and the comparison should therefore narrow to it.
    */
   atTableSize: boolean;
+}
+
+/** Tonight as the score basket reads it. */
+export interface ScorePartyIdentity extends PartyIdentity {
+  /**
+   * The extensions tonight was played with, as one comparable handle
+   * ({@link extensionTab}): a score made with one does not compare to a score
+   * made without.
+   */
+  setup: string;
+}
+
+/** Tonight, reduced to what the two baskets read of it. */
+export function partyIdentityOf(
+  game: Readonly<
+    Pick<
+      PopulatedGame,
+      "id" | "boardgameId" | "players" | "boardgame" | "extensions"
+    >
+  >,
+): ScorePartyIdentity {
+  return {
+    id: game.id,
+    boardgameId: game.boardgameId,
+    playerCount: game.players.length,
+    // A game whose length depends on the table is only compared at its size.
+    atTableSize:
+      game.boardgame.scoring?.playerCountSensitive === true ||
+      Object.keys(game.boardgame.roundLimitByPlayers).length > 0,
+    setup: extensionTab(playedExtensions(game.extensions)),
+  };
+}
+
+/**
+ * The scores of a table, or `null` when they cannot be read as one: a seat left
+ * unscored (read as a zero, it would be the lowest score ever) or nobody to
+ * spread them against.
+ */
+export function tableScores(
+  players: ReadonlyArray<Readonly<{ score: number | null }>>,
+): number[] | null {
+  const scores = players.flatMap(p => {
+    return p.score === null ? [] : [p.score];
+  });
+
+  return scores.length >= 2 && scores.length === players.length ? scores : null;
+}
+
+/** The common half of both baskets: another party of the game, table allowing. */
+function sameGame(record: GameStatsRecord, party: PartyIdentity): boolean {
+  return (
+    record.boardgameId === party.boardgameId &&
+    record.gameId !== party.id &&
+    (!party.atTableSize || record.players.length === party.playerCount)
+  );
 }
 
 /**
@@ -72,11 +135,33 @@ export function comparableParties(
   party: PartyIdentity,
 ): GameStatsRecord[] {
   return records.filter(r => {
-    return (
-      r.boardgameId === party.boardgameId &&
-      r.gameId !== party.id &&
-      (!party.atTableSize || r.players.length === party.playerCount) &&
-      timed(r)
-    );
+    return sameGame(r, party) && timed(r);
+  });
+}
+
+/**
+ * The scores of each party tonight's are read against: the same game, tonight
+ * left out, the same extensions, the same table size where it counts — and
+ * every seat scored.
+ *
+ * ⚠️ Untimed parties are **kept**, unlike in {@link comparableParties}: one
+ * keyed in after the fact has no duration but very real scores, and such
+ * parties are most of the history.
+ */
+export function comparableScores(
+  records: readonly GameStatsRecord[],
+  party: ScorePartyIdentity,
+): number[][] {
+  return records.flatMap(r => {
+    if (
+      !sameGame(r, party) ||
+      extensionTab(r.extensions ?? []) !== party.setup
+    ) {
+      return [];
+    }
+
+    const scores = tableScores(r.players);
+
+    return scores === null ? [] : [scores];
   });
 }

@@ -43,6 +43,11 @@ export interface GameBreakdown {
    * the player sat down.
    */
   expectedRate: number;
+  /**
+   * Won or lost by the whole table: the odds above mean nothing there, so the
+   * game is never one the player is good or bad at.
+   */
+  cooperative: boolean;
 }
 
 export interface PlayerAggregate {
@@ -108,6 +113,7 @@ interface GameAcc {
   indexGames: number;
   /** Sum of 1 / table size, one term per game — averaged into `expectedRate`. */
   shareSum: number;
+  cooperative: boolean;
 }
 
 interface PlayerAcc {
@@ -158,6 +164,7 @@ function accumulateBoardgame(
     indexSum: 0,
     indexGames: 0,
     shareSum: 0,
+    cooperative: game.cooperative ?? false,
   };
 
   bg.games += 1;
@@ -224,6 +231,7 @@ function toAggregate(id: PlayerId, a: PlayerAcc): PlayerAggregate {
       avgScore: g.scored > 0 ? g.scoreSum / g.scored : null,
       timeIndex: g.indexGames > 0 ? g.indexSum / g.indexGames : null,
       expectedRate: (g.shareSum / g.games) * 100,
+      cooperative: g.cooperative,
     }))
     .sort((x, y) => y.games - x.games || y.winRate - x.winRate);
 
@@ -302,7 +310,10 @@ function extremes(byGame: GameBreakdown[]): {
   const mostPlayedGame = byGame[0];
 
   // A game played once or twice is noise: 0 % and 100 % are both one evening.
-  const eligible = byGame.filter(g => g.games >= MIN_GAMES_FOR_EXTREME);
+  // And a cooperative one pits nobody against anybody.
+  const eligible = byGame.filter(
+    g => !g.cooperative && g.games >= MIN_GAMES_FOR_EXTREME,
+  );
 
   if (eligible.length === 0) {
     return { mostPlayedGame, bestGame: null, worstGame: null };

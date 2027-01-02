@@ -176,6 +176,24 @@ describe("configs adapter — template defaults", () => {
     },
   );
 
+  it("seeds Pandemic's difficulties and its turn timer", async () => {
+    const { data: game } = await serviceClient()
+      .from("boardgames")
+      .select("id")
+      .eq("name", "Pandemic")
+      .single();
+    const template = await repo().getTemplate(game?.id as BoardgameId);
+    const [difficulty, timer] = template?.fields ?? [];
+
+    expect(
+      difficulty?.type === "enum" && difficulty.options.map(o => o.value),
+    ).toEqual(["introductory", "standard", "heroic"]);
+    expect([timer?.key, timer?.type === "integer" && timer.default]).toEqual([
+      "turnBaseS",
+      120,
+    ]);
+  });
+
   it("rewrites the seeded field defaults and round-trips them", async () => {
     const admin = serviceClient();
     // Snapshot the raw fields so the shared template is restored afterwards.

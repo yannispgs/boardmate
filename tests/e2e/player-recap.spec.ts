@@ -9,7 +9,15 @@ import {
   seedTurns,
   TABLE_SENSITIVE_SCORING,
 } from "./utils/supabase";
-import { expect, test } from "./utils/test";
+import { expect, type Page, test } from "./utils/test";
+
+/**
+ * The players sit behind their tab: the party's side always has at least the
+ * table's scores to show on these games.
+ */
+async function openPlayersTab(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Les joueurs", exact: true }).click();
+}
 
 /**
  * The « joueurs » half of the finished-game screen (full-suite only —
@@ -54,21 +62,11 @@ test("places each player's party among his own past parties", async ({
 
     await page.goto(`/games/${tonight}/play`);
 
-    // Nothing was timed and nothing was counted in manches, so the party's own
-    // panel stays away — and the link down now exists for the other half.
-    await expect(
-      page.getByRole("heading", { name: "La partie", exact: true }),
-    ).toHaveCount(0);
+    // Nothing was timed and nothing was counted in manches: the party's side
+    // holds the scores alone, and the players are behind their tab.
     await expect(page.getByText("Voir les statistiques ↓")).toBeVisible();
-
-    // With one side of the recap empty there is nothing to switch between, so
-    // the name goes back to being a plain heading and no tab bar is offered.
-    await expect(
-      page.getByRole("heading", { name: "Les joueurs", exact: true }),
-    ).toBeVisible();
-    await expect(
-      page.getByRole("button", { name: "Les joueurs", exact: true }),
-    ).toHaveCount(0);
+    await expect(page.getByTestId("party-scores")).toBeVisible();
+    await openPlayersTab(page);
 
     // 50 tonight, against 40 / 60 / 20 before — second of his own four parties,
     // written as a plain rank because four is a number a reader can hold, and
@@ -216,6 +214,7 @@ test("places each player among every player's past parties", async ({
     seeded.push(tonight);
 
     await page.goto(`/games/${tonight}/play`);
+    await openPlayersTab(page);
 
     const first = page.getByRole("listitem").filter({ hasText: players[0] });
     const score = first.getByRole("img", { name: /^Score — 50 pts/ });
