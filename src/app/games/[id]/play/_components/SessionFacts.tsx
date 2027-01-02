@@ -3,6 +3,7 @@
 import type { GameListItem, PopulatedGame } from "@/lib/domain";
 import { MIN_PARTIES } from "@/lib/game/session-facts";
 import { sessionParties } from "@/lib/game/session-stats";
+import { playsOnlyInTeams } from "@/lib/game/team-mode";
 
 import { SessionFactsPanel } from "./SessionFactsPanel";
 
@@ -24,6 +25,12 @@ export function SessionFacts({
   /** The sitting's parties, oldest first. */
   games: readonly GameListItem[];
 }>) {
+  // No party of such a game is ever counted below: the distance it announces
+  // would never shrink.
+  if (playsOnlyInTeams(game.boardgame)) {
+    return null;
+  }
+
   // Counted as the facts read them: a party played in teams is not one.
   const played = sessionParties(games).filter(party => party.ended).length;
 

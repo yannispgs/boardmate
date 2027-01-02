@@ -303,6 +303,59 @@ describe("chainedGame in teams", () => {
     expect(chainedGame(formatless).teams).toBeUndefined();
   });
 
+  describe("only ever played in teams", () => {
+    const e = "e" as PlayerId;
+    const codeNames = (patch: Partial<ChainableGame> = {}) =>
+      teamGame({
+        boardgame: {
+          scoring: null,
+          teamFormats: [
+            {
+              players: 4,
+              maxPlayers: 12,
+              teams: 2,
+              alternateSeats: false,
+              uneven: true,
+              teamsOnly: true,
+            },
+          ],
+        },
+        ...patch,
+      });
+
+    it("seats a newcomer on a team, the others kept in theirs", () => {
+      expect(chainedTable(codeNames(), null, [a, b, c, d, e])).toEqual({
+        playerIds: [a, b, c, d, e],
+        teams: [1, 2, 1, 2, 1],
+      });
+    });
+
+    it("keeps uneven teams that still hold", () => {
+      const five = codeNames({
+        players: [...ids, e].map((playerId, seatOrder) => ({
+          playerId,
+          seatOrder,
+          team: seatOrder < 2 ? 1 : 2,
+        })),
+      });
+
+      expect(chainedTable(five).teams).toEqual([1, 1, 2, 2, 2]);
+      // One of the two goes home: the larger team gives a player up.
+      expect(chainedTable(five, null, [a, c, d, e]).teams).toEqual([
+        1, 2, 2, 1,
+      ]);
+    });
+
+    it("deals teams after a party recorded everyone for himself", () => {
+      const classic = codeNames({
+        mode: "classic",
+        players: ids.map((playerId, seatOrder) => ({ playerId, seatOrder })),
+      });
+
+      expect(chainedTable(classic).teams).toEqual([1, 2, 1, 2]);
+    });
+  });
+
   it("carries no teams from a classic party", () => {
     expect("teams" in chainedGame(game())).toBe(false);
   });

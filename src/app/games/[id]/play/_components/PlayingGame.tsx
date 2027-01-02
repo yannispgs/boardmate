@@ -31,7 +31,7 @@ import {
 } from "@/lib/game/stage";
 import { stopsAtRoundEnd } from "@/lib/game/stop-condition";
 import { type StopOffer, stopOffer } from "@/lib/game/stop-offer";
-import { formatFor } from "@/lib/game/team-mode";
+import { formatFor, seatsTurnAbout } from "@/lib/game/team-mode";
 import { isFinalTurn, turnsPerRound, undoableTurn } from "@/lib/game/turn";
 import { turnDurationForRound } from "@/lib/game/turn-schedule";
 import { useFaq } from "@/lib/hooks/use-faq";
@@ -709,10 +709,9 @@ function seatsAlternate(game: PopulatedGame): boolean {
     return false;
   }
 
-  return (
-    formatFor(game.boardgame.teamFormats, game.players.length)
-      ?.alternateSeats ?? false
-  );
+  const format = formatFor(game.boardgame.teamFormats, game.players.length);
+
+  return format !== null && seatsTurnAbout(format);
 }
 
 /**

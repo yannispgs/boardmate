@@ -36,7 +36,12 @@ import type {
 
 import { rotateToFirst } from "./first-player-wheel";
 import { initialScoreFor } from "./scoring";
-import { formatFor, seatForTeams, teamsAreValid } from "./team-mode";
+import {
+  formatFor,
+  refilledTeams,
+  seatForTeams,
+  teamsAreValid,
+} from "./team-mode";
 
 /** What dealing the same party again needs to know about the current one. */
 export interface ChainableGame {
@@ -128,9 +133,11 @@ export function chainedGame(
 /**
  * The next party's seats, first seat first, and its teams when it carries
  * them. A party played in teams deals the same teams again as long as the
- * table still fits them: the same players, each still in his team, teams of
- * equal size the game has a format for. Somebody new, or somebody gone, and
- * the next party is a classic one — the teams were drawn for another table.
+ * table still fits them: the same players, each still in his team, teams the
+ * game has a format for. Somebody new, or somebody gone, and the next party is
+ * a classic one — the teams were drawn for another table — unless the game is
+ * only played in teams there: the teams are then made whole again, moving as
+ * few players as possible ({@link refilledTeams}).
  * Teams seated turn about stay so: a table re-picked side by side is reseated
  * before the lead is turned round.
  */
@@ -157,26 +164,27 @@ export function chainedTable(
   };
 }
 
-/** This party's teams over `seats`, when they still make a valid table. */
+/** This party's teams over `seats`, when the next one is played in teams. */
 function carriedTeams(
   game: ChainableGame,
   seats: readonly PlayerId[],
 ): { format: TeamFormat; teams: number[] } | null {
-  if (game.mode !== "teams") {
+  const format = formatFor(game.boardgame.teamFormats ?? null, seats.length);
+
+  if (format === null || (game.mode !== "teams" && !format.teamsOnly)) {
     return null;
   }
 
   const teamOf = new Map(game.players.map(p => [p.playerId, p.team ?? null]));
   const teams = seats.map(id => teamOf.get(id) ?? null);
-  const format = formatFor(game.boardgame.teamFormats ?? null, seats.length);
 
-  if (format === null || teams.includes(null)) {
-    return null;
+  if (!teams.includes(null) && teamsAreValid(format, teams as number[])) {
+    return { format, teams: teams as number[] };
   }
 
-  const complete = teams as number[];
-
-  return teamsAreValid(format, complete) ? { format, teams: complete } : null;
+  return format.teamsOnly
+    ? { format, teams: refilledTeams(teams, format.teams) }
+    : null;
 }
 
 /**

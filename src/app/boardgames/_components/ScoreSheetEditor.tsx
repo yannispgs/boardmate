@@ -58,7 +58,7 @@ export function ScoreSheetEditor({
   value: ScoreSheetItem[];
   onChange: (sheet: ScoreSheetItem[]) => void;
   usage?: Record<string, number>;
-  /** « Se joue aussi par équipes » is ticked: the team reminders show. */
+  /** « Se joue par équipes » is ticked: the team reminders show. */
   teams?: boolean;
 }>) {
   const { requestConfirm, confirmDialog } = useConfirm();

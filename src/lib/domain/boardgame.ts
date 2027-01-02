@@ -450,11 +450,24 @@ export interface MilestoneSpec {
  * One table this game can be played in teams at: `players` seats split into
  * `teams` teams of `players / teams` each. `alternateSeats` seats the teams
  * turn about (A B A B), so no partner plays right after another.
+ *
+ * The three optional keys are left out when they do not apply, so a format
+ * that needs none reads as it always did.
  */
 export interface TeamFormat {
   players: number;
   teams: number;
   alternateSeats: boolean;
+  /** The format holds from `players` up to this many seats (Code Names: 12). */
+  maxPlayers?: number;
+  /**
+   * Teams of any size, two players at the least (Code Names at five: two
+   * against three). Never with `alternateSeats`: lopsided teams can't be seated
+   * turn about.
+   */
+  uneven?: boolean;
+  /** Always in teams at these tables: no « Classique » to choose. */
+  teamsOnly?: boolean;
 }
 
 /**
@@ -563,7 +576,7 @@ export interface Boardgame {
   boardGenerator: BoardGeneratorId | null;
   /**
    * The tables this game can be played in teams at, or `null` for a game never
-   * played in teams — which is every game but Symbiose today.
+   * played in teams — which is most of them.
    */
   teamFormats: TeamFormat[] | null;
   /**

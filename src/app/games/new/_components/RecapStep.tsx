@@ -380,6 +380,7 @@ export function RecapStep({
                 // Teammates kept apart: an order that would seat them side by
                 // side is never taken (the wheel only turns the table round).
                 if (teamPick.allows(ordered)) {
+                  teamPick.hold();
                   onReorderPlayers(ordered);
                 }
                 setWheelOpen(false);

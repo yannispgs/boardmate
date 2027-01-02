@@ -2,6 +2,7 @@ import { openScoreSheet } from "./utils/end-of-game";
 import { confirmCreate, confirmLaunch, funnelToRecap } from "./utils/funnel";
 import {
   adminClient,
+  CODE_NAMES_NAME,
   dropSeeded,
   playerIds,
   seedBoardgame,
@@ -772,6 +773,79 @@ test("a team game won by hand crowns whole teams", async ({ page }) => {
       boardgames: [bgId],
       playerNames: players,
     });
+  }
+});
+
+test("Code Names at five: always in teams, two against three, one team named the winner", async ({
+  page,
+}) => {
+  const players = await seedPlayers(5);
+  const [a, b, c, d, e] = players;
+  const idOf = await playerIds(players);
+  let gameId: string | null = null;
+
+  try {
+    await funnelToRecap(page, players, undefined, CODE_NAMES_NAME);
+
+    // Dealt round the table at once: no mode is offered.
+    await expect(team(page, 1).getByRole("button")).toHaveText([a, c, e]);
+    await expect(team(page, 2).getByRole("button")).toHaveText([b, d]);
+    for (const mode of ["Classique", "Par équipes"]) {
+      await expect(
+        page.getByRole("button", { name: mode, exact: true }),
+      ).toHaveCount(0);
+    }
+
+    const create = page.getByRole("button", {
+      name: "Créer la partie",
+      exact: true,
+    });
+    const rule = page.getByText("Au moins 2 joueurs par équipe.");
+
+    // b leaves d alone: four against one, the launch is held.
+    await team(page, 2).getByRole("button", { name: b, exact: true }).click();
+    await expect(rule).toBeVisible();
+    await expect(create).toBeDisabled();
+
+    // a and c go over: b + e against a + c + d.
+    await team(page, 1).getByRole("button", { name: a, exact: true }).click();
+    await team(page, 1).getByRole("button", { name: c, exact: true }).click();
+    await expect(rule).toBeHidden();
+
+    await create.click();
+    gameId = await confirmLaunch(page);
+
+    const created = await seatsOf(gameId);
+
+    // Everybody in the seat he was picked in, whatever his team.
+    expect(created.mode).toBe("teams");
+    expect(created.seats.map(s => [s.player_id, s.team])).toEqual([
+      [idOf(a), 2],
+      [idOf(b), 1],
+      [idOf(c), 2],
+      [idOf(d), 2],
+      [idOf(e), 1],
+    ]);
+
+    // Nothing is counted: the table names the team that won.
+    await page
+      .getByRole("button", { name: "Terminer la partie", exact: true })
+      .click();
+    await expect(page.getByText("Quelle équipe a gagné ?")).toBeVisible();
+    await page
+      .getByRole("button", { name: `Équipe 2 ${a} + ${c} + ${d}` })
+      .click();
+    await page.getByRole("button", { name: "Terminer", exact: true }).click();
+
+    await expect(page.getByText("Partie terminée !")).toBeVisible();
+    await expect(page.getByText(`${a} + ${c} + ${d}`)).toBeVisible();
+    // No party in teams counts towards the evening's facts: none is promised.
+    await expect(page.getByText(/Les faits de la soirée/)).toHaveCount(0);
+    await expect
+      .poll(() => winnersOf(gameId as string))
+      .toEqual([idOf(a), idOf(c), idOf(d)].sort());
+  } finally {
+    await dropSeeded(adminClient(), { games: [gameId], playerNames: players });
   }
 });
 

@@ -110,7 +110,15 @@ export const BOARDGAME_DRAFT_FIELDS: DraftFields<BoardgameDraft> = {
   teamFormats: {
     label: "Formats d'équipes",
     schema: z.array(
-      z.object({ players: text, teams: text, alternateSeats: flag }),
+      // The defaults are for a draft kept before the format had these.
+      z.object({
+        players: text,
+        maxPlayers: text.default(""),
+        teams: text,
+        alternateSeats: flag,
+        uneven: flag.default(false),
+        teamsOnly: flag.default(false),
+      }),
     ),
   },
   timed: { label: "Chronométrer les tours", schema: flag },

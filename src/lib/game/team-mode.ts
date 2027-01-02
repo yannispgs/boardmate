@@ -12,41 +12,126 @@ export interface TeamTotal {
   total: number;
 }
 
+/** The fewest players a team may have: one alone is no team. */
+export const MIN_TEAM_SIZE = 2;
+
+/**
+ * Whether a format holds at a table of `playerCount`: within its player counts
+ * and, unless its teams may be uneven, a count that splits into equal teams.
+ */
+function covers(format: TeamFormat, playerCount: number): boolean {
+  return (
+    playerCount >= format.players &&
+    playerCount <= (format.maxPlayers ?? format.players) &&
+    (format.uneven === true || playerCount % format.teams === 0)
+  );
+}
+
 /**
  * The team format a game of `playerCount` players can use, or null when the
  * game has none for that count.
  */
 export function formatFor(
-  formats: TeamFormat[] | null,
+  formats: readonly TeamFormat[] | null,
   playerCount: number,
 ): TeamFormat | null {
-  return formats?.find(f => f.players === playerCount) ?? null;
+  return formats?.find(f => covers(f, playerCount)) ?? null;
 }
 
 /**
- * The first player count that two formats share, or null when each has its
- * own. A game offers one format per player count ({@link formatFor} takes the
- * first), so a second one for the same count would never be offered.
+ * Whether a game is never played everyone for himself: every table its box
+ * allows is one it only plays in teams at (Code Names, four to twelve).
  */
-export function repeatedPlayerCount(counts: readonly number[]): number | null {
-  return counts.find((count, i) => counts.includes(count, i + 1)) ?? null;
-}
+export function playsOnlyInTeams(
+  game: Readonly<{
+    minPlayers: number | null;
+    maxPlayers: number | null;
+    teamFormats: readonly TeamFormat[] | null;
+  }>,
+): boolean {
+  const { minPlayers: min, maxPlayers: max, teamFormats } = game;
 
-/**
- * Whether `teams` (one team number per player) fits the format: every team
- * 1..`format.teams` has exactly `players / teams` members.
- */
-export function teamsAreValid(format: TeamFormat, teams: number[]): boolean {
-  if (teams.length !== format.players) {
+  if (min === null || max === null || max < min) {
     return false;
   }
-  const size = format.players / format.teams;
-  for (let team = 1; team <= format.teams; team++) {
-    if (teams.filter(t => t === team).length !== size) {
+
+  for (let count = min; count <= max; count++) {
+    if (!formatFor(teamFormats, count)?.teamsOnly) {
       return false;
     }
   }
-  return teams.every(t => Number.isInteger(t) && t >= 1 && t <= format.teams);
+
+  return true;
+}
+
+/**
+ * The first player count that two formats share, each given as its lowest and
+ * highest count, or null when they all stand apart. A game offers one format
+ * per player count ({@link formatFor} takes the first), so a second one for the
+ * same count would never be offered.
+ */
+export function sharedPlayerCount(
+  ranges: ReadonlyArray<readonly [min: number, max: number]>,
+): number | null {
+  for (const [i, [min, max]] of ranges.entries()) {
+    const other = ranges
+      .slice(i + 1)
+      .find(([from, to]) => from <= max && min <= to);
+
+    if (other !== undefined) {
+      return Math.max(min, other[0]);
+    }
+  }
+
+  return null;
+}
+
+/** How many players each team 1..`teamCount` has, in team order. */
+function teamSizes(
+  teams: ReadonlyArray<number | null>,
+  teamCount: number,
+): number[] {
+  return Array.from(
+    { length: teamCount },
+    (_, i) => teams.filter(t => t === i + 1).length,
+  );
+}
+
+/**
+ * Whether `teams` (one team number per player) fits the format: everybody on a
+ * team 1..`format.teams`, each of them of one size — or, when they may be
+ * uneven, of {@link MIN_TEAM_SIZE} players at the least.
+ */
+export function teamsAreValid(format: TeamFormat, teams: number[]): boolean {
+  if (!covers(format, teams.length)) {
+    return false;
+  }
+
+  const sizes = teamSizes(teams, format.teams);
+
+  // A player on a team the format does not have is in none of the sizes.
+  if (sizes.reduce((sum, size) => sum + size, 0) !== teams.length) {
+    return false;
+  }
+
+  return format.uneven === true
+    ? sizes.every(size => size >= MIN_TEAM_SIZE)
+    : sizes.every(size => size === teams.length / format.teams);
+}
+
+/** What a table whose teams don't fit its format is told. */
+export function teamSizeRule(format: Pick<TeamFormat, "uneven">): string {
+  return format.uneven === true
+    ? `Au moins ${MIN_TEAM_SIZE} joueurs par équipe.`
+    : "Les équipes doivent être de même taille.";
+}
+
+/**
+ * Whether the format seats its teams turn about. Uneven teams never are: two
+ * against three can't alternate.
+ */
+export function seatsTurnAbout(format: TeamFormat): boolean {
+  return format.alternateSeats && format.uneven !== true;
 }
 
 /**
@@ -273,7 +358,10 @@ export function splitByMode<T extends { mode: GameMode }>(
   };
 }
 
-/** Teams dealt round the table in seat order: 1, 2, …, 1, 2, … */
+/**
+ * Teams dealt round the table in seat order: 1, 2, …, 1, 2, … — so never more
+ * than one player apart, whatever the count.
+ */
 export function dealtTeams(playerCount: number, teamCount: number): number[] {
   return Array.from({ length: playerCount }, (_, i) => (i % teamCount) + 1);
 }
@@ -284,8 +372,48 @@ export function nextTeam(team: number, teamCount: number): number {
 }
 
 /**
- * Teams of equal size drawn at random, one number per seat. `rand` returns a
- * fraction in [0, 1) and is injectable for tests.
+ * A table's teams made whole when players came or went: everybody stays where
+ * he was as far as possible, a seat on no team (null) joins the smallest one,
+ * and the last seated of the largest team moves over while two teams are more
+ * than one player apart.
+ */
+export function refilledTeams(
+  teams: ReadonlyArray<number | null>,
+  teamCount: number,
+): number[] {
+  const filled = [...teams];
+  const smallest = () => {
+    const sizes = teamSizes(filled, teamCount);
+
+    return sizes.indexOf(Math.min(...sizes)) + 1;
+  };
+
+  teams.forEach((team, seat) => {
+    if (team === null || team > teamCount) {
+      filled[seat] = null;
+    }
+  });
+  filled.forEach((team, seat) => {
+    if (team === null) {
+      filled[seat] = smallest();
+    }
+  });
+
+  let sizes = teamSizes(filled, teamCount);
+
+  while (Math.max(...sizes) - Math.min(...sizes) > 1) {
+    const largest = sizes.indexOf(Math.max(...sizes)) + 1;
+
+    filled[filled.lastIndexOf(largest)] = smallest();
+    sizes = teamSizes(filled, teamCount);
+  }
+
+  return filled as number[];
+}
+
+/**
+ * Teams drawn at random, one number per seat, never more than one player
+ * apart. `rand` returns a fraction in [0, 1) and is injectable for tests.
  */
 export function shuffledTeams(
   playerCount: number,
@@ -311,11 +439,7 @@ export function seatForTeams(
   playerIds: PlayerId[],
   teams: number[],
 ): { playerIds: PlayerId[]; teams: number[] } {
-  if (
-    !format.alternateSeats ||
-    !teamsAreValid(format, teams) ||
-    isAlternating(teams)
-  ) {
+  if (seatingAllowed(format, teams)) {
     return { playerIds, teams };
   }
   return alternateSeats(playerIds, teams);
@@ -328,7 +452,7 @@ export function seatForTeams(
  */
 export function seatingAllowed(format: TeamFormat, teams: number[]): boolean {
   return (
-    !format.alternateSeats ||
+    !seatsTurnAbout(format) ||
     !teamsAreValid(format, teams) ||
     isAlternating(teams)
   );
