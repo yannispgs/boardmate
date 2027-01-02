@@ -2,6 +2,16 @@
 
 import { HoldButton } from "@/components/HoldButton";
 
+/** What the turn controls offer in a game played in seasons. */
+export interface SeasonStep {
+  /** Ends the turn and opens the next season; null in the last one. */
+  onOpen: (() => void) | null;
+}
+
+/** The outlined, held button beside « Tour suivant », a third of the width. */
+const SIDE_CLASS =
+  "flex-1 flex-col gap-1 rounded-xl border border-zinc-300 px-2 py-2 leading-none font-semibold text-zinc-700 transition hover:bg-zinc-100 disabled:opacity-60 dark:border-zinc-600 dark:text-zinc-200 dark:hover:bg-zinc-800";
+
 /**
  * Hands the table over to the next player — or, on the last turn of a
  * fixed-length game, says so instead: there is nothing left to advance to and
@@ -11,6 +21,11 @@ import { HoldButton } from "@/components/HoldButton";
  * which ends the current player's generation. He is skipped until everyone has
  * passed and the next generation opens. Since that cannot be undone, passing
  * takes a **held** press rather than a tap — see {@link HoldButton}.
+ *
+ * In a game played in seasons (Everdell) that way out is the next season rather
+ * than the pass, and sits to the **right** of « Tour suivant »: it goes on, and
+ * further. Held as well, since it moves two things at once. Passing is a thing
+ * of the last season only, and takes the same place there.
  *
  * « Tour précédent », a bare ↶ at the head of the row, is the way back from a
  * « Tour suivant » pressed by mistake. Its ring sits under the arrow rather
@@ -24,6 +39,7 @@ export function NextTurnControl({
   stageGoalLabel = "Noter l'objectif de la manche",
   onNext,
   onPass,
+  season = null,
   onBack = null,
   onStageGoal,
 }: Readonly<{
@@ -39,6 +55,8 @@ export function NextTurnControl({
   onNext: () => void;
   /** Null for a game with no generations, where nobody can pass. */
   onPass: (() => void) | null;
+  /** The season the player up may open, or null for a game with no seasons. */
+  season?: SeasonStep | null;
   /** Null while there is no turn to hand back (see `undoableTurn`). */
   onBack?: (() => void) | null;
   /**
@@ -56,6 +74,17 @@ export function NextTurnControl({
         className="shrink-0 flex-col gap-0.5 rounded-xl border border-zinc-300 px-2.5 py-1.5 text-xl leading-none text-zinc-600 transition hover:bg-zinc-100 disabled:opacity-60 dark:border-zinc-600 dark:text-zinc-300 dark:hover:bg-zinc-800"
       >
         <span aria-hidden="true">↶</span>
+      </HoldButton>
+    );
+
+  const pass =
+    onPass === null ? null : (
+      <HoldButton
+        onHold={onPass}
+        disabled={disabled}
+        className={`${SIDE_CLASS} text-base`}
+      >
+        <span>Passe</span>
       </HoldButton>
     );
 
@@ -88,15 +117,7 @@ export function NextTurnControl({
           not the way on, and the size says so before the label does. */}
       {back}
 
-      {onPass === null ? null : (
-        <HoldButton
-          onHold={onPass}
-          disabled={disabled}
-          className="flex-1 flex-col gap-1 rounded-xl border border-zinc-300 px-2 py-2 text-base leading-none font-semibold text-zinc-700 transition hover:bg-zinc-100 disabled:opacity-60 dark:border-zinc-600 dark:text-zinc-200 dark:hover:bg-zinc-800"
-        >
-          <span>Passe</span>
-        </HoldButton>
-      )}
+      {season === null ? pass : null}
 
       {/* Wrapped, not passed straight through: the click event would otherwise
           land as the handler's first argument. */}
@@ -108,6 +129,18 @@ export function NextTurnControl({
       >
         {nextLabel ?? "Tour suivant →"}
       </button>
+
+      {season?.onOpen ? (
+        <HoldButton
+          onHold={season.onOpen}
+          disabled={disabled}
+          className={`${SIDE_CLASS} text-sm`}
+        >
+          <span>Saison suivante</span>
+        </HoldButton>
+      ) : null}
+
+      {season !== null && season.onOpen === null ? pass : null}
     </div>
   );
 }

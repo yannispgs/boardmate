@@ -1056,6 +1056,7 @@ describe("games adapter — one generation for the whole game (Everdell)", () =>
       label: "Tour",
       advance: "pass",
       single: true,
+      seasons: ["Hiver", "Printemps", "Été", "Automne"],
     });
   });
 

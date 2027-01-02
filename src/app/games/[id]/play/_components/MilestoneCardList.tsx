@@ -7,15 +7,18 @@ import { MilestoneCard } from "./MilestoneCard";
 export function MilestoneCardList({
   rows,
   seats,
-  points,
+  priced,
   disabled,
   onChange,
+  onPoints,
 }: Readonly<{
   rows: MilestoneRow[];
   seats: ReadonlyArray<{ id: PlayerId; name: string }>;
-  points: number;
+  /** Each says what it pays before it is taken (see `MilestoneCard`). */
+  priced: boolean;
   disabled: boolean;
   onChange: (milestoneKey: string, playerId: PlayerId | null) => void;
+  onPoints: (milestoneKey: string, points: number) => void;
 }>) {
   return (
     <ul className="flex flex-col gap-3">
@@ -24,9 +27,10 @@ export function MilestoneCardList({
           key={row.key}
           row={row}
           seats={seats}
-          points={points}
+          priced={priced}
           disabled={disabled}
           onChange={playerId => onChange(row.key, playerId)}
+          onPoints={points => onPoints(row.key, points)}
         />
       ))}
     </ul>

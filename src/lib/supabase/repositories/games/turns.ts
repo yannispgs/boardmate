@@ -150,6 +150,9 @@ export function gameTurns(
   | "addDiceRoll"
   | "claimMilestone"
   | "releaseMilestone"
+  | "setMilestonePoints"
+  | "drawMilestone"
+  | "setPlayerSeason"
 > {
   const games = () => supabase.from("games");
 
@@ -182,6 +185,7 @@ export function gameTurns(
         shown?: ShownTurn;
         phaseOut?: NextPhase;
         phaseKey?: string;
+        opensSeason?: number;
       },
     ) {
       const turnMode = opts?.turnMode ?? "sequential";
@@ -267,6 +271,9 @@ export function gameTurns(
         p_passing:
           advance === "pass" && passing && game.current_player_id !== null,
         ...(next.closedPhase === null ? {} : { p_phase_key: next.closedPhase }),
+        ...(opts?.opensSeason === undefined
+          ? {}
+          : { p_season: opts.opensSeason }),
       });
 
       // Played, stepped back or stopped by another phone since the read.
@@ -380,7 +387,29 @@ export function gameTurns(
       }
     },
 
-    async claimMilestone(id: GameId, playerId: PlayerId, milestoneKey: string) {
+    async setPlayerSeason(id: GameId, playerId: PlayerId, season: number) {
+      const { data, error } = await supabase
+        .from("game_players")
+        .update({ season })
+        .eq("game_id", id)
+        .eq("player_id", playerId)
+        .select("player_id");
+      if (error) {
+        throw new Error(`Saison du joueur: ${error.message}`);
+      }
+
+      // A write the policies filter out answers with no row and no error.
+      if (data.length === 0) {
+        throw new Error("Saison du joueur: aucune ligne modifiée");
+      }
+    },
+
+    async claimMilestone(
+      id: GameId,
+      playerId: PlayerId,
+      milestoneKey: string,
+      points?: number,
+    ) {
       // The generation the claim is stamped with is the one the game is in
       // right now — read here rather than passed in, so a screen left open
       // across a generation change can't date a claim to the wrong one.
@@ -400,6 +429,7 @@ export function gameTurns(
           player_id: playerId,
           milestone_key: milestoneKey,
           stage: game.stage,
+          ...(points === undefined ? {} : { points }),
         });
 
       if (claimError) {
@@ -423,6 +453,34 @@ export function gameTurns(
       /* c8 ignore next 3 -- defensive guard: delete errors surface via e2e */
       if (error) {
         throw new Error(`Retrait du jalon: ${error.message}`);
+      }
+    },
+
+    async setMilestonePoints(id: GameId, milestoneKey: string, points: number) {
+      const { data, error } = await supabase
+        .from("game_milestones")
+        .update({ points })
+        .eq("game_id", id)
+        .eq("milestone_key", milestoneKey)
+        .select("milestone_key");
+      if (error) {
+        throw new Error(`Points du jalon: ${error.message}`);
+      }
+
+      // Taken back meanwhile, or filtered out by the policies.
+      if (data.length === 0) {
+        throw new Error("Points du jalon: aucune ligne modifiée");
+      }
+    },
+
+    async drawMilestone(id: GameId, milestoneKey: string, drawn: boolean) {
+      const { error } = await supabase.rpc("draw_milestone", {
+        p_game: id,
+        p_key: milestoneKey,
+        p_drawn: drawn,
+      });
+      if (error) {
+        throw new Error(`Tirage des jalons: ${error.message}`);
       }
     },
   };

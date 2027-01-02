@@ -103,6 +103,32 @@ export interface BoardgameRepository {
    * rejects with `BoardgameInUseError` once a game has been played with it.
    */
   remove(id: BoardgameId): Promise<void>;
+  /**
+   * Adds one drawn milestone (`Milestone.drawn`) to the game's list, for every
+   * party from now on.
+   *
+   * @throws DuplicateNameError when the list already holds it.
+   */
+  addDrawnMilestone(
+    id: BoardgameId,
+    entry: { key: string; label: string; hint: string; points: number },
+  ): Promise<void>;
+  /**
+   * Puts right the drawn milestone filed under `entry.key`, which stays its key
+   * whatever its name becomes.
+   *
+   * @throws DuplicateNameError when another one has that name.
+   */
+  editDrawnMilestone(
+    id: BoardgameId,
+    entry: { key: string; label: string; hint: string; points: number },
+  ): Promise<void>;
+  /**
+   * Takes a drawn milestone out of the game's list.
+   *
+   * @throws MilestoneInUseError when a party has drawn it or given it out.
+   */
+  removeDrawnMilestone(id: BoardgameId, key: string): Promise<void>;
   /** Uploads a logo image and returns its public URL. */
   uploadLogo(file: File): Promise<string>;
   subscribe(onChange: () => void): Unsubscribe;
@@ -325,7 +351,23 @@ export interface GameRepository {
        * ones the table closes by hand. Omitted for a game with no phases.
        */
       phaseKey?: string;
+      /**
+       * The season this turn takes its player into, 1-based, in a game played
+       * in seasons (`StageSpec.seasons`). Written with the turn, so « Tour
+       * précédent » takes both back. Omitted for a plain turn.
+       */
+      opensSeason?: number;
     },
+  ): Promise<void>;
+  /**
+   * Puts a player in the season they are really in, for a table that forgot to
+   * say it changed. No turn is touched: what « Tour précédent » would undo
+   * stays what it was.
+   */
+  setPlayerSeason(
+    id: GameId,
+    playerId: PlayerId,
+    season: number,
   ): Promise<void>;
   /**
    * Closes the phase the table is in, banking how long it took, and moves to
@@ -421,15 +463,34 @@ export interface GameRepository {
    * refuses the second claim, and the caller is told so — two phones tapping at
    * the same moment is a real way to play, and only the first tap may win.
    *
+   * `points` is what this claim is worth when it is not what the catalogue
+   * says (see `MilestoneClaim.points`).
+   *
    * @throws AlreadyClaimedError when the milestone is already taken.
    */
   claimMilestone(
     id: GameId,
     playerId: PlayerId,
     milestoneKey: string,
+    points?: number,
   ): Promise<void>;
   /** Takes a milestone back, for one given to the wrong player. */
   releaseMilestone(id: GameId, milestoneKey: string): Promise<void>;
+  /** Sets what a claim is worth, for an event whose points vary. */
+  setMilestonePoints(
+    id: GameId,
+    milestoneKey: string,
+    points: number,
+  ): Promise<void>;
+  /**
+   * Puts a drawn milestone on the table of this party, or takes it off it.
+   * Refused once the draw is full, and for one that somebody holds.
+   */
+  drawMilestone(
+    id: GameId,
+    milestoneKey: string,
+    drawn: boolean,
+  ): Promise<void>;
   /**
    * Ends the game, marks the winner(s), and (for scored games) records each
    * player's final score — plus, for category-scored games, the per-category

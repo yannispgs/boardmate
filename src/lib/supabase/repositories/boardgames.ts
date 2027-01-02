@@ -13,13 +13,20 @@ import type {
 } from "@/lib/domain";
 import { toBoardGenerator } from "@/lib/domain";
 import { parseRoundLimitByPlayers } from "@/lib/game/round-limit";
-import { BoardgameInUseError } from "@/lib/repositories/errors";
+import {
+  BoardgameInUseError,
+  DuplicateNameError,
+  MilestoneInUseError,
+} from "@/lib/repositories/errors";
 import type {
   BoardgameRepository,
   Unsubscribe,
 } from "@/lib/repositories/types";
 import type { Database, Json } from "@/lib/supabase/database.types";
-import { FK_VIOLATION } from "@/lib/supabase/repositories/pg-error-codes";
+import {
+  FK_VIOLATION,
+  UNIQUE_VIOLATION,
+} from "@/lib/supabase/repositories/pg-error-codes";
 import { watchTable } from "@/lib/supabase/repositories/watch-table";
 
 type BoardgameRow = Database["public"]["Tables"]["boardgames"]["Row"];
@@ -191,6 +198,65 @@ export function createBoardgameRepository(
           throw new BoardgameInUseError();
         }
         throw new Error(`Suppression du jeu: ${error.message}`);
+      }
+    },
+
+    async addDrawnMilestone(
+      id: BoardgameId,
+      entry: { key: string; label: string; hint: string; points: number },
+    ) {
+      // Appended by the database: sending the whole catalogue back would drop
+      // what another phone added since it was read.
+      const { error } = await supabase.rpc("add_drawn_milestone", {
+        p_boardgame: id,
+        p_key: entry.key,
+        p_label: entry.label,
+        p_hint: entry.hint,
+        p_points: entry.points,
+      });
+
+      if (error?.code === UNIQUE_VIOLATION) {
+        throw new DuplicateNameError();
+      }
+
+      if (error) {
+        throw new Error(`Ajout au catalogue: ${error.message}`);
+      }
+    },
+
+    async editDrawnMilestone(
+      id: BoardgameId,
+      entry: { key: string; label: string; hint: string; points: number },
+    ) {
+      const { error } = await supabase.rpc("edit_drawn_milestone", {
+        p_boardgame: id,
+        p_key: entry.key,
+        p_label: entry.label,
+        p_hint: entry.hint,
+        p_points: entry.points,
+      });
+
+      if (error?.code === UNIQUE_VIOLATION) {
+        throw new DuplicateNameError();
+      }
+
+      if (error) {
+        throw new Error(`Correction du catalogue: ${error.message}`);
+      }
+    },
+
+    async removeDrawnMilestone(id: BoardgameId, key: string) {
+      const { error } = await supabase.rpc("remove_drawn_milestone", {
+        p_boardgame: id,
+        p_key: key,
+      });
+
+      if (error?.code === FK_VIOLATION) {
+        throw new MilestoneInUseError();
+      }
+
+      if (error) {
+        throw new Error(`Retrait du catalogue: ${error.message}`);
       }
     },
 

@@ -120,6 +120,12 @@ export interface GamePlayer {
    * `classic` one. The database holds the two together (`guard_seat_team`).
    */
   team: number | null;
+  /**
+   * The season this seat is in, 1-based, in a game played in seasons (see
+   * `StageSpec.seasons`); stays at 1 in every other. Always set by the
+   * adapter; optional so lightweight test fixtures can omit it.
+   */
+  season?: number;
 }
 
 /**
@@ -243,6 +249,12 @@ export interface MilestoneClaim {
   playerId: PlayerId;
   milestoneKey: string;
   stage: number | null;
+  /**
+   * What this claim is worth, when the table set it by hand — a special event
+   * whose points depend on the city it is scored in. Absent, the catalogue's
+   * own points stand.
+   */
+  points?: number;
 }
 
 /** One recorded score change (live scoring), for the evolution timeline. */
@@ -342,6 +354,13 @@ export interface PopulatedGame extends Game {
    * nobody has taken one yet).
    */
   milestoneClaims: MilestoneClaim[];
+  /**
+   * Keys of the drawn milestones on the table this party (Everdell's special
+   * events), in the order they were picked. Empty until somebody picks them.
+   * Always set by the adapter; optional so lightweight test fixtures can omit
+   * it.
+   */
+  milestoneDraw?: string[];
 }
 
 /**

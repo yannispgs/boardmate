@@ -16,7 +16,7 @@ export function PlayHeading({
   preparing: boolean;
   /** The party is stopped and waits for its points. */
   stopped: boolean;
-  /** The « Mise en place » button, shown under « Préparation ». */
+  /** What setting the box up takes, shown under « Préparation ». */
   setup: ReactNode;
   /** Where the game is, or null for a game with no turn to count. */
   progress: string | null;
@@ -27,7 +27,9 @@ export function PlayHeading({
         <p className="text-sm uppercase tracking-wide text-zinc-400">
           Préparation
         </p>
-        {setup}
+        <div className="flex flex-wrap justify-center gap-2 empty:hidden">
+          {setup}
+        </div>
       </div>
     );
   }

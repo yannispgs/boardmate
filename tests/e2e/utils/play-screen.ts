@@ -102,3 +102,21 @@ export async function clockSeconds(page: Page): Promise<number> {
 
   return text.startsWith("+") ? -seconds : seconds;
 }
+
+/** Holds a button down until it fires — a tap does nothing on it. */
+export async function hold(
+  page: Page,
+  button: Locator,
+  until: Locator,
+): Promise<void> {
+  const box = await button.boundingBox();
+
+  if (box === null) {
+    throw new Error("the button has no box");
+  }
+
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await expect(until).toBeVisible();
+  await page.mouse.up();
+}
