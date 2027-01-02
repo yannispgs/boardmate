@@ -73,7 +73,8 @@ export const TOOLS = {
   list_players: tool({
     title: "Joueurs",
     description:
-      "Liste les joueurs de Boardmate, avec leurs parties terminées et leurs victoires.",
+      "Liste les joueurs de Boardmate, avec leurs parties terminées et leurs victoires, " +
+      "parties coopératives comprises : pour un taux de victoire, utiliser « player_stats ».",
     inputSchema: z.object({}),
     async run(_args, repos) {
       const [players, records] = await Promise.all([

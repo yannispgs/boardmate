@@ -264,6 +264,19 @@ test("keeps the cooperative parties out of the general win rate", async ({
       page.getByText("sans les parties coopératives", { exact: false }),
     ).toBeVisible();
 
+    // With no rate to rank her on, player 2 closes the list both ways.
+    const ours = page
+      .getByRole("listitem")
+      .filter({ hasText: new RegExp(names.join("|")) });
+
+    for (const arrow of ["↓", "↑"]) {
+      await page.getByRole("button", { name: "Vict." }).click();
+      await expect(
+        page.getByRole("button", { name: `Vict. ${arrow}` }),
+      ).toBeVisible();
+      await expect(ours.last()).toContainText(names[2]);
+    }
+
     // His own page says what the rate is worked out on, and keeps the
     // cooperative game's own rate in its line.
     await row(names[0]).getByRole("button").click();

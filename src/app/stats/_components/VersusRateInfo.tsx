@@ -7,7 +7,10 @@ import type { VersusRecord } from "@/lib/game/global-stats";
  */
 export function VersusRateInfo({ versus }: Readonly<{ versus: VersusRecord }>) {
   const games = `${versus.games} partie${versus.games > 1 ? "s" : ""}`;
-  const wins = `${versus.wins} gagnée${versus.wins > 1 ? "s" : ""}`;
+  const wins =
+    versus.wins === 0
+      ? "aucune gagnée"
+      : `${versus.wins} gagnée${versus.wins > 1 ? "s" : ""}`;
 
   return (
     <InfoTip label="À propos du taux de victoire">
@@ -17,7 +20,7 @@ export function VersusRateInfo({ versus }: Readonly<{ versus: VersusRecord }>) {
       </p>
       <p>
         {versus.games === 0
-          ? "Ce joueur n'a fait que des parties coopératives."
+          ? "Toutes les parties affichées ici sont coopératives."
           : `Il porte ici sur ${games}, dont ${wins}.`}
       </p>
     </InfoTip>
