@@ -64,6 +64,11 @@ export interface UsePlayerRecaps {
   /** Whether the « à nombre de joueurs égal » switch is worth offering. */
   byTable: boolean;
   loading: boolean;
+  /**
+   * The history the recaps were read from, for whatever else on the screen
+   * reads it — one load of it rather than one more.
+   */
+  records: GameStatsRecord[];
 }
 
 /**
@@ -86,7 +91,7 @@ export function usePlayerRecaps(
   return useMemo(() => {
     // A party played in teams is no individual evening to measure a player by.
     if (game.mode === "teams") {
-      return { recaps: [], byTable: false, loading };
+      return { recaps: [], byTable: false, loading, records };
     }
 
     const tonight = tonightOf(game);
@@ -103,6 +108,7 @@ export function usePlayerRecaps(
       recaps: playerRecaps({ tonight, history, names, setup, scope, whose }),
       byTable: canCompareByTable(tonight, history, setup),
       loading,
+      records,
     };
   }, [game, records, scope, whose, loading]);
 }

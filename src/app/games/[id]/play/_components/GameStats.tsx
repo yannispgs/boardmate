@@ -24,7 +24,7 @@ import { TurnTimeChart } from "./TurnTimeChart";
  */
 export function GameStats({ game }: Readonly<{ game: PopulatedGame }>) {
   // Nothing was timed and nothing was counted in manches (Papayoo): the party
-  // left no trace but its scores, which the sheet already holds.
+  // left no trace but its scores, which the panel around this one reads.
   if (!hasPlayStats(game.boardgame)) {
     return null;
   }

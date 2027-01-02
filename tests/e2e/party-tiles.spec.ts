@@ -306,6 +306,97 @@ test("shows no pause figure on a party that stopped", async ({ page }) => {
   );
 });
 
+/**
+ * « Les scores »: the table's lowest, highest, spread and mean, each against the
+ * parties before — those keyed in afterwards included, unlike the time tiles —
+ * and on a game that records neither turn nor manche, the whole of « La partie ».
+ */
+test("places the table's scores among the parties before it", async ({
+  page,
+}) => {
+  await onSeededGame(
+    "Scores",
+    {
+      minPlayers: 2,
+      maxPlayers: 4,
+      roundLimit: null,
+      scoring: TABLE_SENSITIVE_SCORING,
+    },
+    async ({ admin, players, ids, party }) => {
+      // Two parties before: one typed in afterwards, one played on the app.
+      await party([3, 20, 45]);
+      const timed = await party([6, 30, 51]);
+
+      await seedTurns(admin, timed, lap(ids, players, 1, 10));
+
+      const tonight = await party([60, 90, 180]);
+
+      await seedTurns(admin, tonight, lap(ids, players, 1, 20));
+
+      await page.goto(`/games/${tonight}/play`);
+
+      const panel = page.getByTestId("party-panel");
+      const lowest = tile(panel, "Score le plus bas");
+
+      // 60 against 3 and 6, the keyed-in party counted.
+      await expect(lowest).toContainText("60");
+      await expect(lowest).toContainText("+55.5 / moy.");
+      await expect(lowest).toContainText("le plus haut sur 3");
+      await expect.poll(fillRatio(lowest)).toBe(1);
+      await expect(tile(panel, "Score le plus haut")).toContainText("180");
+      await expect(tile(panel, "Étendue")).toContainText("120");
+      await expect(tile(panel, "Étendue")).toContainText("la plus large sur 3");
+      await expect(tile(panel, "Score moyen")).toContainText("110");
+
+      // The time tiles read the same way, on the timed party alone.
+      await expect(tile(panel, "Temps de jeu")).toContainText("+0:30 / moy.");
+      await expect(tile(panel, "Temps de jeu")).toContainText(
+        "le plus long sur 2",
+      );
+
+      await lowest
+        .getByRole("button", { name: "Score le plus bas", exact: true })
+        .click();
+
+      await expect(page.getByTestId("info-bubble")).toContainText(
+        "au même nombre de joueurs, avec les mêmes extensions. Les parties saisies après coup comptent aussi.",
+      );
+    },
+  );
+
+  // Nothing timed and no manche (Papayoo's kind), and never played before: the
+  // scores are the whole of « La partie », with nothing to place them against.
+  await onSeededGame(
+    "Sans panneau",
+    {
+      minPlayers: 2,
+      maxPlayers: 4,
+      roundLimit: null,
+      isTimed: false,
+      scoring: TABLE_SENSITIVE_SCORING,
+    },
+    async ({ party }) => {
+      const tonight = await party([50, 30, 10]);
+
+      await page.goto(`/games/${tonight}/play`);
+
+      await expect(page.getByText("Voir les statistiques ↓")).toBeVisible();
+      await expect(
+        page.getByRole("heading", { name: "La partie", exact: true }),
+      ).toBeVisible();
+
+      const panel = page.getByTestId("party-panel");
+
+      await expect(tile(panel, "Étendue")).toContainText("40");
+      await expect(tile(panel, "Score moyen")).toContainText("30");
+      await expect(panel.getByTestId("gauge-fill")).toHaveCount(0);
+      await expect(panel).not.toContainText("moy.");
+      await expect(panel).not.toContainText("sur\u00a0");
+      await expect(panel).not.toContainText("Aucun tour n'a été chronométré");
+    },
+  );
+});
+
 /** Terraforming Mars's shape: generations, played in three phases. */
 const STAGED_GAME = {
   minPlayers: 2,

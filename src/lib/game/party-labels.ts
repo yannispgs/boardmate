@@ -12,8 +12,10 @@
  * Pure: no vendor types, unit-tested.
  */
 
+import type { StatRank } from "./figure-standing";
 import { formatDuration } from "./format-time";
 import type { PartyFigureKey } from "./party-figures";
+import type { ScoreFigureKey } from "./party-scores";
 
 /** The words one game lends the figures of its own parties. */
 export interface PartyNaming {
@@ -77,4 +79,56 @@ export function partyValue(key: PartyFigureKey, value: number): string {
   }
 
   return formatDuration(Math.round(value));
+}
+
+export const SCORE_LABELS: Record<ScoreFigureKey, string> = {
+  lowestScore: "Score le plus bas",
+  highestScore: "Score le plus haut",
+  scoreRange: "Étendue",
+  meanScore: "Score moyen",
+};
+
+/** The two ends of a figure's scale, as a rank names them. */
+interface Ends {
+  top: string;
+  bottom: string;
+  /** « la » for a figure named in the feminine, « le » otherwise. */
+  article?: "la";
+}
+
+const HIGH_LOW: Ends = { top: "plus haut", bottom: "plus bas" };
+const LONG_SHORT: Ends = { top: "plus long", bottom: "plus court" };
+
+const ENDS: Record<PartyFigureKey | ScoreFigureKey, Ends> = {
+  lowestScore: HIGH_LOW,
+  highestScore: HIGH_LOW,
+  scoreRange: { top: "plus large", bottom: "plus serrée", article: "la" },
+  meanScore: HIGH_LOW,
+  playTime: LONG_SHORT,
+  rounds: { top: "plus élevé", bottom: "plus bas" },
+  avgRound: LONG_SHORT,
+  avgTurn: LONG_SHORT,
+  overtime: LONG_SHORT,
+};
+
+/**
+ * A rank in words — « 3ᵉ plus haut sur 12 » — without a word on whether that
+ * is a good thing.
+ */
+export function rankText(
+  key: PartyFigureKey | ScoreFigureKey,
+  rank: StatRank,
+): string {
+  // « autres » and not « précédentes »: a party reopened from the history is
+  // also read against the ones played after it.
+  if (rank.end === "level") {
+    return rank.total === 2
+      ? "comme l'autre"
+      : `comme les ${rank.total - 1} autres`;
+  }
+
+  const { article = "le", ...words } = ENDS[key];
+  const place = rank.place === 1 ? article : `${rank.place}ᵉ`;
+
+  return `${place} ${words[rank.end]} sur\u00a0${rank.total}`;
 }
