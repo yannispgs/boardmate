@@ -1,13 +1,18 @@
 import { CategoryIcon } from "@/components/CategoryIcon";
+import { NumberStepper } from "@/components/NumberStepper";
 import { fieldClass } from "@/components/ui";
 import type { PlayerId } from "@/lib/domain";
 import type { MilestoneRow } from "@/lib/game/milestones";
+import { pointsText } from "./points-text";
 
 /** The table, reduced to what naming a claimer needs. */
 type Seats = ReadonlyArray<{ id: PlayerId; name: string }>;
 
 /** What the picker calls the empty choice — a milestone nobody has taken. */
 const NOBODY = "— Personne —";
+
+/** The most a claim may be set to: two figures, as on the score sheet. */
+const MAX_POINTS = 99;
 
 /**
  * One milestone: its drawing, its name, what it takes, and a picker naming who
@@ -22,17 +27,22 @@ const NOBODY = "— Personne —";
 export function MilestoneCard({
   row,
   seats,
-  points,
+  priced,
   disabled,
   onChange,
+  onPoints,
 }: Readonly<{
   row: MilestoneRow;
   seats: Seats;
-  /** What holding it is worth, shown once it has a holder. */
-  points: number;
+  /**
+   * Milestones of this game are not all worth the same: each says what it pays
+   * before anybody holds it. Otherwise only a taken one does.
+   */
+  priced: boolean;
   /** A write is already in flight — no second change until it lands. */
   disabled: boolean;
   onChange: (playerId: PlayerId | null) => void;
+  onPoints: (points: number) => void;
 }>) {
   const claimed = row.claimedBy !== null;
 
@@ -56,12 +66,20 @@ export function MilestoneCard({
 
         {claimed ? (
           <span className="ml-auto shrink-0 text-sm font-semibold tabular-nums text-indigo-600 dark:text-indigo-300">
-            {`+${points}`}
+            {`+${row.points}`}
+          </span>
+        ) : null}
+
+        {priced && !claimed ? (
+          <span className="ml-auto shrink-0 text-sm tabular-nums text-zinc-500 dark:text-zinc-400">
+            {pointsText(row.points)}
           </span>
         ) : null}
       </div>
 
-      <p className="text-xs text-zinc-500 dark:text-zinc-400">{row.hint}</p>
+      {row.hint === "" ? null : (
+        <p className="text-xs text-zinc-500 dark:text-zinc-400">{row.hint}</p>
+      )}
 
       <select
         aria-label={`Preneur — ${row.label}`}
@@ -86,6 +104,21 @@ export function MilestoneCard({
           <option value={row.claimedBy as string}>Joueur retiré</option>
         ) : null}
       </select>
+
+      {/* Some special events are only worth what the city makes of them. */}
+      {claimed && row.drawn ? (
+        <div className="flex items-center justify-between gap-3 text-sm">
+          <span className="text-zinc-500 dark:text-zinc-400">Points</span>
+          <NumberStepper
+            label={`Points — ${row.label}`}
+            value={row.points}
+            max={MAX_POINTS}
+            // The claim has to be in before its points can be set.
+            disabled={disabled}
+            onChange={points => onPoints(Math.min(points, MAX_POINTS))}
+          />
+        </div>
+      ) : null}
     </li>
   );
 }

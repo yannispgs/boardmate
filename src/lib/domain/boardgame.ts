@@ -377,6 +377,13 @@ export interface StageSpec {
    * — the rounds of a table nobody goes round in step any more.
    */
   single?: boolean;
+  /**
+   * The seasons each player goes through at their own pace, in order
+   * (Everdell: Hiver to Automne). Which one a player is in is kept on their
+   * seat; they open the next one as they end a turn, and may only pass in the
+   * last. Omitted for a game with none.
+   */
+  seasons?: string[];
   /** How a manche is scored on a bet, for a game played on bets (Luz). */
   bet?: StageBet;
 }
@@ -403,6 +410,13 @@ export interface Milestone {
    * without a second set.
    */
   color?: string;
+  /** What this one is worth, when it is not the spec's own `points`. */
+  points?: number;
+  /**
+   * One of those a party draws a few of (Everdell's special events), rather
+   * than one offered every time.
+   */
+  drawn?: boolean;
 }
 
 /**
@@ -422,6 +436,11 @@ export interface MilestoneSpec {
   points: number;
   /** How many of the catalogue one game may claim in total. */
   max: number;
+  /**
+   * How many of the `drawn` entries a party plays with (Everdell: 4). Omitted
+   * for a game that offers its whole catalogue every time.
+   */
+  draw?: number;
   /** The scoresheet line the claims fill in, by `ScoreSheetItem` key. */
   scoreKey: string;
   catalogue: Milestone[];

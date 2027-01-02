@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { MilestoneClaim, PlayerId, PopulatedGame } from "@/lib/domain";
 import { reportError } from "@/lib/errors/report-error";
+import { milestoneWords } from "@/lib/game/milestones";
 import { getGameRepository } from "@/lib/repositories";
 import { AlreadyClaimedError } from "@/lib/repositories/errors";
 
@@ -15,6 +16,8 @@ export interface MilestoneLog {
   error: string | null;
   /** Hands a milestone to a player, or to nobody with `null`. */
   setHolder: (milestoneKey: string, playerId: PlayerId | null) => Promise<void>;
+  /** Sets what a claim is worth, for an event whose points vary. */
+  setPoints: (milestoneKey: string, points: number) => void;
 }
 
 /**
@@ -35,6 +38,10 @@ export function useMilestones(game: PopulatedGame): MilestoneLog {
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The points being written, one figure after the other: the arrows are tapped
+  // faster than the writes land, and the last figure has to be the last in.
+  const pointsWritten = useRef(Promise.resolve());
+  const words = milestoneWords(game.boardgame.milestones?.label ?? "Jalon");
 
   /**
    * Shows the new list at once, writes it, and puts the old one back if the
@@ -57,7 +64,7 @@ export function useMilestones(game: PopulatedGame): MilestoneLog {
       setClaims(before);
 
       if (cause instanceof AlreadyClaimedError) {
-        setError(cause.message);
+        setError(`${capitalized(words.this)} vient d'être pris.`);
       } else {
         reportError(cause, "milestones");
         setError(failure);
@@ -68,11 +75,11 @@ export function useMilestones(game: PopulatedGame): MilestoneLog {
   }
 
   async function setHolder(milestoneKey: string, playerId: PlayerId | null) {
-    const held = claims.some(c => c.milestoneKey === milestoneKey);
+    const held = claims.find(c => c.milestoneKey === milestoneKey);
     const without = claims.filter(c => c.milestoneKey !== milestoneKey);
 
     if (playerId === null) {
-      await write(without, "Impossible de retirer le jalon.", () =>
+      await write(without, `Impossible de retirer ${words.the}.`, () =>
         repo.releaseMilestone(game.id, milestoneKey),
       );
 
@@ -80,21 +87,51 @@ export function useMilestones(game: PopulatedGame): MilestoneLog {
     }
 
     await write(
-      [...without, { playerId, milestoneKey, stage: game.stage }],
-      "Impossible d'attribuer le jalon.",
+      // Points typed in by hand are the event's, not the player's: they follow
+      // it to whoever it is corrected to.
+      [...without, { ...held, playerId, milestoneKey, stage: game.stage }],
+      `Impossible d'attribuer ${words.the}.`,
       async () => {
         // Naming somebody else on a milestone already given is a correction of
         // a misheard name, so it goes out and comes back rather than being
         // updated in place: the claim keeps its meaning — an insert nobody else
         // won — and the unique key still settles two phones claiming at once.
-        if (held) {
+        if (held !== undefined) {
+          await pointsWritten.current;
           await repo.releaseMilestone(game.id, milestoneKey);
         }
 
-        await repo.claimMilestone(game.id, playerId, milestoneKey);
+        await repo.claimMilestone(
+          game.id,
+          playerId,
+          milestoneKey,
+          held?.points,
+        );
       },
     );
   }
 
-  return { claims, busy, error, setHolder };
+  function setPoints(milestoneKey: string, points: number) {
+    setError(null);
+    setClaims(current =>
+      current.map(c =>
+        c.milestoneKey === milestoneKey ? { ...c, points } : c,
+      ),
+    );
+
+    pointsWritten.current = pointsWritten.current
+      .then(() => repo.setMilestonePoints(game.id, milestoneKey, points))
+      .catch(cause => {
+        reportError(cause, "milestones");
+        // The figure stays as typed: it is still what the sheet should open on.
+        setError("Les points n'ont pas été enregistrés.");
+      });
+  }
+
+  return { claims, busy, error, setHolder, setPoints };
+}
+
+/** The word a sentence opens on. */
+function capitalized(words: string): string {
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }

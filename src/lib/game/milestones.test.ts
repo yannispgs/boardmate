@@ -2,10 +2,14 @@ import { describe, expect, it } from "vitest";
 
 import type { MilestoneClaim, MilestoneSpec, PlayerId } from "@/lib/domain";
 import {
+  drawChoices,
+  drawnMilestone,
   milestonePoints,
   milestonePrefill,
   milestoneRows,
   milestonesLeft,
+  milestoneWords,
+  offeredMilestones,
 } from "./milestones";
 
 const ANA = "ana" as PlayerId;
@@ -210,5 +214,165 @@ describe("milestonePrefill", () => {
     const prefill = milestonePrefill(renamed, [claim(ANA, "maire")]);
 
     expect(prefill[ANA]).toEqual({ milestones: "5" });
+  });
+});
+
+/** Everdell's shape: two basics, and special ones of which a party draws two. */
+const EVENTS: MilestoneSpec = {
+  label: "Événement",
+  points: 3,
+  max: 4,
+  draw: 2,
+  scoreKey: "evenements",
+  catalogue: [
+    { key: "base-production", label: "4 cartes Production", hint: "—" },
+    { key: "base-voyageur", label: "3 cartes Voyageur", hint: "—", points: 2 },
+    {
+      key: "special-veillee",
+      label: "Veillée",
+      hint: "Une auberge",
+      points: 5,
+      drawn: true,
+    },
+    { key: "special-etoiles", label: "Étoiles", hint: "", drawn: true },
+    {
+      key: "special-bal",
+      label: "Bal",
+      hint: "",
+      points: 0,
+      drawn: true,
+    },
+  ],
+};
+
+describe("offeredMilestones", () => {
+  it("leaves a game that draws nothing exactly as it is", () => {
+    expect(offeredMilestones(SPEC, ["maire"], [])).toBe(SPEC);
+  });
+
+  it("offers the basics alone until something is drawn", () => {
+    const offered = offeredMilestones(EVENTS, [], []);
+
+    expect(offered.catalogue.map(m => m.key)).toEqual([
+      "base-production",
+      "base-voyageur",
+    ]);
+    // The badge counts what is on the table, not what could be.
+    expect(offered.max).toBe(2);
+  });
+
+  it("adds the ones drawn, and keeps a claimed one whatever the draw says", () => {
+    const offered = offeredMilestones(
+      EVENTS,
+      ["special-veillee"],
+      [claim(ANA, "special-bal")],
+    );
+
+    expect(offered.catalogue.map(m => m.key)).toEqual([
+      "base-production",
+      "base-voyageur",
+      "special-veillee",
+      "special-bal",
+    ]);
+    expect(offered.max).toBe(4);
+  });
+});
+
+describe("drawChoices", () => {
+  it("lists the special ones only, by name", () => {
+    const choices = drawChoices(EVENTS, [], []);
+
+    expect(choices.map(c => c.label)).toEqual(["Bal", "Étoiles", "Veillée"]);
+    expect(choices.map(c => c.points)).toEqual([0, 3, 5]);
+    expect(choices.every(c => c.open && !c.picked)).toBe(true);
+  });
+
+  it("closes the others once the draw is full, and lets a picked one go", () => {
+    const choices = drawChoices(EVENTS, ["special-bal", "special-veillee"], []);
+
+    expect(choices.map(c => [c.picked, c.open])).toEqual([
+      [true, true],
+      [false, false],
+      [true, true],
+    ]);
+  });
+
+  it("keeps on the table one that somebody holds", () => {
+    const [bal] = drawChoices(
+      EVENTS,
+      ["special-bal"],
+      [claim(ANA, "special-bal")],
+    );
+
+    expect(bal).toMatchObject({ picked: true, claimed: true, open: false });
+  });
+
+  it("has nothing to pick in a game that draws nothing", () => {
+    expect(drawChoices(SPEC, [], [])).toEqual([]);
+    expect(
+      drawChoices({ ...EVENTS, draw: undefined }, [], []).some(c => c.open),
+    ).toBe(false);
+  });
+});
+
+describe("drawnMilestone", () => {
+  it("files a typed milestone under its name, trimmed", () => {
+    expect(
+      drawnMilestone({ label: " Fête d'été ", hint: " 2 fous ", points: 4 }),
+    ).toEqual({
+      key: "special-fete-d-ete",
+      label: "Fête d'été",
+      hint: "2 fous",
+      points: 4,
+    });
+  });
+
+  it("refuses a name there is nothing to file under", () => {
+    expect(drawnMilestone({ label: " ! ", hint: "", points: 4 })).toBeNull();
+  });
+});
+
+describe("milestoneWords", () => {
+  it("puts the right article before the game's own word", () => {
+    expect(milestoneWords("Jalon")).toEqual({
+      one: "jalon",
+      the: "le jalon",
+      this: "ce jalon",
+    });
+    expect(milestoneWords("Événement")).toEqual({
+      one: "événement",
+      the: "l'événement",
+      this: "cet événement",
+    });
+  });
+});
+
+describe("points that differ from one milestone to the next", () => {
+  const claims: MilestoneClaim[] = [
+    claim(ANA, "base-voyageur"),
+    claim(ANA, "base-production"),
+    { ...claim(BEN, "special-bal"), points: 7 },
+  ];
+
+  it("reads each row at its own worth, a claim's own points first", () => {
+    const rows = milestoneRows(EVENTS, claims);
+
+    expect(rows.map(r => r.points)).toEqual([3, 2, 5, 3, 7]);
+    expect(rows.map(r => r.drawn)).toEqual([false, false, true, true, true]);
+  });
+
+  it("adds them up on the sheet the same way", () => {
+    expect(milestonePrefill(EVENTS, claims)).toEqual({
+      [ANA]: { evenements: "5" },
+      [BEN]: { evenements: "7" },
+    });
+  });
+
+  it("keeps a claim brought down to zero at zero", () => {
+    const points = milestonePoints(EVENTS, [
+      { ...claim(ANA, "special-veillee"), points: 0 },
+    ]);
+
+    expect(points.get(ANA)).toBe(0);
   });
 });

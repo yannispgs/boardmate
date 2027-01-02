@@ -1,5 +1,7 @@
 "use client";
 
+import type { ReactNode } from "react";
+
 import type {
   PhaseSpec,
   PlayerId,
@@ -70,6 +72,7 @@ export function PlayBlock({
   dice,
   closingRound,
   phase,
+  seats = null,
 }: Readonly<{
   game: PopulatedGame;
   timer: UseTurnTimer;
@@ -93,6 +96,8 @@ export function PlayBlock({
   closingRound: number | null;
   /** The phase being played, or null for a game that declares none. */
   phase: PhaseSpec | null;
+  /** What is said of every seat, over the turn's own buttons. */
+  seats?: ReactNode;
 }>) {
   const timer = preparing
     ? { ...clock, running: false, toggle: onLaunch }
@@ -228,6 +233,12 @@ export function PlayBlock({
           </ClockFrame>
         </ClockLayer>
       </div>
+
+      {/* Under the clock rather than the ribbon: the two round buttons hang on
+          the edges beside the clock, and a row in between pushed its own ＋
+          underneath them. Here it is also right over the buttons it is read
+          for. */}
+      {seats}
 
       {spec && !preparing ? (
         <DiceBar

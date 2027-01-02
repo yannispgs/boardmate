@@ -1,6 +1,13 @@
-import type { MilestoneClaim, MilestoneSpec, PlayerId } from "@/lib/domain";
+import type {
+  Milestone,
+  MilestoneClaim,
+  MilestoneSpec,
+  PlayerId,
+} from "@/lib/domain";
+import { slugFrom } from "@/lib/domain/slug";
 
 import { type CategoryIconId, isCategoryIconId } from "./category-icons";
+import { normalizeSearch } from "./player-search";
 
 /** A milestone as the panel shows it: its name, and who has it if anyone. */
 export interface MilestoneRow {
@@ -11,6 +18,10 @@ export interface MilestoneRow {
   icon: CategoryIconId | null;
   /** The drawing's colour, `null` to leave it the panel's own. */
   color: string | null;
+  /** What it is worth: as its holder's claim says, else as the catalogue does. */
+  points: number;
+  /** One of those drawn for this party, whose points its claim may change. */
+  drawn: boolean;
   /** Who took it, or `null` while it is still free. */
   claimedBy: PlayerId | null;
   /**
@@ -18,6 +29,119 @@ export interface MilestoneRow {
    * for every free one after the game has claimed its last.
    */
   open: boolean;
+}
+
+/**
+ * What a party offers: the whole catalogue, save the drawn entries it did not
+ * draw. One that is claimed stays listed whatever the draw says. A game that
+ * draws nothing (Terraforming Mars) gets its spec back untouched.
+ */
+export function offeredMilestones(
+  spec: MilestoneSpec,
+  draw: string[],
+  claims: MilestoneClaim[],
+): MilestoneSpec {
+  if (spec.draw === undefined) {
+    return spec;
+  }
+
+  const onTable = new Set([...draw, ...claims.map(c => c.milestoneKey)]);
+  const catalogue = spec.catalogue.filter(
+    m => m.drawn !== true || onTable.has(m.key),
+  );
+
+  return { ...spec, catalogue, max: Math.min(spec.max, catalogue.length) };
+}
+
+/** One drawn milestone as the picker lists it. */
+export interface DrawChoice {
+  key: string;
+  label: string;
+  hint: string;
+  points: number;
+  /** On the table this party. */
+  picked: boolean;
+  /** Somebody holds it: it cannot be taken off the table. */
+  claimed: boolean;
+  /** Ticking it, or unticking it, is possible right now. */
+  open: boolean;
+}
+
+/**
+ * Every milestone this party could draw, by name — the list grows with every
+ * game played, and is looked up rather than read through.
+ */
+export function drawChoices(
+  spec: MilestoneSpec,
+  draw: string[],
+  claims: MilestoneClaim[],
+): DrawChoice[] {
+  const full = draw.length >= (spec.draw ?? 0);
+
+  return spec.catalogue
+    .filter(m => m.drawn === true)
+    .map(m => {
+      const picked = draw.includes(m.key);
+      const claimed = claims.some(c => c.milestoneKey === m.key);
+
+      return {
+        key: m.key,
+        label: m.label,
+        hint: m.hint,
+        points: m.points ?? spec.points,
+        picked,
+        claimed,
+        open: picked ? !claimed : !full,
+      };
+    })
+    .sort((a, b) => a.label.localeCompare(b.label, "fr"));
+}
+
+/** What the key of a milestone typed in by the table starts with. */
+const DRAWN_PREFIX = "special-";
+
+/**
+ * The catalogue entry for a milestone typed in by the table, or null when its
+ * name holds nothing to file it under. The key comes from the name, which is
+ * what makes the same milestone typed twice one and the same.
+ */
+export function drawnMilestone(entry: {
+  label: string;
+  hint: string;
+  points: number;
+}): (Pick<Milestone, "key" | "label" | "hint"> & { points: number }) | null {
+  const slug = slugFrom(entry.label);
+
+  return slug === ""
+    ? null
+    : {
+        key: `${DRAWN_PREFIX}${slug}`,
+        label: entry.label.trim(),
+        hint: entry.hint.trim(),
+        points: entry.points,
+      };
+}
+
+/** How a game's word for a milestone is used in a sentence. */
+export interface MilestoneWords {
+  /** « jalon » */
+  one: string;
+  /** « le jalon », « l'événement » */
+  the: string;
+  /** « ce jalon », « cet événement » */
+  this: string;
+}
+
+/** The sentence forms of « Jalon » or « Événement ». Masculine, both of them. */
+export function milestoneWords(label: string): MilestoneWords {
+  const one = label.toLowerCase();
+  const elided = /^[aeiouy]/.test(normalizeSearch(one));
+
+  return {
+    one,
+    the: elided ? `l'${one}` : `le ${one}`,
+    this: elided ? `cet ${one}` : `ce ${one}`,
+  };
 }
 
 /**
@@ -33,11 +157,12 @@ export function milestoneRows(
   spec: MilestoneSpec,
   claims: MilestoneClaim[],
 ): MilestoneRow[] {
-  const claimedBy = new Map(claims.map(c => [c.milestoneKey, c.playerId]));
+  const claimOf = new Map(claims.map(c => [c.milestoneKey, c]));
   const full = claims.length >= spec.max;
 
   return spec.catalogue.map(milestone => {
-    const taken = claimedBy.get(milestone.key) ?? null;
+    const claim = claimOf.get(milestone.key);
+    const taken = claim?.playerId ?? null;
 
     return {
       key: milestone.key,
@@ -45,6 +170,8 @@ export function milestoneRows(
       hint: milestone.hint,
       icon: isCategoryIconId(milestone.icon) ? milestone.icon : null,
       color: hexColor(milestone.color),
+      points: claim?.points ?? milestone.points ?? spec.points,
+      drawn: milestone.drawn === true,
       claimedBy: taken,
       open: taken === null && !full,
     };
@@ -81,9 +208,12 @@ export function milestonePoints(
   claims: MilestoneClaim[],
 ): Map<PlayerId, number> {
   const points = new Map<PlayerId, number>();
+  const listed = new Map(spec.catalogue.map(m => [m.key, m.points]));
 
   for (const claim of claims) {
-    points.set(claim.playerId, (points.get(claim.playerId) ?? 0) + spec.points);
+    const worth = claim.points ?? listed.get(claim.milestoneKey) ?? spec.points;
+
+    points.set(claim.playerId, (points.get(claim.playerId) ?? 0) + worth);
   }
 
   return points;
