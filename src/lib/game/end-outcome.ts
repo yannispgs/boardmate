@@ -1,9 +1,11 @@
 import type { PlayerId, ScoreSheetItem, WinCondition } from "@/lib/domain";
 import { pairBreakdown, scorePiles } from "./pair-scoring";
 import {
+  finalStandings,
   type Ranked,
   rankByTotal,
   rankFinalScores,
+  type ScoreDirection,
   scoreCategories,
   winnerDirection,
 } from "./scoring";
@@ -53,6 +55,25 @@ export interface EndOutcome {
    * where the win goes to the whole best team (see {@link inTeams}).
    */
   teams?: RankedTeam[];
+}
+
+/**
+ * The places to lay the score sheet out with, once the win is settled: a
+ * co-leader who lost the tie-break is 2nd, as on the finished party's own
+ * recap. The reveal keeps `ranking`, which climbs to the place they shared.
+ */
+export function settledRanking(
+  outcome: Pick<EndOutcome, "ranking" | "winners">,
+  direction: ScoreDirection,
+): Ranked[] {
+  return finalStandings(
+    outcome.ranking.map(r => ({
+      playerId: r.playerId,
+      score: r.total,
+      isWinner: outcome.winners.includes(r.playerId),
+    })),
+    direction,
+  );
 }
 
 /** One seat and the team it plays in (null in a classic party). */
