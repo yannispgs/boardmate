@@ -3,6 +3,7 @@
 import { type ReactNode, useEffect } from "react";
 
 import { registerOverlay } from "@/lib/ui/overlay-registry";
+import { lockScroll } from "@/lib/ui/scroll-lock";
 
 /**
  * Full-screen modal shell: dims the page, centres its card, and (by default)
@@ -36,15 +37,7 @@ export function Modal({
   // The page underneath is pinned while the modal is up: a drag that starts
   // anywhere but on a scrollable part of the card would otherwise scroll it,
   // which reads as the modal ignoring the gesture entirely.
-  useEffect(() => {
-    const previous = document.body.style.overflow;
-
-    document.body.style.overflow = "hidden";
-
-    return () => {
-      document.body.style.overflow = previous;
-    };
-  }, []);
+  useEffect(() => lockScroll(document.body.style), []);
 
   // Announce it to the rest of the app, which is how the play screen knows not
   // to dim itself over a modal somebody is reading.
@@ -60,14 +53,17 @@ export function Modal({
       aria-modal="true"
       aria-label={label}
       onClick={dismissable ? onClose : undefined}
-      className="overlay-in fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+      // It starts below the « new version » banner. The card is centred by its
+      // own margins: taller than what is left, it then starts at the top and
+      // scrolls, where `items-center` would push its head out of reach.
+      className="overlay-in fixed inset-x-0 top-[var(--update-h)] bottom-0 z-50 flex justify-center overflow-y-auto bg-black/50 p-4"
     >
       {/* Clicks inside the card are its own; they must not reach the backdrop.
           The card fades on the backdrop's own beat rather than a beat of its
           own: two overlapping fades read as one arrival, two staggered ones
           read as a page that is still loading. */}
       <div // NOSONAR: same call as above.
-        className={`overlay-in ${className ?? ""}`}
+        className={`overlay-in my-auto ${className ?? ""}`}
         onClick={e => e.stopPropagation()}
       >
         {children}

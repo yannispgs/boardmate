@@ -3,7 +3,11 @@
 import { useState } from "react";
 
 import { ErrorText } from "@/components/ErrorText";
-import { FaqEntryForm } from "@/components/FaqEntryForm";
+import {
+  FAQ_DRAFT_FIELDS,
+  FaqEntryForm,
+  faqWriting,
+} from "@/components/FaqEntryForm";
 import { ListBody } from "@/components/ListBody";
 import { LoadError } from "@/components/LoadError";
 import { ScreenHeader } from "@/components/ScreenHeader";
@@ -26,6 +30,7 @@ import {
 import { useBoardgames } from "@/lib/hooks/use-boardgames";
 import { useAllExtensions } from "@/lib/hooks/use-extensions";
 import { useFaq } from "@/lib/hooks/use-faq";
+import { useFormDraft } from "@/lib/hooks/use-form-draft";
 import { useMyPermissions } from "@/lib/hooks/use-my-permissions";
 import { FaqEntryCardList } from "./FaqEntryCardList";
 import { FaqScopePicker } from "./FaqScopePicker";
@@ -37,6 +42,9 @@ interface Draft {
   question: string;
   answer: string;
 }
+
+/** What the draft is read against while no form is open. */
+const BLANK = { kind: "question", question: "", answer: "" } as const;
 
 export function FaqManager({
   initialScope = { kind: "app" },
@@ -63,6 +71,19 @@ export function FaqManager({
     label: "Rechercher une question",
     placeholder: "Un mot de la question ou de la réponse",
   });
+  const formDraft = useFormDraft({
+    form: draft === null ? null : `faq.${draft.id ?? "new"}`,
+    fields: FAQ_DRAFT_FIELDS,
+    value: faqWriting(draft ?? BLANK, draft?.id === null ? scope : null),
+    onResume: ({ section, ...written }) => {
+      setDraft(open => open && { ...open, ...written });
+
+      // A new entry goes back to the section it was being written in.
+      if (section !== null) {
+        setScope(section);
+      }
+    },
+  });
 
   // A rule you are hunting for is worth finding whether or not you remember
   // which game it belongs to: searching leaves the open section and looks
@@ -80,7 +101,7 @@ export function FaqManager({
 
   function startAdding() {
     setFormError(null);
-    setDraft({ id: null, kind: "question", question: "", answer: "" });
+    setDraft({ id: null, ...BLANK });
   }
 
   function startEditing(entry: FaqEntry) {
@@ -119,13 +140,19 @@ export function FaqManager({
         await edit(draft.id, { question, answer });
       }
 
-      setDraft(null);
+      closeForm();
     } catch (cause) {
       reportError(cause, "faq-save");
       setFormError("Enregistrement impossible. Réessaie.");
     } finally {
       setSubmitting(false);
     }
+  }
+
+  /** Saved or cancelled: what was typed is not to come back. */
+  function closeForm() {
+    formDraft.forget();
+    setDraft(null);
   }
 
   async function deleteEntry(entry: FaqEntry) {
@@ -238,10 +265,11 @@ export function FaqManager({
                 editing={draft.id !== null}
                 error={formError}
                 submitting={submitting}
+                draft={formDraft}
                 onQuestion={question => setDraft({ ...draft, question })}
                 onAnswer={answer => setDraft({ ...draft, answer })}
                 onSubmit={save}
-                onCancel={() => setDraft(null)}
+                onCancel={closeForm}
               />
             )}
           </StickyActionBar>

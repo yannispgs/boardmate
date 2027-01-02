@@ -44,7 +44,7 @@ export function ScorePanel({
         type="button"
         onClick={() => onOpenChange(true)}
         aria-label="Ouvrir les scores"
-        className="fixed right-3 top-1/2 z-30 flex -translate-y-1/2 flex-col items-center gap-1 rounded-full bg-indigo-600 p-3 text-white shadow-lg transition hover:bg-indigo-500"
+        className="fixed right-3 top-[max(50%,calc(var(--update-h)+var(--offline-h)+9.5rem))] z-30 flex -translate-y-1/2 flex-col items-center gap-1 rounded-full bg-indigo-600 p-3 text-white shadow-lg transition hover:bg-indigo-500"
       >
         <svg
           width="24"

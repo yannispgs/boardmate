@@ -74,6 +74,7 @@ describe("one Content-Security-Policy per response", () => {
     "/icon.svgx",
     "/favicon.ico/x",
     "/api/csp-report/x",
+    "/api/version/x",
   ])("comes from the proxy alone on %s", async path => {
     const headers = await configHeaders(path);
 
@@ -92,6 +93,7 @@ describe("one Content-Security-Policy per response", () => {
     "/icon.svg",
     "/manifest.webmanifest",
     "/api/csp-report",
+    "/api/version",
     ...publicFiles,
   ])("comes from next.config.ts alone on %s", async path => {
     const headers = await configHeaders(path);

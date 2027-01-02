@@ -3,8 +3,13 @@ import {
   leaveScoreSheet,
   openScoreSheet,
 } from "./utils/end-of-game";
-import { confirmLaunch } from "./utils/funnel";
-import { adminClient, dropSeeded, seedPlayers } from "./utils/supabase";
+import { confirmLaunch, funnelToRecap } from "./utils/funnel";
+import {
+  adminClient,
+  dropSeeded,
+  seedCascadiaClone,
+  seedPlayers,
+} from "./utils/supabase";
 import { expect, test } from "./utils/test";
 
 /**
@@ -22,38 +27,9 @@ test("scores a category game and reveals the final ranking", async ({
   let gameId: string | null = null;
 
   try {
-    // A Cascadia clone with no round limit, so its scoresheet is reachable at
-    // once (Cascadia itself now ends only after its 20 rounds).
-    const { data: cascadia } = await admin
-      .from("boardgames")
-      .select("scoring")
-      .eq("name", "Cascadia")
-      .single();
-    boardgameId =
-      (
-        await admin
-          .from("boardgames")
-          .insert({
-            name: gameName,
-            min_players: 1,
-            max_players: 4,
-            scoring: cascadia?.scoring,
-            round_limit: null,
-          })
-          .select("id")
-          .single()
-      ).data?.id ?? null;
+    boardgameId = await seedCascadiaClone(admin, gameName);
 
-    // Funnel: our clone, no config, both players.
-    await page.goto("/games/new");
-    await page.getByRole("button", { name: gameName, exact: true }).click();
-    await page
-      .getByRole("button", { name: "Sans configuration", exact: true })
-      .click();
-    for (const name of players) {
-      await page.getByRole("button", { name, exact: true }).click();
-    }
-    await page.getByRole("button", { name: "Continuer →" }).click();
+    await funnelToRecap(page, players, undefined, gameName);
     await page.getByRole("button", { name: "Créer la partie" }).click();
     gameId = await confirmLaunch(page);
 

@@ -155,9 +155,7 @@ test("asks before a link or the back button takes the phone counting the points 
     await expect(
       page
         .getByRole("dialog")
-        .getByText(
-          "Les scores saisis seront perdus et devront être saisis à nouveau.",
-        ),
+        .getByText("Les scores saisis sont gardés sur ce téléphone."),
     ).toBeVisible();
     await page
       .getByRole("dialog")
@@ -189,6 +187,11 @@ test("asks before a link or the back button takes the phone counting the points 
       other.getByRole("button", { name: "Entrer les scores" }),
     ).toBeEnabled();
     await expect(other.getByText(OTHER_COUNTING)).toHaveCount(0);
+
+    // Back on the party: leaving is not cancelling, the score is still there.
+    await page.goto(`/games/${gameId}/play`);
+    await openScoreSheet(page, "Entrer les scores");
+    await expect(page.getByLabel(`Score de ${players[0]}`)).toHaveValue("100");
   });
 });
 

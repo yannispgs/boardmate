@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { DraftNotice } from "@/components/DraftNotice";
 import { Drawer } from "@/components/Drawer";
 import { ErrorText } from "@/components/ErrorText";
 import { OptionPicker, type PickerOption } from "@/components/OptionPicker";
@@ -19,8 +20,10 @@ import {
   timeCorrectable,
   turnPlace,
 } from "@/lib/game/time-correction";
+import { useFormDraft } from "@/lib/hooks/use-form-draft";
 import { useMyPermissions } from "@/lib/hooks/use-my-permissions";
 import { getGameRepository } from "@/lib/repositories";
+import { TIME_CORRECTION_FIELDS } from "@/lib/ui/party-draft";
 
 type DurationMode = "total" | "turns";
 
@@ -119,6 +122,18 @@ export function TimeCorrection({
   const [lengths, setLengths] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Opened on what was recorded: only what is put right over it is kept.
+  const draft = useFormDraft({
+    form: `correct-time.${game.id}`,
+    fields: TIME_CORRECTION_FIELDS,
+    value: { start, mode, total, lengths },
+    onResume: resumed => {
+      setStart(resumed.start);
+      setMode(resumed.mode);
+      setTotal(resumed.total);
+      setLengths(resumed.lengths);
+    },
+  });
 
   const startAt = start === "" ? null : new Date(start);
   const startValid =
@@ -202,6 +217,7 @@ export function TimeCorrection({
         dates: redated ? shiftedDates(game, startAt) : null,
       });
 
+      draft.forget();
       onSaved();
     } catch (cause) {
       reportError(cause, "time-correction");
@@ -216,6 +232,8 @@ export function TimeCorrection({
       className="flex flex-col gap-5 p-4 text-left"
     >
       <h3 className="text-base font-semibold">Corriger la date ou la durée</h3>
+
+      <DraftNotice draft={draft} />
 
       <div className="flex flex-col gap-1">
         <label className="flex items-center justify-between gap-2 text-sm">
@@ -319,7 +337,10 @@ export function TimeCorrection({
         <button
           type="button"
           disabled={busy}
-          onClick={onCancel}
+          onClick={() => {
+            draft.forget();
+            onCancel();
+          }}
           className="rounded-lg border border-black/15 px-4 py-2 text-sm transition hover:bg-black/5 dark:border-white/15 dark:hover:bg-white/5"
         >
           Annuler

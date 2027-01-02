@@ -67,6 +67,12 @@ async function onLaunchedGame(
 
   try {
     gameId = await funnelToPlay(page, players);
+    // The screen shows the first turn before the launch is saved and the party
+    // read again. A scenario that writes to the database must not do it before
+    // that read, which would bring its change to the screen.
+    await expect(
+      page.getByRole("button", { name: "Tour suivant →" }),
+    ).toBeEnabled();
     await scenario(gameId, players);
   } finally {
     const admin = adminClient();

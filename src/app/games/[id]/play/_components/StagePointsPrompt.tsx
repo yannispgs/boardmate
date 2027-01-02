@@ -3,10 +3,14 @@
 import { useState } from "react";
 
 import { DialogActions } from "@/components/DialogActions";
+import { DraftNotice } from "@/components/DraftNotice";
 import { Modal } from "@/components/Modal";
 import type { PlayerId } from "@/lib/domain";
 import { pointsFloor } from "@/lib/game/ladder";
 import type { StageEntry } from "@/lib/game/stage-tally";
+import { useFormDraft } from "@/lib/hooks/use-form-draft";
+import { playerFields, playerMap, playerValues } from "@/lib/ui/count-draft";
+import { z } from "@/lib/zod";
 
 import { StagePointsRow } from "../../../_components/StagePointsRow";
 import type { PromptRungs } from "./stage-tallies";
@@ -24,8 +28,12 @@ import type { PromptRungs } from "./stage-tallies";
  *
  * Those points are small numbers, so each one is nudged with a −/+ pair rather
  * than typed — quicker round a table than a keyboard per player.
+ *
+ * Under `draftForm`, what is typed is kept on the phone until the manche is
+ * written down or the prompt cancelled.
  */
 export function StagePointsPrompt({
+  draftForm,
   stage,
   stageLabel,
   intro,
@@ -41,6 +49,8 @@ export function StagePointsPrompt({
   onConfirm,
   onCancel,
 }: Readonly<{
+  /** Where what is typed is kept; nowhere without one. */
+  draftForm?: string;
   stage: number;
   /** What the box calls a stage (« Manche »). */
   stageLabel: string;
@@ -96,6 +106,52 @@ export function StagePointsPrompt({
     ),
   );
 
+  // The rung boxes are only there on a laddered game.
+  const ticked = rungs === null ? [] : players;
+  // The form it was opened as: the table may move to the next manche under an
+  // open prompt, which does not make it another one.
+  const [form] = useState(draftForm ?? null);
+  const draft = useFormDraft<Record<string, number | boolean>>({
+    form,
+    fields: {
+      ...playerFields(
+        "points",
+        players,
+        name => `Points de ${name}`,
+        z.number(),
+      ),
+      ...playerFields(
+        "cleared",
+        ticked,
+        name => `${rungs?.label} réalisée par ${name}`,
+        z.boolean(),
+      ),
+    },
+    value: {
+      ...playerValues("points", players, points),
+      ...playerValues(
+        "cleared",
+        ticked,
+        Object.fromEntries(ticked.map(p => [p.id, cleared[p.id] === true])),
+      ),
+    },
+    onResume: values => {
+      setPoints(current => ({
+        ...current,
+        ...playerMap<number>("points", players, values),
+      }));
+      setCleared(current => ({
+        ...current,
+        ...playerMap<boolean>("cleared", ticked, values),
+      }));
+    },
+  });
+
+  function cancel() {
+    draft.forget();
+    onCancel();
+  }
+
   const entries = players.map(p => ({
     playerId: p.id,
     points: points[p.id] ?? 0,
@@ -105,7 +161,7 @@ export function StagePointsPrompt({
 
   return (
     <Modal
-      onClose={onCancel}
+      onClose={cancel}
       label={`Points de la ${stageLabel.toLowerCase()} ${stage}`}
       className="w-full max-w-sm rounded-xl border border-black/10 bg-white p-5 shadow-xl dark:border-white/10 dark:bg-zinc-900"
     >
@@ -113,6 +169,10 @@ export function StagePointsPrompt({
         Fin de la {stageLabel.toLowerCase()} {stage}
       </h2>
       <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">{intro}</p>
+
+      <div className="mt-3 empty:hidden">
+        <DraftNotice draft={draft} />
+      </div>
 
       <ul className="mt-4 flex flex-col gap-2">
         {players.map(p => (
@@ -152,7 +212,7 @@ export function StagePointsPrompt({
         confirmLabel={confirmLabel}
         disabled={disabled || refused !== null}
         onConfirm={() => onConfirm(entries)}
-        onCancel={onCancel}
+        onCancel={cancel}
       />
     </Modal>
   );

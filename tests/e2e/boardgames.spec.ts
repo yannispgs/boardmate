@@ -1,3 +1,4 @@
+import { draftKeys, resumedNotice } from "./utils/draft";
 import { adminClient } from "./utils/supabase";
 import { expect, type Page, test } from "./utils/test";
 
@@ -540,6 +541,172 @@ test("edits a boardgame with a logo without touching it", async ({ page }) => {
   }
 });
 
+/** Holds the next saves of a boardgame until the function returned is called. */
+async function holdSaves(page: Page): Promise<() => void> {
+  let release = () => {};
+  const released = new Promise<void>(resolve => {
+    release = resolve;
+  });
+
+  await page.route("**/rest/v1/boardgames?*", async route => {
+    if (route.request().method() === "PATCH") {
+      await released;
+    }
+
+    await route.continue();
+  });
+
+  return release;
+}
+
+test("leaves the logo picker open when it was opened during a save", async ({
+  page,
+}) => {
+  const id = await createWithLogo("Logo-pendant");
+
+  try {
+    await page.goto(`/boardgames/${id}/edit`);
+    await expect(
+      page.getByRole("button", { name: "Modifier le logo" }),
+    ).toBeVisible();
+
+    // Hold the save until the picker is open.
+    const release = await holdSaves(page);
+    const save = page.getByRole("button", { name: "Enregistrer", exact: true });
+    await save.click();
+    await expect(save).toBeDisabled();
+    await page.getByRole("button", { name: "Modifier le logo" }).click();
+
+    const picker = page.getByRole("button", { name: "Fichier", exact: true });
+    await expect(picker).toBeVisible();
+
+    release();
+
+    // The button is back once the save is over.
+    await expect(save).toBeEnabled();
+    await expect(picker).toBeVisible();
+  } finally {
+    await adminClient().from("boardgames").delete().eq("id", id);
+  }
+});
+
+test("shows the image picked during a save, even under the same name", async ({
+  page,
+}) => {
+  const id = await createWithLogo("Logo-homonyme");
+  const pick = () =>
+    page.locator('input[type="file"]').setInputFiles({
+      name: "logo.png",
+      mimeType: "image/png",
+      buffer: PNG_1PX,
+    });
+  const preview = page.getByRole("img", { name: "Logo" });
+
+  try {
+    await page.route(STORAGE_UPLOADS, route =>
+      route.fulfill({ json: { Key: "logos/faux.png", Id: "faux" } }),
+    );
+    await page.goto(`/boardgames/${id}/edit`);
+    await page.getByRole("button", { name: "Modifier le logo" }).click();
+    await pick();
+    await expect(preview).toBeVisible();
+    const first = await preview.getAttribute("src");
+
+    const release = await holdSaves(page);
+    const save = page.getByRole("button", { name: "Enregistrer", exact: true });
+    await save.click();
+    await expect(save).toBeDisabled();
+    await pick();
+    await expect(preview).not.toHaveAttribute("src", String(first));
+    const second = await preview.getAttribute("src");
+
+    release();
+    await expect(save).toBeEnabled();
+    await expect(
+      page.getByRole("button", { name: "Fichier", exact: true }),
+    ).toBeVisible();
+    await expect(preview).toHaveAttribute("src", String(second));
+  } finally {
+    await adminClient().from("boardgames").delete().eq("id", id);
+  }
+});
+
+test("leaves the saved logo alone when a new one was cut short", async ({
+  page,
+}) => {
+  const id = await createWithLogo("Logo-coupe");
+
+  try {
+    // Never answered: the reload happens while the image is on its way.
+    await page.route(STORAGE_UPLOADS, () => {});
+    await page.goto(`/boardgames/${id}/edit`);
+    await page.getByRole("button", { name: "Modifier le logo" }).click();
+    await page.locator('input[type="file"]').setInputFiles({
+      name: "logo.png",
+      mimeType: "image/png",
+      buffer: PNG_1PX,
+    });
+    await expect(page.getByText("Envoi…")).toBeVisible();
+
+    await page.reload();
+
+    await expect(page.getByText(/Choisis l'image de nouveau/)).toBeVisible();
+    await expectStoredLogoSaved(page, id);
+  } finally {
+    await adminClient().from("boardgames").delete().eq("id", id);
+  }
+});
+
+test("leaves the saved logo alone when sending a new one failed", async ({
+  page,
+}) => {
+  const id = await createWithLogo("Logo-echec");
+
+  try {
+    await page.route(STORAGE_UPLOADS, route => route.abort());
+    await page.goto(`/boardgames/${id}/edit`);
+    await page.getByRole("button", { name: "Modifier le logo" }).click();
+    await page.locator('input[type="file"]').setInputFiles({
+      name: "logo.png",
+      mimeType: "image/png",
+      buffer: PNG_1PX,
+    });
+    await expect(page.getByText("Envoi du logo impossible.")).toBeVisible();
+
+    await page.reload();
+
+    await expect(page.getByText(/Choisis l'image de nouveau/)).toBeVisible();
+    await expectStoredLogoSaved(page, id);
+  } finally {
+    await adminClient().from("boardgames").delete().eq("id", id);
+  }
+});
+
+test("keeps what was typed while the form was saving", async ({ page }) => {
+  const id = await createWithLogo("Saisie-pendant");
+  const rounds = page.getByLabel("Nombre de tours (vide = illimité)");
+
+  try {
+    await page.goto(`/boardgames/${id}/edit`);
+    await rounds.fill("12");
+
+    const release = await holdSaves(page);
+    const save = page.getByRole("button", { name: "Enregistrer", exact: true });
+    await save.click();
+    await expect(save).toBeDisabled();
+    await rounds.fill("14");
+    release();
+    await expect(save).toBeEnabled();
+
+    await page.reload();
+
+    await expect(rounds).toHaveValue("14");
+    await expect(resumedNotice(page)).toBeVisible();
+  } finally {
+    await adminClient().from("boardgames").delete().eq("id", id);
+  }
+});
+
 test("drops an upload still under way when the logo change is cancelled", async ({
   page,
 }) => {
@@ -840,7 +1007,9 @@ test("declares a team format and a team note", async ({ page }) => {
     await page
       .getByRole("button", { name: "Enregistrer", exact: true })
       .click();
-    await expect(page.getByText("Enregistré ✓")).toBeVisible();
+    // « Enregistré » may still be the first save's: the draft going is this
+    // one's, and a reload before it would bring the ticked box back.
+    await expect.poll(() => draftKeys(page)).toEqual([]);
     expect(await saved()).toBeNull();
     await page.reload();
     await expect(

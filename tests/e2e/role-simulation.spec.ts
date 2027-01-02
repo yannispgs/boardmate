@@ -1,4 +1,4 @@
-import { adminClient } from "./utils/supabase";
+import { adminClient, seedReaderRole } from "./utils/supabase";
 import { expect, test } from "./utils/test";
 
 /**
@@ -16,19 +16,9 @@ test("narrows the application to a role, then hands the rights back", async ({
   page,
 }) => {
   const admin = adminClient();
-  const label = `Observateur ${Date.now().toString(36)}`;
-  const { data: role } = await admin
-    .from("roles")
-    .insert({ key: `observateur-${Date.now().toString(36)}`, label })
-    .select("id")
-    .single();
-  const roleId = role?.id as string;
+  const { id: roleId, label } = await seedReaderRole(admin);
 
   try {
-    await admin
-      .from("role_permissions")
-      .insert({ role_id: roleId, permission_key: "games.read" });
-
     await page.goto("/admin");
     await page.getByRole("button", { name: "Rôles" }).click();
 

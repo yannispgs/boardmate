@@ -2,10 +2,19 @@
 
 import { useState } from "react";
 
+import { DraftNotice } from "@/components/DraftNotice";
 import { Modal } from "@/components/Modal";
 import { ModalHeader } from "@/components/ModalHeader";
 import { modalCardClass } from "@/components/ui";
-import { pilesRemaining } from "@/lib/game/pair-scoring";
+import { pilesFor, pilesRemaining } from "@/lib/game/pair-scoring";
+import { useFormDraft } from "@/lib/hooks/use-form-draft";
+import {
+  draftFields,
+  pileFields,
+  pilesFromValues,
+  pileValues,
+} from "@/lib/ui/count-draft";
+import { z } from "@/lib/zod";
 import { PairScoreCircle, type Seat } from "./PairScoreCircle";
 
 /**
@@ -13,14 +22,19 @@ import { PairScoreCircle, type Seat } from "./PairScoreCircle";
  * ({@link PairScoreCircle}) plus the "Total final" gate. Every pile has to be
  * counted before the totals are worth anything — one missing pile zeroes two
  * players — so the gate waits for the whole ring.
+ *
+ * The piles are kept on the phone under `draftForm`, like the category sheet's
+ * cells.
  */
 export function PairScoreEntry({
+  draftForm,
   seats,
   onSubmit,
   onCancel,
   disabled,
   submitBlocked = false,
 }: Readonly<{
+  draftForm: string;
   seats: Seat[];
   onSubmit: (piles: Record<string, number>) => void;
   onCancel: () => void;
@@ -30,14 +44,27 @@ export function PairScoreEntry({
 }>) {
   const [piles, setPiles] = useState<Record<string, number>>({});
 
-  const remaining = pilesRemaining(
-    seats.map(s => s.id),
-    piles,
-  );
+  const ids = seats.map(s => s.id);
+  const remaining = pilesRemaining(ids, piles);
+  const kept = pileFields(pilesFor(ids), seats);
+  const draft = useFormDraft({
+    form: draftForm,
+    fields: draftFields(
+      kept.map(f => [f.name, f.label] as const),
+      z.number(),
+    ),
+    value: pileValues(piles, kept),
+    onResume: values => setPiles(pilesFromValues(values, kept)),
+  });
+
+  function cancel() {
+    draft.forget();
+    onCancel();
+  }
 
   return (
     <Modal
-      onClose={onCancel}
+      onClose={cancel}
       dismissable={false}
       label="Comptage des points"
       className={`${modalCardClass} max-w-md`}
@@ -45,10 +72,14 @@ export function PairScoreEntry({
       <ModalHeader
         title="Comptage des points"
         hint="Chaque tas est partagé par deux voisins ; le score d'un joueur est le produit de ses deux tas."
-        onClose={onCancel}
+        onClose={cancel}
       />
 
       <div className="min-h-0 flex-1 overflow-auto p-4">
+        <div className="mb-3 empty:hidden">
+          <DraftNotice draft={draft} />
+        </div>
+
         <PairScoreCircle
           seats={seats}
           piles={piles}

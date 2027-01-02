@@ -4,6 +4,7 @@ import type { PhaseSpec, PopulatedGame, RoundGoal } from "@/lib/domain";
 import { needsPhaseButton, nextPhase } from "@/lib/game/phase";
 import type { ScoreDirection } from "@/lib/game/scoring";
 import { stageGoalLabel, stageScores } from "@/lib/game/stage";
+import { countDraftForm } from "@/lib/ui/count-draft";
 import { LaunchControl } from "./LaunchControl";
 import { namedPlayers } from "./named-players";
 import { PastGoalCorrection } from "./PastGoalCorrection";
@@ -163,6 +164,7 @@ export function PlayControls({
   return (
     <>
       <TurnControls
+        draftForm={countDraftForm(game.id, `stage.${game.stage}.close`)}
         atFinalTurn={atFinalTurn}
         atStageEnd={atStageEnd}
         goalScores={stageScores(game.stages[game.stage - 1], catalogue)}

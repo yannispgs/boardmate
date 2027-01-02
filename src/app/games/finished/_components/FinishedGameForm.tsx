@@ -1,13 +1,13 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 
+import { DraftNotice } from "@/components/DraftNotice";
 import { ErrorText } from "@/components/ErrorText";
+import { LoadError } from "@/components/LoadError";
 import type {
   Boardgame,
-  ExtensionId,
-  ExtensionScenarioId,
   Player,
   PlayerId,
   ScoringSpec,
@@ -15,7 +15,6 @@ import type {
 } from "@/lib/domain";
 import { reportError } from "@/lib/errors/report-error";
 import {
-  type BetManche,
   betFinished,
   blankBetManche,
   patchBetManche,
@@ -30,10 +29,8 @@ import { localDay } from "@/lib/game/game-filters";
 import type { LadderEntryRules } from "@/lib/game/ladder";
 import {
   blankManche,
-  type LadderManche,
   ladderFinished,
   type MancheFinished,
-  type MancheMode,
   patchManche,
 } from "@/lib/game/ladder-finished";
 import { remapPiles } from "@/lib/game/pair-scoring";
@@ -45,18 +42,29 @@ import {
 import { type StagePick, stageGoalPrefill } from "@/lib/game/stage";
 import { formatFor } from "@/lib/game/team-mode";
 import { useBoardgames } from "@/lib/hooks/use-boardgames";
-import { useExtensions } from "@/lib/hooks/use-extensions";
+import { useReadExtensions } from "@/lib/hooks/use-extensions";
+import { useFields } from "@/lib/hooks/use-fields";
+import { useFormDraft } from "@/lib/hooks/use-form-draft";
 import { useGames } from "@/lib/hooks/use-games";
+import { useLatch } from "@/lib/hooks/use-latch";
 import { usePlayers } from "@/lib/hooks/use-players";
+import {
+  alsoLost,
+  blankFinishedParty,
+  finishedPartyFields,
+  fitFinishedParty,
+} from "@/lib/ui/party-draft";
 import { toggled } from "@/lib/ui/selection";
-import type { CategoryRaw } from "../../_components/CategoryScoreGrid";
 import { ExtensionPicker } from "../../_components/ExtensionPicker";
 import {
-  type EntryMode,
   type FinishedEntry,
   finishedEntry,
 } from "../../_components/finished-entry";
 import { TeamSetup } from "../../_components/TeamsBlock";
+import {
+  extensionsPending,
+  useDropRetired,
+} from "../../_components/use-drop-retired";
 import { useTeams } from "../../_components/use-teams";
 import { BetMancheGrid } from "./BetMancheGrid";
 import { BoardgamePicker } from "./BoardgamePicker";
@@ -101,8 +109,29 @@ function teamVerdict(
   return ladder === null ? null : manches;
 }
 
+/** Puts one manche's line right in whichever grid the game uses. */
+function patchRow<T>(
+  list: Array<{ key: number; manche: T }>,
+  index: number,
+  patch: (manche: T) => T,
+): Array<{ key: number; manche: T }> {
+  return list.map((m, i) =>
+    i === index ? { ...m, manche: patch(m.manche) } : m,
+  );
+}
+
 const sectionClass =
   "flex flex-col gap-3 rounded-xl border border-black/10 p-4 dark:border-white/10";
+
+/**
+ * Everything but a co-operative box, which has no result to record here yet.
+ * Written as what is turned away rather than what is let in: a hybrid game is
+ * played, ended and ranked exactly like a competitive one everywhere else in
+ * the app, so an allow-list dropped it from this screen alone.
+ */
+function recordable(boardgame: Boardgame): boolean {
+  return boardgame.isActive && boardgame.kind !== "cooperative";
+}
 
 /**
  * Records a game that was played away from the app — pick the game and what it
@@ -111,44 +140,78 @@ const sectionClass =
  */
 export function FinishedGameForm() {
   const router = useRouter();
-  const { boardgames } = useBoardgames();
-  const { players } = usePlayers();
+  const boardgameList = useBoardgames();
+  const playerList = usePlayers();
+  const { boardgames } = boardgameList;
+  const { players } = playerList;
   const { createFinished } = useGames();
 
-  const [boardgame, setBoardgame] = useState<Boardgame | null>(null);
-  const [selected, setSelected] = useState<Player[]>([]);
-  const [endedAt, setEndedAt] = useState(today());
-  const [totals, setTotals] = useState<Record<string, string>>({});
-  const [entryMode, setEntryMode] = useState<EntryMode>("total");
-  const [catRaw, setCatRaw] = useState<CategoryRaw>({});
-  const [piles, setPiles] = useState<Record<string, number>>({});
-  const [extensionIds, setExtensionIds] = useState<ExtensionId[]>([]);
-  const [scenarioByExtension, setScenarioByExtension] = useState<
-    Record<ExtensionId, ExtensionScenarioId>
-  >({});
-  const [picks, setPicks] = useState<StagePick[]>([]);
-  const [stageRaw, setStageRaw] = useState<StageGoalRaw>({});
-  // Null while the form's own suggestion stands; set once the table picks.
-  const [winnerIds, setWinnerIds] = useState<PlayerId[] | null>(null);
-  // Phase 10 and Luz: the totals alone, or the manches one by one — each
-  // keyed by a number of its own, since removing one shifts the others' places.
-  const [mancheMode, setMancheMode] = useState<MancheMode>("total");
-  const [manches, setManches] = useState<
-    Array<{ key: number; manche: LadderManche }>
-  >([]);
-  const [betManches, setBetManches] = useState<
-    Array<{ key: number; manche: BetManche }>
-  >([]);
-  const [nextKey, setNextKey] = useState(0);
+  // Everything typed, in one value: what the draft keeps, ids only.
+  const [party, setParty, setWhole] = useFields(() =>
+    blankFinishedParty(today()),
+  );
+  const {
+    endedAt,
+    totals,
+    entryMode,
+    catRaw,
+    piles,
+    extensionIds,
+    scenarioByExtension,
+    picks,
+    stageRaw,
+    winnerIds,
+    mancheMode,
+    manches,
+    betManches,
+  } = party;
+  // What a resumed draft named that is no longer there to be chosen.
+  const [gone, setGone] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Everything but a co-operative box, which has no result to record here yet.
-  // Written as what is turned away rather than what is let in: a hybrid game is
-  // played, ended and ranked exactly like a competitive one everywhere else in
-  // the app, so an allow-list dropped it from this screen alone.
-  const games = boardgames.filter(b => b.isActive && b.kind !== "cooperative");
-  const extensions = useExtensions(boardgame?.id ?? null);
+  // Nothing to choose from until both lists are read: the draft is read against
+  // the blank form, and names its game and players in them.
+  const opened = useLatch(
+    [boardgameList, playerList].every(
+      list => !list.loading && list.error === null,
+    ),
+  );
+  const games = opened ? boardgames.filter(recordable) : [];
+  const fields = useMemo(
+    () => finishedPartyFields(boardgames.filter(recordable).map(b => b.id)),
+    [boardgames],
+  );
+  const formDraft = useFormDraft({
+    form: opened ? "finished" : null,
+    fields,
+    value: party,
+    onResume: resumed => {
+      const fitted = fitFinishedParty(
+        resumed,
+        players.filter(p => p.isActive).map(p => p.id),
+      );
+
+      setGone(fitted.lost);
+      setWhole(fitted.value);
+    },
+  });
+
+  const boardgame = boardgames.find(b => b.id === party.boardgameId) ?? null;
+  const selected = party.playerIds.flatMap(id =>
+    players.filter(p => p.id === id),
+  );
+  const offered = useReadExtensions(boardgame?.id ?? null);
+  const extensions = offered ?? [];
+  useDropRetired(offered, party, kept => {
+    setGone(labels => [...labels, ...kept.lost]);
+    setWhole(current => ({
+      ...current,
+      extensionIds: kept.extensionIds,
+      scenarioByExtension: kept.scenarioByExtension,
+      winnerIds: null,
+    }));
+  });
   // A game played with Oceania is scored on Oceania's sheet and was laid out
   // with its tiles, exactly as it would have been at launch.
   const { scoring, catalogue, schedule, stageLabel } = finishedSetup(
@@ -207,15 +270,15 @@ export function FinishedGameForm() {
     teamFormat,
     selected,
     reseated => {
-      setPiles(p =>
-        remapPiles(
-          selected.map(s => s.id),
-          reseated.map(s => s.id),
-          p,
-        ),
-      );
-      setSelected(reseated);
+      const playerIds = reseated.map(s => s.id);
+
+      setWhole(current => ({
+        ...current,
+        playerIds,
+        piles: remapPiles(current.playerIds, playerIds, current.piles),
+      }));
     },
+    [party.teams, teams => setParty("teams", teams)],
   );
   const teamResult =
     teamPick.teams === undefined
@@ -231,40 +294,39 @@ export function FinishedGameForm() {
   const effectiveWinners =
     winnerIds ?? teamResult?.preselected ?? choice.preselected;
 
+  /** Keeps or drops the winner: whatever changes the scores unsettles it. */
+  function setWinnerIds(ids: PlayerId[] | null) {
+    setParty("winnerIds", ids);
+  }
+
   /** Lights or darkens a whole team as the winner. */
   function toggleTeam(team: number) {
     setWinnerIds(toggledTeam(teamResult?.totals ?? [], effectiveWinners, team));
   }
 
   function chooseBoardgame(b: Boardgame) {
-    setBoardgame(b);
-    setTotals({});
-    setCatRaw({});
-    setPiles({});
-    setExtensionIds([]);
-    setScenarioByExtension({});
-    setPicks([]);
-    setStageRaw({});
-    // A category sheet is long to fill in after the fact, so it opens on the
-    // total. Shared piles are the opposite: they are what was on the table, and
-    // the total is the multiplication the app is there to do.
-    setEntryMode(b.scoring?.entry === "pairs" ? "detail" : "total");
-    setMancheMode("total");
-    setManches([]);
-    setBetManches([]);
-    setWinnerIds(null);
+    setWhole(current => ({
+      // The day and the table are not the game's: they stay.
+      ...blankFinishedParty(current.endedAt),
+      playerIds: current.playerIds,
+      teams: current.teams,
+      boardgameId: b.id,
+      // A category sheet is long to fill in after the fact, so it opens on the
+      // total. Shared piles are the opposite: they are what was on the table,
+      // and the total is the multiplication the app is there to do.
+      entryMode: b.scoring?.entry === "pairs" ? "detail" : "total",
+    }));
   }
 
   function togglePlayer(p: Player) {
-    setWinnerIds(null);
-    // A pile is named after its place round the table, so changing who sits
-    // there makes the counted ones meaningless.
-    setPiles({});
-    setSelected(prev =>
-      prev.some(s => s.id === p.id)
-        ? prev.filter(s => s.id !== p.id)
-        : [...prev, p],
-    );
+    setWhole(current => ({
+      ...current,
+      winnerIds: null,
+      // A pile is named after its place round the table, so changing who sits
+      // there makes the counted ones meaningless.
+      piles: {},
+      playerIds: toggled(current.playerIds, p.id),
+    }));
   }
 
   /**
@@ -291,7 +353,7 @@ export function FinishedGameForm() {
     const cells = stageGoalPrefill(scoring.sheet, playerIds, next.scores);
 
     setWinnerIds(null);
-    setCatRaw(raw => mergeCells(raw, cells));
+    setParty("catRaw", raw => mergeCells(raw, cells));
   }
 
   /** The night read off its manches, on a game entered that way — or null. */
@@ -323,34 +385,28 @@ export function FinishedGameForm() {
   /** Adds `count` empty manches at the end of the grid. */
   function addManches(count: number) {
     const ids = selected.map(p => p.id);
-    const keys = Array.from({ length: count }, (_unused, i) => nextKey + i);
 
-    setWinnerIds(null);
+    setWhole(current => {
+      const taken = [...current.manches, ...current.betManches].map(m => m.key);
+      const first = Math.max(-1, ...taken) + 1;
+      const keys = Array.from({ length: count }, (_unused, i) => first + i);
+      const added =
+        bet === null
+          ? {
+              manches: [
+                ...current.manches,
+                ...keys.map(key => ({ key, manche: blankManche(ids) })),
+              ],
+            }
+          : {
+              betManches: [
+                ...current.betManches,
+                ...keys.map(key => ({ key, manche: blankBetManche(ids) })),
+              ],
+            };
 
-    if (bet === null) {
-      setManches(list => [
-        ...list,
-        ...keys.map(key => ({ key, manche: blankManche(ids) })),
-      ]);
-    } else {
-      setBetManches(list => [
-        ...list,
-        ...keys.map(key => ({ key, manche: blankBetManche(ids) })),
-      ]);
-    }
-
-    setNextKey(k => k + count);
-  }
-
-  /** Puts one manche's line right in whichever grid the game uses. */
-  function patchRow<T>(
-    list: Array<{ key: number; manche: T }>,
-    index: number,
-    patch: (manche: T) => T,
-  ): Array<{ key: number; manche: T }> {
-    return list.map((m, i) =>
-      i === index ? { ...m, manche: patch(m.manche) } : m,
-    );
+      return { ...current, ...added, winnerIds: null };
+    });
   }
 
   /** The grid of the game's manches: Luz's donnes, or Phase 10's climb. */
@@ -366,7 +422,7 @@ export function FinishedGameForm() {
           disabled={submitting}
           onChange={(index, playerId, patch) => {
             setWinnerIds(null);
-            setBetManches(list =>
+            setParty("betManches", list =>
               patchRow(list, index, manche =>
                 patchBetManche(manche, playerId, patch, bet, index + 1),
               ),
@@ -387,7 +443,7 @@ export function FinishedGameForm() {
         disabled={submitting}
         onChange={(index, playerId, patch) => {
           setWinnerIds(null);
-          setManches(list =>
+          setParty("manches", list =>
             patchRow(list, index, manche =>
               patchManche(manche, playerId, patch, entryRules),
             ),
@@ -398,14 +454,51 @@ export function FinishedGameForm() {
     );
   }
 
+  /** The manches' own entry, or the totals alone: null on any other game. */
+  function mancheEntry(): ReactNode {
+    return (ladder === null && bet === null) || scoring === null ? null : (
+      <MancheEntrySection
+        scoring={scoring}
+        stageLabel={stageLabel}
+        players={selected}
+        mode={mancheMode}
+        totals={totals}
+        grid={mancheGrid()}
+        error={climb?.error ?? null}
+        disabled={submitting}
+        onMode={mode => {
+          setWinnerIds(null);
+          setParty("mancheMode", mode);
+
+          // A game played to its end lasts at least as many manches as
+          // the ladder has rungs (Phase 10), or exactly its count (Luz),
+          // so the grid opens on that many rather than on nothing.
+          if (
+            mode === "detail" &&
+            manches.length === 0 &&
+            betManches.length === 0
+          ) {
+            addManches(opening);
+          }
+        }}
+        onTotal={(id, text) => {
+          setWinnerIds(null);
+          setParty("totals", t => ({ ...t, [id]: text }));
+        }}
+        onAddManche={() => addManches(1)}
+      />
+    );
+  }
+
   function removeManche(index: number) {
     setWinnerIds(null);
-    setManches(list => list.filter((_m, i) => i !== index));
-    setBetManches(list => list.filter((_m, i) => i !== index));
+    setParty("manches", list => list.filter((_m, i) => i !== index));
+    setParty("betManches", list => list.filter((_m, i) => i !== index));
   }
 
   const canSubmit =
     boardgame !== null &&
+    !extensionsPending(extensionIds, offered) &&
     selected.length >= 2 &&
     scoresComplete &&
     effectiveWinners.length > 0 &&
@@ -439,6 +532,7 @@ export function FinishedGameForm() {
         stages: goals.complete ? goals.stages : [],
         stageScores: climb === null ? goals.scores : climb.stageScores,
       });
+      formDraft.forget();
       router.push("/games");
     } catch (cause) {
       reportError(cause, "finished-game");
@@ -449,6 +543,15 @@ export function FinishedGameForm() {
 
   return (
     <div className="flex flex-col gap-6">
+      <DraftNotice draft={alsoLost(formDraft, gone)} />
+
+      <LoadError
+        message={boardgameList.error ?? playerList.error}
+        onRetry={() =>
+          Promise.all([boardgameList.reload(), playerList.reload()])
+        }
+      />
+
       <BoardgamePicker
         boardgames={games}
         selected={boardgame}
@@ -464,10 +567,13 @@ export function FinishedGameForm() {
           players={selected.length}
           onToggle={id => {
             setWinnerIds(null);
-            setExtensionIds(prev => toggled(prev, id));
+            setParty("extensionIds", prev => toggled(prev, id));
           }}
           onPickScenario={(extension, id) => {
-            setScenarioByExtension(prev => ({ ...prev, [extension]: id }));
+            setParty("scenarioByExtension", prev => ({
+              ...prev,
+              [extension]: id,
+            }));
           }}
         />
       ) : null}
@@ -511,40 +617,7 @@ export function FinishedGameForm() {
           piles={piles}
           winners={effectiveWinners}
           candidates={candidates}
-          scoreEntry={
-            (ladder !== null || bet !== null) && scoring !== null ? (
-              <MancheEntrySection
-                scoring={scoring}
-                stageLabel={stageLabel}
-                players={selected}
-                mode={mancheMode}
-                totals={totals}
-                grid={mancheGrid()}
-                error={climb?.error ?? null}
-                disabled={submitting}
-                onMode={mode => {
-                  setWinnerIds(null);
-                  setMancheMode(mode);
-
-                  // A game played to its end lasts at least as many manches as
-                  // the ladder has rungs (Phase 10), or exactly its count (Luz),
-                  // so the grid opens on that many rather than on nothing.
-                  if (
-                    mode === "detail" &&
-                    manches.length === 0 &&
-                    betManches.length === 0
-                  ) {
-                    addManches(opening);
-                  }
-                }}
-                onTotal={(id, text) => {
-                  setWinnerIds(null);
-                  setTotals(t => ({ ...t, [id]: text }));
-                }}
-                onAddManche={() => addManches(1)}
-              />
-            ) : null
-          }
+          scoreEntry={mancheEntry()}
           choice={choice}
           winnerEntry={
             teamResult === null ? null : (
@@ -559,9 +632,9 @@ export function FinishedGameForm() {
           }
           teamMode={teamResult !== null}
           disabled={submitting}
-          onEndedAt={setEndedAt}
+          onEndedAt={day => setParty("endedAt", day)}
           onPicks={next => {
-            setPicks(next);
+            setParty("picks", next);
             fillDerived(next, stageRaw);
           }}
           onStageCell={(id, key, text) => {
@@ -570,24 +643,27 @@ export function FinishedGameForm() {
               [id]: { ...stageRaw[id], [key]: text },
             };
 
-            setStageRaw(next);
+            setParty("stageRaw", next);
             fillDerived(picks, next);
           }}
           onEntryMode={mode => {
             setWinnerIds(null);
-            setEntryMode(mode);
+            setParty("entryMode", mode);
           }}
           onTotal={(id, text) => {
             setWinnerIds(null);
-            setTotals(t => ({ ...t, [id]: text }));
+            setParty("totals", t => ({ ...t, [id]: text }));
           }}
           onCell={(id, key, text) => {
             setWinnerIds(null);
-            setCatRaw(r => ({ ...r, [id]: { ...r[id], [key]: text } }));
+            setParty("catRaw", r => ({
+              ...r,
+              [id]: { ...r[id], [key]: text },
+            }));
           }}
           onPile={(key, value) => {
             setWinnerIds(null);
-            setPiles(p => ({ ...p, [key]: value }));
+            setParty("piles", p => ({ ...p, [key]: value }));
           }}
           onWinner={id => setWinnerIds(toggled(effectiveWinners, id))}
         />

@@ -46,10 +46,11 @@ export const fieldClass =
  *
  * `dvh` and not `lvh`: the large viewport is the phone's screen **with the
  * browser bars hidden**, so a card measured on it hangs under the toolbar and
- * takes its own footer with it.
+ * takes its own footer with it. Goes on `Modal` itself: the `100%` of its
+ * height is measured on the modal, and means nothing on a child of the card.
  */
 export const modalCardClass =
-  "flex max-h-[90dvh] w-full flex-col rounded-xl border border-black/10 bg-white shadow-xl dark:border-white/10 dark:bg-zinc-900";
+  "flex max-h-[min(90dvh,100%)] w-full flex-col rounded-xl border border-black/10 bg-white shadow-xl dark:border-white/10 dark:bg-zinc-900";
 
 /** A pill-shaped choice, filled in when it is the one in force. */
 export const chipClass = (active: boolean) =>

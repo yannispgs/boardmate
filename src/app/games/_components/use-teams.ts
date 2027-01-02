@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import type { GameMode, Player, PlayerId, TeamFormat } from "@/lib/domain";
 import {
   dealtTeams,
@@ -8,6 +7,7 @@ import {
   seatingAllowed,
   teamsAreValid,
 } from "@/lib/game/team-mode";
+import type { DrawnTeams } from "@/lib/ui/party-draft";
 
 /**
  * What the teams were drawn for: this game, in this format, at this table
@@ -46,27 +46,28 @@ export type TeamPick = ReturnType<typeof useTeams>;
  *
  * `onReseat` receives the table reseated turn about, when the format wants the
  * teams to alternate and a change of teams left teammates side by side.
+ *
+ * The teams as drawn are the caller's state, so that a draft keeps them.
  */
 export function useTeams(
   scope: string,
   format: TeamFormat | null,
   players: Player[],
   onReseat: (players: Player[]) => void,
+  [drawn, onDrawn]: readonly [
+    DrawnTeams | null,
+    (drawn: DrawnTeams | null) => void,
+  ],
 ) {
-  const [state, setState] = useState<{
-    key: string;
-    teamOf: Record<PlayerId, number>;
-  } | null>(null);
-
   const key = teamsKey(scope, format, players);
-  const teamOf = format !== null && state?.key === key ? state.teamOf : null;
+  const teamOf = format !== null && drawn?.key === key ? drawn.teamOf : null;
   const mode: GameMode = teamOf === null ? "classic" : "teams";
   const teams = teamOf === null ? undefined : players.map(p => teamOf[p.id]);
   const valid =
     format === null || teams === undefined || teamsAreValid(format, teams);
 
   function change(next: Record<PlayerId, number>) {
-    setState({ key, teamOf: next });
+    onDrawn({ key, teamOf: next });
 
     if (format === null) {
       return;
@@ -88,7 +89,7 @@ export function useTeams(
 
   function setMode(next: GameMode) {
     if (next === "classic" || format === null) {
-      setState(null);
+      onDrawn(null);
 
       return;
     }

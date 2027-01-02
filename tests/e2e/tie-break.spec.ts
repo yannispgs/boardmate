@@ -1,13 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { openScoreSheet } from "./utils/end-of-game";
-import { confirmLaunch, funnelToRecap } from "./utils/funnel";
-import {
-  adminClient,
-  dropSeeded,
-  seedBoardgame,
-  seedPlayers,
-} from "./utils/supabase";
-import { expect, type Locator, type Page, test } from "./utils/test";
+import { fillLine, sheetScoring, withParty } from "./utils/party";
+import { expect, type Page, test } from "./utils/test";
 
 /**
  * Games that end level, and the two places the table gets asked to separate the
@@ -22,77 +16,6 @@ import { expect, type Locator, type Page, test } from "./utils/test";
 
 /** The secondary rule both games are given, asked at the end. */
 const JETONS = { key: "jetons", label: "Le plus de jetons", source: "ask" };
-
-/** A party of three on a game of its own, launched and waiting to be scored. */
-interface TiedParty {
-  admin: SupabaseClient;
-  players: string[];
-  gameId: string;
-}
-
-/**
- * Seeds three players and a game scored as `scoring` says, plays the funnel to
- * the launched party, hands it to `scenario`, then drops all of it.
- */
-async function withParty(
-  page: Page,
-  label: string,
-  scoring: Readonly<Record<string, unknown>>,
-  scenario: (party: TiedParty) => Promise<void>,
-): Promise<void> {
-  const admin = adminClient();
-  const players = await seedPlayers(3);
-  const name = `E2E ${label} ${Date.now().toString(36)}`;
-  let boardgameId: string | null = null;
-  let gameId: string | null = null;
-
-  try {
-    boardgameId = await seedBoardgame(admin, {
-      name,
-      roundLimit: null,
-      scoring,
-    });
-
-    // Funnel: our game, no config, all three players.
-    await funnelToRecap(page, players, undefined, name);
-    await page.getByRole("button", { name: "Créer la partie" }).click();
-    gameId = await confirmLaunch(page);
-
-    await scenario({ admin, players, gameId });
-  } finally {
-    await dropSeeded(admin, {
-      games: [gameId],
-      boardgames: [boardgameId],
-      playerNames: players,
-    });
-  }
-}
-
-/** A sheet the app totals itself, `lines` on it, separated by `tieBreak`. */
-function sheetScoring(
-  lines: Array<{ key: string; label: string }>,
-  tieBreak: ReadonlyArray<Readonly<Record<string, unknown>>>,
-) {
-  return {
-    timing: "final",
-    entry: "categories",
-    winCondition: { type: "highest" },
-    sheet: lines,
-    tieBreak,
-  };
-}
-
-/** Fills one line of a sheet (or of its correction) for every player, in seat order. */
-async function fillLine(
-  scope: Page | Locator,
-  line: string,
-  players: string[],
-  values: number[],
-): Promise<void> {
-  for (const [i, name] of players.entries()) {
-    await scope.getByLabel(`${line} — ${name}`).fill(String(values[i]));
-  }
-}
 
 /** Each seat's recorded score and crown, in seat order. */
 async function seatsOf(

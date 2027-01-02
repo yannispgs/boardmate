@@ -1,6 +1,7 @@
 "use client";
 
 import { signOut } from "@/lib/auth/actions";
+import { forgetEveryDraft } from "@/lib/hooks/use-form-draft";
 
 import { Drawer } from "./Drawer";
 import {
@@ -79,7 +80,7 @@ export function MoreSheet({
               {version}
             </span>
           </div>
-          <form action={signOut}>
+          <form action={signOut} onSubmit={forgetEveryDraft}>
             <button
               type="submit"
               className="rounded-lg border border-black/15 px-3 py-2 text-sm font-medium text-rose-700 transition hover:bg-black/5 dark:border-white/15 dark:text-rose-400 dark:hover:bg-white/5"

@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
+import { DraftNotice } from "@/components/DraftNotice";
 import { ErrorText } from "@/components/ErrorText";
 import { fieldClass } from "@/components/ui";
 import type {
@@ -15,9 +16,11 @@ import { reportError } from "@/lib/errors/report-error";
 import {
   clocksFor,
   PHASE_CLOCK_LABELS,
+  phaseClockDraftFields,
   withPhaseClocks,
 } from "@/lib/game/phase";
 import { useBoardgames } from "@/lib/hooks/use-boardgames";
+import { useFormDraft } from "@/lib/hooks/use-form-draft";
 
 const sectionHeading =
   "text-sm font-semibold uppercase tracking-wide text-zinc-400";
@@ -75,6 +78,16 @@ function PhaseClocksForm({
   const changed = phases.some(phase => picked[phase.key] !== phase.clock);
   // A manche the table closes itself follows no turn, so no countdown either.
   const byHand = boardgame.stages?.advance === "manual";
+  const draftFields = useMemo(
+    () => phaseClockDraftFields(phases, byHand),
+    [phases, byHand],
+  );
+  const draft = useFormDraft({
+    form: `phase-clocks.${boardgame.id}`,
+    fields: draftFields,
+    value: picked,
+    onResume: kept => setPicked(current => ({ ...current, ...kept })),
+  });
 
   async function save() {
     setSaving(true);
@@ -84,6 +97,7 @@ function PhaseClocksForm({
       // Laid over the phases as they are NOW, by key — never rebuilt from what
       // this form shows, which would drop the draft block it does not show.
       await onSave(withPhaseClocks(phases, picked, byHand));
+      draft.saved(picked);
       setSaved(true);
       window.setTimeout(() => setSaved(false), 3000);
     } catch (cause) {
@@ -103,6 +117,8 @@ function PhaseClocksForm({
           Les phases viennent des règles du jeu. Pour chacune, choisis ce qui la
           chronomètre.
         </p>
+
+        <DraftNotice draft={draft} />
 
         {/* The master switch still wins (option A, 2026-08-21): unticked, no
             clock runs whatever a phase says — said here rather than leaving

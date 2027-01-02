@@ -2,10 +2,20 @@
 
 import { type ReactNode, useState } from "react";
 
+import { DraftNotice } from "@/components/DraftNotice";
 import { Modal } from "@/components/Modal";
 import { ModalHeader } from "@/components/ModalHeader";
 import { modalCardClass } from "@/components/ui";
 import type { PlayerId, ScoreGrid, ScoreSheetItem } from "@/lib/domain";
+import { sheetCategories } from "@/lib/game/scoring";
+import { useFormDraft } from "@/lib/hooks/use-form-draft";
+import {
+  cellValues,
+  draftFields,
+  gridCells,
+  withCells,
+} from "@/lib/ui/count-draft";
+import { z } from "@/lib/zod";
 import {
   type CategoryRaw,
   CategoryScoreGrid,
@@ -17,8 +27,13 @@ import {
  * End-of-game category scoresheet in a modal: the double-entry grid
  * ({@link CategoryScoreGrid}) plus the "Total final" gate. The grand total
  * stays hidden until "Total final" to keep the suspense for the reveal.
+ *
+ * What is typed is kept on the phone under `draftForm` until the sheet is
+ * cancelled, or the party ends: handing it in is not the end of it, a tie
+ * being recorded only once the tie-break is settled.
  */
 export function CategoryScoreEntry({
+  draftForm,
   players,
   sheet,
   initial,
@@ -32,6 +47,7 @@ export function CategoryScoreEntry({
   disabled,
   submitBlocked = false,
 }: Readonly<{
+  draftForm: string;
   players: { id: PlayerId; name: string }[];
   sheet: ScoreSheetItem[];
   /**
@@ -69,6 +85,18 @@ export function CategoryScoreEntry({
   // manche corrected while the sheet is open shows on it at once.
   const raw = withReadOnly(typed, initial, readOnlyKeys);
 
+  // Cell by cell, and the typeable ones alone.
+  const cells = gridCells(players, sheetCategories(sheet), readOnlyKeys);
+  const draft = useFormDraft({
+    form: draftForm,
+    fields: draftFields(
+      cells.map(c => [c.name, c.label] as const),
+      z.string(),
+    ),
+    value: cellValues(typed, cells),
+    onResume: values => setTyped(current => withCells(current, cells, values)),
+  });
+
   const remaining = gridRemaining(players, sheet, raw, readOnlyKeys);
   const complete = remaining === 0;
 
@@ -79,16 +107,24 @@ export function CategoryScoreEntry({
     }));
   }
 
+  function cancel() {
+    draft.forget();
+    onCancel();
+  }
+
   return (
     <Modal
-      onClose={onCancel}
+      onClose={cancel}
       dismissable={false}
       label="Comptage des points"
       className={`${modalCardClass} max-w-md`}
     >
-      <ModalHeader title="Comptage des points" onClose={onCancel} />
+      <ModalHeader title="Comptage des points" onClose={cancel} />
 
       <div className="min-h-0 flex-1 overflow-auto p-3">
+        <div className="mb-3 empty:hidden">
+          <DraftNotice draft={draft} />
+        </div>
         <CategoryScoreGrid
           players={players}
           sheet={sheet}

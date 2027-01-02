@@ -5,6 +5,7 @@ import { useState } from "react";
 import type { PopulatedGame, RoundGoal } from "@/lib/domain";
 import { stageGoalLabel } from "@/lib/game/stage";
 import { changedEntries, correctableGoalStages } from "@/lib/game/stage-tally";
+import { countDraftForm } from "@/lib/ui/count-draft";
 
 import { namedPlayers } from "./named-players";
 import { PastStageCardList } from "./PastStageCardList";
@@ -60,6 +61,7 @@ export function PastGoalCorrection({
 
       {edited === null ? null : (
         <StagePointsPrompt
+          draftForm={countDraftForm(game.id, `stage.${edited}.fix`)}
           stage={edited}
           stageLabel={stageLabel}
           intro={goalIntro(stageGoalLabel(tileOf(edited), catalogue))}

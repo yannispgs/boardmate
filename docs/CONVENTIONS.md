@@ -253,6 +253,11 @@ otherwise. **Updated on every remark from the project owner.**
   before the release starts building makes it skip the release, silently. To
   catch up: « Redeploy » in Vercel, « Use project's Ignore Build Step »
   unchecked.
+- **The release PR's checks do not start by themselves** (release-please pushes
+  with the workflow's own token): close and reopen the PR to run them, again
+  each time its branch is rewritten.
+- **A revert is titled `fix:` or `revert:`**, never `chore:`: release-please
+  must open a release for it, or it never reaches production.
 - **Production migrations** are applied right after the release PR is merged,
   not when each PR is: every file added under `supabase/migrations/` since the
   previous tag, in order. The dev project gets them when the PR opens.

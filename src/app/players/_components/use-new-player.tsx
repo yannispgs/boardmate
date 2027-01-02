@@ -6,8 +6,15 @@ import type { ConfirmRequest } from "@/components/ConfirmDialog";
 import type { NewPlayer, Player } from "@/lib/domain";
 import { reportError } from "@/lib/errors/report-error";
 import { nameTaken } from "@/lib/game/player-name";
+import { useFormDraft } from "@/lib/hooks/use-form-draft";
 import { DuplicateNameError } from "@/lib/repositories/errors";
+import type { DraftFields } from "@/lib/ui/form-draft";
+import { z } from "@/lib/zod";
 import { NewPlayerForm } from "./NewPlayerForm";
+
+const DRAFT_FIELDS: DraftFields<{ name: string }> = {
+  name: { label: "Nom du joueur", schema: z.string() },
+};
 
 /**
  * Adding a player, from the button that offers it to the row that appears: owns
@@ -34,8 +41,15 @@ export function useNewPlayer({
   const [name, setName] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [nameError, setNameError] = useState<string | null>(null);
+  const draft = useFormDraft({
+    form: open ? "player.new" : null,
+    fields: DRAFT_FIELDS,
+    value: { name },
+    onResume: kept => setName(kept.name),
+  });
 
   function close() {
+    draft.forget();
     setName("");
     setNameError(null);
     setOpen(false);
@@ -92,6 +106,7 @@ export function useNewPlayer({
       name={name}
       error={nameError}
       submitting={submitting}
+      draft={draft}
       onName={value => {
         setName(value);
         setNameError(null);

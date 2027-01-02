@@ -12,6 +12,7 @@ import {
   needsPhaseButton,
   nextPhase,
   PHASE_CLOCK_LABELS,
+  phaseClockDraftFields,
   playedDraft,
   turnTimerApplies,
   withPhaseClocks,
@@ -273,5 +274,28 @@ describe("withPhaseClocks", () => {
     expect(withPhaseClocks(phases, { action: "stopwatch" })[1].clock).toBe(
       "stopwatch",
     );
+  });
+});
+
+describe("phaseClockDraftFields", () => {
+  it("has a field per phase, taking only a clock it can run", () => {
+    const fields = phaseClockDraftFields(TM);
+
+    expect(Object.keys(fields)).toEqual(TM.map(phase => phase.key));
+    expect(fields[TM[0].key].label).toContain(TM[0].label);
+
+    for (const phase of TM) {
+      const takes = fields[phase.key].schema.safeParse("turnTimer").success;
+
+      expect(takes).toBe(clocksFor(phase.mode).includes("turnTimer"));
+    }
+  });
+
+  it("takes no countdown where the table closes the manche itself", () => {
+    const fields = phaseClockDraftFields(TM, true);
+
+    for (const { key } of TM) {
+      expect(fields[key].schema.safeParse("turnTimer").success).toBe(false);
+    }
   });
 });

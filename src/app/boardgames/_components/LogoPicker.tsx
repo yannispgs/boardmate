@@ -110,6 +110,11 @@ export function LogoPicker({
           <span className="text-xs text-zinc-500">{status}</span>
         ) : null}
       </div>
+      {logo.unsent ? (
+        <p className="text-xs text-amber-600 dark:text-amber-400">
+          Choisis l&apos;image de nouveau : son envoi n&apos;a pas abouti.
+        </p>
+      ) : null}
     </div>
   );
 }

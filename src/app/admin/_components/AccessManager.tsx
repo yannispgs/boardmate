@@ -16,6 +16,8 @@ import {
 } from "@/lib/domain";
 import { reportError } from "@/lib/errors/report-error";
 import { useAccess } from "@/lib/hooks/use-access";
+import { forgetDrafts } from "@/lib/hooks/use-form-draft";
+import { roleForm } from "@/lib/ui/role-draft";
 import type { AccessTab } from "./AccessTabs";
 import { AccessTabs } from "./AccessTabs";
 import { AccountsPanel } from "./AccountsPanel";
@@ -150,6 +152,8 @@ export function AccessManager({
       } else {
         await saveRole(edited, label, description, permissionKeys);
       }
+
+      forgetDrafts(roleForm(edited?.id ?? null));
 
       setEditing(null);
     } catch (cause) {

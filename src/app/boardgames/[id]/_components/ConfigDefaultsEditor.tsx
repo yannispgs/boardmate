@@ -1,9 +1,15 @@
 "use client";
 
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useMemo, useState } from "react";
 
 import { ConfigFieldList } from "@/components/ConfigFieldList";
+import { DraftNotice } from "@/components/DraftNotice";
 import { ErrorText } from "@/components/ErrorText";
+import {
+  configDraft,
+  configDraftFields,
+  draftedValues,
+} from "@/lib/config/config-draft";
 import {
   buildDefaults,
   collectFieldErrors,
@@ -11,6 +17,7 @@ import {
 } from "@/lib/config/validation";
 import type { ConfigTemplate, ConfigValues } from "@/lib/domain";
 import { reportError } from "@/lib/errors/report-error";
+import { useFormDraft } from "@/lib/hooks/use-form-draft";
 
 /**
  * Edits a boardgame's *default* configuration — the values (timer included) that
@@ -33,6 +40,23 @@ export function ConfigDefaultsEditor({
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const draftFields = useMemo(
+    () => configDraftFields(template.fields, false),
+    [template.fields],
+  );
+  const draft = useFormDraft({
+    form: `config-defaults.${template.boardgameId}`,
+    fields: draftFields,
+    value: configDraft(template.fields, values),
+    onResume: kept => {
+      setValues(current => draftedValues(template.fields, kept, current));
+    },
+  });
+
+  function cancel() {
+    draft.forget();
+    onCancel();
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -50,6 +74,7 @@ export function ConfigDefaultsEditor({
     try {
       // On success the parent unmounts this form; no need to reset state.
       await onSave(result.data);
+      draft.forget();
     } catch (cause) {
       reportError(cause, "config-defaults");
       setFormError("Enregistrement impossible. Réessaie.");
@@ -65,6 +90,8 @@ export function ConfigDefaultsEditor({
       <p className="text-xs text-zinc-500">
         Ces valeurs pré-remplissent chaque nouvelle configuration de ce jeu.
       </p>
+
+      <DraftNotice draft={draft} />
 
       <ConfigFieldList
         fields={template.fields}
@@ -85,7 +112,7 @@ export function ConfigDefaultsEditor({
         </button>
         <button
           type="button"
-          onClick={onCancel}
+          onClick={cancel}
           className="rounded-lg border border-black/10 px-4 py-2 transition hover:bg-black/5 dark:border-white/15 dark:hover:bg-white/5"
         >
           Annuler

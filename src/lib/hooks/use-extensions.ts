@@ -22,6 +22,13 @@ const NONE: Extension[] = [];
  * loading). Reloads when the base game changes.
  */
 export function useExtensions(baseGameId: BoardgameId | null): Extension[] {
+  return useReadExtensions(baseGameId) ?? NONE;
+}
+
+/** {@link useExtensions}, but `null` until this game's list has been read. */
+export function useReadExtensions(
+  baseGameId: BoardgameId | null,
+): Extension[] | null {
   const [read, setRead] = useState<{
     of: BoardgameId;
     list: Extension[];
@@ -49,7 +56,7 @@ export function useExtensions(baseGameId: BoardgameId | null): Extension[] {
     ),
   );
 
-  return read !== null && read.of === baseGameId ? read.list : NONE;
+  return read !== null && read.of === baseGameId ? read.list : null;
 }
 
 /**

@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
+import { DraftNotice } from "@/components/DraftNotice";
 import { ErrorText } from "@/components/ErrorText";
 import { Modal } from "@/components/Modal";
 import { ModalHeader } from "@/components/ModalHeader";
@@ -16,6 +17,13 @@ import {
   roleKeyFrom,
   tickingLimit,
 } from "@/lib/domain";
+import { useFormDraft } from "@/lib/hooks/use-form-draft";
+import {
+  draftedTicks,
+  roleDraft,
+  roleDraftFields,
+  roleForm,
+} from "@/lib/ui/role-draft";
 import { PermissionCardList } from "./PermissionCardList";
 import { RoleChangeRecap } from "./RoleChangeRecap";
 
@@ -63,6 +71,26 @@ export function RoleEditor({
   const [description, setDescription] = useState(role?.description ?? "");
   const [ticked, setTicked] = useState<string[]>(role?.permissionKeys ?? []);
   const { requestConfirm, confirmDialog } = useConfirm();
+  const draftFields = useMemo(
+    () => roleDraftFields(permissions),
+    [permissions],
+  );
+  const draft = useFormDraft({
+    form: roleForm(role?.id ?? null),
+    fields: draftFields,
+    value: roleDraft(label, description, ticked, permissions),
+    onResume: kept => {
+      setLabel(kept.label);
+      setDescription(kept.description);
+      setTicked(current => draftedTicks(kept, permissions, current));
+    },
+  });
+
+  /** Closed by hand: what was composed is not to come back. */
+  function close() {
+    draft.forget();
+    onClose();
+  }
 
   const trimmed = label.trim();
   // An empty box means « no sentence », not « the empty sentence » — the column
@@ -125,7 +153,7 @@ export function RoleEditor({
   return (
     <>
       <Modal
-        onClose={onClose}
+        onClose={close}
         dismissable={false}
         label={role === null ? "Nouveau rôle" : "Modifier le rôle"}
         className={`${modalCardClass} max-w-lg`}
@@ -137,10 +165,12 @@ export function RoleEditor({
               ? "Un nom, et ce qu'il donne le droit de faire."
               : role.key
           }
-          onClose={onClose}
+          onClose={close}
         />
 
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto bg-[var(--background)] p-4">
+          <DraftNotice draft={draft} />
+
           <label className="flex flex-col gap-1">
             <span className="text-sm font-medium">Nom du rôle</span>
 
@@ -223,7 +253,7 @@ export function RoleEditor({
           <div className="flex justify-end gap-2">
             <button
               type="button"
-              onClick={onClose}
+              onClick={close}
               className="rounded-lg border border-black/10 px-4 py-2 text-sm transition hover:bg-black/5 dark:border-white/15 dark:hover:bg-white/5"
             >
               Annuler

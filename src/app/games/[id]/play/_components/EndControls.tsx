@@ -2,6 +2,7 @@
 
 import { type ReactNode, useState } from "react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { DraftNotice } from "@/components/DraftNotice";
 import type {
   MilestoneClaim,
   PlayerId,
@@ -21,7 +22,16 @@ import {
 import { stageGoalPrefill } from "@/lib/game/stage";
 import { teamLabel, teamTotals } from "@/lib/game/team-mode";
 import { completingScore, totalSumError } from "@/lib/game/total-sum";
+import { useFormDraft } from "@/lib/hooks/use-form-draft";
+import {
+  countDraftForm,
+  playerFields,
+  playerMap,
+  playerValues,
+} from "@/lib/ui/count-draft";
+import { type DraftFields, draftId } from "@/lib/ui/form-draft";
 import { toggled } from "@/lib/ui/selection";
+import { z } from "@/lib/zod";
 import { CategoryScoreEntry } from "../../../_components/CategoryScoreEntry";
 import { PairScoreEntry } from "../../../_components/PairScoreEntry";
 import { namedPlayers } from "./named-players";
@@ -31,6 +41,11 @@ import type { EndFlowState } from "./use-end-flow";
 /** What a phone that is not counting the points is told. */
 const OTHER_COUNTING =
   "Un autre joueur est déjà en train de compter les points.";
+
+/** What the winner pick keeps on the phone. */
+const WINNER_FIELDS: DraftFields<{ winners: PlayerId[] }> = {
+  winners: { label: "Gagnant", schema: z.array(draftId<PlayerId>()) },
+};
 
 /**
  * How the game ends depends on how it is scored: a shared outcome for a
@@ -133,6 +148,7 @@ function EndControl({
         />
         {flow.entryOpen ? (
           <PairScoreEntry
+            draftForm={countDraftForm(game.id, "piles")}
             seats={players}
             onSubmit={flow.finishPairs}
             onCancel={() => flow.setEntryOpen(false)}
@@ -153,6 +169,7 @@ function EndControl({
         />
         {flow.entryOpen ? (
           <CategoryScoreEntry
+            draftForm={countDraftForm(game.id, "sheet")}
             players={players}
             sheet={finalScoring.sheet}
             initial={categoryPrefill(
@@ -197,6 +214,7 @@ function EndControl({
   if (finalScoring) {
     return (
       <ScoreEntry
+        draftForm={countDraftForm(game.id, "totals")}
         players={players}
         scoring={finalScoring}
         onEnd={flow.finishTypedTotals}
@@ -211,6 +229,7 @@ function EndControl({
 
   return (
     <WinnerPicker
+      draftForm={countDraftForm(game.id, "winner")}
       players={players}
       teams={pickableTeams(game)}
       stopped={stopped}
@@ -278,6 +297,7 @@ interface PickableTeam {
 }
 
 function WinnerPicker({
+  draftForm,
   players,
   teams,
   stopped,
@@ -288,6 +308,7 @@ function WinnerPicker({
   open,
   onOpenChange,
 }: Readonly<{
+  draftForm: string;
   players: { id: PlayerId; name: string }[];
   /**
    * A party played in teams: teams are offered instead of players, picking
@@ -303,10 +324,23 @@ function WinnerPicker({
   onOpenChange: (open: boolean) => void;
 }>) {
   const [picked, setPicked] = useState<PlayerId[]>([]);
+  // The pick outlives the closing, so it is kept all along.
+  const draft = useFormDraft({
+    form: draftForm,
+    fields: WINNER_FIELDS,
+    value: { winners: picked },
+    onResume: ({ winners }) => setPicked(winners),
+  });
 
   const toggle = (id: PlayerId) => {
     setPicked(ids => toggled(ids, id));
   };
+
+  function cancel() {
+    draft.forget();
+    setPicked([]);
+    onOpenChange(false);
+  }
 
   if (!open) {
     return (
@@ -338,6 +372,7 @@ function WinnerPicker({
           ? "Plusieurs équipes = victoire partagée."
           : "Plusieurs noms = victoire partagée."}
       </p>
+      <DraftNotice draft={draft} />
       {teams?.map(t => {
         const won = t.members.every(id => picked.includes(id));
 
@@ -392,7 +427,7 @@ function WinnerPicker({
       >
         Terminer
       </button>
-      <CancelLink onClick={() => onOpenChange(false)} />
+      <CancelLink onClick={cancel} />
     </div>
   );
 }
@@ -485,6 +520,7 @@ function CountPointsButton({
  * way could ever have.
  */
 function ScoreEntry({
+  draftForm,
   players,
   scoring,
   onEnd,
@@ -494,6 +530,7 @@ function ScoreEntry({
   open,
   onOpenChange,
 }: Readonly<{
+  draftForm: string;
   players: { id: PlayerId; name: string }[];
   scoring: ScoringSpec;
   onEnd: (
@@ -508,6 +545,26 @@ function ScoreEntry({
 }>) {
   const [raw, setRaw] = useState<Record<string, string>>({});
   const [override, setOverride] = useState<PlayerId | null>(null);
+  // The totals outlive the closing, so they are kept all along.
+  const draft = useFormDraft<Record<string, string | null>>({
+    form: draftForm,
+    fields: {
+      ...playerFields("score", players, name => `Score de ${name}`, z.string()),
+      winner: { label: "Gagnant", schema: draftId<PlayerId>().nullable() },
+    },
+    value: {
+      ...playerValues(
+        "score",
+        players,
+        Object.fromEntries(players.map(p => [p.id, raw[p.id] ?? ""])),
+      ),
+      winner: override,
+    },
+    onResume: values => {
+      setRaw(playerMap("score", players, values));
+      setOverride(values.winner as PlayerId | null);
+    },
+  });
 
   const typed = players.map(p => {
     const text = raw[p.id] ?? "";
@@ -553,6 +610,13 @@ function ScoreEntry({
     );
   }
 
+  function cancel() {
+    draft.forget();
+    setRaw({});
+    setOverride(null);
+    onOpenChange(false);
+  }
+
   if (!open) {
     // Nothing ends here yet: this button opens a sheet the table still has to
     // fill in. Naming it after the ending made it look like the last tap.
@@ -568,6 +632,7 @@ function ScoreEntry({
   return (
     <div className="flex w-full max-w-xs flex-col gap-2 rounded-xl border border-black/10 p-4 dark:border-white/10">
       <p className="text-sm font-semibold">Scores de fin</p>
+      <DraftNotice draft={draft} />
       {fields.map(({ player: p, text }) => {
         const isWinner = highlighted === p.id;
 
@@ -607,7 +672,7 @@ function ScoreEntry({
       >
         Terminer
       </button>
-      <CancelLink onClick={() => onOpenChange(false)} />
+      <CancelLink onClick={cancel} />
     </div>
   );
 }

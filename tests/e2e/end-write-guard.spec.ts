@@ -1,3 +1,4 @@
+import { draftKeys } from "./utils/draft";
 import { openScoreSheet } from "./utils/end-of-game";
 import { confirmLaunch } from "./utils/funnel";
 import { adminClient, seedPlayers } from "./utils/supabase";
@@ -78,6 +79,9 @@ test("refuses a second count of a party and shows the table why", async ({
     // leaving the score form sitting over a party that is over.
     await expect(page.getByText("Partie terminée")).toBeVisible();
     await expect(page.getByLabel(`Score de ${players[0]}`)).toHaveCount(0);
+
+    // Nor is anything of it kept on the phone for later.
+    await expect.poll(() => draftKeys(page)).toEqual([]);
 
     const { data: party } = await admin
       .from("games")

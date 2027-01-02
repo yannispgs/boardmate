@@ -2,25 +2,73 @@
 
 import { type FormEvent, useRef, useState } from "react";
 import { reportError } from "@/lib/errors/report-error";
+import type { LogoDraft, LogoSource } from "@/lib/game/boardgame-form-draft";
 import { createLatestTask } from "@/lib/ui/latest-task";
 import { resolveLogo } from "@/lib/ui/logo-image";
 import { validateLogoUrl } from "./logo-url";
 
-/** Where a new logo comes from: a picked file, a link, or the clipboard. */
-export type LogoSource = "file" | "url" | "paste";
+export type { LogoSource };
 
-interface LogoState {
-  /** The logo previewed, and saved unless a link is still being typed. */
-  url: string | null;
-  source: LogoSource;
-  /** The link as typed, in URL mode. */
-  urlInput: string;
-  /** Whether the picker is shown, rather than the saved logo untouched. */
-  editing: boolean;
-  /** What the UI shows as the chosen file (its name, or « Image collée »). */
-  fileName: string | null;
+/** What a draft keeps of it, and what is under way right now. */
+interface LogoState extends LogoDraft {
   checkingUrl: boolean;
   uploading: boolean;
+}
+
+/** The picker as it opens on a game whose saved logo is `saved`. */
+function openingState(saved: string | null): LogoState {
+  return {
+    url: saved,
+    source: "file",
+    urlInput: "",
+    // An existing logo is shown as a preview and left untouched unless the user
+    // clicks "modifier". We must NOT load it into the URL picker by default:
+    // re-validating a Storage URL as a plain link fails (CORS) and blocks saving.
+    editing: saved === null,
+    fileName: null,
+    unsent: false,
+    checkingUrl: false,
+    uploading: false,
+  };
+}
+
+/** What a draft keeps: of what is under way, only that an image was. */
+function draftOf(logo: LogoState): LogoDraft {
+  return {
+    url: logo.url,
+    source: logo.source,
+    urlInput: logo.urlInput,
+    editing: logo.editing,
+    fileName: logo.fileName,
+    unsent: logo.unsent || logo.uploading,
+  };
+}
+
+/**
+ * Whether the picker still holds the choice that was `submitted`, and saved as
+ * `url`. Two images may bear one name (« Image collée »), so what is being sent
+ * and what is shown count too.
+ */
+function stillHolds(
+  current: LogoState,
+  submitted: LogoState,
+  url: string | null,
+): boolean {
+  return (
+    !current.uploading &&
+    current.editing === submitted.editing &&
+    current.source === submitted.source &&
+    current.urlInput === submitted.urlInput &&
+    current.fileName === submitted.fileName &&
+    (current.url === submitted.url || current.url === url)
+  );
+}
+
+/** A picker opened to replace a logo, and nothing chosen in it yet. */
+function isUntouched(kept: LogoDraft): boolean {
+  return (
+    kept.editing && !kept.unsent && kept.url === null && kept.urlInput === ""
+  );
 }
 
 /**
@@ -33,18 +81,7 @@ export function useLogoField(
   uploadLogo: (file: File) => Promise<string>,
   setError: (message: string | null) => void,
 ) {
-  const [logo, setLogo] = useState<LogoState>(() => ({
-    url: saved,
-    source: "file",
-    urlInput: "",
-    // An existing logo is shown as a preview and left untouched unless the user
-    // clicks "modifier". We must NOT load it into the URL picker by default:
-    // re-validating a Storage URL as a plain link fails (CORS) and blocks saving.
-    editing: saved === null,
-    fileName: null,
-    checkingUrl: false,
-    uploading: false,
-  }));
+  const [logo, setLogo] = useState(() => openingState(saved));
   const fileRef = useRef<HTMLInputElement>(null);
   // The upload or link check under way: one cancelled or overtaken by a newer
   // choice must not bring its result back afterwards.
@@ -71,7 +108,12 @@ export function useLogoField(
   // and previews it. `label` is what the UI shows as the chosen source.
   async function uploadFile(file: File, label: string) {
     const isLatest = pending.start();
-    patch({ fileName: label, uploading: true, checkingUrl: false });
+    patch({
+      fileName: label,
+      unsent: false,
+      uploading: true,
+      checkingUrl: false,
+    });
     setError(null);
 
     try {
@@ -83,6 +125,9 @@ export function useLogoField(
     } catch (cause) {
       reportError(cause, "logo-upload");
       if (isLatest()) {
+        // Safari fails an upload cut by a reload before the page goes: whatever
+        // the reason, the image is to be chosen again.
+        patch({ unsent: true });
         setError("Envoi du logo impossible.");
       }
     } finally {
@@ -111,6 +156,7 @@ export function useLogoField(
       url: null,
       urlInput: "",
       fileName: null,
+      unsent: false,
     });
     setError(null);
     clearFileInput();
@@ -119,8 +165,16 @@ export function useLogoField(
   // Cancel a logo change and keep the one already saved.
   function cancelEdit() {
     abandonPending();
-    patch({ editing: false, source: "file", url: saved });
+    patch({
+      editing: false,
+      source: "file",
+      url: saved,
+      urlInput: "",
+      fileName: null,
+      unsent: false,
+    });
     setError(null);
+    clearFileInput();
   }
 
   function switchSource(next: LogoSource) {
@@ -131,7 +185,7 @@ export function useLogoField(
     }
 
     abandonPending();
-    patch({ source: next });
+    patch({ source: next, unsent: false });
     setError(null);
 
     if (next !== "url") {
@@ -168,12 +222,42 @@ export function useLogoField(
     }
   }
 
+  // Puts back what a draft kept. An image that had not reached Storage is gone
+  // with the reload: its name goes too, and the picker asks for it again. A
+  // picker left empty is not reopened: saving it would remove the saved logo.
+  function restore(kept: LogoDraft) {
+    abandonPending();
+    clearFileInput();
+
+    if (saved !== null && isUntouched(kept)) {
+      setLogo(openingState(saved));
+
+      return;
+    }
+
+    patch({ ...kept, fileName: kept.unsent ? null : kept.fileName });
+  }
+
+  // The logo was saved: the picker is back as it would open on it, unless it
+  // was touched during the save. `logo` is the one that was submitted, this
+  // being the function of the render that submitted it. Returns what the picker
+  // would open on now.
+  function settle(url: string | null): LogoDraft {
+    const opening = openingState(url);
+
+    setLogo(current => (stillHolds(current, logo, url) ? opening : current));
+
+    return draftOf(opening);
+  }
+
   // The logo to save. An untouched existing logo keeps its value as-is (no
   // re-validation — its Storage URL isn't a plain fetchable link). While
-  // editing in URL mode, (re)validate the pasted link before saving.
+  // editing in URL mode, (re)validate the pasted link before saving. An image
+  // that has to be chosen again leaves the saved logo where it is, unless one
+  // sent before it is on show.
   function resolve() {
     return resolveLogo(
-      logo.url,
+      logo.unsent && logo.url === null ? saved : logo.url,
       logo.editing && logo.source === "url",
       logo.urlInput,
       validateLogoUrl,
@@ -191,6 +275,9 @@ export function useLogoField(
     setUrlInput: (urlInput: string) => patch({ urlInput }),
     checkUrl,
     resolve,
+    draft: draftOf(logo),
+    restore,
+    settle,
   };
 }
 

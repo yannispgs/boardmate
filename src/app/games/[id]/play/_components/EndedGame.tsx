@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Drawer } from "@/components/Drawer";
 import { ExtensionBadgeList } from "@/components/games/ExtensionBadgeList";
@@ -15,10 +15,12 @@ import { listedTeams } from "@/lib/game/team-mode";
 import { formatNames } from "@/lib/game/tie-break";
 import { hasPlayStats } from "@/lib/game/turn-time";
 import { useExtraRecords } from "@/lib/hooks/use-extra-records";
+import { forgetDrafts } from "@/lib/hooks/use-form-draft";
 import { useMyPermissions } from "@/lib/hooks/use-my-permissions";
 import { usePlayerRecaps } from "@/lib/hooks/use-player-recaps";
 import { useRecordsOfGame } from "@/lib/hooks/use-score-records";
 import { useSpeedRecord } from "@/lib/hooks/use-speed-record";
+import { countDraftPrefix } from "@/lib/ui/count-draft";
 
 import { ChainPartyButton } from "./ChainPartyButton";
 import { EndRecapTabs } from "./EndRecapTabs";
@@ -142,6 +144,12 @@ export function EndedGame({
   game: PopulatedGame;
   onReload: () => void;
 }>) {
+  // The party is in the books: whatever was typed to count it has served —
+  // handed in from here or from another phone.
+  useEffect(() => {
+    forgetDrafts(countDraftPrefix(game.id));
+  }, [game.id]);
+
   const statsRef = useRef<HTMLDivElement>(null);
   const [scoreOpen, setScoreOpen] = useState(false);
   const teams = game.mode === "teams";

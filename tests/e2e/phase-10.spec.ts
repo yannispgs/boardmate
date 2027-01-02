@@ -382,25 +382,29 @@ test("reads no manche out while its points are not written", async ({
         "Impossible d'enregistrer les points de la manche.",
       );
 
-      async function writeDown() {
-        await page
-          .getByRole("button", { name: "Fin de la manche 1 →" })
-          .click();
-        await stagePoints(points, second).fill("5");
-        await phaseBox(points, first).click();
-        await points.getByRole("button", { name: "Valider" }).click();
-      }
+      const close = page.getByRole("button", { name: "Fin de la manche 1 →" });
+      const submit = points.getByRole("button", { name: "Valider" });
 
       await page.goto(`/games/${party}/play`);
       await page.route(writes, route =>
         route.request().method() === "GET" ? route.continue() : route.abort(),
       );
-      await writeDown();
+      await close.click();
+      await stagePoints(points, second).fill("5");
+      await phaseBox(points, first).click();
+      await submit.click();
       await expect(failed).toBeVisible();
       await expect(recap).toHaveCount(0);
       await page.unroute(writes);
 
-      await writeDown();
+      // Not written, so not let go of: the prompt opens on what was typed.
+      await close.click();
+      await expect(stagePoints(points, second)).toHaveValue("5");
+      await expect(phaseBox(points, first)).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+      await submit.click();
       await recap.getByRole("button", { name: "Voir le classement" }).click();
       await expect.poll(() => winnersOf(admin, party)).toEqual([idOf(first)]);
     },

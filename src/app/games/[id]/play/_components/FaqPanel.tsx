@@ -1,10 +1,15 @@
 "use client";
 
+import { useParams } from "next/navigation";
 import { useState } from "react";
 
 import { Drawer } from "@/components/Drawer";
 import { ErrorText } from "@/components/ErrorText";
-import { FaqEntryForm } from "@/components/FaqEntryForm";
+import {
+  FAQ_DRAFT_FIELDS,
+  FaqEntryForm,
+  faqWriting,
+} from "@/components/FaqEntryForm";
 import { HelpIcon } from "@/components/icons";
 import { ModalHeader } from "@/components/ModalHeader";
 import { OptionPicker } from "@/components/OptionPicker";
@@ -25,6 +30,7 @@ import {
   searchFaq,
 } from "@/lib/game/faq";
 import type { UseFaq } from "@/lib/hooks/use-faq";
+import { useFormDraft } from "@/lib/hooks/use-form-draft";
 import { FaqSectionList } from "./FaqSectionList";
 
 /** The extensions this game is played with. */
@@ -37,6 +43,9 @@ interface Draft {
   question: string;
   answer: string;
 }
+
+/** What the draft is read against while no form is open. */
+const BLANK = { kind: "question", question: "", answer: "" } as const;
 
 /**
  * The rules you keep re-asking, one tap away from the table: a corner button
@@ -72,7 +81,6 @@ export function FaqPanel({
   const [draft, setDraft] = useState<Draft | null>(null);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
-
   const extensionIds = extensions.map(e => e.id);
   const written = gameFaqSections(entries, boardgame.id, extensionIds);
   const shown = gameFaqSections(
@@ -96,11 +104,35 @@ export function FaqPanel({
   // Where a question written here can be filed: the game, or one of the
   // extensions on the table.
   const sections = draftSections(boardgame, extensions);
+  // The party on screen: what is being written at one table stays with it.
+  const { id: gameId } = useParams<{ id: string }>();
+  const formDraft = useFormDraft({
+    form: draft === null ? null : `faq.play.${gameId}.new`,
+    fields: FAQ_DRAFT_FIELDS,
+    value: faqWriting(draft ?? BLANK, draft?.scope ?? null),
+    onResume: ({ section, ...written }) => {
+      // Back to the section it was written in, if that one is still on offer.
+      const filed =
+        sections.find(
+          s => section && scopeKey(s.scope) === scopeKey(section),
+        ) ?? sections[0];
+
+      setDraft(
+        writing => writing && { ...writing, ...written, scope: filed.scope },
+      );
+    },
+  });
 
   function close() {
     setOpen(false);
     // What was typed goes with the panel: the next question is a new one.
     setQuery("");
+    closeForm();
+  }
+
+  /** Saved or cancelled: what was typed is not to come back. */
+  function closeForm() {
+    formDraft.forget();
     setDraft(null);
   }
 
@@ -122,7 +154,7 @@ export function FaqPanel({
 
     try {
       await add(newEntry(entry, question, answer, entries));
-      setDraft(null);
+      closeForm();
       // The list is what confirms the question landed, so it has to be able to
       // show it — a search still narrowing to something else would hide it.
       setQuery("");
@@ -140,7 +172,7 @@ export function FaqPanel({
         type="button"
         onClick={() => setOpen(true)}
         aria-label="Ouvrir la FAQ"
-        className="fixed right-3 top-[calc(0.75rem+var(--offline-h))] z-30 flex items-center justify-center rounded-full bg-indigo-600 p-3 text-white shadow-lg transition hover:bg-indigo-500"
+        className="fixed right-3 top-[calc(0.75rem+var(--update-h)+var(--offline-h))] z-30 flex items-center justify-center rounded-full bg-indigo-600 p-3 text-white shadow-lg transition hover:bg-indigo-500"
       >
         <HelpIcon className="h-6 w-6" />
       </button>
@@ -207,10 +239,11 @@ export function FaqPanel({
                 editing={false}
                 error={formError}
                 submitting={saving}
+                draft={formDraft}
                 onQuestion={question => setDraft({ ...draft, question })}
                 onAnswer={answer => setDraft({ ...draft, answer })}
                 onSubmit={() => save(draft)}
-                onCancel={() => setDraft(null)}
+                onCancel={closeForm}
               />
             </>
           )}

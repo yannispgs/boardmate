@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { DraftNotice } from "@/components/DraftNotice";
 import { ErrorText } from "@/components/ErrorText";
 import { Modal } from "@/components/Modal";
 import { ModalHeader } from "@/components/ModalHeader";
@@ -12,6 +13,16 @@ import {
   type ImportRefusal,
   parseScenarioText,
 } from "@/lib/catan/scenario-transfer";
+import { useFormDraft } from "@/lib/hooks/use-form-draft";
+import type { DraftFields } from "@/lib/ui/form-draft";
+import { z } from "@/lib/zod";
+
+/** Which draft the pasted text is kept under. */
+export const IMPORT_DRAFT_FORM = "scenario-import";
+
+const DRAFT_FIELDS: DraftFields<{ text: string }> = {
+  text: { label: "Texte du scénario", schema: z.string() },
+};
 
 /** What to say about a paste that could not be read as a scenario. */
 const refusalMessage: Record<ImportRefusal, string> = {
@@ -30,6 +41,9 @@ const refusalMessage: Record<ImportRefusal, string> = {
  *
  * An outside click doesn't close it: the pasted text is work that a stray tap on
  * the backdrop would throw away.
+ *
+ * Handing the map over does not forget the text: whoever saves it does, so that
+ * a refused import finds it again.
  */
 export function ScenarioImportSheet({
   onImport,
@@ -40,6 +54,18 @@ export function ScenarioImportSheet({
 }>) {
   const [text, setText] = useState("");
   const [refusal, setRefusal] = useState<ImportRefusal | null>(null);
+  const draft = useFormDraft({
+    form: IMPORT_DRAFT_FORM,
+    fields: DRAFT_FIELDS,
+    value: { text },
+    onResume: kept => setText(kept.text),
+  });
+
+  /** Closed by hand: what was pasted is not to come back. */
+  function cancel() {
+    draft.forget();
+    onClose();
+  }
 
   function submit() {
     const read = parseScenarioText(text);
@@ -56,7 +82,7 @@ export function ScenarioImportSheet({
 
   return (
     <Modal
-      onClose={onClose}
+      onClose={cancel}
       dismissable={false}
       label="Importer un scénario"
       className={`${modalCardClass} max-w-md`}
@@ -64,10 +90,12 @@ export function ScenarioImportSheet({
       <ModalHeader
         title="Importer un scénario"
         hint="Colle le texte copié depuis un autre scénario"
-        onClose={onClose}
+        onClose={cancel}
       />
 
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain p-4">
+        <DraftNotice draft={draft} />
+
         <textarea
           value={text}
           onChange={e => {

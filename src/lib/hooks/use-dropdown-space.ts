@@ -68,21 +68,24 @@ export function useDropdownSpace(
 
 /**
  * The slice of the page actually on show, in the same coordinates
- * `getBoundingClientRect` uses — less the tab bar, when there is one: a list
- * opening under it would be as hidden as one opening under the keyboard.
+ * `getBoundingClientRect` uses — less the tab bar and the « new version »
+ * banner, when there are any: a list opening under one of them would be as
+ * hidden as one opening under the keyboard.
  */
 function visibleBounds(): VerticalBounds {
   const viewport = window.visualViewport;
   const shown = viewport
     ? { top: viewport.offsetTop, bottom: viewport.offsetTop + viewport.height }
     : { top: 0, bottom: window.innerHeight };
-  const tabBar = document
-    .querySelector("[data-bottom-nav]")
-    ?.getBoundingClientRect();
+  const banner = boundsOf("[data-update-banner]");
+  const tabBar = boundsOf("[data-bottom-nav]");
 
-  if (!tabBar) {
-    return shown;
-  }
+  return {
+    top: Math.max(shown.top, banner?.bottom ?? shown.top),
+    bottom: Math.min(shown.bottom, tabBar?.top ?? shown.bottom),
+  };
+}
 
-  return { top: shown.top, bottom: Math.min(shown.bottom, tabBar.top) };
+function boundsOf(selector: string): VerticalBounds | undefined {
+  return document.querySelector(selector)?.getBoundingClientRect();
 }

@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { parseScenarioSpec, scenarioSpecSchema } from "./scenario-schema";
+import {
+  parseScenarioSpec,
+  scenarioDraftSchema,
+  scenarioSpecSchema,
+} from "./scenario-schema";
 import type { ScenarioSpec } from "./scenario-spec";
 
 /** A spec exercising every optional the format allows. */
@@ -139,5 +143,21 @@ describe("parseScenarioSpec", () => {
     expect(
       parseScenarioSpec({ ...full, options: { numberN: 10_000_000 } }),
     ).toBeNull();
+  });
+});
+
+describe("scenarioDraftSchema", () => {
+  it("takes a target the stored form refuses", () => {
+    const typed = { ...full, targetScore: 10.5 };
+
+    expect(scenarioDraftSchema.parse(typed)).toEqual(typed);
+    expect(scenarioSpecSchema.safeParse(typed).success).toBe(false);
+  });
+
+  it("takes a map with a board, and refuses one with none", () => {
+    expect(scenarioDraftSchema.parse(full)).toEqual(full);
+    expect(scenarioDraftSchema.safeParse({ ...full, boards: [] }).success).toBe(
+      false,
+    );
   });
 });

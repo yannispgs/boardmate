@@ -6,15 +6,17 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 
 /**
  * Asks before leaving the page while this phone is counting the points: a
- * stray tap on the tab bar would otherwise throw away a sheet half filled in,
- * and give the form back to the table as it went.
+ * stray tap on the tab bar would otherwise give the form back to the table as
+ * it went, for another player to take up. Nothing typed is lost to it: each
+ * form keeps its own on the phone.
  *
  * Links inside the app get the app's own dialog, and so does the back button
  * (the browser's, Android's, the iPhone's swipe): a page may not hold it back,
  * so the guard lays a spare entry of this same page on top of the history for
  * it to spend, and asks. Once the form is given back, a press spends the spare
- * entry and carries on, as if it had never been there. Reloading or closing the tab gets the browser's own
- * dialog, which is the only one a page may show at that moment.
+ * entry and carries on, as if it had never been there. Reloading or closing
+ * the tab asks nothing: the form is given back on the way out and found as it
+ * was on the way in.
  */
 export function LeaveGuard({
   active,
@@ -67,16 +69,10 @@ export function LeaveGuard({
       setTarget({ href });
     };
 
-    const onBeforeUnload = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-    };
-
     document.addEventListener("click", onClick, true);
-    window.addEventListener("beforeunload", onBeforeUnload);
 
     return () => {
       document.removeEventListener("click", onClick, true);
-      window.removeEventListener("beforeunload", onBeforeUnload);
     };
   }, [active]);
 
@@ -89,8 +85,8 @@ export function LeaveGuard({
       message="Tu es en train de compter les points. Quitter la page ?"
       details={
         <>
-          <p className="text-sm font-bold text-red-600 dark:text-red-400">
-            Les scores saisis seront perdus et devront être saisis à nouveau.
+          <p className="text-sm text-zinc-500 dark:text-zinc-400">
+            Les scores saisis sont gardés sur ce téléphone.
           </p>
           <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">
             Un autre joueur pourra alors reprendre le comptage.
