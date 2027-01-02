@@ -32,6 +32,16 @@ function openingState(saved: string | null): LogoState {
   };
 }
 
+/** Whether the user left the picker as it was, whatever got checked since. */
+function sameChoice(one: LogoState, other: LogoState): boolean {
+  return (
+    one.editing === other.editing &&
+    one.source === other.source &&
+    one.urlInput === other.urlInput &&
+    one.fileName === other.fileName
+  );
+}
+
 /**
  * The logo part of the boardgame form: the logo picked (file, link or paste),
  * its upload to Storage and the checks on a link. `saved` is the logo of the
@@ -188,9 +198,13 @@ export function useLogoField(
     patch({ ...kept, fileName: kept.unsent ? null : kept.fileName });
   }
 
-  // The logo was saved: the picker is back as it would open on it.
+  // The logo was saved: the picker is back as it would open on it, unless it
+  // was touched during the save. `logo` is the one that was submitted, this
+  // being the function of the render that submitted it.
   function settle(url: string | null) {
-    setLogo(openingState(url));
+    setLogo(current =>
+      sameChoice(current, logo) ? openingState(url) : current,
+    );
   }
 
   // What a draft keeps: neither flag of what is under way, only that an image

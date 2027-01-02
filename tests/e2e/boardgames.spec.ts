@@ -540,6 +540,48 @@ test("edits a boardgame with a logo without touching it", async ({ page }) => {
   }
 });
 
+test("leaves the logo picker open when it was opened during a save", async ({
+  page,
+}) => {
+  const id = await createWithLogo("Logo-pendant");
+
+  try {
+    await page.goto(`/boardgames/${id}/edit`);
+    await expect(
+      page.getByRole("button", { name: "Modifier le logo" }),
+    ).toBeVisible();
+
+    // Hold the save until the picker is open.
+    let release = () => {};
+    const released = new Promise<void>(resolve => {
+      release = resolve;
+    });
+    await page.route("**/rest/v1/boardgames?*", async route => {
+      if (route.request().method() === "PATCH") {
+        await released;
+      }
+
+      await route.continue();
+    });
+
+    const save = page.getByRole("button", { name: "Enregistrer", exact: true });
+    await save.click();
+    await expect(save).toBeDisabled();
+    await page.getByRole("button", { name: "Modifier le logo" }).click();
+
+    const picker = page.getByRole("button", { name: "Fichier", exact: true });
+    await expect(picker).toBeVisible();
+
+    release();
+
+    // The button is back once the save is over.
+    await expect(save).toBeEnabled();
+    await expect(picker).toBeVisible();
+  } finally {
+    await adminClient().from("boardgames").delete().eq("id", id);
+  }
+});
+
 test("drops an upload still under way when the logo change is cancelled", async ({
   page,
 }) => {
