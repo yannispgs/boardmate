@@ -14,6 +14,7 @@ import {
   type BoardgameFilter,
   boardgameEntries,
   filterBoardgames,
+  historyKnown,
   NO_BOARDGAME_FILTER,
   playerCountChoices,
   sortBoardgames,
@@ -29,6 +30,7 @@ function game(over: Partial<Boardgame> = {}): Boardgame {
     avgDurationMin: null,
     phases: null,
     teamFormats: null,
+    endCamps: null,
     ...over,
   } as Boardgame;
 }
@@ -135,8 +137,9 @@ describe("boardgameEntries", () => {
     expect(durationOf([])).toBeNull();
   });
 
-  it("never rounds a timed party down to no time at all", () => {
-    expect(durationOf([party("g", [10])])).toBe(1);
+  it("leaves out a party opened only to write its scores down", () => {
+    expect(durationOf([party("g", [59])], { avgDurationMin: 90 })).toBe(90);
+    expect(durationOf([party("g", [60])], { avgDurationMin: 90 })).toBe(1);
   });
 
   it("counts each game's parties and finds the latest", () => {
@@ -157,6 +160,24 @@ describe("boardgameEntries", () => {
     expect(a.lastPlayedAt).toBe("2026-05-01T20:00:00+00:00");
     expect(b.plays).toBe(0);
     expect(b.lastPlayedAt).toBeNull();
+  });
+});
+
+describe("historyKnown", () => {
+  const read = { allowed: true, loading: false, failed: false, parties: 0 };
+
+  it("holds once read, a group with no party included", () => {
+    expect(historyKnown(read)).toBe(true);
+  });
+
+  it("does not while loading, nor for an account that may not read it", () => {
+    expect(historyKnown({ ...read, loading: true })).toBe(false);
+    expect(historyKnown({ ...read, allowed: false })).toBe(false);
+  });
+
+  it("survives a failed refresh, not a failed first read", () => {
+    expect(historyKnown({ ...read, failed: true })).toBe(false);
+    expect(historyKnown({ ...read, failed: true, parties: 3 })).toBe(true);
   });
 });
 
@@ -251,6 +272,7 @@ describe("filterBoardgames", () => {
     }),
     entry({ name: "Coop", kind: "cooperative" }),
     entry({ name: "Hybrid", kind: "hybrid" }),
+    entry({ name: "Camps", endCamps: { camps: [], fates: [] } }),
     entry({ name: "Empty", teamFormats: [] }),
   ];
 
@@ -261,8 +283,12 @@ describe("filterBoardgames", () => {
       "Hybrid",
       "Empty",
     ]);
-    expect(shownNames(styled, { style: "teams" })).toEqual(["Either", "Teams"]);
-    expect(shownNames(styled, { style: "coop" })).toEqual(["Coop", "Hybrid"]);
+    expect(shownNames(styled, { style: "teams" })).toEqual([
+      "Either",
+      "Teams",
+      "Camps",
+    ]);
+    expect(shownNames(styled, { style: "coop" })).toEqual(["Coop"]);
   });
 
   it("asks the format of the table's size once it is known", () => {
@@ -273,6 +299,7 @@ describe("filterBoardgames", () => {
     expect(shownNames(styled, { style: "teams", playerCount: 4 })).toEqual([
       "Either",
       "Teams",
+      "Camps",
     ]);
     expect(shownNames(styled, { style: "solo", playerCount: 4 })).toEqual([
       "Solo",

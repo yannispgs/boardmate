@@ -34,49 +34,55 @@ test("finds a game by name, players, type, duration and order", async ({
   // The seeded games only: the shelf also holds the real catalogue.
   const rows = page.getByRole("listitem").filter({ hasText: prefix });
 
+  /** Remembered as soon as it exists, so a seed failing later leaves none. */
+  async function seed(fields: Parameters<typeof seedBoardgame>[1]) {
+    const id = await seedBoardgame(admin, fields);
+
+    games.push(id);
+
+    return id;
+  }
+
   try {
-    const timed = await seedBoardgame(admin, {
+    const timed = await seed({
       name: `${prefix} Éclair`,
       minPlayers: 2,
       maxPlayers: 5,
     });
-    games.push(
-      timed,
-      await seedBoardgame(admin, {
-        name: `${prefix} Coop`,
-        minPlayers: 2,
-        maxPlayers: 4,
-        kind: "cooperative",
-        avgDurationMin: 90,
-      }),
-      await seedBoardgame(admin, {
-        name: `${prefix} Équipes`,
-        minPlayers: 4,
-        maxPlayers: 8,
-        avgDurationMin: 20,
-        teamFormats: [
-          {
-            players: 4,
-            maxPlayers: 8,
-            teams: 2,
-            alternateSeats: false,
-            uneven: true,
-            teamsOnly: true,
-          },
-        ],
-      }),
-      await seedBoardgame(admin, {
-        name: `${prefix} Mystère`,
-        minPlayers: 2,
-        maxPlayers: 5,
-      }),
-    );
+    await seed({
+      name: `${prefix} Coop`,
+      minPlayers: 2,
+      maxPlayers: 4,
+      kind: "cooperative",
+      avgDurationMin: 90,
+    });
+    await seed({
+      name: `${prefix} Équipes`,
+      minPlayers: 4,
+      maxPlayers: 8,
+      avgDurationMin: 20,
+      teamFormats: [
+        {
+          players: 4,
+          maxPlayers: 8,
+          teams: 2,
+          alternateSeats: false,
+          uneven: true,
+          teamsOnly: true,
+        },
+      ],
+    });
+    await seed({
+      name: `${prefix} Mystère`,
+      minPlayers: 2,
+      maxPlayers: 5,
+    });
 
-    const retired = await seedBoardgame(admin, {
+    const retired = await seed({
       name: `${prefix} Rangé`,
       avgDurationMin: 15,
     });
-    games.push(retired);
+
     await admin
       .from("boardgames")
       .update({ is_active: false })
@@ -111,15 +117,18 @@ test("finds a game by name, players, type, duration and order", async ({
 
     // Neither case nor accents count.
     await search.fill(`${stamp} eclair`);
+
     await expect(rows).toHaveCount(1);
     await expect(rows).toContainText("~45 min");
 
     // Found alone, the deactivated one is shown straight away.
     await search.fill(`${stamp} range`);
+
     await expect(rows).toHaveText([/Rangé/]);
 
     // Among others, it stays folded under its own heading.
     await search.fill(prefix.toLowerCase());
+
     await expect(rows).toHaveCount(4);
     await expect(
       page.getByRole("heading", { name: "Jeux actifs · 4" }),
@@ -128,29 +137,38 @@ test("finds a game by name, players, type, duration and order", async ({
 
     await page.getByRole("button", { name: "Filtrer les jeux" }).click();
     await pick(page, "Nombre de joueurs", "5");
+
     await expect(rows).toHaveText([/Éclair/, /Équipes/, /Mystère/]);
     await expect(
       page.getByRole("heading", { name: "Jeux actifs · 3" }),
     ).toBeVisible();
     await expect(page.getByText(/Désactivés ·/)).toHaveCount(0);
     await expect(page.getByText("3 jeux affichés.")).toBeVisible();
+
     await pick(page, "Nombre de joueurs", "Tous");
 
     await pick(page, "Type", "Coopératif");
+
     await expect(rows).toHaveText([/Coop/]);
+
     await pick(page, "Type", "En équipes");
+
     await expect(rows).toHaveText([/Équipes/]);
+
     await pick(page, "Type", "Tous");
 
     await pick(page, "Durée", "30–60 min");
+
     await expect(rows).toHaveText([/Éclair/]);
     await expect(
       page.getByText("1 jeu sans durée connue est masqué."),
     ).toBeVisible();
+
     await page.getByRole("button", { name: "Tout effacer" }).click();
 
     await page.getByText("Désactivés · 1").click();
     await pick(page, "Trier par", "Les plus joués");
+
     await expect(rows).toHaveText([
       /Éclair.*2 parties/,
       /Coop.*jamais joué/,
@@ -158,7 +176,9 @@ test("finds a game by name, players, type, duration and order", async ({
       /Mystère/,
       /Rangé/,
     ]);
+
     await pick(page, "Trier par", "Pas joués depuis longtemps");
+
     await expect(rows).toHaveText([
       /Coop/,
       /Équipes/,
@@ -168,8 +188,11 @@ test("finds a game by name, players, type, duration and order", async ({
     ]);
 
     await search.fill(`${prefix} introuvable`);
+
     await expect(page.getByText("Aucun jeu ne correspond.")).toBeVisible();
+
     await page.getByRole("button", { name: "Effacer les filtres" }).click();
+
     await expect(search).toHaveCount(0);
     await expect(rows.filter({ hasText: "Éclair" })).toHaveCount(1);
   } finally {

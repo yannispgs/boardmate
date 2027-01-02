@@ -53,6 +53,9 @@ export function useBoardgameFilter({
 
   const order: BoardgameSort = sortable ? sort : "name";
   const { shown, unknownDuration } = filterBoardgames(entries, filter, query);
+  // The deactivated games are folded away while an active one is found, and
+  // open on their own otherwise: the count is of the cards on screen.
+  const activeCount = shown.filter(e => e.boardgame.isActive).length;
 
   const filterToggle = (
     <FilterToggle
@@ -72,7 +75,7 @@ export function useBoardgameFilter({
         onChange={setFilter}
         sort={sort}
         onSort={sortable ? setSort : undefined}
-        shownCount={shown.length}
+        shownCount={activeCount || shown.length}
         unknownDuration={unknownDuration}
       />
     </div>

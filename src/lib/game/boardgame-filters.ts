@@ -20,7 +20,7 @@ import { formatFor, playsOnlyInTeams } from "./team-mode";
 /** Under half an hour, half an hour to an hour, over an hour. */
 export type DurationRange = "short" | "medium" | "long";
 
-/** Everyone for himself, in teams, or all together against the game. */
+/** Everyone for himself, in teams or camps, or all together against the game. */
 export type PlayStyle = "solo" | "teams" | "coop";
 
 export type BoardgameSort =
@@ -56,6 +56,8 @@ export interface BoardgameEntry {
 
 const SHORT_BELOW_MIN = 30;
 const LONG_ABOVE_MIN = 60;
+/** Below it, a party was opened to write its scores down, not played. */
+const PLAYED_FROM_S = 60;
 
 function median(values: readonly number[]): number {
   const sorted = [...values].sort((a, b) => a - b);
@@ -85,13 +87,15 @@ function measuredMinutes(
   records: readonly GameStatsRecord[],
   phases: PhaseSpec[] | null,
 ): number | null {
-  const timed = records.map(r => playSeconds(r, phases)).filter(s => s > 0);
+  const timed = records
+    .map(r => playSeconds(r, phases))
+    .filter(s => s >= PLAYED_FROM_S);
 
   if (timed.length === 0) {
     return null;
   }
 
-  return Math.max(1, Math.round(median(timed) / 60));
+  return Math.round(median(timed) / 60);
 }
 
 function latestEnd(records: readonly GameStatsRecord[]): string | null {
@@ -105,6 +109,26 @@ function latestEnd(records: readonly GameStatsRecord[]): string | null {
 
     return endedAt;
   }, null);
+}
+
+/**
+ * Whether the group's history is there to read. While it is not — loading,
+ * failed, or not this account's to see, which comes back as an empty list and
+ * no error — nothing may claim a game was never played.
+ */
+export function historyKnown({
+  allowed,
+  loading,
+  failed,
+  parties,
+}: Readonly<{
+  allowed: boolean;
+  loading: boolean;
+  failed: boolean;
+  /** Finished parties in hand, a failed refresh keeping the former ones. */
+  parties: number;
+}>): boolean {
+  return allowed && !loading && (!failed || parties > 0);
 }
 
 /** Each game beside its history, read off every finished party given. */
@@ -144,19 +168,21 @@ function seats(game: Boardgame, count: number): boolean {
 
 /**
  * Whether the game can be played this way — at `count` players when the table
- * is known, since a game may offer teams at some sizes only.
+ * is known, since a game may offer teams at some sizes only. A game won by a
+ * camp (Cerbère) is played in teams, drawn along the way. A hybrid one runs as a
+ * competitive one: its kind only describes it.
  */
 function playedAs(
   game: Boardgame,
   style: PlayStyle,
   count: number | null,
 ): boolean {
-  if (game.kind === "cooperative") {
-    return style === "coop";
+  if (game.kind === "cooperative" || style === "coop") {
+    return game.kind === "cooperative" && style === "coop";
   }
 
-  if (style === "coop") {
-    return game.kind === "hybrid";
+  if (game.endCamps !== null) {
+    return style === "teams";
   }
 
   const format = count === null ? null : formatFor(game.teamFormats, count);

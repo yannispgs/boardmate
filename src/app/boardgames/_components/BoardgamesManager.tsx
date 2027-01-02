@@ -11,7 +11,7 @@ import { useConfirm } from "@/components/use-confirm";
 import { useSearch } from "@/components/use-search";
 import type { Boardgame } from "@/lib/domain";
 import { reportError } from "@/lib/errors/report-error";
-import { boardgameEntries } from "@/lib/game/boardgame-filters";
+import { boardgameEntries, historyKnown } from "@/lib/game/boardgame-filters";
 import { useBoardgames } from "@/lib/hooks/use-boardgames";
 import { useGameStats } from "@/lib/hooks/use-game-stats";
 import { useMyPermissions } from "@/lib/hooks/use-my-permissions";
@@ -31,12 +31,6 @@ export function BoardgamesManager() {
 
   // A party played in teams is a party played, and it took its time too.
   const records = [...stats.records, ...stats.teamRecords];
-  // Without the history (still loading, unreadable, or not this account's to
-  // read) nothing may claim a game was never played.
-  const historyKnown =
-    can("games.read") &&
-    !stats.loading &&
-    (stats.error === null || records.length > 0);
 
   const { query, searchToggle, searchField, clearSearch } = useSearch({
     label: "Rechercher un jeu",
@@ -53,7 +47,12 @@ export function BoardgamesManager() {
     boardgames,
     entries: boardgameEntries(boardgames, records),
     query,
-    sortable: historyKnown,
+    sortable: historyKnown({
+      allowed: can("games.read"),
+      loading: stats.loading,
+      failed: stats.error !== null,
+      parties: records.length,
+    }),
   });
 
   function clearAll() {
