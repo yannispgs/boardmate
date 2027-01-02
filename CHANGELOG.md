@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.15.0](https://github.com/yannispgs/boardmate/compare/v1.14.0...v1.15.0) (2027-01-02)
+
+
+### Features
+
+* **update-banner:** offer to reload after a release, and keep what was being typed ([#299](https://github.com/yannispgs/boardmate/issues/299)) ([2461c22](https://github.com/yannispgs/boardmate/commit/2461c22d71c0175eaa352d91caf527bec67b83a6))
+
 ## [1.14.0](https://github.com/yannispgs/boardmate/compare/v1.13.0...v1.14.0) (2026-12-30)
 
 
