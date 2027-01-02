@@ -1,9 +1,10 @@
 "use client";
 
 import type { PlayerId, PopulatedGame, StageScore } from "@/lib/domain";
-import type { EndOutcome } from "@/lib/game/end-outcome";
+import { type EndOutcome, settledRanking } from "@/lib/game/end-outcome";
 import { tieAsked } from "@/lib/game/party-outcome";
 import type { ScoreRecord } from "@/lib/game/score-records";
+import { scoreDirectionOf } from "@/lib/game/scoring";
 import { useScoreRecords } from "@/lib/hooks/use-score-records";
 import { FinalScoreTable } from "./FinalScoreTable";
 import { GameTieBreak } from "./GameTieBreak";
@@ -74,12 +75,17 @@ function EndScreens({
     );
   }
 
+  const ranking = settledRanking(
+    outcome,
+    scoreDirectionOf(game.boardgame.scoring),
+  );
+
   if (outcome.piles) {
     return (
       <PairScoreTable
         seats={players}
         piles={outcome.piles}
-        ranking={outcome.ranking}
+        ranking={ranking}
         records={records}
         onDone={flow.leaveSheet}
       />
@@ -91,7 +97,7 @@ function EndScreens({
       sheet={game.boardgame.scoring?.sheet ?? []}
       players={players}
       values={outcome.values ?? {}}
-      ranking={outcome.ranking}
+      ranking={ranking}
       records={records}
       teams={outcome.teams}
       winners={outcome.winners}

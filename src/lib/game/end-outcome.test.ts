@@ -6,6 +6,7 @@ import {
   climbInTeams,
   inTeams,
   pairOutcome,
+  settledRanking,
   teamResult,
   totalOutcome,
 } from "./end-outcome";
@@ -304,5 +305,38 @@ describe("climbInTeams", () => {
     const unteamed = seats.map((s, i) => (i === 0 ? { ...s, team: null } : s));
 
     expect(climbInTeams(outcome, unteamed, "lowest")).toEqual(outcome);
+  });
+});
+
+describe("settledRanking", () => {
+  const level = totalOutcome(
+    [
+      { playerId: id("ana"), score: 15 },
+      { playerId: id("bob"), score: 15 },
+      { playerId: id("cleo"), score: 4 },
+    ],
+    { type: "highest" },
+    null,
+  );
+  const placesFor = (winners: PlayerId[]) =>
+    settledRanking({ ...level, winners }, "highest").map(r => [
+      r.playerId,
+      r.rank,
+    ]);
+
+  it("drops the co-leader who lost the tie-break to 2nd", () => {
+    expect(placesFor([id("bob")])).toEqual([
+      ["bob", 1],
+      ["ana", 2],
+      ["cleo", 3],
+    ]);
+  });
+
+  it("keeps level leaders 1st together on a shared victory", () => {
+    expect(placesFor([id("ana"), id("bob")])).toEqual([
+      ["ana", 1],
+      ["bob", 1],
+      ["cleo", 3],
+    ]);
   });
 });

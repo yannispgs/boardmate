@@ -94,6 +94,11 @@ test("keeps a tie for the win secret until the reveal reaches it", async ({
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await page.getByRole("button", { name: "Voir les scores" }).click();
 
+    // The sheet crowns the winner alone: whoever lost the tie-break is 2nd.
+    await expect(
+      page.getByRole("row", { name: /^Rang/ }).getByRole("cell"),
+    ).toHaveText(["2", "🏆 1", "3"]);
+
     await expect(page).toHaveURL(/\/games\/[0-9a-f-]+\/play$/);
     await expect(page.getByText(players[1]).first()).toBeVisible();
 
