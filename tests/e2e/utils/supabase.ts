@@ -358,6 +358,9 @@ export async function seedBoardgame(
     name: string;
     minPlayers?: number;
     maxPlayers?: number;
+    kind?: "competitive" | "cooperative" | "hybrid";
+    /** What the game's sheet says a party lasts, in minutes. */
+    avgDurationMin?: number;
     roundLimit?: number | null;
     scoring?: Readonly<Record<string, unknown>>;
     /**
@@ -402,6 +405,10 @@ export async function seedBoardgame(
       name: fields.name,
       min_players: fields.minPlayers ?? 1,
       max_players: fields.maxPlayers ?? 4,
+      ...(fields.kind === undefined ? {} : { kind: fields.kind }),
+      ...(fields.avgDurationMin === undefined
+        ? {}
+        : { avg_duration_min: fields.avgDurationMin }),
       ...(fields.isTimed === undefined ? {} : { is_timed: fields.isTimed }),
       ...(fields.turnMode === undefined ? {} : { turn_mode: fields.turnMode }),
       ...(fields.stages === undefined ? {} : { stages: fields.stages }),

@@ -2,8 +2,7 @@
 
 import { useState } from "react";
 
-import { FilterIcon } from "@/components/icons";
-import { iconButtonClass } from "@/components/ui";
+import { FilterToggle } from "@/components/FilterToggle";
 import type { BoardgameId, GameListItem } from "@/lib/domain";
 import {
   activeFilterCount,
@@ -30,25 +29,14 @@ export function useGameFilter({
 }) {
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState<GameFilter>(NO_GAME_FILTER);
-  const count = activeFilterCount(filter);
 
   const filterToggle = (
-    <button
-      type="button"
-      onClick={() => setOpen(!open)}
-      aria-label={open ? "Masquer les filtres" : "Filtrer les parties"}
-      title="Filtrer les parties"
-      className={`relative ${iconButtonClass} ${
-        open || count > 0 ? "bg-black/5 dark:bg-white/10" : ""
-      }`}
-    >
-      <FilterIcon />
-      {count > 0 ? (
-        <span className="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-indigo-600 px-1 text-[0.625rem] font-semibold text-white">
-          {count}
-        </span>
-      ) : null}
-    </button>
+    <FilterToggle
+      label="Filtrer les parties"
+      open={open}
+      count={activeFilterCount(filter)}
+      onToggle={() => setOpen(!open)}
+    />
   );
 
   const filterPanel = open ? (

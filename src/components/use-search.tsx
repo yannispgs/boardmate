@@ -28,6 +28,12 @@ export function useSearch({
   const [query, setQuery] = useState("");
   const input = useRef<HTMLInputElement>(null);
 
+  /** Folds the field away and forgets what was typed. */
+  function clearSearch() {
+    setQuery("");
+    setOpen(false);
+  }
+
   function toggle() {
     if (open) {
       setQuery("");
@@ -65,5 +71,5 @@ export function useSearch({
     />
   ) : null;
 
-  return { query, searchToggle, searchField };
+  return { query, searchToggle, searchField, clearSearch };
 }
