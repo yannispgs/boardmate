@@ -187,6 +187,9 @@ export function PlayingGame({
   // The clock is being set by hand: held until the correction is shut.
   const timerSchedule = useTimerSchedule(game);
   const [settingClock, setSettingClock] = useState(false);
+  // A manche's points are being written down: held until they are in the books.
+  const [enteringGoals, setEnteringGoals] = useState(false);
+  const scoringStage = enteringGoals || goals.busy;
   // Simultaneous games: the player the table is waiting on this round (tapped),
   // recorded when the round advances then cleared for the next round. The ref
   // holds when they were tapped, to time the wait (tap → advance).
@@ -257,7 +260,12 @@ export function PlayingGame({
   const { setFrozen } = timer;
   useEffect(() => {
     setFrozen(
-      preparing || stopped || stageHold.holding || counting || settingClock,
+      preparing ||
+        stopped ||
+        stageHold.holding ||
+        counting ||
+        settingClock ||
+        scoringStage,
     );
   }, [
     preparing,
@@ -265,6 +273,7 @@ export function PlayingGame({
     stageHold.holding,
     counting,
     settingClock,
+    scoringStage,
     setFrozen,
   ]);
 
@@ -593,6 +602,7 @@ export function PlayingGame({
         onNextStage={stageClose.openNext}
         onStageClosed={() => void stageClose.bank()}
         onEnd={endOnTally}
+        onHoldClock={setEnteringGoals}
       />
 
       <LiveScoreSection
@@ -631,6 +641,7 @@ export function PlayingGame({
               catalogue={catalogue}
               pointed={goalLineTaps}
               disabled={play.busy || goals.busy}
+              onHoldClock={setEnteringGoals}
             />
           }
           onGoalLineTap={() => setGoalLineTaps(n => n + 1)}

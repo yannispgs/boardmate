@@ -1,5 +1,5 @@
 import { openScoreSheet } from "./utils/end-of-game";
-import { takeStage } from "./utils/play-screen";
+import { clockSeconds, takeStage } from "./utils/play-screen";
 import { stagePoints } from "./utils/stage-prompt";
 import { adminClient, seedPlayers } from "./utils/supabase";
 import { expect, test } from "./utils/test";
@@ -39,6 +39,13 @@ test("scores each manche's goal and carries the total to the sheet", async ({
 
     await expect(first.getByText("Objectif : Œufs dans Mer")).toBeVisible();
 
+    // Writing the goal down is nobody's turn: the clock waits for it, instead
+    // of charging the count to whoever closed the manche.
+    const held = await clockSeconds(page);
+
+    await page.waitForTimeout(3000); // NOSONAR: time passing is the subject.
+    expect(await clockSeconds(page)).toBe(held);
+
     await stagePoints(first, names[0]).fill("4");
     await stagePoints(first, names[1]).fill("2");
     await first.getByRole("button", { name: "Manche suivante" }).click();
@@ -48,6 +55,11 @@ test("scores each manche's goal and carries the total to the sheet", async ({
     // can be reached, since it is what starts the new manche's clock.
     await expect(page.getByText("Manche 2 · Tour 1")).toBeVisible();
     await takeStage(page);
+
+    // And the clock goes again for the next player.
+    const started = await clockSeconds(page);
+
+    await expect.poll(() => clockSeconds(page)).not.toBe(started);
 
     // The last manche has no « suivante » to move on to, so its goal is noted
     // on its own, next to the invitation to end the game.
