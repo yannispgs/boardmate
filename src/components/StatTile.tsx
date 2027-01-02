@@ -16,11 +16,11 @@ const DELTA: Record<DeltaDirection, { arrow: string; className: string }> = {
  * beneath, optionally tinted to stand out (e.g. a headline figure). Shared by
  * the end-of-game panel, the live panel, and the global stats page. Pass `info`
  * (an {@link InfoTip}) to append a tappable explanation next to the label,
- * `delta` to read the value against a reference (`deltaLabel` names it), and
- * `gauge` to show where the value falls among past parties.
+ * `delta` to read the value against a reference (`deltaLabel` names it), `rank`
+ * to say its place among past parties in words, and `gauge` to draw that place.
  *
- * `delta` and `gauge` answer the same question in two registers — a signed gap
- * in words, a level in ink — so a tile is given one or the other, never both.
+ * A tile may carry all three (owner, 2027-01-02): the gap says by how much, the
+ * rank how rare it is, the bar where the others sit.
  */
 export function StatTile({
   label,
@@ -29,6 +29,7 @@ export function StatTile({
   info,
   delta,
   deltaLabel = "moy.",
+  rank,
   gauge,
 }: Readonly<{
   label: string;
@@ -39,6 +40,8 @@ export function StatTile({
   delta?: StatDelta | null;
   /** What the gap is measured against, spelled out under the value. */
   deltaLabel?: string;
+  /** The value's rank among the past parties, already in words. */
+  rank?: string | null;
   /** Where the value sits among the past parties, or null when it can't be placed. */
   gauge?: Gauge | null;
 }>) {
@@ -67,6 +70,9 @@ export function StatTile({
         >
           {DELTA[delta.direction].arrow} {delta.text} / {deltaLabel}
         </span>
+      ) : null}
+      {rank ? (
+        <span className="text-xs text-zinc-500 dark:text-zinc-400">{rank}</span>
       ) : null}
       {gauge ? <GaugeBar gauge={gauge} /> : null}
     </div>

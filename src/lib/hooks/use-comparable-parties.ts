@@ -3,7 +3,10 @@
 import { useMemo } from "react";
 
 import type { GameStatsRecord, PopulatedGame } from "@/lib/domain";
-import { comparableParties } from "@/lib/game/comparable-parties";
+import {
+  comparableParties,
+  partyIdentityOf,
+} from "@/lib/game/comparable-parties";
 import { useGameStats } from "./use-game-stats";
 
 /**
@@ -19,14 +22,6 @@ export function useComparableParties(game: PopulatedGame): GameStatsRecord[] {
   const { records } = useGameStats();
 
   return useMemo(() => {
-    return comparableParties(records, {
-      id: game.id,
-      boardgameId: game.boardgameId,
-      playerCount: game.players.length,
-      // A game whose length depends on the table is only compared at its size.
-      atTableSize:
-        game.boardgame.scoring?.playerCountSensitive === true ||
-        Object.keys(game.boardgame.roundLimitByPlayers).length > 0,
-    });
+    return comparableParties(records, partyIdentityOf(game));
   }, [records, game]);
 }
