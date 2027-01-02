@@ -371,6 +371,17 @@ describe("playerStats", () => {
     });
   });
 
+  it("keeps the cooperative parties out of the win rate only", () => {
+    const together = { ...records[2], cooperative: true };
+
+    expect(playerStats(alice, [...records, together], [])).toMatchObject({
+      endedParties: 4,
+      wins: 3,
+      winRate: 67,
+    });
+    expect(playerStats(alice, [together], []).winRate).toBeNull();
+  });
+
   it("leaves the last date empty when no party recorded its end", () => {
     const undated = { ...records[2], endedAt: null };
 

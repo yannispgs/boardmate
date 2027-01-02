@@ -356,6 +356,8 @@ export async function seedBoardgame(
   admin: SupabaseClient,
   fields: Readonly<{
     name: string;
+    /** `"cooperative"` for a game the whole table wins or loses. */
+    kind?: "competitive" | "cooperative";
     minPlayers?: number;
     maxPlayers?: number;
     roundLimit?: number | null;
@@ -402,6 +404,7 @@ export async function seedBoardgame(
       name: fields.name,
       min_players: fields.minPlayers ?? 1,
       max_players: fields.maxPlayers ?? 4,
+      ...(fields.kind === undefined ? {} : { kind: fields.kind }),
       ...(fields.isTimed === undefined ? {} : { is_timed: fields.isTimed }),
       ...(fields.turnMode === undefined ? {} : { turn_mode: fields.turnMode }),
       ...(fields.stages === undefined ? {} : { stages: fields.stages }),
