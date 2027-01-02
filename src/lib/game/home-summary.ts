@@ -6,16 +6,19 @@
  * caller, in the reader's browser (see the conventions on dates).
  */
 
-import type { GameListItem, StageSpec } from "@/lib/domain";
+import type { EndCampsSpec, GameListItem, StageSpec } from "@/lib/domain";
 
+import { lostByAll } from "./end-camps";
 import { gameProgress } from "./game-progress";
 import { listedTeams } from "./team-mode";
 import { formatNames } from "./tie-break";
 
-/** The two things the home page needs to know about a boardgame. */
+/** What the home page needs to know about a boardgame. */
 export interface HomeBoardgame {
   name: string;
   stages: StageSpec | null;
+  /** Absent → not won by a camp. */
+  endCamps?: EndCampsSpec | null;
 }
 
 export interface OngoingSummary {
@@ -88,12 +91,16 @@ export function recentSummaries(
               .filter(t => t.won)
               .map(t => t.label)
           : game.players.filter(p => p.isWinner).map(p => p.name);
+      const boardgame = boardgameOf(game);
+      const outcome = lostByAll(boardgame?.endCamps, game.players)
+        ? "Toute la table perd"
+        : formatNames(winners);
       const day = formatDay(game.endedAt ?? game.startedAt);
 
       return {
         id: game.id,
-        name: boardgameOf(game)?.name ?? UNKNOWN,
-        detail: winners.length === 0 ? day : `${formatNames(winners)} · ${day}`,
+        name: boardgame?.name ?? UNKNOWN,
+        detail: outcome === "" ? day : `${outcome} · ${day}`,
       };
     });
 }

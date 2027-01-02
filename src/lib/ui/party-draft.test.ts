@@ -72,6 +72,7 @@ describe("the fields of a party's drafts", () => {
       picks: [{ goalKey: "eggs", goalParams: { nest: "bowl" } }],
       stageRaw: { ada: { "stage-1": "4" } },
       teams: { key: "k", teamOf: { [ADA]: 1 } },
+      camps: { camp: "hounds", fates: { [ADA]: "late" } },
       mancheMode: "detail",
       manches: [{ key: 0, manche: { ada: { points: null, cleared: true } } }],
       betManches: [{ key: 1, manche: { ada: { points: 5, hedged: false } } }],

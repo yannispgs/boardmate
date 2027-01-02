@@ -14,6 +14,7 @@ export type CountForm =
   | "piles"
   | "totals"
   | "winner"
+  | "camps"
   | `stage.${number}.${"close" | "fix"}`;
 
 /** Every form of one party's count, forgotten together once it has ended. */

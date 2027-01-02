@@ -278,6 +278,47 @@ describe("computeGlobalStats", () => {
     expect(alice?.worstGame?.winRate).toBe(0);
   });
 
+  describe("on a game won by a camp", () => {
+    /** Three players, those named winning it together. */
+    const camp = (id: string, ...winners: PlayerId[]): GameStatsRecord => {
+      const game = mk3(id, CATAN, "Cerbère", ALICE);
+
+      return {
+        ...game,
+        camps: true,
+        players: game.players.map(p => ({
+          ...p,
+          isWinner: winners.includes(p.playerId),
+        })),
+      };
+    };
+    const cerbere = (records: GameStatsRecord[], name: string) =>
+      computeGlobalStats(records).players.find(p => p.name === name);
+
+    it("expects as many wins as the camp takes, not one a party", () => {
+      const records = [
+        camp("k1", ALICE, BOB),
+        camp("k2", BOB, CHLOE),
+        camp("k3", ALICE, CHLOE),
+      ];
+      const alice = cerbere(records, "Alice");
+
+      expect(Math.round(alice?.byGame[0].winRate ?? 0)).toBe(67);
+      expect(Math.round(alice?.byGame[0].expectedRate ?? 0)).toBe(67);
+      // Two wins in three is what everybody gets here: nobody's best game.
+      expect(alice?.bestGame).toBeNull();
+      expect(alice?.worstGame).toBeNull();
+    });
+
+    it("draws nothing from parties nobody won", () => {
+      const alice = cerbere([camp("k1"), camp("k2"), camp("k3")], "Alice");
+
+      expect(alice?.byGame[0].expectedRate).toBe(0);
+      expect(alice?.bestGame).toBeNull();
+      expect(alice?.worstGame).toBeNull();
+    });
+  });
+
   it("reads a record against the odds of the table it was made at", () => {
     // One win in three, twice over — an even share at a table of three, and
     // half of one at a table of two. Same figure, opposite verdicts.

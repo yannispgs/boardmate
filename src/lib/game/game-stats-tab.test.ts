@@ -406,6 +406,13 @@ describe("championOf", () => {
     expect(championOf([], [])).toBeNull();
   });
 
+  it("crowns nobody level at the top of a game won by a camp", () => {
+    const ann = line("Ann", 2);
+
+    expect(championOf([ann, line("Bob", 2)], [{ camps: true }])).toBeNull();
+    expect(championOf([ann, line("Bob", 1)], [{ camps: true }])).toBe(ann);
+  });
+
   it("crowns nobody on a game the table wins together", () => {
     expect(championOf([line("Ann", 2)], [{ cooperative: true }])).toBeNull();
   });

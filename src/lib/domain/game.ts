@@ -126,6 +126,12 @@ export interface GamePlayer {
    * adapter; optional so lightweight test fixtures can omit it.
    */
   season?: number;
+  /**
+   * How the party ended for this seat, by its key in `Boardgame.endCamps`; null
+   * in a game not won by a camp, or ended before anybody was asked. Always set
+   * by the adapter; optional so lightweight test fixtures can omit it.
+   */
+  endFate?: string | null;
 }
 
 /**
@@ -421,6 +427,13 @@ export interface GameStatsRecord {
    */
   cooperative?: boolean;
   /**
+   * Whether this boardgame is won by a camp, hence usually by several players
+   * at once: an even share of its wins is then the winners over the table, not
+   * one over the table. Always set by the adapter; optional so lightweight
+   * fixtures can omit it (treated as false).
+   */
+  camps?: boolean;
+  /**
    * Which end of the scores wins on this boardgame, read off its scoring
    * (`highest` for an unscored one). Always set by the adapter; optional so
    * lightweight fixtures can omit it (treated as `highest`).
@@ -532,6 +545,8 @@ export interface FinishedGameEntry {
   score: number | null;
   /** Per-category breakdown for a category-scored game, else `null`. */
   breakdown: Record<string, number> | null;
+  /** How it ended for them, in a game won by a camp — see `GamePlayer`. */
+  fate?: string;
 }
 
 /**

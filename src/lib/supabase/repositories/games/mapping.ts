@@ -156,6 +156,7 @@ export type StatsRow = {
     name: string;
     kind: string;
     dice: unknown;
+    end_camps?: unknown;
     scoring: unknown;
     stages: unknown;
     config_templates: { fields: unknown } | null;
@@ -276,6 +277,7 @@ export function toStatsRecord(row: StatsRow): GameStatsRecord {
     extensions: playedExtensions(played),
     mode: row.mode as GameMode,
     cooperative: row.boardgame?.kind === "cooperative",
+    camps: Boolean(row.boardgame?.end_camps),
     scoreDirection: scoreDirectionOf(
       (row.boardgame?.scoring as ScoringSpec | null | undefined) ?? null,
     ),
@@ -339,6 +341,7 @@ export type PopulatedRow = GameRow & {
     score_breakdown: Record<string, number> | null;
     team: number | null;
     season?: number;
+    end_fate?: string | null;
     player: PlayerRow;
   }>;
   game_turns: GameTurnRow[];
@@ -397,6 +400,7 @@ export function toPopulatedGame(row: PopulatedRow): PopulatedGame {
       team: gp.team,
       // `?? 1` guards a backend without the column yet.
       season: gp.season ?? 1,
+      endFate: gp.end_fate ?? null,
       player: toPlayer(gp.player),
     })) satisfies Array<GamePlayer & { player: Player }>;
 
@@ -546,7 +550,7 @@ export const LIST_SELECT =
 /** One row per ended game, with just what the stats read. */
 export const STATS_SELECT =
   "id, boardgame_id, ended_at, round, mode, config_values, " +
-  "boardgame:boardgames(name, kind, dice, scoring, stages, config_templates(fields)), " +
+  "boardgame:boardgames(name, kind, dice, end_camps, scoring, stages, config_templates(fields)), " +
   "config:configs(values), " +
   "game_extensions(scenario_id, " +
   "extension:extensions(*, extension_scenarios(*))), " +

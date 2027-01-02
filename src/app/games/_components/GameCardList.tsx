@@ -6,6 +6,7 @@ import type {
   GameId,
   GameListItem,
 } from "@/lib/domain";
+import { lostByAll } from "@/lib/game/end-camps";
 import { gameProgress } from "@/lib/game/game-progress";
 import type { SessionEntry } from "@/lib/game/game-sessions";
 import type { ScoreRecord } from "@/lib/game/score-records";
@@ -61,6 +62,7 @@ export function GameCardList({
         progress={gameProgress(game, boardgame?.stages ?? null)}
         tracksTurns={boardgame !== undefined && tracksPlayerTurns(boardgame)}
         coop={boardgame?.kind === "cooperative"}
+        tableLost={lostByAll(boardgame?.endCamps, game.players)}
         record={records?.get(game.id) ?? null}
         partyRank={partyRanks?.get(game.id) ?? null}
         onAbandon={abandonable ? () => onAbandon(game) : undefined}

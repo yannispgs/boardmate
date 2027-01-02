@@ -349,18 +349,23 @@ type GamePlayerStats = GlobalStats["players"][number];
 /**
  * The player with the most wins on this game — the first listed on a tie — or
  * null while nobody has won, and on a cooperative game: the table wins it
- * together, so nobody dominates it.
+ * together, so nobody dominates it. Nor does anybody level at the top of a game
+ * won by a camp: its members win the same party, so that is its usual state
+ * and not a near thing to settle by who is listed first.
  */
 export function championOf(
   players: GamePlayerStats[],
-  scope: ReadonlyArray<Pick<GameStatsRecord, "cooperative">>,
+  scope: ReadonlyArray<Pick<GameStatsRecord, "cooperative" | "camps">>,
 ): GamePlayerStats | null {
   if (scope.some(r => r.cooperative)) {
     return null;
   }
 
-  return players.reduce<GamePlayerStats | null>(
+  const champion = players.reduce<GamePlayerStats | null>(
     (best, p) => (p.wins > (best?.wins ?? 0) ? p : best),
     null,
   );
+  const level = players.filter(p => p.wins === champion?.wins).length > 1;
+
+  return level && scope.some(r => r.camps) ? null : champion;
 }

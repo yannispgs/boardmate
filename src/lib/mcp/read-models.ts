@@ -14,6 +14,7 @@ import type {
   PopulatedGame,
 } from "@/lib/domain/game";
 import type { Player } from "@/lib/domain/player";
+import { fateLabel } from "@/lib/game/end-camps";
 import { normalizeSearch, searchByName } from "@/lib/game/player-search";
 import { scoreDirectionOf } from "@/lib/game/scoring";
 import { splitByMode } from "@/lib/game/team-mode";
@@ -183,6 +184,7 @@ export function gameSummary(
 /** One party in full: who sat where, the points and their detail, the turns. */
 export function gameDetail(game: PopulatedGame) {
   const names = new Map(game.players.map(p => [p.playerId, p.player.name]));
+  const camps = game.boardgame.endCamps;
 
   return {
     id: game.id,
@@ -207,6 +209,8 @@ export function gameDetail(game: PopulatedGame) {
           score: p.score,
           scoreBreakdown: p.scoreBreakdown,
           winner: p.isWinner,
+          // Only in a game won by a camp: « Cerbère », « Perdu »…
+          ...(camps ? { fate: fateLabel(camps, p.endFate) } : {}),
           turns: turns.length,
           playingMinutes: minutes(turns.reduce((s, t) => s + t.durationS, 0)),
           averageTurnSeconds: average(turns.map(t => t.durationS)),

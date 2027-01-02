@@ -37,10 +37,11 @@ export interface GameBreakdown {
   timeIndex: number | null;
   /**
    * The win rate these tables hand out by chance alone: the mean of 1 / table
-   * size over the games played, 0–100. **50 % is never the neutral point** —
-   * at a table of four it is 25 %, and calling 33 % a poor record there says
-   * the opposite of the truth. Always above 0: a breakdown only exists because
-   * the player sat down.
+   * size over the games played, 0–100 — or of winners / table size on a game
+   * won by a camp, which usually crowns several players. **50 % is never the
+   * neutral point** — at a table of four it is 25 %, and calling 33 % a poor
+   * record there says the opposite of the truth. 0 only when nobody at all won
+   * any of these games, which a camp winning empty can do.
    */
   expectedRate: number;
   /**
@@ -111,7 +112,7 @@ interface GameAcc {
   scored: number;
   indexSum: number;
   indexGames: number;
-  /** Sum of 1 / table size, one term per game — averaged into `expectedRate`. */
+  /** Sum of each game's even share — averaged into `expectedRate`. */
   shareSum: number;
   cooperative: boolean;
 }
@@ -148,6 +149,16 @@ function newPlayerAcc(name: string): PlayerAcc {
 
 type StatsPlayer = GameStatsRecord["players"][number];
 
+/**
+ * What anybody at this table had a right to expect, 0–1: one win shared out,
+ * or as many as a camp took with it.
+ */
+function evenShare(game: GameStatsRecord): number {
+  const wins = game.camps ? game.players.filter(p => p.isWinner).length : 1;
+
+  return wins / game.players.length;
+}
+
 /** Folds one player's share of one game into their per-boardgame breakdown. */
 function accumulateBoardgame(
   cur: PlayerAcc,
@@ -169,7 +180,7 @@ function accumulateBoardgame(
 
   bg.games += 1;
   bg.wins += p.isWinner ? 1 : 0;
-  bg.shareSum += 1 / game.players.length;
+  bg.shareSum += evenShare(game);
 
   if (p.score !== null) {
     bg.scoreSum += p.score;
@@ -279,8 +290,15 @@ export const MIN_GAMES_FOR_EXTREME = 3;
  */
 export const EXTREME_MARGIN = 1 / 3;
 
-/** How a record compares to the odds of the tables it was made at. 1 = level. */
+/**
+ * How a record compares to the odds of the tables it was made at. 1 = level,
+ * which is also what games nobody won say of a player.
+ */
 function againstOdds(game: GameBreakdown): number {
+  if (game.expectedRate === 0) {
+    return 1;
+  }
+
   return game.winRate / game.expectedRate;
 }
 

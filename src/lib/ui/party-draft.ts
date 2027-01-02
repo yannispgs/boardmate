@@ -18,6 +18,7 @@ import type {
   StageScore,
 } from "@/lib/domain";
 import type { BetManche } from "@/lib/game/bet-finished";
+import { BLANK_CAMPS, type CampsEntry } from "@/lib/game/end-camps";
 import type { StageGoalRaw } from "@/lib/game/finished-goals";
 import type { LadderManche, MancheMode } from "@/lib/game/ladder-finished";
 import type { StagePick } from "@/lib/game/stage";
@@ -56,6 +57,8 @@ export interface FinishedParty extends PartyTable, ScoreEntry {
   stageRaw: StageGoalRaw;
   /** `null` while the form's own suggestion stands. */
   winnerIds: PlayerId[] | null;
+  /** The camp that won and each player's fate, in a game won by a camp. */
+  camps: CampsEntry;
   mancheMode: MancheMode;
   /** Each keyed by a number of its own: removing one shifts the others. */
   manches: Array<{ key: number; manche: LadderManche }>;
@@ -118,6 +121,7 @@ export function blankFinishedParty(today: string): FinishedParty {
     stageRaw: {},
     teams: null,
     winnerIds: null,
+    camps: BLANK_CAMPS,
     mancheMode: "total",
     manches: [],
     betManches: [],
@@ -185,6 +189,10 @@ export function finishedPartyFields(
     endedAt: { label: "Date de fin", schema: z.string(), suggested: true },
     stageRaw: { label: "Points d'objectif", schema: cells },
     winnerIds: winners,
+    camps: {
+      label: "Camp vainqueur",
+      schema: z.object({ camp: z.string().nullable(), fates: texts }),
+    },
     mancheMode: {
       label: "Saisie des manches",
       schema: z.enum(["total", "detail"]),

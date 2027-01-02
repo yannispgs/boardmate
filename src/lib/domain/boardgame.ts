@@ -446,6 +446,49 @@ export interface MilestoneSpec {
   catalogue: Milestone[];
 }
 
+/** One of the camps a party can be won by (the adventurers, or Cerbère). */
+export interface EndCamp {
+  key: string;
+  /** What the table taps when asked which camp won. */
+  label: string;
+  /** What the end screen announces: « Victoire des Cerbères ». */
+  title: string;
+  /**
+   * This camp can win with nobody in it, and the whole table then loses
+   * (Cerbère, when the first capture already ends the party). Omitted for a
+   * camp that only wins through its players.
+   */
+  mayBeEmpty?: boolean;
+  /** What to remind the table of while it names each fate under this camp. */
+  hint?: string;
+}
+
+/** How a party ended for one player. */
+export interface EndFate {
+  key: string;
+  label: string;
+  /** The camp a player who met this fate ended in, `null` for none. */
+  camp: string | null;
+  /** Offered only when its camp has won; omitted for a fate always offered. */
+  onlyIfWon?: boolean;
+  /**
+   * What the end screen teases such a player with, one text of these per
+   * party, `{name}` standing for the player. Omitted for a fate told plainly.
+   */
+  teases?: string[];
+}
+
+/**
+ * A party won by a camp rather than by a player, where a player may have
+ * changed camp on the way (Cerbère): which camps there are, and the fates a
+ * player can meet. The winners are the players whose fate belongs to the
+ * winning camp — often several, sometimes none.
+ */
+export interface EndCampsSpec {
+  camps: EndCamp[];
+  fates: EndFate[];
+}
+
 /**
  * One table this game can be played in teams at: `players` seats split into
  * `teams` teams of `players / teams` each. `alternateSeats` seats the teams
@@ -551,6 +594,12 @@ export interface Boardgame {
    * the same reason as `stages`: it is the rulebook, not a preference.
    */
   milestones: MilestoneSpec | null;
+  /**
+   * The camps this game is won by, or `null` for a game won by players.
+   * Reference data, authored in migrations — the boardgame editor doesn't offer
+   * it, for the same reason as `stages`.
+   */
+  endCamps: EndCampsSpec | null;
   /**
    * The end-of-stage goal tiles this game can be set up with (Wingspan). Empty
    * for every game played without stages; extensions add their own tiles to it.

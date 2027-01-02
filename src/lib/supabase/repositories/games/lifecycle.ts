@@ -61,6 +61,7 @@ export function gameLifecycle(
   | "resume"
   | "end"
   | "endCoop"
+  | "endCamps"
 > {
   const games = () => supabase.from("games");
 
@@ -85,8 +86,9 @@ export function gameLifecycle(
       winners: PlayerId[];
       scores: ReadonlyArray<{
         playerId: PlayerId;
-        score: number;
+        score: number | null;
         breakdown?: Record<string, number> | null;
+        fate?: string;
       }>;
       tieBreak: TieBreakRecord | null;
       coopWon: boolean | null;
@@ -97,10 +99,11 @@ export function gameLifecycle(
       p_game: id,
       p_device: device,
       p_winners: outcome.winners,
-      p_scores: outcome.scores.map(({ playerId, score, breakdown }) => ({
+      p_scores: outcome.scores.map(({ playerId, score, breakdown, fate }) => ({
         player_id: playerId,
         score,
         breakdown: breakdown ?? null,
+        ...(fate === undefined ? {} : { fate }),
       })) as Json,
       p_tie_break: outcome.tieBreak as Json,
       ...(outcome.coopWon === null ? {} : { p_coop_won: outcome.coopWon }),
@@ -256,8 +259,10 @@ export function gameLifecycle(
         p_ended_at: input.endedAt,
         // A shared victory entered after the fact has no rule trail, but the
         // score recap still needs to know the game ended on an ex æquo. A
-        // team wins as one, though: its members are no tie to record.
-        p_tie_break: (!input.teams && input.winnerIds.length > 1
+        // team or a camp wins as one, though: its members are no tie.
+        p_tie_break: (!input.teams &&
+        input.winnerIds.length > 1 &&
+        input.players.every(p => p.fate === undefined)
           ? { tied: input.winnerIds, steps: [], shared: true }
           : null) as Json,
         p_players: input.players.map((p, index) => ({
@@ -267,6 +272,7 @@ export function gameLifecycle(
           score: p.score === null ? null : Math.round(p.score),
           score_breakdown: p.breakdown ?? null,
           team: input.teams?.[index] ?? null,
+          ...(p.fate === undefined ? {} : { fate: p.fate }),
         })),
         p_extensions: extensionRows(
           input.extensionIds ?? [],
@@ -372,6 +378,19 @@ export function gameLifecycle(
       await endGame(
         id,
         { winners: [], scores: [], tieBreak: null, coopWon: won },
+        closingTurn,
+      );
+    },
+
+    async endCamps(id: GameId, winnerIds, fates, closingTurn) {
+      await endGame(
+        id,
+        {
+          winners: winnerIds,
+          scores: fates.map(seat => ({ ...seat, score: null })),
+          tieBreak: null,
+          coopWon: null,
+        },
         closingTurn,
       );
     },

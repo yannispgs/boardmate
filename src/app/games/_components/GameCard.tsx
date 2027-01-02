@@ -173,12 +173,14 @@ function trophy(names: string[], total: number | null): string {
 /**
  * How a finished game opens its line: the table's shared result on a
  * cooperative game; a party played in teams by its winning team(s), named by
- * their members, with the team's total (level teams share the win); else the
+ * their members, with the team's total (level teams share the win); a party
+ * won by a camp nobody was in by the whole table losing; else the
  * winner(s) — several on an ex æquo no rule separated — and their score.
  */
 function outcomeOf(
   game: GameListItem,
   coop: boolean,
+  tableLost: boolean,
   teams: ListedTeam[] | null,
 ): string {
   if (coop) {
@@ -192,6 +194,10 @@ function outcomeOf(
       won.map(t => t.label),
       won[0]?.total ?? null,
     );
+  }
+
+  if (tableLost) {
+    return "😔 Toute la table perd";
   }
 
   const winners = game.players.filter(p => p.isWinner);
@@ -229,6 +235,7 @@ export function GameCard({
   progress,
   tracksTurns,
   coop = false,
+  tableLost = false,
   record = null,
   partyRank = null,
   onAbandon,
@@ -247,6 +254,8 @@ export function GameCard({
   record?: ScoreRecord | null;
   /** Cooperative game: a finished one shows a shared victory/defeat, no winner. */
   coop?: boolean;
+  /** Nobody won, in a game won by a camp: an outcome once it is finished. */
+  tableLost?: boolean;
   /**
    * Which party of its evening this one is, when it belongs to one — resolved
    * by the list, since a sitting straddles the running and the finished cards.
@@ -259,7 +268,7 @@ export function GameCard({
   const count = game.players.length;
   const currentPlayer = game.players.find(p => p.id === game.currentPlayerId);
   const teams = game.mode === "teams" ? listedTeams(game.players) : null;
-  const outcome = outcomeOf(game, coop, teams);
+  const outcome = outcomeOf(game, coop, tableLost, teams);
   // A finished game has no "current" player to emphasise, and neither has a game
   // that never moved one.
   const current = ended || !tracksTurns ? null : game.currentPlayerId;

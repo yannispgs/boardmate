@@ -257,6 +257,7 @@ export type Database = {
           board_generator: string | null
           created_at: string
           dice: Json | null
+          end_camps: Json | null
           has_games: boolean
           id: string
           is_active: boolean
@@ -287,6 +288,7 @@ export type Database = {
           board_generator?: string | null
           created_at?: string
           dice?: Json | null
+          end_camps?: Json | null
           has_games?: boolean
           id?: string
           is_active?: boolean
@@ -317,6 +319,7 @@ export type Database = {
           board_generator?: string | null
           created_at?: string
           dice?: Json | null
+          end_camps?: Json | null
           has_games?: boolean
           id?: string
           is_active?: boolean
@@ -734,6 +737,7 @@ export type Database = {
       }
       game_players: {
         Row: {
+          end_fate: string | null
           game_id: string
           is_winner: boolean
           player_id: string
@@ -744,6 +748,7 @@ export type Database = {
           team: number | null
         }
         Insert: {
+          end_fate?: string | null
           game_id: string
           is_winner?: boolean
           player_id: string
@@ -754,6 +759,7 @@ export type Database = {
           team?: number | null
         }
         Update: {
+          end_fate?: string | null
           game_id?: string
           is_winner?: boolean
           player_id?: string
