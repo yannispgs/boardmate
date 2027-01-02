@@ -9,14 +9,6 @@ export const metadata: Metadata = {
 export default function BoardgamesPage() {
   return (
     <main className="mx-auto flex h-screen-nav w-full max-w-2xl flex-col px-6">
-      <header className="flex shrink-0 flex-col gap-1 pt-10 pb-4">
-        <h1 className="text-3xl font-semibold tracking-tight">Jeux</h1>
-        <p className="text-sm text-zinc-500 dark:text-zinc-400">
-          La ludothèque du groupe. Ouvre un jeu pour ses réglages, ses
-          extensions et ses records.
-        </p>
-      </header>
-
       <BoardgamesManager />
     </main>
   );

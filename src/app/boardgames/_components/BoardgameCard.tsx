@@ -5,28 +5,11 @@ import Link from "next/link";
 import { EyeIcon, EyeOffIcon } from "@/components/icons";
 import { iconButtonClass } from "@/components/ui";
 import type { Boardgame } from "@/lib/domain";
-
-/**
- * One-line summary of a boardgame's player range and duration. The tags are
- * left out on purpose: they are unbounded, so on a phone they turned the line
- * into a paragraph and pushed the game's own name out of the row. They stay
- * editable in the game's settings.
- */
-function formatMeta(b: Boardgame): string {
-  const parts: string[] = [];
-  if (b.minPlayers != null && b.maxPlayers != null) {
-    parts.push(
-      b.minPlayers === b.maxPlayers
-        ? `${b.minPlayers} joueurs`
-        : `${b.minPlayers}–${b.maxPlayers} joueurs`,
-    );
-  }
-  if (b.avgDurationMin != null) {
-    parts.push(`~${b.avgDurationMin} min`);
-  }
-
-  return parts.join(" · ") || "Aucune info";
-}
+import type {
+  BoardgameEntry,
+  BoardgameSort,
+} from "@/lib/game/boardgame-filters";
+import { boardgameMeta, sortFigure } from "@/lib/game/boardgame-labels";
 
 /**
  * A single boardgame row: logo, name + meta, and the one action that belongs to
@@ -35,20 +18,27 @@ function formatMeta(b: Boardgame): string {
  * on the game's own page, which the row opens: six side doors on one row left
  * no width for the name of the game they were about.
  *
+ * Ordered by the parties played, the row adds the figure it is ranked on.
+ *
  * An omitted `onToggle` draws no button: the account holds no permission for
  * that write, and offering it would only earn a refusal from the database.
  */
 export function BoardgameCard({
-  boardgame: b,
+  entry,
+  sort,
   onToggle,
   actionLabel,
   dimmed = false,
 }: Readonly<{
-  boardgame: Boardgame;
+  entry: BoardgameEntry;
+  sort: BoardgameSort;
   onToggle?: (b: Boardgame) => void;
   actionLabel: string;
   dimmed?: boolean;
 }>) {
+  const b = entry.boardgame;
+  const figure = sortFigure(entry, sort);
+
   return (
     <li
       className={`flex items-center gap-2 rounded-xl border border-black/10 bg-white pr-3 dark:border-white/10 dark:bg-zinc-900 ${
@@ -80,8 +70,13 @@ export function BoardgameCard({
         <div className="flex min-w-0 flex-col">
           <span className="truncate font-medium">{b.name}</span>
           <span className="truncate text-xs text-zinc-500">
-            {formatMeta(b)}
+            {boardgameMeta(entry)}
           </span>
+          {figure === null ? null : (
+            <span className="truncate text-xs text-indigo-600 dark:text-indigo-300">
+              {figure}
+            </span>
+          )}
         </div>
       </Link>
       {onToggle === undefined ? null : (

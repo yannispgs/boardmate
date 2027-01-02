@@ -23,6 +23,10 @@ export const dangerIconButtonClass =
 export const sectionHeadingClass =
   "text-xs font-semibold uppercase tracking-wide text-zinc-400";
 
+/** A small outlined text button, sitting at the start of its column. */
+export const outlineTextButtonClass =
+  "self-start rounded-lg border border-black/10 px-3 py-1.5 text-sm transition hover:bg-black/5 dark:border-white/15 dark:hover:bg-white/5";
+
 /** A card of « Mon compte »: a bordered column. */
 export const cardClass =
   "flex flex-col gap-2 rounded-xl border border-black/10 bg-white p-4 dark:border-white/10 dark:bg-zinc-900";

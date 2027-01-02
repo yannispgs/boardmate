@@ -1,6 +1,7 @@
 "use client";
 
 import { DateWindow } from "@/components/DateWindow";
+import { FilterPanel } from "@/components/FilterPanel";
 import { MultiSelectField } from "@/components/MultiSelectField";
 import type { BoardgameId, GameListItem } from "@/lib/domain";
 import {
@@ -37,7 +38,7 @@ export function GameFilterPanel({
     filter.until !== null;
 
   return (
-    <div className="mt-3 flex flex-col gap-4 rounded-xl border border-black/10 p-4 dark:border-white/10">
+    <FilterPanel onClear={active ? () => onChange(NO_GAME_FILTER) : undefined}>
       <MultiSelectField
         label="Jeux"
         options={boardgames}
@@ -60,16 +61,6 @@ export function GameFilterPanel({
         onFrom={v => onChange({ ...filter, from: v || null })}
         onUntil={v => onChange({ ...filter, until: v || null })}
       />
-
-      {active ? (
-        <button
-          type="button"
-          onClick={() => onChange(NO_GAME_FILTER)}
-          className="self-start rounded-lg border border-black/10 px-3 py-1.5 text-sm transition hover:bg-black/5 dark:border-white/15 dark:hover:bg-white/5"
-        >
-          Tout effacer
-        </button>
-      ) : null}
-    </div>
+    </FilterPanel>
   );
 }

@@ -3,6 +3,10 @@
 import { ChevronRightIcon } from "@/components/icons";
 import { sectionHeadingClass } from "@/components/ui";
 import type { Boardgame } from "@/lib/domain";
+import type {
+  BoardgameEntry,
+  BoardgameSort,
+} from "@/lib/game/boardgame-filters";
 import { BoardgameCard } from "./BoardgameCard";
 
 /**
@@ -13,29 +17,35 @@ import { BoardgameCard } from "./BoardgameCard";
  */
 export function BoardgameCardList({
   title,
-  boardgames,
+  entries,
+  sort,
   onToggle,
   actionLabel,
   dimmed = false,
   collapsible = false,
+  unfolded = false,
 }: Readonly<{
   title: string;
-  boardgames: Boardgame[];
+  entries: BoardgameEntry[];
+  sort: BoardgameSort;
   onToggle?: (b: Boardgame) => void;
   actionLabel: string;
   dimmed?: boolean;
   collapsible?: boolean;
+  /** Whether a collapsible list starts open. */
+  unfolded?: boolean;
 }>) {
-  if (boardgames.length === 0) {
+  if (entries.length === 0) {
     return null;
   }
 
   const cards = (
     <ul className="flex flex-col gap-2">
-      {boardgames.map(b => (
+      {entries.map(entry => (
         <BoardgameCard
-          key={b.id}
-          boardgame={b}
+          key={entry.boardgame.id}
+          entry={entry}
+          sort={sort}
           onToggle={onToggle}
           actionLabel={actionLabel}
           dimmed={dimmed}
@@ -46,12 +56,12 @@ export function BoardgameCardList({
 
   if (collapsible) {
     return (
-      <details className="group flex flex-col">
+      <details open={unfolded} className="group flex flex-col">
         <summary
           className={`sticky top-0 z-10 flex cursor-pointer list-none items-center gap-1.5 bg-[var(--background)] pt-1 pb-2 ${sectionHeadingClass}`}
         >
           <ChevronRightIcon className="h-3.5 w-3.5 transition-transform group-open:rotate-90" />
-          {title} · {boardgames.length}
+          {title} · {entries.length}
         </summary>
         {cards}
       </details>
@@ -63,7 +73,7 @@ export function BoardgameCardList({
       <h2
         className={`sticky top-0 z-10 bg-[var(--background)] pt-1 pb-2 ${sectionHeadingClass}`}
       >
-        {title} · {boardgames.length}
+        {title} · {entries.length}
       </h2>
       {cards}
     </section>
