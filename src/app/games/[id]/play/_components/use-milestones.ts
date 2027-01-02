@@ -74,13 +74,22 @@ export function useMilestones(game: PopulatedGame): MilestoneLog {
     }
   }
 
+  /**
+   * Takes a claim back once its points are written: a figure landing later
+   * would find no row, or the next holder's.
+   */
+  async function release(milestoneKey: string) {
+    await pointsWritten.current;
+    await repo.releaseMilestone(game.id, milestoneKey);
+  }
+
   async function setHolder(milestoneKey: string, playerId: PlayerId | null) {
     const held = claims.find(c => c.milestoneKey === milestoneKey);
     const without = claims.filter(c => c.milestoneKey !== milestoneKey);
 
     if (playerId === null) {
       await write(without, `Impossible de retirer ${words.the}.`, () =>
-        repo.releaseMilestone(game.id, milestoneKey),
+        release(milestoneKey),
       );
 
       return;
@@ -97,8 +106,7 @@ export function useMilestones(game: PopulatedGame): MilestoneLog {
         // updated in place: the claim keeps its meaning — an insert nobody else
         // won — and the unique key still settles two phones claiming at once.
         if (held !== undefined) {
-          await pointsWritten.current;
-          await repo.releaseMilestone(game.id, milestoneKey);
+          await release(milestoneKey);
         }
 
         await repo.claimMilestone(

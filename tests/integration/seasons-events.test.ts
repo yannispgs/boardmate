@@ -593,7 +593,13 @@ describe("an event of the list put right, or taken out", () => {
       .update({ score: 3, score_breakdown: { evenements: 3 } })
       .eq("game_id", ended)
       .eq("player_id", first());
-    await admin.from("games").update({ status: "done" }).eq("id", ended);
+
+    const { error } = await admin
+      .from("games")
+      .update({ status: "ended", ended_at: new Date().toISOString() })
+      .eq("id", ended);
+
+    expect(error).toBeNull();
 
     await list().editDrawnMilestone(boardgameId, {
       key,

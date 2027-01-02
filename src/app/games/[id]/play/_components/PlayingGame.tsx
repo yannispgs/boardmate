@@ -2,7 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ErrorText } from "@/components/ErrorText";
-import type { PhaseSpec, PlayerId, PopulatedGame } from "@/lib/domain";
+import type {
+  MilestoneClaim,
+  MilestoneSpec,
+  PhaseSpec,
+  PlayerId,
+  PopulatedGame,
+} from "@/lib/domain";
 import { composeGoals } from "@/lib/game/extensions";
 import { gameProgress, playProgress } from "@/lib/game/game-progress";
 import { offeredMilestones } from "@/lib/game/milestones";
@@ -43,6 +49,7 @@ import { LastLapBanner } from "./LastLapBanner";
 import { LeaveGuard } from "./LeaveGuard";
 import { LiveScoreSection } from "./LiveScoreSection";
 import { MilestonePanel } from "./MilestonePanel";
+import type { SeasonStep } from "./NextTurnControl";
 import { namedPlayers } from "./named-players";
 import { PartyRank } from "./PartyRank";
 import { PastGoalCorrection } from "./PastGoalCorrection";
@@ -88,6 +95,36 @@ import { useTimerSchedule } from "./use-timer-schedule";
  */
 /** How long the two clocks take to cross — the `clock-layer` transition. */
 const PHASE_FADE_MS = 500;
+
+/** The milestones this party hands out, or null for a game with none. */
+function milestonesOnTable(
+  game: PopulatedGame,
+  claims: MilestoneClaim[],
+): MilestoneSpec | null {
+  const spec = game.boardgame.milestones;
+
+  return spec === null
+    ? null
+    : offeredMilestones(spec, game.milestoneDraw ?? [], claims);
+}
+
+/**
+ * Everdell: ending the turn by preparing for the next season. In the last one
+ * there is none to open, and the pass takes the button's place. Null for a
+ * game with no seasons.
+ */
+function seasonStep(
+  game: PopulatedGame,
+  open: (season: number) => void,
+): SeasonStep | null {
+  if (seasonsOf(game.boardgame.stages).length === 0) {
+    return null;
+  }
+
+  const next = seasonToOpen(game);
+
+  return { onOpen: next === null ? null : () => open(next) };
+}
 
 export function PlayingGame({
   game,
@@ -244,14 +281,7 @@ export function PlayingGame({
   // Milestones are handed out during the game, from the left-edge panel — the
   // edge that belongs to the game on the table. Null for every game that has
   // none. One that draws a few per party (Everdell) offers only those.
-  const milestoneSpec =
-    game.boardgame.milestones === null
-      ? null
-      : offeredMilestones(
-          game.boardgame.milestones,
-          game.milestoneDraw ?? [],
-          milestones.claims,
-        );
+  const milestoneSpec = milestonesOnTable(game, milestones.claims);
 
   // A stage played in phases: which one the table is in, where it goes next,
   // and — on a drafted draw — which way the cards travel this generation. All
@@ -364,18 +394,9 @@ export function PlayingGame({
     void handleNext({ passing: true });
   }
 
-  // Everdell: ending the turn by preparing for the next season. In the last one
-  // there is none to open, and the pass takes the button's place.
-  const nextSeason = seasonToOpen(game);
-  const season =
-    seasonsOf(stages).length === 0
-      ? null
-      : {
-          onOpen:
-            nextSeason === null
-              ? null
-              : () => void handleNext({ opensSeason: nextSeason }),
-        };
+  const season = seasonStep(game, opensSeason => {
+    void handleNext({ opensSeason });
+  });
 
   /**
    * « Tour précédent »: the turn goes back to whoever just played it, and so

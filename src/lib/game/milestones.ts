@@ -144,9 +144,11 @@ export function drawnMilestone(
   const key = `${DRAWN_PREFIX}${slugFrom(typed.label)}`;
   const keys = new Set(catalogue.map(m => m.key));
   let free = key;
+  let n = 2;
 
-  for (let n = 2; keys.has(free); n += 1) {
+  while (keys.has(free)) {
     free = `${key}-${n}`;
+    n += 1;
   }
 
   return { key: free, ...trimmed(typed) };
