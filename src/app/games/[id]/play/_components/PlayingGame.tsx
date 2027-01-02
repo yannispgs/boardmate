@@ -189,7 +189,6 @@ export function PlayingGame({
   const [settingClock, setSettingClock] = useState(false);
   // A manche's points are being written down: held until they are in the books.
   const [enteringGoals, setEnteringGoals] = useState(false);
-  const scoringStage = enteringGoals || goals.busy;
   // Simultaneous games: the player the table is waiting on this round (tapped),
   // recorded when the round advances then cleared for the next round. The ref
   // holds when they were tapped, to time the wait (tap → advance).
@@ -255,9 +254,29 @@ export function PlayingGame({
   const stageHold = useStageHold(game.stage, announces, stageHoldMs);
   const { preparing, launch } = usePreparation(game, play, timer);
 
+  const scoring = game.boardgame.scoring;
+  const direction = scoreDirectionOf(scoring);
+  const stageLabel = gameProgress(game, stages).label;
+  const calendar = playCalendar(
+    stages?.advance,
+    game.stages,
+    roundLimitFor(game.boardgame, game.players.length),
+  );
+
+  // Fixed-length games (e.g. Cascadia's 20 rounds) end on the last seat of the
+  // last round: no more turns, and the scoring UI takes over. Open-ended games
+  // keep their end controls available throughout. A game on a calendar takes
+  // its length from the calendar, not from the box.
+  const roundLimit = calendar.roundLimit;
+  const perRound = turnsPerRound(game.boardgame.turnMode, game.players.length);
+  const atFinalTurn = isFinalTurn(game.turn, perRound, roundLimit);
   // Declared after the launch's reset on purpose: effects run in order, and the
   // reset lets go of the clock, which a count already open must hold again.
   const { setFrozen } = timer;
+  // The last manche written down, nobody is left to play: the clock stays put
+  // until the party is ended, rather than run on for whoever sat last.
+  const scoringStage =
+    enteringGoals || goals.busy || (atFinalTurn && goals.closed);
   useEffect(() => {
     setFrozen(
       preparing ||
@@ -277,22 +296,6 @@ export function PlayingGame({
     setFrozen,
   ]);
 
-  const scoring = game.boardgame.scoring;
-  const direction = scoreDirectionOf(scoring);
-  const stageLabel = gameProgress(game, stages).label;
-  const calendar = playCalendar(
-    stages?.advance,
-    game.stages,
-    roundLimitFor(game.boardgame, game.players.length),
-  );
-
-  // Fixed-length games (e.g. Cascadia's 20 rounds) end on the last seat of the
-  // last round: no more turns, and the scoring UI takes over. Open-ended games
-  // keep their end controls available throughout. A game on a calendar takes
-  // its length from the calendar, not from the box.
-  const roundLimit = calendar.roundLimit;
-  const perRound = turnsPerRound(game.boardgame.turnMode, game.players.length);
-  const atFinalTurn = isFinalTurn(game.turn, perRound, roundLimit);
   const { offer, canEnd } = endingOf(game, {
     preparing,
     stopped,

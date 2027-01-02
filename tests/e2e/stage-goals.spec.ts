@@ -1,5 +1,9 @@
 import { openScoreSheet } from "./utils/end-of-game";
-import { clockSeconds, takeStage } from "./utils/play-screen";
+import {
+  expectClockHeld,
+  expectClockRunning,
+  takeStage,
+} from "./utils/play-screen";
 import { stagePoints } from "./utils/stage-prompt";
 import { adminClient, seedPlayers } from "./utils/supabase";
 import { expect, test } from "./utils/test";
@@ -41,10 +45,7 @@ test("scores each manche's goal and carries the total to the sheet", async ({
 
     // Writing the goal down is nobody's turn: the clock waits for it, instead
     // of charging the count to whoever closed the manche.
-    const held = await clockSeconds(page);
-
-    await page.waitForTimeout(3000); // NOSONAR: time passing is the subject.
-    expect(await clockSeconds(page)).toBe(held);
+    await expectClockHeld(page);
 
     await stagePoints(first, names[0]).fill("4");
     await stagePoints(first, names[1]).fill("2");
@@ -57,9 +58,16 @@ test("scores each manche's goal and carries the total to the sheet", async ({
     await takeStage(page);
 
     // And the clock goes again for the next player.
-    const started = await clockSeconds(page);
+    await expectClockRunning(page);
 
-    await expect.poll(() => clockSeconds(page)).not.toBe(started);
+    // Putting an earlier manche right holds it too, until the prompt is shut.
+    await page.getByText("Corriger une manche").click();
+    await page.getByRole("button", { name: /^Manche 1/ }).click();
+    await expect(first).toBeVisible();
+    await expectClockHeld(page);
+    await first.getByRole("button", { name: "Annuler" }).click();
+    await expectClockRunning(page);
+    await page.getByText("Corriger une manche").click();
 
     // The last manche has no « suivante » to move on to, so its goal is noted
     // on its own, next to the invitation to end the game.
@@ -92,6 +100,10 @@ test("scores each manche's goal and carries the total to the sheet", async ({
         return data ?? [];
       })
       .toHaveLength(4);
+
+    // Nobody is left to play: the clock doesn't run on for the last seat.
+    await expect(second).toBeHidden();
+    await expectClockHeld(page);
 
     // The first manche was miscounted: the first seat really took 6, not 4.
     // The sheet only reads the goals back, so the manche itself is reopened —

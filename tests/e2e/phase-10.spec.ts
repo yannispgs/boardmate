@@ -1,5 +1,11 @@
 import { loseAnswers, refusePartyReads } from "./utils/network";
-import { clockSeconds, nudgeClock, pausedBadge } from "./utils/play-screen";
+import {
+  clockSeconds,
+  expectClockHeld,
+  expectClockRunning,
+  nudgeClock,
+  pausedBadge,
+} from "./utils/play-screen";
 import { stagePoints } from "./utils/stage-prompt";
 import {
   adminClient,
@@ -390,11 +396,17 @@ test("reads no manche out while its points are not written", async ({
         route.request().method() === "GET" ? route.continue() : route.abort(),
       );
       await close.click();
+
+      // The manche's stopwatch waits for the count, which is no part of it —
+      // and goes again when the count is not written.
+      await expect(points).toBeVisible();
+      await expectClockHeld(page);
       await stagePoints(points, second).fill("5");
       await phaseBox(points, first).click();
       await submit.click();
       await expect(failed).toBeVisible();
       await expect(recap).toHaveCount(0);
+      await expectClockRunning(page);
       await page.unroute(writes);
 
       // Not written, so not let go of: the prompt opens on what was typed.
