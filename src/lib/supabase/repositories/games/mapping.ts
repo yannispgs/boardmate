@@ -336,6 +336,7 @@ export type PopulatedRow = GameRow & {
     score: number | null;
     score_breakdown: Record<string, number> | null;
     team: number | null;
+    season?: number;
     player: PlayerRow;
   }>;
   game_turns: GameTurnRow[];
@@ -369,6 +370,7 @@ export type PopulatedRow = GameRow & {
     player_id: string;
     milestone_key: string;
     stage: number | null;
+    points?: number | null;
     created_at: string;
   }>;
   game_phases: Array<{
@@ -391,6 +393,8 @@ export function toPopulatedGame(row: PopulatedRow): PopulatedGame {
       score: gp.score,
       scoreBreakdown: gp.score_breakdown ?? null,
       team: gp.team,
+      // `?? 1` guards a backend without the column yet.
+      season: gp.season ?? 1,
       player: toPlayer(gp.player),
     })) satisfies Array<GamePlayer & { player: Player }>;
 
@@ -493,6 +497,8 @@ export function toPopulatedGame(row: PopulatedRow): PopulatedGame {
       playerId: m.player_id as PlayerId,
       milestoneKey: m.milestone_key,
       stage: m.stage,
+      // Only there when the table set it: absent, the catalogue's points stand.
+      ...(typeof m.points === "number" ? { points: m.points } : {}),
     }));
 
   // In play order. Postgres hands nested rows back in whatever order they
@@ -515,6 +521,8 @@ export function toPopulatedGame(row: PopulatedRow): PopulatedGame {
     scoreEvents,
     diceRolls,
     milestoneClaims,
+    // `?? []`: null until something is drawn, absent on an older backend.
+    milestoneDraw: (row.milestone_draw as string[] | null) ?? [],
     players,
     // `?? null` fallback for a current player not found among the seats.
     currentPlayer:
@@ -558,5 +566,5 @@ export const POPULATED_SELECT =
   "game_stage_passes(player_id, stage), " +
   "game_stages(stage, goal_key, goal_params, turns), " +
   "game_stage_scores(stage, player_id, points, cleared, hedged), " +
-  "game_milestones(player_id, milestone_key, stage, created_at), " +
+  "game_milestones(*), " +
   "game_phases(stage, phase_key, duration_s, laps)";

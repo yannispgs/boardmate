@@ -2,9 +2,16 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ErrorText } from "@/components/ErrorText";
-import type { PhaseSpec, PlayerId, PopulatedGame } from "@/lib/domain";
+import type {
+  MilestoneClaim,
+  MilestoneSpec,
+  PhaseSpec,
+  PlayerId,
+  PopulatedGame,
+} from "@/lib/domain";
 import { composeGoals } from "@/lib/game/extensions";
 import { gameProgress, playProgress } from "@/lib/game/game-progress";
+import { offeredMilestones } from "@/lib/game/milestones";
 import {
   advancePhase,
   currentPhase,
@@ -14,6 +21,7 @@ import {
 } from "@/lib/game/phase";
 import { roundLimitFor } from "@/lib/game/round-limit";
 import { scoreDirectionOf } from "@/lib/game/scoring";
+import { seasonsOf, seasonToOpen } from "@/lib/game/seasons";
 import { heldSeconds, shownTurn } from "@/lib/game/shown-turn";
 import {
   announcesStage,
@@ -41,6 +49,7 @@ import { LastLapBanner } from "./LastLapBanner";
 import { LeaveGuard } from "./LeaveGuard";
 import { LiveScoreSection } from "./LiveScoreSection";
 import { MilestonePanel } from "./MilestonePanel";
+import type { SeasonStep } from "./NextTurnControl";
 import { namedPlayers } from "./named-players";
 import { PartyRank } from "./PartyRank";
 import { PastGoalCorrection } from "./PastGoalCorrection";
@@ -50,10 +59,12 @@ import { PlayControls } from "./PlayControls";
 import { PlayHeading } from "./PlayHeading";
 import { PlayStats } from "./PlayStats";
 import { ResumeControl } from "./ResumeControl";
+import { SeasonStrip } from "./SeasonStrip";
 import { SeatOrderPanel } from "./SeatOrderPanel";
 import { SessionFacts } from "./SessionFacts";
 import { SessionStats } from "./SessionStats";
 import { SetupButton } from "./SetupButton";
+import { SetupDraw } from "./SetupDraw";
 import { StageCard } from "./StageCard";
 import { StopControl } from "./StopControl";
 import type { EndOutcomeRequest } from "./stage-tallies";
@@ -63,6 +74,7 @@ import { useDiceLog } from "./use-dice-log";
 import { useDimVeil } from "./use-dim-veil";
 import { useEndFlow } from "./use-end-flow";
 import { useLiveScores } from "./use-live-scores";
+import { useMilestoneDraw } from "./use-milestone-draw";
 import { useMilestones } from "./use-milestones";
 import type { PlayGame } from "./use-play-game";
 import { usePlaySounds } from "./use-play-sounds";
@@ -84,6 +96,57 @@ import { useTimerSchedule } from "./use-timer-schedule";
 /** How long the two clocks take to cross — the `clock-layer` transition. */
 const PHASE_FADE_MS = 500;
 
+/** The milestones this party hands out, or null for a game with none. */
+function milestonesOnTable(
+  game: PopulatedGame,
+  claims: MilestoneClaim[],
+): MilestoneSpec | null {
+  const spec = game.boardgame.milestones;
+
+  return spec === null
+    ? null
+    : offeredMilestones(spec, game.milestoneDraw ?? [], claims);
+}
+
+/**
+ * Everdell: ending the turn by preparing for the next season. In the last one
+ * there is none to open, and the pass takes the button's place. Null for a
+ * game with no seasons.
+ */
+function seasonStep(
+  game: PopulatedGame,
+  open: (season: number) => void,
+): SeasonStep | null {
+  if (seasonsOf(game.boardgame.stages).length === 0) {
+    return null;
+  }
+
+  const next = seasonToOpen(game);
+
+  return { onOpen: next === null ? null : () => open(next) };
+}
+
+/**
+ * Overtime only exists against a countdown the table could see run out. A
+ * phase timed by a stopwatch, or by nothing, shows no countdown: its turns
+ * still record how long they took, but « over time » means nothing there.
+ */
+function overtimeIn(
+  phase: PhaseSpec | null,
+  elapsedS: number,
+  durationS: number,
+): number {
+  return turnTimerApplies(phase) ? Math.max(0, elapsedS - durationS) : 0;
+}
+
+/** Whether the last turn can be handed back to whoever played it. */
+function canGoBack(game: PopulatedGame): boolean {
+  return (
+    game.boardgame.turnMode !== "simultaneous" &&
+    undoableTurn(game, game.turns) !== null
+  );
+}
+
 export function PlayingGame({
   game,
   play,
@@ -101,6 +164,7 @@ export function PlayingGame({
   const live = useLiveScores(game, play);
   const dice = useDiceLog(game, play);
   const milestones = useMilestones(game);
+  const draw = useMilestoneDraw(game, play, milestones.claims);
   const goals = useStageGoals(game, play);
   // Taps on the score sheet's read-only goal line, which lights up the list of
   // manches that line is corrected from.
@@ -237,8 +301,8 @@ export function PlayingGame({
 
   // Milestones are handed out during the game, from the left-edge panel — the
   // edge that belongs to the game on the table. Null for every game that has
-  // none, which is every game but Terraforming Mars today.
-  const milestoneSpec = game.boardgame.milestones;
+  // none. One that draws a few per party (Everdell) offers only those.
+  const milestoneSpec = milestonesOnTable(game, milestones.claims);
 
   // A stage played in phases: which one the table is in, where it goes next,
   // and — on a drafted draw — which way the cards travel this generation. All
@@ -264,13 +328,6 @@ export function PlayingGame({
     blockedAtRef.current = waitStart(id);
   }
 
-  // Overtime only exists against a countdown the table could see run out. A
-  // phase timed by a stopwatch, or by nothing, shows no countdown: its turns
-  // still record how long they took, but « over time » means nothing there.
-  function overtimeOf(elapsedS: number) {
-    return turnTimerApplies(phase) ? Math.max(0, elapsedS - durationS) : 0;
-  }
-
   /**
    * The turn the game is ending on, which no « Tour suivant » will ever record.
    * Null when the table is not in a turn: nothing is timed, the manches are
@@ -291,7 +348,7 @@ export function PlayingGame({
       elapsedSeconds: counted.elapsedS,
       pauseCount: counted.pauses.count,
       pauseDurationSeconds: counted.pauses.durationS,
-      overtimeSeconds: overtimeOf(counted.elapsedS),
+      overtimeSeconds: overtimeIn(phase, counted.elapsedS, durationS),
       turnMode: game.boardgame.turnMode,
       blockedById,
       waitedSeconds: counted.waitedSeconds,
@@ -299,13 +356,15 @@ export function PlayingGame({
     };
   }
 
-  async function handleNext(passing = false) {
+  async function handleNext(
+    ending: Readonly<{ passing?: boolean; opensSeason?: number }> = {},
+  ) {
     // Snapshot the finished turn's numbers, then restart the timer *immediately*
     // — the new turn's clock starts on the click, not when Supabase replies, so
     // the countdown never keeps ticking during the async persist.
     const elapsedS = timer.elapsedS;
     const pauses = timer.pauseStats();
-    const overtimeS = overtimeOf(elapsedS);
+    const overtimeS = overtimeIn(phase, elapsedS, durationS);
     const waitedSeconds = waitedFor(blockedById, blockedAtRef.current);
     const blocked = blockedById;
 
@@ -323,7 +382,7 @@ export function PlayingGame({
           blockedById: blocked,
           waitedSeconds,
           advance: stages?.advance,
-          passing,
+          ...ending,
           single: playedInOne(stages),
           shown: shownTurn(game),
           // The turns running out no longer ends the generation on a game
@@ -346,8 +405,12 @@ export function PlayingGame({
   // way « Terminer la partie » does, their turn closing it. The server tells,
   // from the passes it holds rather than the ones this phone shows.
   function pass() {
-    void handleNext(true);
+    void handleNext({ passing: true });
   }
+
+  const season = seasonStep(game, opensSeason => {
+    void handleNext({ opensSeason });
+  });
 
   /**
    * « Tour précédent »: the turn goes back to whoever just played it, and so
@@ -374,10 +437,6 @@ export function PlayingGame({
       await play.reload();
     });
   }
-
-  const canGoBack =
-    game.boardgame.turnMode !== "simultaneous" &&
-    undoableTurn(game, game.turns) !== null;
 
   /**
    * Closes a phase the table plays all at once, banking the stopwatch. The
@@ -462,11 +521,14 @@ export function PlayingGame({
         preparing={preparing}
         stopped={stopped}
         setup={
-          <SetupButton
-            faq={faq}
-            boardgame={game.boardgame}
-            extensions={game.extensions}
-          />
+          <>
+            <SetupButton
+              faq={faq}
+              boardgame={game.boardgame}
+              extensions={game.extensions}
+            />
+            <SetupDraw draw={draw} boardgameId={game.boardgame.id} />
+          </>
         }
         progress={
           timed || byHand
@@ -493,6 +555,7 @@ export function PlayingGame({
           dice={dice}
           closingRound={live.closingRound}
           phase={phase}
+          seats={preparing ? null : <SeasonStrip game={game} play={play} />}
         />
       )}
 
@@ -519,9 +582,10 @@ export function PlayingGame({
         byHand={byHand}
         generations={generations}
         busy={play.busy}
-        onNext={handleNext}
+        onNext={() => handleNext()}
         onPass={pass}
-        onBack={canGoBack ? () => void handleBack() : null}
+        season={season}
+        onBack={canGoBack(game) ? () => void handleBack() : null}
         onEndPhase={closing => void endPhase(closing)}
         onNextStage={stageClose.openNext}
         onStageClosed={() => void stageClose.bank()}
@@ -613,6 +677,8 @@ export function PlayingGame({
         gameName={game.boardgame.name}
         seats={namedPlayers(game)}
         log={milestones}
+        draw={draw}
+        boardgameId={game.boardgame.id}
       />
 
       <SeatOrderPanel

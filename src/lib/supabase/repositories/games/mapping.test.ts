@@ -157,6 +157,42 @@ describe("toPopulatedGame", () => {
     expect(toPopulatedGame(populatedRow).currentPlayer).toBeNull();
   });
 
+  it("puts a seat in the first season when the row names none", () => {
+    const seat = { game_id: "g1", player_id: "p1", player: { id: "p1" } };
+    const seasons = toPopulatedGame({
+      ...populatedRow,
+      game_players: [
+        { ...seat, seat_order: 0 },
+        { ...seat, player_id: "p2", seat_order: 1, season: 3 },
+      ],
+    } as unknown as PopulatedRow).players.map(p => p.season);
+
+    expect(seasons).toEqual([1, 3]);
+  });
+
+  it("keeps a claim's own points, and says nothing of them otherwise", () => {
+    const claim = { player_id: "p1", stage: 1, created_at: "2027-01-02" };
+    const { milestoneClaims } = toPopulatedGame({
+      ...populatedRow,
+      game_milestones: [
+        { ...claim, milestone_key: "a", points: null },
+        { ...claim, milestone_key: "b", points: 0 },
+      ],
+    } as unknown as PopulatedRow);
+
+    expect(milestoneClaims).toStrictEqual([
+      { playerId: "p1", milestoneKey: "a", stage: 1 },
+      { playerId: "p1", milestoneKey: "b", stage: 1, points: 0 },
+    ]);
+  });
+
+  it("reads a party that drew no milestone as an empty draw", () => {
+    expect(toPopulatedGame(populatedRow).milestoneDraw).toEqual([]);
+    expect(
+      toPopulatedGame({ ...populatedRow, milestone_draw: ["a"] }).milestoneDraw,
+    ).toEqual(["a"]);
+  });
+
   it("defaults a manche's goal parameters", () => {
     expect(toPopulatedGame(populatedRow).stages[0]?.goalParams).toEqual({});
   });

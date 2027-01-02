@@ -662,6 +662,7 @@ export type Database = {
           id: string
           milestone_key: string
           player_id: string
+          points: number | null
           stage: number | null
         }
         Insert: {
@@ -670,6 +671,7 @@ export type Database = {
           id?: string
           milestone_key: string
           player_id: string
+          points?: number | null
           stage?: number | null
         }
         Update: {
@@ -678,6 +680,7 @@ export type Database = {
           id?: string
           milestone_key?: string
           player_id?: string
+          points?: number | null
           stage?: number | null
         }
         Relationships: [
@@ -736,6 +739,7 @@ export type Database = {
           player_id: string
           score: number | null
           score_breakdown: Json | null
+          season: number
           seat_order: number
           team: number | null
         }
@@ -745,6 +749,7 @@ export type Database = {
           player_id: string
           score?: number | null
           score_breakdown?: Json | null
+          season?: number
           seat_order: number
           team?: number | null
         }
@@ -754,6 +759,7 @@ export type Database = {
           player_id?: string
           score?: number | null
           score_breakdown?: Json | null
+          season?: number
           seat_order?: number
           team?: number | null
         }
@@ -894,6 +900,7 @@ export type Database = {
           duration_s: number
           game_id: string
           id: string
+          opened_season: number | null
           overtime_s: number
           pause_count: number
           pause_duration_s: number
@@ -909,6 +916,7 @@ export type Database = {
           duration_s: number
           game_id: string
           id?: string
+          opened_season?: number | null
           overtime_s?: number
           pause_count?: number
           pause_duration_s?: number
@@ -924,6 +932,7 @@ export type Database = {
           duration_s?: number
           game_id?: string
           id?: string
+          opened_season?: number | null
           overtime_s?: number
           pause_count?: number
           pause_duration_s?: number
@@ -965,6 +974,7 @@ export type Database = {
           current_player_id: string | null
           ended_at: string | null
           id: string
+          milestone_draw: Json | null
           mode: string
           phase: number
           play_started_at: string | null
@@ -985,6 +995,7 @@ export type Database = {
           current_player_id?: string | null
           ended_at?: string | null
           id?: string
+          milestone_draw?: Json | null
           mode?: string
           phase?: number
           play_started_at?: string | null
@@ -1005,6 +1016,7 @@ export type Database = {
           current_player_id?: string | null
           ended_at?: string | null
           id?: string
+          milestone_draw?: Json | null
           mode?: string
           phase?: number
           play_started_at?: string | null
@@ -1467,6 +1479,16 @@ export type Database = {
           user_id: string
         }[]
       }
+      add_drawn_milestone: {
+        Args: {
+          p_boardgame: string
+          p_hint: string
+          p_key: string
+          p_label: string
+          p_points: number
+        }
+        Returns: undefined
+      }
       advance_turn: {
         Args: {
           p_from: Json
@@ -1474,6 +1496,7 @@ export type Database = {
           p_next: Json
           p_passing?: boolean
           p_phase_key?: string
+          p_season?: number
           p_turn: Json
         }
         Returns: undefined
@@ -1562,6 +1585,7 @@ export type Database = {
           current_player_id: string | null
           ended_at: string | null
           id: string
+          milestone_draw: Json | null
           mode: string
           phase: number
           play_started_at: string | null
@@ -1613,6 +1637,20 @@ export type Database = {
           role_labels: string[]
           started_at: string
         }[]
+      }
+      draw_milestone: {
+        Args: { p_drawn: boolean; p_game: string; p_key: string }
+        Returns: undefined
+      }
+      edit_drawn_milestone: {
+        Args: {
+          p_boardgame: string
+          p_hint: string
+          p_key: string
+          p_label: string
+          p_points: number
+        }
+        Returns: undefined
       }
       end_game: {
         Args: {
@@ -1857,6 +1895,10 @@ export type Database = {
       }
       release_scoring: {
         Args: { p_device: string; p_game: string }
+        Returns: undefined
+      }
+      remove_drawn_milestone: {
+        Args: { p_boardgame: string; p_key: string }
         Returns: undefined
       }
       report_app_refusal: {

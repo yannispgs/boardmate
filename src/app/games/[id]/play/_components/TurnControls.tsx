@@ -5,7 +5,7 @@ import { useState } from "react";
 import type { PlayerId } from "@/lib/domain";
 import type { StageEntry } from "@/lib/game/stage-tally";
 
-import { NextTurnControl } from "./NextTurnControl";
+import { NextTurnControl, type SeasonStep } from "./NextTurnControl";
 import { StagePointsPrompt } from "./StagePointsPrompt";
 import { goalIntro } from "./stage-intro";
 
@@ -37,6 +37,7 @@ export function TurnControls({
   disabled,
   onNext,
   onPass,
+  season,
   onBack,
   onScoreGoal,
 }: Readonly<{
@@ -59,6 +60,8 @@ export function TurnControls({
   onNext: () => Promise<void>;
   /** Null for a game with no generations, where nobody can pass. */
   onPass: (() => void) | null;
+  /** Null for a game with no seasons. */
+  season: SeasonStep | null;
   /** Null while there is no turn to hand back. */
   onBack: (() => void) | null;
   /** Resolves to false when the points could not be written down. */
@@ -113,6 +116,7 @@ export function TurnControls({
         }
         onNext={atStageEnd ? endStage : () => void onNext()}
         onPass={onPass}
+        season={season}
         onBack={onBack}
         onStageGoal={atStageEnd ? endStage : null}
       />

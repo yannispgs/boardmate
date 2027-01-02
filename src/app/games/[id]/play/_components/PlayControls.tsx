@@ -6,6 +6,7 @@ import type { ScoreDirection } from "@/lib/game/scoring";
 import { stageGoalLabel, stageScores } from "@/lib/game/stage";
 import { countDraftForm } from "@/lib/ui/count-draft";
 import { LaunchControl } from "./LaunchControl";
+import type { SeasonStep } from "./NextTurnControl";
 import { namedPlayers } from "./named-players";
 import { PastGoalCorrection } from "./PastGoalCorrection";
 import { PhaseControls } from "./PhaseControls";
@@ -48,6 +49,7 @@ export function PlayControls({
   busy,
   onNext,
   onPass,
+  season,
   onBack,
   onEndPhase,
   onNextStage,
@@ -87,6 +89,8 @@ export function PlayControls({
   busy: boolean;
   onNext: () => Promise<void>;
   onPass: () => void;
+  /** The season the player up may open, or null for a game with no seasons. */
+  season: SeasonStep | null;
   /** Null while there is no turn to hand back (see `undoableTurn`). */
   onBack: (() => void) | null;
   onEndPhase: (closing: PhaseSpec) => void;
@@ -176,6 +180,7 @@ export function PlayControls({
         disabled={busy || goals.busy}
         onNext={onNext}
         onPass={generations ? onPass : null}
+        season={season}
         onBack={onBack}
         onScoreGoal={points => goals.save(game.stage, points)}
       />

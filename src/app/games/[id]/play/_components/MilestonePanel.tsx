@@ -1,14 +1,22 @@
 "use client";
 
 import { useState } from "react";
+import { createPortal } from "react-dom";
 
 import { Drawer } from "@/components/Drawer";
 import { ErrorText } from "@/components/ErrorText";
 import { FlagIcon } from "@/components/icons";
 import { ModalHeader } from "@/components/ModalHeader";
-import type { MilestoneSpec, PlayerId } from "@/lib/domain";
-import { milestoneRows, milestonesLeft } from "@/lib/game/milestones";
+import { iconLabelButtonClass, sectionHeadingClass } from "@/components/ui";
+import type { BoardgameId, MilestoneSpec, PlayerId } from "@/lib/domain";
+import {
+  type MilestoneRow,
+  milestoneRows,
+  milestonesLeft,
+} from "@/lib/game/milestones";
+import { DrawPicker } from "./DrawPicker";
 import { MilestoneCardList } from "./MilestoneCardList";
+import type { MilestoneDraw } from "./use-milestone-draw";
 import type { MilestoneLog } from "./use-milestones";
 
 /**
@@ -24,6 +32,9 @@ import type { MilestoneLog } from "./use-milestones";
  * the top: the top-left corner already belongs to « ← Parties », and a button
  * there would sit on the way back out.
  *
+ * A game that draws some of them (Everdell's special events) lists those apart,
+ * under the ones it always offers, with the way to change the draw.
+ *
  * A game that hands out no milestones has no panel, and that is settled here
  * rather than on the screen holding it: the panel *is* the milestones, so
  * whether there is one to draw is the panel's own question.
@@ -33,18 +44,27 @@ export function MilestonePanel({
   gameName,
   seats,
   log,
+  draw,
+  boardgameId,
   preparing,
 }: Readonly<{
-  /** The milestones this game hands out, or null for a game with none. */
+  /**
+   * The milestones this party offers (see `offeredMilestones`), or null for a
+   * game with none.
+   */
   spec: MilestoneSpec | null;
   /** Named under the title, the same way every other panel says where it is. */
   gameName: string;
   seats: ReadonlyArray<{ id: PlayerId; name: string }>;
   log: MilestoneLog;
+  /** How this party draws its special ones, or null when it draws none. */
+  draw: MilestoneDraw | null;
+  boardgameId: BoardgameId;
   /** No milestone is claimed before the game is launched. */
   preparing: boolean;
 }>) {
   const [open, setOpen] = useState(false);
+  const [picking, setPicking] = useState(false);
 
   if (spec === null || preparing) {
     return null;
@@ -52,6 +72,19 @@ export function MilestonePanel({
 
   const rows = milestoneRows(spec, log.claims);
   const left = milestonesLeft(spec, log.claims);
+
+  function list(shown: MilestoneRow[]) {
+    return (
+      <MilestoneCardList
+        rows={shown}
+        seats={seats}
+        priced={draw !== null}
+        disabled={log.busy}
+        onChange={log.setHolder}
+        onPoints={log.setPoints}
+      />
+    );
+  }
 
   return (
     <>
@@ -84,15 +117,43 @@ export function MilestonePanel({
 
           <ErrorText message={log.error} />
 
-          <MilestoneCardList
-            rows={rows}
-            seats={seats}
-            points={spec.points}
-            disabled={log.busy}
-            onChange={log.setHolder}
-          />
+          {list(rows.filter(row => !row.drawn))}
+
+          {draw === null ? null : (
+            <section className="flex flex-col gap-3 border-t border-black/10 pt-4 dark:border-white/10">
+              <div className="flex items-center justify-between gap-3">
+                <h3 className={sectionHeadingClass}>
+                  {draw.label}s spéciaux · {draw.picked}/{draw.size}
+                </h3>
+
+                <button
+                  type="button"
+                  onClick={() => setPicking(true)}
+                  className={iconLabelButtonClass}
+                >
+                  {draw.picked === 0 ? "Choisir" : "Changer"}
+                </button>
+              </div>
+
+              {list(rows.filter(row => row.drawn))}
+            </section>
+          )}
         </div>
       </Drawer>
+
+      {/* On the page itself, as the drawer is: inside it the pop-up would be
+          laid out within the sliding panel, and left in place it would open
+          underneath. */}
+      {picking && draw !== null
+        ? createPortal(
+            <DrawPicker
+              draw={draw}
+              boardgameId={boardgameId}
+              onClose={() => setPicking(false)}
+            />,
+            document.body,
+          )
+        : null}
     </>
   );
 }
@@ -103,6 +164,13 @@ function remaining(left: number, spec: MilestoneSpec): string {
 
   if (left === 0) {
     return `Les ${spec.max} ${name}s ont été pris.`;
+  }
+
+  // Not all worth the same: each one says what it pays.
+  if (spec.draw !== undefined) {
+    return left === 1
+      ? `Encore un ${name} à prendre.`
+      : `Encore ${left} ${name}s à prendre.`;
   }
 
   return left === 1
