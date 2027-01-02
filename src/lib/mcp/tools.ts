@@ -150,7 +150,8 @@ export const TOOLS = {
     description:
       "Le bilan d'un joueur sur les parties terminées : victoires, taux de victoire, " +
       "et jeu par jeu meilleur score, score moyen, temps moyen par tour. " +
-      "Les parties par équipes n'y entrent pas.",
+      "Les parties par équipes n'y entrent pas ; les parties coopératives y sont " +
+      "comptées, sauf dans le taux de victoire.",
     inputSchema: z.object({ player: playerArg }),
     async run({ player }, repos) {
       const [players, records, boardgames] = await Promise.all([

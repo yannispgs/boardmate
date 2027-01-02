@@ -241,13 +241,17 @@ export function playerStats(
     byGame.set(party.record.boardgameId, list);
   }
 
-  const wins = parties.filter(({ seat }) => seat.isWinner).length;
+  // A win the whole table shares weighs on no general rate, as in the app.
+  const versus = parties.filter(({ record }) => !record.cooperative);
+  const versusWins = versus.filter(({ seat }) => seat.isWinner).length;
 
   return {
     player: player.name,
     endedParties: parties.length,
-    wins,
-    winRate: parties.length ? Math.round((wins / parties.length) * 100) : null,
+    wins: parties.filter(({ seat }) => seat.isWinner).length,
+    winRate: versus.length
+      ? Math.round((versusWins / versus.length) * 100)
+      : null,
     byBoardgame: [...byGame.entries()]
       .map(([boardgameId, list]) => {
         const scores = list.flatMap(({ seat }) =>
