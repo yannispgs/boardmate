@@ -1642,6 +1642,16 @@ export type Database = {
         Args: { p_drawn: boolean; p_game: string; p_key: string }
         Returns: undefined
       }
+      edit_drawn_milestone: {
+        Args: {
+          p_boardgame: string
+          p_hint: string
+          p_key: string
+          p_label: string
+          p_points: number
+        }
+        Returns: undefined
+      }
       end_game: {
         Args: {
           p_closing_turn?: Json
@@ -1885,6 +1895,10 @@ export type Database = {
       }
       release_scoring: {
         Args: { p_device: string; p_game: string }
+        Returns: undefined
+      }
+      remove_drawn_milestone: {
+        Args: { p_boardgame: string; p_key: string }
         Returns: undefined
       }
       report_app_refusal: {

@@ -80,7 +80,8 @@ test("follows each player's own season, and takes a change back", async ({
 /**
  * Everdell's events (full-suite only — untagged): the special ones are typed in
  * once and drawn while the box is set up, handed out from the left panel with
- * the basic ones, and the sheet opens with what they pay.
+ * the basic ones, put right when mistyped, and the sheet opens with what they
+ * pay.
  */
 test("draws special events, gives them out and counts them", async ({
   page,
@@ -88,6 +89,8 @@ test("draws special events, gives them out and counts them", async ({
   const admin = adminClient();
   const names = await seedPlayers(2);
   const special = `E2E Festival ${names[0]}`;
+  const corrected = `E2E Fête ${names[0]}`;
+  const extra = `E2E Bal ${names[0]}`;
   let gameId = "";
 
   try {
@@ -142,7 +145,37 @@ test("draws special events, gives them out and counts them", async ({
     // Taken, it can no longer leave the table.
     await panel.getByRole("button", { name: "Changer" }).click();
     await expect(choice).toBeDisabled();
+
+    // Mistyped, it is put right from the same list — but stays on it, now that
+    // a party has met it.
+    await picker.getByRole("button", { name: `Modifier ${special}` }).click();
+    await picker.getByLabel("Nom").fill(corrected);
+    await picker.getByRole("button", { name: "Supprimer de la liste" }).click();
+    await page.getByRole("button", { name: "Supprimer", exact: true }).click();
+    await expect(picker.getByText(/déjà servi dans une partie/)).toBeVisible();
+    await picker.getByRole("button", { name: "Enregistrer" }).click();
+    await expect(
+      picker.getByRole("checkbox", { name: corrected }),
+    ).toBeChecked();
+
+    // One nobody has met goes for good. Typed in while there is room, it is
+    // drawn at once, so it is taken off the table first.
+    await picker.getByRole("button", { name: "Ajouter un événement" }).click();
+    await picker.getByLabel("Nom").fill(extra);
+    await picker.getByRole("button", { name: "Ajouter", exact: true }).click();
+    await expect(picker.getByRole("checkbox", { name: extra })).toBeChecked();
+    await picker.getByRole("checkbox", { name: extra }).click();
+    await picker.getByRole("button", { name: `Modifier ${extra}` }).click();
+    await picker.getByRole("button", { name: "Supprimer de la liste" }).click();
+    await page.getByRole("button", { name: "Supprimer", exact: true }).click();
+    await expect(picker.getByText(extra)).toHaveCount(0);
+
     await picker.getByRole("button", { name: "Fermer" }).click();
+    // The claim went along with the new name, at the points set by hand.
+    await expect(panel.getByLabel(`Preneur — ${corrected}`)).toHaveValue(/./);
+    await expect(
+      panel.getByLabel(`Points — ${corrected}`, { exact: true }),
+    ).toHaveValue("7");
     await panel.getByRole("button", { name: "Fermer" }).click();
 
     await openScoreSheet(page, "Compter les points");
@@ -156,7 +189,7 @@ test("draws special events, gives them out and counts them", async ({
     await line.fill("12");
     await expect(line).toHaveValue("12");
   } finally {
-    await removeSpecialEvents([special]);
+    await removeSpecialEvents([special, corrected, extra]);
 
     if (gameId !== "") {
       await admin.from("games").delete().eq("id", gameId);

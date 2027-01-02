@@ -28,6 +28,14 @@ export class ScenarioInUseError extends Error {
   }
 }
 
+/** A milestone stays on its game's list: a party has drawn it or given it out. */
+export class MilestoneInUseError extends Error {
+  constructor(message = "Ce jalon a déjà servi dans une partie.") {
+    super(message);
+    this.name = "MilestoneInUseError";
+  }
+}
+
 /** A milestone was claimed by somebody else first — claims are exclusive. */
 export class AlreadyClaimedError extends Error {
   constructor(message = "Ce jalon vient d'être pris.") {

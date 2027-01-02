@@ -113,6 +113,22 @@ export interface BoardgameRepository {
     id: BoardgameId,
     entry: { key: string; label: string; hint: string; points: number },
   ): Promise<void>;
+  /**
+   * Puts right the drawn milestone filed under `entry.key`, which stays its key
+   * whatever its name becomes.
+   *
+   * @throws DuplicateNameError when another one has that name.
+   */
+  editDrawnMilestone(
+    id: BoardgameId,
+    entry: { key: string; label: string; hint: string; points: number },
+  ): Promise<void>;
+  /**
+   * Takes a drawn milestone out of the game's list.
+   *
+   * @throws MilestoneInUseError when a party has drawn it or given it out.
+   */
+  removeDrawnMilestone(id: BoardgameId, key: string): Promise<void>;
   /** Uploads a logo image and returns its public URL. */
   uploadLogo(file: File): Promise<string>;
   subscribe(onChange: () => void): Unsubscribe;

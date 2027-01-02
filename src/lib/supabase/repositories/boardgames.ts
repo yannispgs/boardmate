@@ -16,6 +16,7 @@ import { parseRoundLimitByPlayers } from "@/lib/game/round-limit";
 import {
   BoardgameInUseError,
   DuplicateNameError,
+  MilestoneInUseError,
 } from "@/lib/repositories/errors";
 import type {
   BoardgameRepository,
@@ -220,6 +221,42 @@ export function createBoardgameRepository(
 
       if (error) {
         throw new Error(`Ajout au catalogue: ${error.message}`);
+      }
+    },
+
+    async editDrawnMilestone(
+      id: BoardgameId,
+      entry: { key: string; label: string; hint: string; points: number },
+    ) {
+      const { error } = await supabase.rpc("edit_drawn_milestone", {
+        p_boardgame: id,
+        p_key: entry.key,
+        p_label: entry.label,
+        p_hint: entry.hint,
+        p_points: entry.points,
+      });
+
+      if (error?.code === UNIQUE_VIOLATION) {
+        throw new DuplicateNameError();
+      }
+
+      if (error) {
+        throw new Error(`Correction du catalogue: ${error.message}`);
+      }
+    },
+
+    async removeDrawnMilestone(id: BoardgameId, key: string) {
+      const { error } = await supabase.rpc("remove_drawn_milestone", {
+        p_boardgame: id,
+        p_key: key,
+      });
+
+      if (error?.code === FK_VIOLATION) {
+        throw new MilestoneInUseError();
+      }
+
+      if (error) {
+        throw new Error(`Retrait du catalogue: ${error.message}`);
       }
     },
 

@@ -9,6 +9,7 @@ import {
   milestoneRows,
   milestonesLeft,
   milestoneWords,
+  nameIssue,
   offeredMilestones,
 } from "./milestones";
 
@@ -315,10 +316,14 @@ describe("drawChoices", () => {
   });
 });
 
-describe("drawnMilestone", () => {
-  it("files a typed milestone under its name, trimmed", () => {
+describe("a milestone typed in by the table", () => {
+  const listed = (key: string, label: string) => ({ key, label, hint: "" });
+
+  it("is filed under its name, trimmed", () => {
     expect(
-      drawnMilestone({ label: " Fête d'été ", hint: " 2 fous ", points: 4 }),
+      drawnMilestone({ label: " Fête d'été ", hint: " 2 fous ", points: 4 }, [
+        listed("special-bal", "Bal"),
+      ]),
     ).toEqual({
       key: "special-fete-d-ete",
       label: "Fête d'été",
@@ -327,8 +332,31 @@ describe("drawnMilestone", () => {
     });
   });
 
-  it("refuses a name there is nothing to file under", () => {
-    expect(drawnMilestone({ label: " ! ", hint: "", points: 4 })).toBeNull();
+  it("gets a key of its own when a renamed one kept that of its name", () => {
+    const catalogue = [
+      listed("special-bal", "Grand bal"),
+      listed("special-bal-2", "Petit bal"),
+    ];
+
+    expect(nameIssue("Bal", catalogue)).toBeNull();
+    expect(
+      drawnMilestone({ label: "Bal", hint: "", points: 4 }, catalogue).key,
+    ).toBe("special-bal-3");
+  });
+
+  it("needs a name, and not that of another one", () => {
+    const catalogue = [listed("special-fete", "Fête"), listed("b", "Bal")];
+
+    expect(nameIssue(" ! ", catalogue)).toBe("empty");
+    expect(nameIssue("fete", catalogue)).toBe("taken");
+    expect(nameIssue("Fêtes", catalogue)).toBeNull();
+  });
+
+  it("may keep its own name when it is put right", () => {
+    const catalogue = [listed("special-fete", "Fête"), listed("b", "Bal")];
+
+    expect(nameIssue("Fete", catalogue, "special-fete")).toBeNull();
+    expect(nameIssue("Bal", catalogue, "special-fete")).toBe("taken");
   });
 });
 

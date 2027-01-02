@@ -149,6 +149,16 @@ begin
       if not found then
         raise exception 'season already changed' using errcode = 'BMTRN';
       end if;
+    elsif not exists (
+      select 1
+        from public.game_turns t
+       where t.game_id = p_game
+         and t.turn_no = game.turn
+         and t.opened_season is not null
+    ) then
+      -- No row to remember the season by: refused rather than let the turn
+      -- move on with the season left shut. The app always sends its turn.
+      raise exception 'no turn to open a season with' using errcode = '22023';
     end if;
   end if;
 
@@ -288,15 +298,15 @@ create or replace function public.draw_milestone(
   set search_path to ''
 as $$
 declare
-  drawn jsonb;
-  spec  jsonb;
+  drawn     jsonb;
+  boardgame uuid;
+  spec      jsonb;
 begin
-  select coalesce(g.milestone_draw, '[]'::jsonb), b.milestones
-    into drawn, spec
+  select coalesce(g.milestone_draw, '[]'::jsonb), g.boardgame_id
+    into drawn, boardgame
     from public.games g
-    join public.boardgames b on b.id = g.boardgame_id
    where g.id = p_game
-     for update of g;
+     for update;
 
   if not found then
     raise exception 'game not writable' using errcode = '42501';
@@ -307,6 +317,17 @@ begin
   end if;
 
   if p_drawn then
+    -- Waits for a removal under way (`remove_drawn_milestone`), and holds off
+    -- the next one. A lock of its own: locking the boardgame's row takes the
+    -- right to change it, which a player does not have.
+    perform pg_advisory_xact_lock_shared(
+      hashtextextended('drawn_milestones:' || boardgame, 0)
+    );
+
+    select b.milestones into spec
+      from public.boardgames b
+     where b.id = boardgame;
+
     if not exists (
       select 1
         from jsonb_array_elements(spec -> 'catalogue') entry
@@ -347,14 +368,18 @@ revoke execute on function public.draw_milestone(uuid, text, boolean)
 grant execute on function public.draw_milestone(uuid, text, boolean)
   to authenticated;
 
--- Adds one drawn milestone to a game's catalogue, for this party and the ones
--- after it. Appended in the database rather than by sending the catalogue
--- back whole, which would drop what another phone added meanwhile. A key
--- already there is a unique violation (23505): the key comes from the name,
--- so it is the same milestone typed twice.
+-- The list of drawn milestones kept on a game: one added, put right or taken
+-- out at a time, on the boardgame's row locked. Sending the catalogue back
+-- whole would drop what another phone changed meanwhile.
+--
+-- Only entries marked "drawn" are ever touched, so never Everdell's basic
+-- events nor anything of Terraforming Mars.
 --
 -- `security invoker`: the policy and the trigger on `boardgames` decide who
 -- may, as for any change to how a game is scored (`boardgames.updateScoring`).
+
+-- Adds one. A key or a name already there is a unique violation (23505): it is
+-- the same milestone typed twice.
 create or replace function public.add_drawn_milestone(
   p_boardgame uuid,
   p_key       text,
@@ -367,6 +392,8 @@ create or replace function public.add_drawn_milestone(
   security invoker
   set search_path to ''
 as $$
+declare
+  listed jsonb;
 begin
   if p_key = '' or length(p_label) not between 1 and 60
      or length(p_hint) > 200 or p_points not between 0 and 99
@@ -374,11 +401,31 @@ begin
     raise exception 'milestone out of bounds' using errcode = '22023';
   end if;
 
-  update public.boardgames b
+  select b.milestones -> 'catalogue'
+    into listed
+    from public.boardgames b
+   where b.id = p_boardgame
+     and b.milestones ? 'draw'
+     for no key update;
+
+  if not found then
+    raise exception 'boardgame not writable' using errcode = '42501';
+  end if;
+
+  if exists (
+    select 1
+      from jsonb_array_elements(listed) entry
+     where entry ->> 'key' = p_key
+        or lower(entry ->> 'label') = lower(p_label)
+  ) then
+    raise exception 'milestone already listed' using errcode = '23505';
+  end if;
+
+  update public.boardgames
      set milestones = jsonb_set(
-       b.milestones,
+       milestones,
        '{catalogue}',
-       (b.milestones -> 'catalogue') || jsonb_build_object(
+       listed || jsonb_build_object(
          'key', p_key,
          'label', p_label,
          'hint', p_hint,
@@ -386,34 +433,170 @@ begin
          'drawn', true
        )
      )
-   where b.id = p_boardgame
-     and b.milestones ? 'draw'
-     and not (b.milestones -> 'catalogue')
-       @> jsonb_build_array(jsonb_build_object('key', p_key));
+   where id = p_boardgame;
+end;
+$$;
 
-  if found then
-    return;
+-- Puts one right: its name, its condition, its points. Its key stays, whatever
+-- the name becomes: the parties that met it point at it. A claim whose points
+-- were set by hand keeps them; one that follows the catalogue follows it here
+-- too. A finished party's score is written on its own rows and does not move.
+create or replace function public.edit_drawn_milestone(
+  p_boardgame uuid,
+  p_key       text,
+  p_label     text,
+  p_hint      text,
+  p_points    int
+)
+  returns void
+  language plpgsql
+  security invoker
+  set search_path to ''
+as $$
+declare
+  listed jsonb;
+begin
+  if length(p_label) not between 1 and 60
+     or length(p_hint) > 200 or p_points not between 0 and 99
+  then
+    raise exception 'milestone out of bounds' using errcode = '22023';
+  end if;
+
+  select b.milestones -> 'catalogue'
+    into listed
+    from public.boardgames b
+   where b.id = p_boardgame
+     for no key update;
+
+  if not found then
+    raise exception 'boardgame not writable' using errcode = '42501';
+  end if;
+
+  if not coalesce(
+    listed @> jsonb_build_array(
+      jsonb_build_object('key', p_key, 'drawn', true)
+    ),
+    false
+  ) then
+    raise exception 'not a drawn milestone' using errcode = 'BMDRW';
   end if;
 
   if exists (
     select 1
-      from public.boardgames b
-     where b.id = p_boardgame
-       and (b.milestones -> 'catalogue')
-         @> jsonb_build_array(jsonb_build_object('key', p_key))
+      from jsonb_array_elements(listed) entry
+     where entry ->> 'key' <> p_key
+       and lower(entry ->> 'label') = lower(p_label)
   ) then
     raise exception 'milestone already listed' using errcode = '23505';
   end if;
 
-  raise exception 'boardgame not writable' using errcode = '42501';
+  update public.boardgames
+     set milestones = jsonb_set(
+       milestones,
+       '{catalogue}',
+       (
+         select jsonb_agg(
+           case when entry ->> 'key' = p_key
+             then entry || jsonb_build_object(
+               'label', p_label,
+               'hint', p_hint,
+               'points', p_points
+             )
+             else entry
+           end
+           order by place
+         )
+           from jsonb_array_elements(listed) with ordinality e(entry, place)
+       )
+     )
+   where id = p_boardgame;
+end;
+$$;
+
+-- Takes one out, as long as no party has drawn it or given it out, whatever
+-- its status: refused as a reference still held (23503) otherwise.
+create or replace function public.remove_drawn_milestone(
+  p_boardgame uuid,
+  p_key       text
+)
+  returns void
+  language plpgsql
+  security invoker
+  set search_path to ''
+as $$
+declare
+  listed jsonb;
+begin
+  -- The parties are looked through with the caller's own eyes: to somebody who
+  -- may not see them, every milestone would look unused.
+  if not public.has_permission('games.read') then
+    raise exception 'parties not readable' using errcode = '42501';
+  end if;
+
+  select b.milestones -> 'catalogue'
+    into listed
+    from public.boardgames b
+   where b.id = p_boardgame
+     for no key update;
+
+  if not found then
+    raise exception 'boardgame not writable' using errcode = '42501';
+  end if;
+
+  if not coalesce(
+    listed @> jsonb_build_array(
+      jsonb_build_object('key', p_key, 'drawn', true)
+    ),
+    false
+  ) then
+    raise exception 'not a drawn milestone' using errcode = 'BMDRW';
+  end if;
+
+  -- A party drawing it right now is waited for, and then seen just below.
+  perform pg_advisory_xact_lock(
+    hashtextextended('drawn_milestones:' || p_boardgame, 0)
+  );
+
+  if exists (
+    select 1
+      from public.games g
+     where g.boardgame_id = p_boardgame
+       and (
+         g.milestone_draw ? p_key
+         or exists (
+           select 1
+             from public.game_milestones m
+            where m.game_id = g.id
+              and m.milestone_key = p_key
+         )
+       )
+  ) then
+    raise exception 'milestone in use' using errcode = '23503';
+  end if;
+
+  update public.boardgames
+     set milestones = jsonb_set(
+       milestones,
+       '{catalogue}',
+       (
+         select coalesce(jsonb_agg(entry order by place), '[]'::jsonb)
+           from jsonb_array_elements(listed) with ordinality e(entry, place)
+          where entry ->> 'key' <> p_key
+       )
+     )
+   where id = p_boardgame;
 end;
 $$;
 
 revoke execute on function
-  public.add_drawn_milestone(uuid, text, text, text, int)
+  public.add_drawn_milestone(uuid, text, text, text, int),
+  public.edit_drawn_milestone(uuid, text, text, text, int),
+  public.remove_drawn_milestone(uuid, text)
   from public, anon;
 grant execute on function
-  public.add_drawn_milestone(uuid, text, text, text, int)
+  public.add_drawn_milestone(uuid, text, text, text, int),
+  public.edit_drawn_milestone(uuid, text, text, text, int),
+  public.remove_drawn_milestone(uuid, text)
   to authenticated;
 
 -- Everdell: four seasons, its four basic events, and four special ones drawn
@@ -446,10 +629,13 @@ where name = 'Everdell'
 
 notify pgrst, 'reload schema';
 
--- Down (put the app back first: it calls these functions):
+-- Down (put the app back first: it calls these functions). It drops the special
+-- events the table typed in, the draws and the seasons of every party:
 --   update public.boardgames
 --      set stages = stages - 'seasons', milestones = null
 --    where name = 'Everdell';
+--   drop function public.remove_drawn_milestone(uuid, text);
+--   drop function public.edit_drawn_milestone(uuid, text, text, text, int);
 --   drop function public.add_drawn_milestone(uuid, text, text, text, int);
 --   drop function public.draw_milestone(uuid, text, boolean);
 --   drop function

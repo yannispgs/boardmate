@@ -1,7 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { BoardgameId, GameId, PlayerId } from "@/lib/domain";
-import { DuplicateNameError, TurnMovedError } from "@/lib/repositories/errors";
+import {
+  DuplicateNameError,
+  MilestoneInUseError,
+  TurnMovedError,
+} from "@/lib/repositories/errors";
 import { createBoardgameRepository } from "@/lib/supabase/repositories/boardgames";
 import { createGameRepository } from "@/lib/supabase/repositories/games";
 
@@ -184,6 +188,30 @@ describe("a season opens with the turn that ends", () => {
     });
 
     expect(error?.code).toBe("BMTRN");
+  });
+
+  it("refuses a season no recorded turn would remember", async () => {
+    const id = await startGame(NAME);
+    const before = await books(id);
+    // « Tour précédent » reads the season off the turn's row. Without one, the
+    // turn would have moved on and the season stayed shut, in silence.
+    const { error } = await db().rpc("advance_turn", {
+      p_game: id,
+      p_from: { turn: 1, stage: 1, phase: 0, player_id: first() },
+      p_turn: null,
+      p_next: {
+        turn: 2,
+        round: 1,
+        stage: 1,
+        phase: 0,
+        player_id: playerIds[1] ?? null,
+      },
+      p_season: 2,
+    });
+
+    expect(error?.code).toBe("22023");
+    expect(await books(id)).toEqual(before);
+    expect(await seasons(id)).toEqual([1, 1, 1]);
   });
 
   it("still takes the call of an app that knows nothing of seasons", async () => {
@@ -457,6 +485,7 @@ describe("an event added to the game's list", () => {
           createBoardgameRepository(other.db).addDrawnMilestone(boardgameId, {
             ...BAL,
             key: "special-refused",
+            label: "Refusé",
           }),
         ).rejects.toThrow(/Ajout au catalogue/);
       } finally {
@@ -472,6 +501,7 @@ describe("an event added to the game's list", () => {
       createBoardgameRepository(db()).addDrawnMilestone(id, {
         ...BAL,
         key: "special-refused",
+        label: "Refusé",
         ...entry,
       });
     const { data: mars } = await admin
@@ -483,6 +513,274 @@ describe("an event added to the game's list", () => {
     await expect(add({ label: "" })).rejects.toThrow(/Ajout/);
     await expect(add({ points: 100 })).rejects.toThrow(/Ajout/);
     await expect(add({}, mars?.id as BoardgameId)).rejects.toThrow(/Ajout/);
+  });
+});
+
+describe("an event of the list put right, or taken out", () => {
+  const list = () => createBoardgameRepository(db());
+
+  /** The catalogue entry, as the database has it. */
+  async function entry(key: string) {
+    const { data } = await admin
+      .from("boardgames")
+      .select("milestones")
+      .eq("id", boardgameId)
+      .single();
+    const spec = data?.milestones as {
+      catalogue: Array<{ key: string }>;
+    } | null;
+
+    return spec?.catalogue.find(m => m.key === key);
+  }
+
+  /** A fresh event, filed under the key it is given. */
+  async function added(name: string): Promise<string> {
+    const key = `special-${name.toLowerCase()}`;
+
+    await list().addDrawnMilestone(boardgameId, {
+      key,
+      label: name,
+      hint: "",
+      points: 3,
+    });
+
+    return key;
+  }
+
+  it("changes what it says and pays, and never its key", async () => {
+    const key = await added("Ronde");
+    const right = { key, label: "Grande ronde", hint: "3 fous", points: 5 };
+
+    await list().editDrawnMilestone(boardgameId, right);
+
+    expect(await entry(key)).toEqual({ ...right, drawn: true });
+  });
+
+  it("keeps both corrections two phones make at the same moment", async () => {
+    const one = await added("Duo-un");
+    const two = await added("Duo-deux");
+    const together = meetingAt("/rpc/edit_drawn_milestone");
+    const edit = (key: string) =>
+      createBoardgameRepository(db(together)).editDrawnMilestone(boardgameId, {
+        key,
+        label: `${key} bis`,
+        hint: "",
+        points: 1,
+      });
+
+    await Promise.all([edit(one), edit(two)]);
+
+    expect(await entry(one)).toMatchObject({ label: `${one} bis` });
+    expect(await entry(two)).toMatchObject({ label: `${two} bis` });
+  });
+
+  it("leaves a claim's own points, and a finished party's score", async () => {
+    const key = await added("Payant");
+    const [followed, byHand, ended] = [
+      await startGame(NAME),
+      await startGame(NAME),
+      await startGame(NAME),
+    ];
+
+    for (const id of [followed, byHand, ended]) {
+      await phone().drawMilestone(id, key, true);
+      await phone().claimMilestone(id, first(), key);
+    }
+
+    await phone().setMilestonePoints(byHand, key, 9);
+    await admin
+      .from("game_players")
+      .update({ score: 3, score_breakdown: { evenements: 3 } })
+      .eq("game_id", ended)
+      .eq("player_id", first());
+    await admin.from("games").update({ status: "done" }).eq("id", ended);
+
+    await list().editDrawnMilestone(boardgameId, {
+      key,
+      label: "Payant",
+      hint: "",
+      points: 8,
+    });
+
+    const points = async (id: GameId) =>
+      (await phone().getPopulated(id))?.milestoneClaims[0]?.points;
+
+    // Nothing of its own: it reads the catalogue, hence the 8 from now on.
+    expect(await points(followed)).toBeUndefined();
+    expect(await points(byHand)).toBe(9);
+    expect(
+      (await phone().getPopulated(ended))?.players.find(
+        p => p.playerId === first(),
+      ),
+    ).toMatchObject({ score: 3, scoreBreakdown: { evenements: 3 } });
+  });
+
+  it("refuses the name of another one", async () => {
+    const key = await added("Unique");
+
+    await added("Voisin");
+    await expect(
+      list().editDrawnMilestone(boardgameId, {
+        key,
+        label: "VOISIN",
+        hint: "",
+        points: 3,
+      }),
+    ).rejects.toBeInstanceOf(DuplicateNameError);
+    await expect(
+      list().addDrawnMilestone(boardgameId, {
+        key: "special-unique-2",
+        label: "unique",
+        hint: "",
+        points: 3,
+      }),
+    ).rejects.toBeInstanceOf(DuplicateNameError);
+    expect(await entry(key)).toMatchObject({ label: "Unique" });
+  });
+
+  it("takes out one no party has met", async () => {
+    const key = await added("Jamais-sorti");
+
+    await list().removeDrawnMilestone(boardgameId, key);
+
+    expect(await entry(key)).toBeUndefined();
+  });
+
+  it("keeps one a party has drawn, or given out", async () => {
+    const drawn = await added("Sorti");
+    const claimed = await added("Remporte");
+    const [one, two] = [await startGame(NAME), await startGame(NAME)];
+
+    await phone().drawMilestone(one, drawn, true);
+    await phone().claimMilestone(two, first(), claimed);
+
+    for (const key of [drawn, claimed]) {
+      await expect(
+        list().removeDrawnMilestone(boardgameId, key),
+      ).rejects.toBeInstanceOf(MilestoneInUseError);
+      expect(await entry(key)).toBeDefined();
+    }
+  });
+
+  it("never leaves a party with one taken out as it was drawn", async () => {
+    for (let i = 0; i < 5; i += 1) {
+      const key = await added(`Course-${i}`);
+      const id = await startGame(NAME);
+      const together = meetingAt("_milestone");
+
+      await Promise.allSettled([
+        createBoardgameRepository(db(together)).removeDrawnMilestone(
+          boardgameId,
+          key,
+        ),
+        phone(together).drawMilestone(id, key, true),
+      ]);
+
+      const onTable = (await phone().getPopulated(id))?.milestoneDraw ?? [];
+
+      expect(onTable.includes(key)).toBe((await entry(key)) !== undefined);
+    }
+  });
+
+  it("touches neither a basic event nor Terraforming Mars", async () => {
+    const { data: mars } = await admin
+      .from("boardgames")
+      .select("id, milestones")
+      .eq("name", "Terraforming Mars")
+      .single();
+    const basic = await entry("base-production");
+
+    for (const [id, key] of [
+      [boardgameId, "base-production"],
+      [boardgameId, "special-unknown"],
+      [mars?.id as BoardgameId, "maire"],
+    ] as const) {
+      await expect(
+        list().editDrawnMilestone(id, { key, label: "X", hint: "", points: 1 }),
+      ).rejects.toThrow(/Correction du catalogue/);
+      await expect(list().removeDrawnMilestone(id, key)).rejects.toThrow(
+        /Retrait du catalogue/,
+      );
+    }
+
+    const { data: after } = await admin
+      .from("boardgames")
+      .select("milestones")
+      .eq("name", "Terraforming Mars")
+      .single();
+
+    expect(await entry("base-production")).toEqual(basic);
+    expect(after?.milestones).toEqual(mars?.milestones);
+  });
+
+  it("is refused out of bounds", async () => {
+    const key = await added("Borne");
+    const edit = (change: object) =>
+      list().editDrawnMilestone(boardgameId, {
+        key,
+        label: "Borne",
+        hint: "",
+        points: 3,
+        ...change,
+      });
+
+    await expect(edit({ label: "" })).rejects.toThrow(/Correction/);
+    await expect(edit({ points: 100 })).rejects.toThrow(/Correction/);
+  });
+
+  it("asks for the right to change how a game is scored", async () => {
+    const key = await added("Garde");
+    const before = await entry(key);
+
+    for (const keys of [
+      ["boardgames.read", "games.read", "games.updateLive"],
+      ["boardgames.read", "games.read", "boardgames.update"],
+    ]) {
+      const other = await userWith(keys);
+      const theirs = createBoardgameRepository(other.db);
+
+      try {
+        await expect(
+          theirs.editDrawnMilestone(boardgameId, {
+            key,
+            label: "Autre",
+            hint: "",
+            points: 1,
+          }),
+        ).rejects.toThrow(/Correction/);
+        await expect(
+          theirs.removeDrawnMilestone(boardgameId, key),
+        ).rejects.toThrow(/Retrait/);
+      } finally {
+        await other.dispose();
+      }
+    }
+
+    expect(await entry(key)).toEqual(before);
+  });
+
+  it("removes nothing for somebody who cannot see the parties", async () => {
+    const key = await added("Cache");
+    const id = await startGame(NAME);
+
+    await phone().drawMilestone(id, key, true);
+    // To them no party exists: « nobody has drawn it » would be a guess.
+    const blind = await userWith([
+      "boardgames.read",
+      "boardgames.updateScoring",
+    ]);
+
+    try {
+      await expect(
+        createBoardgameRepository(blind.db).removeDrawnMilestone(
+          boardgameId,
+          key,
+        ),
+      ).rejects.toThrow(/Retrait/);
+      expect(await entry(key)).toBeDefined();
+    } finally {
+      await blind.dispose();
+    }
   });
 });
 
@@ -500,7 +798,19 @@ it("gives an anonymous caller none of it", async () => {
     p_hint: "",
     p_points: 1,
   });
+  const edit = await anon.rpc("edit_drawn_milestone", {
+    p_boardgame: boardgameId,
+    p_key: "special-a",
+    p_label: "x",
+    p_hint: "",
+    p_points: 1,
+  });
+  const remove = await anon.rpc("remove_drawn_milestone", {
+    p_boardgame: boardgameId,
+    p_key: "special-a",
+  });
 
-  expect(draw.error).not.toBeNull();
-  expect(add.error).not.toBeNull();
+  for (const { error } of [draw, add, edit, remove]) {
+    expect(error).not.toBeNull();
+  }
 });

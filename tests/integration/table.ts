@@ -109,8 +109,9 @@ export function seatTable() {
     };
   }
 
-  /** The database as a phone at the table reaches it. */
-  const db = () => authedClient(user.accessToken);
+  /** The database as a phone at the table reaches it, through `fetch` if any. */
+  const db = (fetch?: typeof globalThis.fetch) =>
+    authedClient(user.accessToken, fetch);
 
   return { admin, playerIds, db, phone, startGame, firstTurn, books };
 }

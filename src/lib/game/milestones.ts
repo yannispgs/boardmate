@@ -100,26 +100,65 @@ export function drawChoices(
 /** What the key of a milestone typed in by the table starts with. */
 const DRAWN_PREFIX = "special-";
 
-/**
- * The catalogue entry for a milestone typed in by the table, or null when its
- * name holds nothing to file it under. The key comes from the name, which is
- * what makes the same milestone typed twice one and the same.
- */
-export function drawnMilestone(entry: {
+/** What the table types of a drawn milestone. */
+export interface TypedMilestone {
   label: string;
   hint: string;
   points: number;
-}): (Pick<Milestone, "key" | "label" | "hint"> & { points: number }) | null {
-  const slug = slugFrom(entry.label);
+}
 
-  return slug === ""
-    ? null
-    : {
-        key: `${DRAWN_PREFIX}${slug}`,
-        label: entry.label.trim(),
-        hint: entry.hint.trim(),
-        points: entry.points,
-      };
+/** The milestone as the list keeps it: what was typed, trimmed, and its key. */
+export type DrawnMilestone = TypedMilestone & Pick<Milestone, "key">;
+
+/**
+ * What is wrong with a name typed in, or null: nothing to file it under, or
+ * the name of another milestone of the list, spelling aside. `own` is the key
+ * of the one being renamed, which may keep its name.
+ */
+export function nameIssue(
+  label: string,
+  catalogue: Milestone[],
+  own: string | null = null,
+): "empty" | "taken" | null {
+  const slug = slugFrom(label);
+
+  if (slug === "") {
+    return "empty";
+  }
+
+  return catalogue.some(m => m.key !== own && slugFrom(m.label) === slug)
+    ? "taken"
+    : null;
+}
+
+/**
+ * The catalogue entry for a milestone typed in by the table, whose name has no
+ * issue (see `nameIssue`). The key comes from the name, which is what makes the
+ * same one typed on two phones one and the same. A number is added when the key
+ * went to a milestone renamed since: its key stayed.
+ */
+export function drawnMilestone(
+  typed: TypedMilestone,
+  catalogue: Milestone[],
+): DrawnMilestone {
+  const key = `${DRAWN_PREFIX}${slugFrom(typed.label)}`;
+  const keys = new Set(catalogue.map(m => m.key));
+  let free = key;
+
+  for (let n = 2; keys.has(free); n += 1) {
+    free = `${key}-${n}`;
+  }
+
+  return { key: free, ...trimmed(typed) };
+}
+
+/** What was typed, without the spaces around it. */
+export function trimmed(typed: TypedMilestone): TypedMilestone {
+  return {
+    label: typed.label.trim(),
+    hint: typed.hint.trim(),
+    points: typed.points,
+  };
 }
 
 /** How a game's word for a milestone is used in a sentence. */

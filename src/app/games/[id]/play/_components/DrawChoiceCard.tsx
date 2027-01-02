@@ -1,3 +1,5 @@
+import { PencilIcon } from "@/components/icons";
+import { iconButtonClass } from "@/components/ui";
 import type { DrawChoice } from "@/lib/game/milestones";
 import { pointsText } from "./points-text";
 
@@ -5,18 +7,24 @@ import { pointsText } from "./points-text";
 export function DrawChoiceCard({
   choice,
   disabled,
+  editable,
   onToggle,
+  onEdit,
 }: Readonly<{
   choice: DrawChoice;
   disabled: boolean;
+  /** No form is open yet: the pencil may open this one's. */
+  editable: boolean;
   onToggle: (drawn: boolean) => void;
+  /** Null for somebody who may not change the list. */
+  onEdit: (() => void) | null;
 }>) {
   const closed = disabled || !choice.open;
 
   return (
-    <li className="border-b border-black/5 last:border-0 dark:border-white/10">
+    <li className="flex items-start gap-2 border-b border-black/5 last:border-0 dark:border-white/10">
       <label
-        className={`flex items-start gap-3 py-2.5 ${choice.open ? "" : "opacity-50"}`}
+        className={`flex min-w-0 flex-1 items-start gap-3 py-2.5 ${choice.open ? "" : "opacity-50"}`}
       >
         <input
           type="checkbox"
@@ -46,6 +54,18 @@ export function DrawChoiceCard({
           {pointsText(choice.points)}
         </span>
       </label>
+
+      {onEdit === null ? null : (
+        <button
+          type="button"
+          onClick={onEdit}
+          disabled={disabled || !editable}
+          aria-label={`Modifier ${choice.label}`}
+          className={`${iconButtonClass} my-2 disabled:opacity-40`}
+        >
+          <PencilIcon className="h-4 w-4" />
+        </button>
+      )}
     </li>
   );
 }
