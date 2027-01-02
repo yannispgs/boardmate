@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.15.1](https://github.com/yannispgs/boardmate/compare/v1.15.0...v1.15.1) (2027-01-02)
+
+
+### Bug Fixes
+
+* **games:** crown only the tie-break winner on the score sheet ([#301](https://github.com/yannispgs/boardmate/issues/301)) ([0a02514](https://github.com/yannispgs/boardmate/commit/0a02514621f6df5db26a7c04bb22fd293de4e8f5))
+
 ## [1.15.0](https://github.com/yannispgs/boardmate/compare/v1.14.0...v1.15.0) (2027-01-02)
 
 
