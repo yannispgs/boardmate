@@ -121,7 +121,7 @@ export function DraftNotice(props: Readonly<{ draft: FormDraft }>): ReactNode; /
 
 - Forms: `boardgame.new|<id>`, `scenario.new|<id>`, `scenario-import`, `config.<boardgameId>.new|<configId>`, `config-defaults.<boardgameId>`, `config-template.<boardgameId>`, `stages.<boardgameId>`, `phase-clocks.<boardgameId>`, `role.new|<id>`, `faq.play.<gameId>.new|<id>`, `player.new`.
 - Schemas are checked against the state's type by `DraftFields<V>`: no `z.any()`, no cast. A nested spec reuses the validator the import already has.
-- Logo: url, source, typed link and editing are kept; upload and check flags never. Resumed while an upload was under way → « Choisis l'image de nouveau : son envoi n'était pas terminé. »
+- Logo: url, source, typed link and editing are kept; upload and check flags never. Resumed while an upload was under way → « Choisis l'image de nouveau : son envoi n'a pas abouti. »
 - Scenario editor: a resumed draft counts as `dirty`. Its leave question stays (closing is cancelling).
 - Clicking « Annuler » or the cross forgets the draft.
 

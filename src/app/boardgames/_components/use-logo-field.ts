@@ -64,10 +64,7 @@ function stillHolds(
   );
 }
 
-/**
- * A picker opened to replace a logo, with nothing in it to save: a file name
- * alone is an image whose upload failed.
- */
+/** A picker opened to replace a logo, and nothing chosen in it yet. */
 function isUntouched(kept: LogoDraft): boolean {
   return (
     kept.editing && !kept.unsent && kept.url === null && kept.urlInput === ""
@@ -128,6 +125,9 @@ export function useLogoField(
     } catch (cause) {
       reportError(cause, "logo-upload");
       if (isLatest()) {
+        // Safari fails an upload cut by a reload before the page goes: whatever
+        // the reason, the image is to be chosen again.
+        patch({ unsent: true });
         setError("Envoi du logo impossible.");
       }
     } finally {

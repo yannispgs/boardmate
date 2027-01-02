@@ -112,7 +112,7 @@ export function LogoPicker({
       </div>
       {logo.unsent ? (
         <p className="text-xs text-amber-600 dark:text-amber-400">
-          Choisis l&apos;image de nouveau : son envoi n&apos;était pas terminé.
+          Choisis l&apos;image de nouveau : son envoi n&apos;a pas abouti.
         </p>
       ) : null}
     </div>

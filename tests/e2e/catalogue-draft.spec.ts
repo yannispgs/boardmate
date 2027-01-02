@@ -70,13 +70,18 @@ test("asks for a logo again when its upload was cut short", async ({
   const name = `E2E Logo brouillon ${stamp()}`;
   const title = page.getByLabel("Nom du jeu");
   const unsent = page.getByText(
-    "Choisis l'image de nouveau : son envoi n'était pas terminé.",
+    "Choisis l'image de nouveau : son envoi n'a pas abouti.",
   );
 
   // Never answered: the reload happens while the image is on its way.
   await page.route("**/storage/v1/object/**", () => {});
   await page.goto("/boardgames/new");
-  await title.fill(name);
+  // Until the page has hydrated, what is typed is thrown away.
+  await expect(async () => {
+    await title.fill("");
+    await title.fill(name);
+    expect(await draftKeys(page)).toHaveLength(1);
+  }).toPass();
   await page.locator('input[type="file"]').setInputFiles({
     name: "logo.png",
     mimeType: "image/png",

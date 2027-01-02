@@ -1,4 +1,4 @@
-import { resumedNotice } from "./utils/draft";
+import { draftKeys, resumedNotice } from "./utils/draft";
 import { adminClient } from "./utils/supabase";
 import { expect, type Page, test } from "./utils/test";
 
@@ -675,9 +675,7 @@ test("leaves the saved logo alone when sending a new one failed", async ({
 
     await page.reload();
 
-    await expect(
-      page.getByRole("button", { name: "Modifier le logo" }),
-    ).toBeVisible();
+    await expect(page.getByText(/Choisis l'image de nouveau/)).toBeVisible();
     await expectStoredLogoSaved(page, id);
   } finally {
     await adminClient().from("boardgames").delete().eq("id", id);
@@ -1009,7 +1007,9 @@ test("declares a team format and a team note", async ({ page }) => {
     await page
       .getByRole("button", { name: "Enregistrer", exact: true })
       .click();
-    await expect(page.getByText("Enregistré ✓")).toBeVisible();
+    // « Enregistré » may still be the first save's: the draft going is this
+    // one's, and a reload before it would bring the ticked box back.
+    await expect.poll(() => draftKeys(page)).toEqual([]);
     expect(await saved()).toBeNull();
     await page.reload();
     await expect(
