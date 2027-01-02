@@ -51,6 +51,14 @@ export interface GameBreakdown {
   cooperative: boolean;
 }
 
+/** A player's record over the games that pit the table against itself. */
+export interface VersusRecord {
+  games: number;
+  wins: number;
+  /** 0–100, or null for a player who only ever played cooperative games. */
+  winRate: number | null;
+}
+
 export interface PlayerAggregate {
   playerId: PlayerId;
   name: string;
@@ -59,6 +67,13 @@ export interface PlayerAggregate {
   wins: number;
   /** Win rate over their games, 0–100. */
   winRate: number;
+  /**
+   * The same record without the cooperative games: what stands for a player
+   * across several boardgames. A win the whole table shares says nothing about
+   * one of its players, so it weighs on no general rate (owner, 2027-01-02) —
+   * only on the page of the game itself, which reads `winRate`.
+   */
+  versus: VersusRecord;
   /** Games where a score was recorded (denominator for `avgScore`). */
   scoredGames: number;
   /** Mean recorded score over their scored games (null if none scored). */
@@ -230,6 +245,15 @@ function accumulatePlayer(
   acc.set(p.playerId, cur);
 }
 
+/** What is left of a record once the cooperative games are taken out. */
+function versusRecord(byGame: readonly GameBreakdown[]): VersusRecord {
+  const versus = byGame.filter(g => !g.cooperative);
+  const games = versus.reduce((sum, g) => sum + g.games, 0);
+  const wins = versus.reduce((sum, g) => sum + g.wins, 0);
+
+  return { games, wins, winRate: games > 0 ? (wins / games) * 100 : null };
+}
+
 /** The finished row for one player: their averages plus their best/worst game. */
 function toAggregate(id: PlayerId, a: PlayerAcc): PlayerAggregate {
   const byGame: GameBreakdown[] = [...a.byGame.entries()]
@@ -253,6 +277,7 @@ function toAggregate(id: PlayerId, a: PlayerAcc): PlayerAggregate {
     games: a.games,
     wins: a.wins,
     winRate: (a.wins / a.games) * 100,
+    versus: versusRecord(byGame),
     scoredGames: a.scoredGames,
     avgScore: a.scoredGames > 0 ? a.scoreSum / a.scoredGames : null,
     avgTurnS: a.turnCount > 0 ? a.turnS / a.turnCount : 0,

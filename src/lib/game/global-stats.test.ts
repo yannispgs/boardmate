@@ -386,6 +386,47 @@ describe("computeGlobalStats", () => {
     expect(alice?.worstGame).toBeNull();
   });
 
+  describe("the record without the cooperative games", () => {
+    const together = (id: string, won: boolean) => {
+      const record = mk(id, WINGSPAN, "Pandemic", ALICE);
+
+      return {
+        ...record,
+        cooperative: true,
+        players: record.players.map(p => ({ ...p, isWinner: won })),
+      };
+    };
+
+    it("leaves them out of the general rate, not of the counts", () => {
+      const records = [
+        mk("c1", CATAN, "Catan", ALICE),
+        mk("c2", CATAN, "Catan", BOB),
+        together("p1", true),
+        together("p2", true),
+      ];
+      const alice = computeGlobalStats(records).players.find(
+        p => p.name === "Alice",
+      );
+
+      expect(alice).toMatchObject({
+        games: 4,
+        wins: 3,
+        winRate: 75,
+        versus: { games: 2, wins: 1, winRate: 50 },
+      });
+    });
+
+    it("has no rate for a player who only played those", () => {
+      const alice = computeGlobalStats([together("p1", true)]).players.find(
+        p => p.name === "Alice",
+      );
+
+      expect(alice?.versus).toEqual({ games: 0, wins: 0, winRate: null });
+      // The game's own page still tells how often its table won.
+      expect(alice?.winRate).toBe(100);
+    });
+  });
+
   it("judges a lone game on its own, with nothing to compare it to", () => {
     const records = [
       mk("c1", CATAN, "Catan", BOB),
