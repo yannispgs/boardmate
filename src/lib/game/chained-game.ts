@@ -183,7 +183,7 @@ function carriedTeams(
   }
 
   return format.teamsOnly
-    ? { format, teams: refilledTeams(teams, format.teams) }
+    ? { format, teams: refilledTeams(teams, format) }
     : null;
 }
 

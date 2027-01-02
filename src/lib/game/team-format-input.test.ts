@@ -106,6 +106,9 @@ describe("teamFormatsError", () => {
 
     expect(teamFormatsError([row("3", "2", { uneven: true })])).toBe(error);
     expect(teamFormatsError([row("", "2", { uneven: true })])).toBe(error);
+    expect(teamFormatsError([row("4", "1", { uneven: true })])).toBe(
+      "Il faut au moins 2 équipes.",
+    );
   });
 
   it("refuses a range equal teams can't split at its end, or upside down", () => {

@@ -141,21 +141,36 @@ describe("seatsTurnAbout", () => {
 
 describe("refilledTeams", () => {
   it("seats a newcomer with the smallest team", () => {
-    expect(refilledTeams([1, 2, 1, 2, 1, null], 2)).toEqual([1, 2, 1, 2, 1, 2]);
-    expect(refilledTeams([null, null, 1, null], 2)).toEqual([2, 1, 1, 2]);
+    expect(refilledTeams([1, 2, 1, 2, 1, null], { teams: 2 })).toEqual([
+      1, 2, 1, 2, 1, 2,
+    ]);
+    expect(refilledTeams([null, null, 1, null], { teams: 2 })).toEqual([
+      2, 1, 1, 2,
+    ]);
   });
 
   it("moves the last seated of a team left too large", () => {
-    expect(refilledTeams([1, 1, 1, 2], 2)).toEqual([1, 1, 2, 2]);
-    expect(refilledTeams([1, 1, 1, 1, 1], 2)).toEqual([1, 1, 1, 2, 2]);
+    expect(refilledTeams([1, 1, 1, 2], { teams: 2 })).toEqual([1, 1, 2, 2]);
+    expect(refilledTeams([1, 1, 1, 1, 1], { teams: 2 })).toEqual([
+      1, 1, 1, 2, 2,
+    ]);
   });
 
   it("keeps teams one player apart as they are", () => {
-    expect(refilledTeams([2, 2, 1, 2, 1], 2)).toEqual([2, 2, 1, 2, 1]);
+    expect(refilledTeams([2, 2, 1, 2, 1], { teams: 2 })).toEqual([
+      2, 2, 1, 2, 1,
+    ]);
+  });
+
+  it("moves nobody between uneven teams that hold as they are", () => {
+    expect(refilledTeams([1, 1, 1, 1, 1, 2, 2, null], codeNames)).toEqual([
+      1, 1, 1, 1, 1, 2, 2, 2,
+    ]);
+    expect(refilledTeams([1, 1, 1, 1, 2], codeNames)).toEqual([1, 1, 1, 2, 2]);
   });
 
   it("deals again a seat on a team the format does not have", () => {
-    expect(refilledTeams([1, 2, 3, 2], 2)).toEqual([1, 2, 1, 2]);
+    expect(refilledTeams([1, 2, 3, 2], { teams: 2 })).toEqual([1, 2, 1, 2]);
   });
 });
 

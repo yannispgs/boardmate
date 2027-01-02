@@ -374,12 +374,13 @@ export function nextTeam(team: number, teamCount: number): number {
 /**
  * A table's teams made whole when players came or went: everybody stays where
  * he was as far as possible, a seat on no team (null) joins the smallest one,
- * and the last seated of the largest team moves over while two teams are more
- * than one player apart.
+ * and the last seated of the largest team moves over while the sizes don't
+ * hold: two teams more than one player apart, or — when they may be uneven — a
+ * team short of {@link MIN_TEAM_SIZE}.
  */
 export function refilledTeams(
   teams: ReadonlyArray<number | null>,
-  teamCount: number,
+  { teams: teamCount, uneven }: Pick<TeamFormat, "teams" | "uneven">,
 ): number[] {
   const filled = [...teams];
   const smallest = () => {
@@ -399,9 +400,12 @@ export function refilledTeams(
     }
   });
 
+  const hold = (sizes: number[]) =>
+    Math.max(...sizes) - Math.min(...sizes) <= 1 ||
+    (uneven === true && Math.min(...sizes) >= MIN_TEAM_SIZE);
   let sizes = teamSizes(filled, teamCount);
 
-  while (Math.max(...sizes) - Math.min(...sizes) > 1) {
+  while (!hold(sizes)) {
     const largest = sizes.indexOf(Math.max(...sizes)) + 1;
 
     filled[filled.lastIndexOf(largest)] = smallest();

@@ -159,6 +159,19 @@ describe("team mode guard", () => {
       expect((await repo().getPopulated(id))?.status).toBe("ended");
     });
 
+    it("takes a format for one player count alone", async () => {
+      const id = await teamsGame(
+        [1, 1, 2, 2, 2],
+        await gameWithFormats([
+          { players: 5, teams: 2, alternateSeats: false, uneven: true },
+        ]),
+      );
+
+      await repo().end(id, [playerIds[0], playerIds[1]]);
+
+      expect((await repo().getPopulated(id))?.status).toBe("ended");
+    });
+
     it("refuses one against four", async () => {
       const id = await teamsGame(
         [1, 2, 2, 2, 2],

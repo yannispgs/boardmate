@@ -86,8 +86,19 @@ export function teamFormatOf(f: TeamFormatInput): TeamFormat {
 const EQUAL_TEAMS_ERROR =
   "Les équipes doivent être de même taille (au moins 2).";
 
+const TEAM_COUNT_ERROR = "Il faut au moins 2 équipes.";
+
 const PLAYER_RANGE_ERROR =
   "Le nombre de joueurs maximum d'un format ne peut pas être plus petit que son minimum.";
+
+/** Why the teams of a row don't hold up, naming the field at fault. */
+function sizeError(f: TeamFormatInput): string {
+  if (!f.uneven) {
+    return EQUAL_TEAMS_ERROR;
+  }
+
+  return Number(f.teams) < 2 ? TEAM_COUNT_ERROR : teamSizeRule(f);
+}
 
 /**
  * What is wrong with one row, or null. Whole numbers only; at least two teams
@@ -107,7 +118,7 @@ function teamFormatError(f: TeamFormatInput): string | null {
     !fits(players) ||
     !fits(maxPlayers)
   ) {
-    return f.uneven ? teamSizeRule(f) : EQUAL_TEAMS_ERROR;
+    return sizeError(f);
   }
 
   return maxPlayers < players ? PLAYER_RANGE_ERROR : null;

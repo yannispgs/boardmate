@@ -3,9 +3,17 @@ import { listedTeams } from "@/lib/game/team-mode";
 
 /**
  * Who plays with whom, on the screen of a party that has nothing else to show
- * while it is played: no clock, no manche, no live score (Code Names).
+ * while it is played: no clock, no manche, no live score (Code Names). Nothing
+ * once the party is `closing`: the end form lists the teams itself.
  */
-export function PlayingTeams({ game }: Readonly<{ game: PopulatedGame }>) {
+export function PlayingTeams({
+  game,
+  closing,
+}: Readonly<{ game: PopulatedGame; closing: boolean }>) {
+  if (closing || !teamsFillScreen(game)) {
+    return null;
+  }
+
   const teams = listedTeams(
     game.players.map(p => ({
       name: p.player.name,
@@ -27,5 +35,14 @@ export function PlayingTeams({ game }: Readonly<{ game: PopulatedGame }>) {
         </li>
       ))}
     </ul>
+  );
+}
+
+/** A party in teams with no clock and no manche: the teams fill its screen. */
+function teamsFillScreen(game: PopulatedGame): boolean {
+  return (
+    game.mode === "teams" &&
+    !game.boardgame.timed &&
+    game.boardgame.stages === null
   );
 }
