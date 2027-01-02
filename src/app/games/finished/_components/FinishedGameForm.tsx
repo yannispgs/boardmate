@@ -25,7 +25,7 @@ import {
   mergeCells,
   type StageGoalRaw,
 } from "@/lib/game/finished-goals";
-import { finishedSetup } from "@/lib/game/finished-setup";
+import { finishedSetup, missingPlayers } from "@/lib/game/finished-setup";
 import { localDay } from "@/lib/game/game-filters";
 import type { LadderEntryRules } from "@/lib/game/ladder";
 import {
@@ -535,10 +535,11 @@ export function FinishedGameForm() {
     setParty("betManches", list => list.filter((_m, i) => i !== index));
   }
 
+  const missing = boardgame && missingPlayers(boardgame, selected.length);
   const canSubmit =
     boardgame !== null &&
     !extensionsPending(extensionIds, offered) &&
-    selected.length >= 2 &&
+    missing === null &&
     scoresComplete &&
     (campResult?.complete ?? effectiveWinners.length > 0) &&
     teamPick.valid &&
@@ -623,6 +624,7 @@ export function FinishedGameForm() {
           className={sectionClass}
           players={players.filter(p => p.isActive)}
           selected={selected}
+          missing={missing}
           onToggle={togglePlayer}
         />
       ) : null}
@@ -637,7 +639,7 @@ export function FinishedGameForm() {
         </section>
       )}
 
-      {boardgame && selected.length >= 2 ? (
+      {boardgame && missing === null ? (
         <ResultSection
           className={sectionClass}
           endedAt={endedAt}

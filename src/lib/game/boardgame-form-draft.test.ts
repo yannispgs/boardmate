@@ -27,7 +27,15 @@ const FORM: BoardgameFormState = {
   roundLimitByPlayers: { 3: "14" },
   teamPlay: true,
   teamFormats: [
-    { id: "row-1", players: "4", teams: "2", alternateSeats: true },
+    {
+      id: "row-1",
+      players: "4",
+      maxPlayers: "8",
+      teams: "2",
+      alternateSeats: true,
+      uneven: false,
+      teamsOnly: true,
+    },
   ],
   boardGenerator: "catan",
   sheet: [
@@ -87,6 +95,14 @@ describe("boardgame form draft", () => {
     expect(form.teamFormats[0].id).not.toBe("");
     expect(form).not.toHaveProperty("logo");
     expect(form.sheet).toEqual(FORM.sheet);
+  });
+
+  it("reads a team format kept before it had its optional settings", () => {
+    const old = { players: "4", teams: "2", alternateSeats: true };
+
+    expect(read("teamFormats", [old]).data).toEqual([
+      { ...old, maxPlayers: "", uneven: false, teamsOnly: false },
+    ]);
   });
 
   it("keeps the properties of a line it has no schema for", () => {

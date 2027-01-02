@@ -291,6 +291,27 @@ describe("boardgameInputOf", () => {
     ).toBeNull();
   });
 
+  it("saves a game's team formats as they were, optional settings included", () => {
+    const teamFormats = [
+      {
+        players: 4,
+        maxPlayers: 12,
+        teams: 2,
+        alternateSeats: false,
+        uneven: true,
+        teamsOnly: true,
+      },
+    ];
+    const form = formStateOf({ ...CATAN, teamFormats });
+
+    expect(boardgameInputOf(form, null, null).teamFormats).toStrictEqual(
+      teamFormats,
+    );
+    expect(
+      boardgameInputOf(formStateOf(CATAN), null, null).teamFormats,
+    ).toStrictEqual(CATAN.teamFormats);
+  });
+
   it("drops the formats of a game no longer played in teams", () => {
     const form = { ...formStateOf(CATAN), teamPlay: false };
 

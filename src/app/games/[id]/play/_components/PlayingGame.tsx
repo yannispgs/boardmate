@@ -31,7 +31,7 @@ import {
 } from "@/lib/game/stage";
 import { stopsAtRoundEnd } from "@/lib/game/stop-condition";
 import { type StopOffer, stopOffer } from "@/lib/game/stop-offer";
-import { formatFor } from "@/lib/game/team-mode";
+import { formatFor, seatsTurnAbout } from "@/lib/game/team-mode";
 import { isFinalTurn, turnsPerRound, undoableTurn } from "@/lib/game/turn";
 import { turnDurationForRound } from "@/lib/game/turn-schedule";
 import { useFaq } from "@/lib/hooks/use-faq";
@@ -57,6 +57,7 @@ import { PhaseBar } from "./PhaseBar";
 import { PlayBlock } from "./PlayBlock";
 import { PlayControls } from "./PlayControls";
 import { PlayHeading } from "./PlayHeading";
+import { PlayingTeams } from "./PlayingTeams";
 import { PlayStats } from "./PlayStats";
 import { ResumeControl } from "./ResumeControl";
 import { SeasonStrip } from "./SeasonStrip";
@@ -559,6 +560,8 @@ export function PlayingGame({
         />
       )}
 
+      <PlayingTeams game={game} closing={counting || stopped} />
+
       <ErrorText message={play.error} />
       <ErrorText message={goals.error} />
 
@@ -709,10 +712,9 @@ function seatsAlternate(game: PopulatedGame): boolean {
     return false;
   }
 
-  return (
-    formatFor(game.boardgame.teamFormats, game.players.length)
-      ?.alternateSeats ?? false
-  );
+  const format = formatFor(game.boardgame.teamFormats, game.players.length);
+
+  return format !== null && seatsTurnAbout(format);
 }
 
 /**

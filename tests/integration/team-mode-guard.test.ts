@@ -15,7 +15,8 @@ import { localSql } from "./db";
  * The database's own guard on parties played in teams: whatever the app sends,
  * a seat's team agrees with the party's mode, mode and teams are set once, at
  * launch, and a teams party is only ever recorded with every seat on a team
- * and teams of one size.
+ * and teams of one size — or of two players at the least, where the game's
+ * format lets them be uneven.
  */
 
 const CATAN_ID = "78047bc0-5293-4787-be48-ba7339d48c2d" as BoardgameId;
@@ -23,11 +24,12 @@ const CATAN_ID = "78047bc0-5293-4787-be48-ba7339d48c2d" as BoardgameId;
 let user: TestUser;
 const playerIds: PlayerId[] = [];
 const gameIds: GameId[] = [];
+const boardgameIds: BoardgameId[] = [];
 
 beforeAll(async () => {
   user = await createTestUser();
   const admin = serviceClient();
-  for (const name of ["T-un", "T-deux", "T-trois", "T-quatre"]) {
+  for (const name of ["T-un", "T-deux", "T-trois", "T-quatre", "T-cinq"]) {
     const { data } = await admin
       .from("players")
       .insert({ name: `${name}-${Date.now().toString(36)}` })
@@ -42,6 +44,7 @@ afterAll(async () => {
   if (gameIds.length > 0) {
     await admin.from("games").delete().in("id", gameIds);
   }
+  await admin.from("boardgames").delete().in("id", boardgameIds);
   await admin.from("players").delete().in("id", playerIds);
   if (user) {
     await deleteTestUser(user.id);
@@ -52,15 +55,37 @@ function repo() {
   return createGameRepository(authedClient(user.accessToken));
 }
 
-async function teamsGame(teams: number[]): Promise<GameId> {
+/** A party in teams, one player per team number given. */
+async function teamsGame(
+  teams: number[],
+  boardgameId = CATAN_ID,
+): Promise<GameId> {
   const game = await repo().create({
-    boardgameId: CATAN_ID,
+    boardgameId,
     configId: null,
-    playerIds,
+    playerIds: playerIds.slice(0, teams.length),
     teams,
   });
   gameIds.push(game.id);
   return game.id;
+}
+
+/** A throwaway game with these `team_formats`, whatever they are. */
+async function gameWithFormats(teamFormats: unknown): Promise<BoardgameId> {
+  const { data, error } = await serviceClient()
+    .from("boardgames")
+    .insert({
+      name: `T-formats-${Date.now().toString(36)}-${boardgameIds.length}`,
+      min_players: 4,
+      max_players: 12,
+      team_formats: teamFormats as never,
+    })
+    .select("id")
+    .single();
+  expect(error).toBeNull();
+  const id = data?.id as BoardgameId;
+  boardgameIds.push(id);
+  return id;
 }
 
 /** What each branch of the guard answers, word for word. */
@@ -69,6 +94,7 @@ const REFUSED = {
     "team mode: a teams game is recorded with every seat on a team",
   singleTeam: "team mode: a teams game has at least two teams",
   unequalTeams: "team mode: the teams of a game are all of one size",
+  loneTeammate: "team mode: every team of this game has at least two players",
   seatWithoutTeam: "team mode: every seat of a teams game is on a team",
   classicSeatOnTeam: "team mode: a classic game seats nobody on a team",
   teamSetOnce: "team mode: a seat's team is set once, at launch",
@@ -112,10 +138,95 @@ describe("team mode guard", () => {
     );
   });
 
+  describe("where the game's format lets the teams be uneven", () => {
+    const UNEVEN = {
+      players: 4,
+      maxPlayers: 12,
+      teams: 2,
+      alternateSeats: false,
+      uneven: true,
+      teamsOnly: true,
+    };
+
+    it("records two against three", async () => {
+      const id = await teamsGame(
+        [1, 1, 2, 2, 2],
+        await gameWithFormats([UNEVEN]),
+      );
+
+      await repo().end(id, [playerIds[0], playerIds[1]]);
+
+      expect((await repo().getPopulated(id))?.status).toBe("ended");
+    });
+
+    it("takes a format for one player count alone", async () => {
+      const id = await teamsGame(
+        [1, 1, 2, 2, 2],
+        await gameWithFormats([
+          { players: 5, teams: 2, alternateSeats: false, uneven: true },
+        ]),
+      );
+
+      await repo().end(id, [playerIds[0], playerIds[1]]);
+
+      expect((await repo().getPopulated(id))?.status).toBe("ended");
+    });
+
+    it("refuses one against four", async () => {
+      const id = await teamsGame(
+        [1, 2, 2, 2, 2],
+        await gameWithFormats([UNEVEN]),
+      );
+
+      await expect(repo().end(id, [playerIds[0]])).rejects.toThrow(
+        REFUSED.loneTeammate,
+      );
+    });
+
+    it("still refuses a single team", async () => {
+      const id = await teamsGame(
+        [1, 1, 1, 1, 1],
+        await gameWithFormats([UNEVEN]),
+      );
+
+      await expect(repo().end(id, playerIds)).rejects.toThrow(
+        REFUSED.singleTeam,
+      );
+    });
+  });
+
+  it.each([
+    ["no format at all", null],
+    ["a format that is not uneven", [{ players: 4, maxPlayers: 12, teams: 2 }]],
+    ["an uneven format for another table", [{ players: 4, uneven: true }]],
+    [
+      "an uneven format that stops short",
+      [{ players: 2, maxPlayers: 4, uneven: true }],
+    ],
+    ["no list", { players: 5, uneven: true }],
+    ["a bare value", "uneven"],
+    ["entries of another shape", [null, 5, "uneven", ["uneven"]]],
+    ["a flag of another type", [{ players: 5, uneven: "true" }]],
+    ["counts of another type", [{ players: "5", uneven: true }]],
+    [
+      "a highest count of another type",
+      [{ players: 4, maxPlayers: "12", uneven: true }],
+    ],
+    ["a null highest count", [{ players: 4, maxPlayers: null, uneven: true }]],
+  ])("refuses two against three with %s", async (_case, formats) => {
+    const id = await teamsGame([1, 1, 2, 2, 2], await gameWithFormats(formats));
+
+    await expect(repo().end(id, [playerIds[0]])).rejects.toThrow(
+      REFUSED.unequalTeams,
+    );
+  });
+
   it("refuses to record a teams party with a single team", async () => {
     const id = await teamsGame([1, 1, 1, 1]);
 
-    await expect(repo().end(id, playerIds)).rejects.toThrow(REFUSED.singleTeam);
+    await expect(repo().end(id, playerIds.slice(0, 4))).rejects.toThrow(
+      REFUSED.singleTeam,
+    );
   });
 
   it("refuses to seat a player on a team in a classic party", async () => {

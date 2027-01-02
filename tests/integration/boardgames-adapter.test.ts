@@ -381,7 +381,14 @@ describe("boardgames adapter — row ↔ domain mapping & CRUD", () => {
 
     const teamFormats = [
       { players: 4, teams: 2, alternateSeats: true },
-      { players: 6, teams: 3, alternateSeats: false },
+      {
+        players: 5,
+        maxPlayers: 12,
+        teams: 2,
+        alternateSeats: false,
+        uneven: true,
+        teamsOnly: true,
+      },
     ];
     const updated = await repo().update(created.id, { teamFormats });
     expect(updated.teamFormats).toEqual(teamFormats);

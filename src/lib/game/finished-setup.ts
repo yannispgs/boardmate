@@ -18,6 +18,7 @@ import type {
 } from "@/lib/domain";
 
 import { composeGoals, composeScoring } from "./extensions";
+import { formatFor, playsOnlyInTeams } from "./team-mode";
 
 /** Everything the chosen game and extensions settle before anything is typed. */
 export interface FinishedSetup {
@@ -33,6 +34,26 @@ export interface FinishedSetup {
 
 /** The default name of a stage, for a game that doesn't name its own. */
 export const DEFAULT_STAGE_LABEL = "Manche";
+
+/**
+ * What the table still lacks before a result can be asked for, or null: two
+ * players, or — for a game only ever played in teams — a number of players
+ * there is a team format for. Without it, Code Names typed in at three would
+ * be recorded everyone for himself.
+ */
+export function missingPlayers(
+  boardgame: Pick<Boardgame, "minPlayers" | "maxPlayers" | "teamFormats">,
+  playerCount: number,
+): string | null {
+  if (
+    playsOnlyInTeams(boardgame) &&
+    formatFor(boardgame.teamFormats, playerCount) === null
+  ) {
+    return `Ce jeu se joue par équipes, de ${boardgame.minPlayers} à ${boardgame.maxPlayers} joueurs.`;
+  }
+
+  return playerCount < 2 ? "Sélectionne au moins deux joueurs." : null;
+}
 
 export function finishedSetup(
   boardgame: Boardgame | null,

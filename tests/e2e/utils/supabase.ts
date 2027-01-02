@@ -14,6 +14,9 @@ export const TERRAFORMING_MARS_NAME = "Terraforming Mars";
 /** Everdell — passed in and out of, but played as one generation. */
 export const EVERDELL_NAME = "Everdell";
 
+/** Only played in teams, of any size from two players up: the real row. */
+export const CODE_NAMES_NAME = "Code Names";
+
 /**
  * Service-role client — **BYPASSES RLS**. Used only to seed/clean e2e fixtures
  * (players for a game), never as the app's client and never asserted against.
@@ -382,7 +385,14 @@ export async function seedBoardgame(
     isChainable?: boolean;
     /** The tables it plays in teams at — Symbiose's `[{ players: 4, teams: 2, alternateSeats: true }]`. */
     teamFormats?: ReadonlyArray<
-      Readonly<{ players: number; teams: number; alternateSeats: boolean }>
+      Readonly<{
+        players: number;
+        teams: number;
+        alternateSeats: boolean;
+        maxPlayers?: number;
+        uneven?: boolean;
+        teamsOnly?: boolean;
+      }>
     >;
   }>,
 ): Promise<string> {

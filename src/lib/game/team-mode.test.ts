@@ -11,15 +11,19 @@ import {
   listedTeams,
   nextTeam,
   placedTeams,
+  playsOnlyInTeams,
   rankTeams,
-  repeatedPlayerCount,
+  refilledTeams,
   seatForTeams,
   seatingAllowed,
   seatOrderRefusal,
   seatsByTeam,
+  seatsTurnAbout,
+  sharedPlayerCount,
   shuffledTeams,
   splitByMode,
   teamLabel,
+  teamSizeRule,
   teamsAreValid,
   teamTotals,
   teamWinners,
@@ -30,6 +34,15 @@ import {
 const id = (name: string) => name as PlayerId;
 const [y, l, lu, r] = [id("y"), id("l"), id("lu"), id("r")];
 const symbiose: TeamFormat[] = [{ players: 4, teams: 2, alternateSeats: true }];
+/** Code Names: two teams of any size, and nothing else. */
+const codeNames: TeamFormat = {
+  players: 4,
+  maxPlayers: 12,
+  teams: 2,
+  alternateSeats: false,
+  uneven: true,
+  teamsOnly: true,
+};
 const game = [
   { playerId: y, team: 1, score: 105 },
   { playerId: l, team: 2, score: 78 },
@@ -43,6 +56,50 @@ describe("formatFor", () => {
     expect(formatFor(symbiose, 3)).toBeNull();
     expect(formatFor(null, 4)).toBeNull();
   });
+
+  it("holds over a whole range of player counts, both ends in", () => {
+    const counts = [3, 4, 5, 12, 13];
+
+    expect(counts.map(n => formatFor([codeNames], n) !== null)).toEqual([
+      false,
+      true,
+      true,
+      true,
+      false,
+    ]);
+  });
+
+  it("skips the counts of a range that equal teams can't split", () => {
+    const even = { ...symbiose[0], maxPlayers: 8 };
+
+    expect([4, 5, 6, 7, 8].map(n => formatFor([even], n))).toEqual([
+      even,
+      null,
+      even,
+      null,
+      even,
+    ]);
+  });
+});
+
+describe("playsOnlyInTeams", () => {
+  const box = { minPlayers: 4, maxPlayers: 12, teamFormats: [codeNames] };
+
+  it("holds when every table of the box is only played in teams", () => {
+    expect(playsOnlyInTeams(box)).toBe(true);
+  });
+
+  it("is off as soon as one table may be played otherwise", () => {
+    expect(playsOnlyInTeams({ ...box, minPlayers: 3 })).toBe(false);
+    expect(playsOnlyInTeams({ ...box, teamFormats: symbiose })).toBe(false);
+    expect(playsOnlyInTeams({ ...box, teamFormats: null })).toBe(false);
+  });
+
+  it("is off for a box whose player counts are unknown or upside down", () => {
+    expect(playsOnlyInTeams({ ...box, minPlayers: null })).toBe(false);
+    expect(playsOnlyInTeams({ ...box, maxPlayers: null })).toBe(false);
+    expect(playsOnlyInTeams({ ...box, maxPlayers: 3 })).toBe(false);
+  });
 });
 
 describe("teamsAreValid", () => {
@@ -54,6 +111,66 @@ describe("teamsAreValid", () => {
     expect(teamsAreValid(f, [1, 2, 1])).toBe(false);
     expect(teamsAreValid(f, [0, 1, 0, 1])).toBe(false);
     expect(teamsAreValid(f, [1, 3, 1, 3])).toBe(false);
+  });
+
+  it("takes uneven teams of two players at the least", () => {
+    expect(teamsAreValid(codeNames, [1, 1, 2, 2, 2])).toBe(true);
+    expect(teamsAreValid(codeNames, [1, 2, 2, 2, 2])).toBe(false);
+    expect(teamsAreValid(codeNames, [2, 2, 2, 2])).toBe(false);
+    expect(teamsAreValid(codeNames, [1, 1, 2, 2, 3])).toBe(false);
+    expect(teamsAreValid(codeNames, [1, 1, 2])).toBe(false);
+  });
+});
+
+describe("teamSizeRule", () => {
+  it("says what the teams of the format have to be", () => {
+    expect(teamSizeRule(codeNames)).toBe("Au moins 2 joueurs par équipe.");
+    expect(teamSizeRule(symbiose[0])).toBe(
+      "Les équipes doivent être de même taille.",
+    );
+  });
+});
+
+describe("seatsTurnAbout", () => {
+  it("never seats uneven teams turn about, whatever the format says", () => {
+    expect(seatsTurnAbout(symbiose[0])).toBe(true);
+    expect(seatsTurnAbout({ ...symbiose[0], uneven: true })).toBe(false);
+    expect(seatsTurnAbout(codeNames)).toBe(false);
+  });
+});
+
+describe("refilledTeams", () => {
+  it("seats a newcomer with the smallest team", () => {
+    expect(refilledTeams([1, 2, 1, 2, 1, null], { teams: 2 })).toEqual([
+      1, 2, 1, 2, 1, 2,
+    ]);
+    expect(refilledTeams([null, null, 1, null], { teams: 2 })).toEqual([
+      2, 1, 1, 2,
+    ]);
+  });
+
+  it("moves the last seated of a team left too large", () => {
+    expect(refilledTeams([1, 1, 1, 2], { teams: 2 })).toEqual([1, 1, 2, 2]);
+    expect(refilledTeams([1, 1, 1, 1, 1], { teams: 2 })).toEqual([
+      1, 1, 1, 2, 2,
+    ]);
+  });
+
+  it("keeps teams one player apart as they are", () => {
+    expect(refilledTeams([2, 2, 1, 2, 1], { teams: 2 })).toEqual([
+      2, 2, 1, 2, 1,
+    ]);
+  });
+
+  it("moves nobody between uneven teams that hold as they are", () => {
+    expect(refilledTeams([1, 1, 1, 1, 1, 2, 2, null], codeNames)).toEqual([
+      1, 1, 1, 1, 1, 2, 2, 2,
+    ]);
+    expect(refilledTeams([1, 1, 1, 1, 2], codeNames)).toEqual([1, 1, 1, 2, 2]);
+  });
+
+  it("deals again a seat on a team the format does not have", () => {
+    expect(refilledTeams([1, 2, 3, 2], { teams: 2 })).toEqual([1, 2, 1, 2]);
   });
 });
 
@@ -185,6 +302,7 @@ describe("dealtTeams", () => {
   it("deals the teams round the table", () => {
     expect(dealtTeams(4, 2)).toEqual([1, 2, 1, 2]);
     expect(dealtTeams(6, 3)).toEqual([1, 2, 3, 1, 2, 3]);
+    expect(dealtTeams(5, 2)).toEqual([1, 2, 1, 2, 1]);
   });
 });
 
@@ -201,6 +319,14 @@ describe("shuffledTeams", () => {
     const format = { players: 6, teams: 3, alternateSeats: false };
     for (let k = 0; k < 20; k++) {
       expect(teamsAreValid(format, shuffledTeams(6, 3))).toBe(true);
+    }
+  });
+
+  it("draws teams one player apart at an odd table", () => {
+    for (let k = 0; k < 20; k++) {
+      const first = shuffledTeams(5, 2).filter(t => t === 1);
+
+      expect(first).toHaveLength(3);
     }
   });
 
@@ -313,15 +439,48 @@ describe("wholeTeams", () => {
   });
 });
 
-describe("repeatedPlayerCount", () => {
+describe("sharedPlayerCount", () => {
   it("names the first player count given to two formats", () => {
-    expect(repeatedPlayerCount([4, 6, 8, 6, 4])).toBe(4);
-    expect(repeatedPlayerCount([6, 6])).toBe(6);
+    expect(
+      sharedPlayerCount([
+        [4, 4],
+        [6, 6],
+        [8, 8],
+        [6, 6],
+        [4, 4],
+      ]),
+    ).toBe(4);
   });
 
-  it("is null when every format has its own player count", () => {
-    expect(repeatedPlayerCount([4, 6, 8])).toBeNull();
-    expect(repeatedPlayerCount([])).toBeNull();
+  it("names where two ranges meet, whichever comes first", () => {
+    expect(
+      sharedPlayerCount([
+        [4, 8],
+        [6, 12],
+      ]),
+    ).toBe(6);
+    expect(
+      sharedPlayerCount([
+        [6, 12],
+        [4, 6],
+      ]),
+    ).toBe(6);
+    expect(
+      sharedPlayerCount([
+        [4, 12],
+        [6, 6],
+      ]),
+    ).toBe(6);
+  });
+
+  it("is null when every format stands apart", () => {
+    expect(
+      sharedPlayerCount([
+        [4, 5],
+        [6, 8],
+      ]),
+    ).toBeNull();
+    expect(sharedPlayerCount([])).toBeNull();
   });
 });
 

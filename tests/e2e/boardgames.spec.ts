@@ -850,7 +850,7 @@ test.describe("on a phone-sized screen", () => {
     await page.getByLabel("Nom du jeu").fill("E2E Largeur");
     await page.getByLabel("Ce jeu se joue avec des points").check();
     await page.getByLabel("Décompte des points").selectOption("categories");
-    await page.getByLabel("Se joue aussi par équipes").check();
+    await page.getByLabel("Se joue par équipes").check();
     await page.getByRole("button", { name: "+ Format", exact: true }).click();
     await page.getByText("Détail des catégories", { exact: true }).click();
     await page.getByRole("button", { name: "+ Champ", exact: true }).click();
@@ -887,7 +887,7 @@ test("declares a team format and a team note", async ({ page }) => {
     await page.getByPlaceholder("Nom du champ").fill("Colonne gauche");
     // A game never played in teams has no use for a team reminder.
     await expect(page.getByLabel("Rappel en mode équipe")).toHaveCount(0);
-    await page.getByLabel("Se joue aussi par équipes").check();
+    await page.getByLabel("Se joue par équipes").check();
     await page
       .getByLabel("Rappel en mode équipe")
       .fill("Plateau du coéquipier");
@@ -968,7 +968,7 @@ test("declares a team format and a team note", async ({ page }) => {
     expect(inner[0].teamNote).toBe("Note de champ en section");
 
     await page.getByRole("link", { name, exact: true }).click();
-    await expect(page.getByLabel("Se joue aussi par équipes")).toBeChecked();
+    await expect(page.getByLabel("Se joue par équipes")).toBeChecked();
     await expect(page.getByLabel("Joueurs", { exact: true })).toHaveValue("4");
     await expect(page.getByLabel("Équipes", { exact: true })).toHaveValue("2");
     await expect(
@@ -983,7 +983,7 @@ test("declares a team format and a team note", async ({ page }) => {
     await expect(notes.nth(2)).toHaveValue("Note de section");
     await expect(notes.nth(3)).toHaveValue("Note de champ en section");
 
-    await page.getByLabel("Se joue aussi par équipes").uncheck();
+    await page.getByLabel("Se joue par équipes").uncheck();
     await expect(notes).toHaveCount(0);
     await page
       .getByRole("button", { name: "Enregistrer", exact: true })
@@ -1002,7 +1002,7 @@ test("declares a team format and a team note", async ({ page }) => {
     expect(keptSheet[0]?.teamNote).toBe("Plateau du coéquipier");
 
     // Checked but with every format removed saves null as well.
-    await page.getByLabel("Se joue aussi par équipes").check();
+    await page.getByLabel("Se joue par équipes").check();
     await page.getByRole("button", { name: "Supprimer ce format" }).click();
     await page
       .getByRole("button", { name: "Enregistrer", exact: true })
@@ -1012,9 +1012,78 @@ test("declares a team format and a team note", async ({ page }) => {
     await expect.poll(() => draftKeys(page)).toEqual([]);
     expect(await saved()).toBeNull();
     await page.reload();
+    await expect(page.getByLabel("Se joue par équipes")).not.toBeChecked();
+  } finally {
+    await adminClient().from("boardgames").delete().eq("name", name);
+  }
+});
+
+test("keeps a game's uneven, teams-only format through the editor", async ({
+  page,
+}) => {
+  const name = `E2E Inégales ${Date.now().toString(36)}`;
+  const uneven = page.getByLabel("Équipes de tailles différentes");
+  const alternate = page.getByLabel(
+    "Coéquipiers en alternance autour de la table",
+  );
+  const teamsOnly = page.getByLabel("Toujours par équipes");
+
+  async function saved() {
+    const { data } = await adminClient()
+      .from("boardgames")
+      .select("team_formats, tags")
+      .eq("name", name)
+      .single();
+
+    return data;
+  }
+
+  try {
+    await page.goto("/boardgames");
+    await page.getByRole("link", { name: "+ Ajouter un jeu" }).click();
+    await page.getByLabel("Nom du jeu").fill(name);
+    await page.getByLabel("Se joue par équipes").check();
+    await page.getByLabel("Joueurs", { exact: true }).fill("3");
+    await page.getByLabel("Jusqu'à", { exact: true }).fill("12");
+    await alternate.check();
+
+    // Uneven teams can't sit turn about: the choice goes, and is given up.
+    await uneven.check();
+    await expect(alternate).toHaveCount(0);
+    await teamsOnly.check();
+    await page.getByRole("button", { name: "Ajouter" }).click();
     await expect(
-      page.getByLabel("Se joue aussi par équipes"),
-    ).not.toBeChecked();
+      page.getByText("Au moins 2 joueurs par équipe."),
+    ).toBeVisible();
+
+    await page.getByLabel("Joueurs", { exact: true }).fill("4");
+    await page.getByRole("button", { name: "Ajouter" }).click();
+    await expect(page.getByRole("link", { name, exact: true })).toBeVisible();
+
+    const format = [
+      {
+        players: 4,
+        maxPlayers: 12,
+        teams: 2,
+        alternateSeats: false,
+        uneven: true,
+        teamsOnly: true,
+      },
+    ];
+
+    expect((await saved())?.team_formats).toEqual(format);
+
+    // Saving the game for something else leaves the format as it was.
+    await page.getByRole("link", { name, exact: true }).click();
+    await expect(uneven).toBeChecked();
+    await expect(teamsOnly).toBeChecked();
+    await expect(page.getByLabel("Jusqu'à", { exact: true })).toHaveValue("12");
+    await page.getByLabel("Tags").fill("mots");
+    await page
+      .getByRole("button", { name: "Enregistrer", exact: true })
+      .click();
+    await expect.poll(async () => (await saved())?.tags).toEqual(["mots"]);
+    expect((await saved())?.team_formats).toEqual(format);
   } finally {
     await adminClient().from("boardgames").delete().eq("name", name);
   }

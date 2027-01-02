@@ -38,11 +38,44 @@ function sameSeats(a: readonly PlayerId[], b: readonly PlayerId[]): boolean {
 
 export type TeamPick = ReturnType<typeof useTeams>;
 
+/** Teams dealt round the table, by player. */
+function dealtTo(
+  players: readonly Player[],
+  format: TeamFormat,
+): Record<PlayerId, number> {
+  const dealt = dealtTeams(players.length, format.teams);
+
+  return Object.fromEntries(players.map((p, i) => [p.id, dealt[i]]));
+}
+
+/**
+ * The teams of the table: as drawn for it, else dealt round it in a format that
+ * is only played in teams, else none — a classic party.
+ */
+function teamsOf(
+  key: string,
+  format: TeamFormat | null,
+  players: readonly Player[],
+  drawn: DrawnTeams | null,
+): Record<PlayerId, number> | null {
+  if (format === null) {
+    return null;
+  }
+
+  if (drawn?.key === key) {
+    return drawn.teamOf;
+  }
+
+  return format.teamsOnly ? dealtTo(players, format) : null;
+}
+
 /**
  * The mode and teams of a table about to be played or recorded. The teams are
  * forgotten as soon as the game (`scope`), its format or the players at the
  * table change — they were drawn for another table — and the mode falls back
  * to « Classique » whenever the game has no format for the number of players.
+ * A format only played in teams has no « Classique »: it opens on teams dealt
+ * round the table, and goes back to those.
  *
  * `onReseat` receives the table reseated turn about, when the format wants the
  * teams to alternate and a change of teams left teammates side by side.
@@ -60,7 +93,7 @@ export function useTeams(
   ],
 ) {
   const key = teamsKey(scope, format, players);
-  const teamOf = format !== null && drawn?.key === key ? drawn.teamOf : null;
+  const teamOf = teamsOf(key, format, players, drawn);
   const mode: GameMode = teamOf === null ? "classic" : "teams";
   const teams = teamOf === null ? undefined : players.map(p => teamOf[p.id]);
   const valid =
@@ -94,8 +127,17 @@ export function useTeams(
       return;
     }
 
-    const dealt = dealtTeams(players.length, format.teams);
-    change(Object.fromEntries(players.map((p, i) => [p.id, dealt[i]])));
+    change(dealtTo(players, format));
+  }
+
+  /**
+   * Keeps the teams on screen as they are before the seats move: those dealt
+   * by default follow the seats until they are.
+   */
+  function hold() {
+    if (teamOf !== null) {
+      onDrawn({ key, teamOf });
+    }
   }
 
   /** Whether the table may be seated in this order with the teams as drawn. */
@@ -110,5 +152,5 @@ export function useTeams(
     );
   }
 
-  return { format, mode, teamOf, teams, valid, change, setMode, allows };
+  return { format, mode, teamOf, teams, valid, change, setMode, hold, allows };
 }

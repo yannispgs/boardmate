@@ -12,11 +12,14 @@ export function PlayerSeatPicker({
   className,
   players,
   selected,
+  missing,
   onToggle,
 }: Readonly<{
   className: string;
   players: Player[];
   selected: Player[];
+  /** What the table still lacks before its result is asked for, or null. */
+  missing: string | null;
   onToggle: (player: Player) => void;
 }>) {
   return (
@@ -48,11 +51,9 @@ export function PlayerSeatPicker({
           );
         })}
       </div>
-      {selected.length < 2 ? (
-        <p className="text-xs text-zinc-500 dark:text-zinc-400">
-          Sélectionne au moins deux joueurs.
-        </p>
-      ) : null}
+      {missing === null ? null : (
+        <p className="text-xs text-zinc-500 dark:text-zinc-400">{missing}</p>
+      )}
     </section>
   );
 }

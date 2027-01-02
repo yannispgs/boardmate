@@ -1,6 +1,7 @@
 import {
   adminClient,
   CATAN_NAME,
+  CODE_NAMES_NAME,
   dropSeeded,
   playerIds,
   seedBoardgame,
@@ -641,6 +642,84 @@ test("files a party keyed in after the fact under the day it was played", async 
     }
 
     await admin.from("players").delete().in("name", names);
+  }
+});
+
+test("records a Code Names party: teams from the start, two against three, no score", async ({
+  page,
+}) => {
+  const admin = adminClient();
+  const names = await seedPlayers(5);
+  const [a, b, c, d, e] = names;
+  let gameId: string | null = null;
+
+  try {
+    await page.goto("/games/finished");
+    await page
+      .getByRole("button", { name: CODE_NAMES_NAME, exact: true })
+      .click();
+
+    // Three players make no Code Names: no result is asked for.
+    const needed = page.getByText(
+      "Ce jeu se joue par équipes, de 4 à 12 joueurs.",
+    );
+    const winners = page.getByRole("group", { name: "Équipe gagnante" });
+
+    for (const player of [a, b, c]) {
+      await page.getByRole("button", { name: player, exact: true }).click();
+    }
+    await expect(needed).toBeVisible();
+    await expect(winners).toHaveCount(0);
+
+    for (const player of [d, e]) {
+      await page.getByRole("button", { name: player, exact: true }).click();
+    }
+    await expect(needed).toBeHidden();
+    await expect(
+      page.getByRole("button", { name: "Classique", exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      page
+        .getByRole("group", { name: "Équipe 1", exact: true })
+        .getByRole("button"),
+    ).toHaveText([a, c, e]);
+
+    const save = page.getByRole("button", { name: "Enregistrer la partie" });
+
+    await expect(save).toBeDisabled();
+    await winners.getByRole("button", { name: /Équipe 2/ }).click();
+    await save.click();
+    await expect(page).toHaveURL(/\/games$/);
+
+    const idOf = await playerIds(names);
+    const { data: seats } = await admin
+      .from("game_players")
+      .select("game_id, player_id, team, score, is_winner, games(mode)")
+      .in("player_id", names.map(idOf))
+      .throwOnError();
+
+    gameId = (seats[0]?.game_id as string | undefined) ?? null;
+    expect(
+      (seats[0]?.games as unknown as { mode: string } | undefined)?.mode,
+    ).toBe("teams");
+
+    const byPlayer = new Map(seats.map(s => [s.player_id, s]));
+
+    expect(
+      names.map(n => {
+        const seat = byPlayer.get(idOf(n));
+
+        return [seat?.team, seat?.score, seat?.is_winner];
+      }),
+    ).toEqual([
+      [1, null, false],
+      [2, null, true],
+      [1, null, false],
+      [2, null, true],
+      [1, null, false],
+    ]);
+  } finally {
+    await dropSeeded(admin, { games: [gameId], playerNames: names });
   }
 });
 
